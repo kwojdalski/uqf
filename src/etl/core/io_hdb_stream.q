@@ -90,7 +90,8 @@
     r:.[{[root;target;day;p] .qetl.io.restore_retired_day[root;target;day]; .qetl.io.sh["rm -rf";p]; .qetl.io.sh["mkdir -p";p]; 1b};(root;target;day;p);{[e] e}];
     if[not 1b~r; if[0=count mate; .qetl.io.claim_give e]; 'r];
     id:`$"stream",string .qetl.io.stream_count+:1;
-    .qetl.io.streams[id]:enlist `root`target`day`claim`path`rows`largest`last`rule!(root;target;day;e;p;0;0;`;rule);
+    / as the date stands before its spared rows are read: what another process adds to it since would go with it
+    .qetl.io.streams[id]:enlist `root`target`day`claim`path`rows`largest`last`rule`was!(root;target;day;e;p;0;0;`;rule;.qetl.io.stands[root;day;target]);
     id}
 
 / Private: the claim entry another open stream of this root and table holds, "" when none - a second stream of the
@@ -132,7 +133,8 @@
 / Commit a stream: attribute, number and swap in the date, and give the claim up.
 / @param id the stream
 / @return the rows of the date
-/ @throws error when the swap fails; the stream is aborted first, so the live date is as it was
+/ @throws error when the swap fails, or another process wrote to the date since the stream opened; the stream is
+/   aborted first, so the live date is as it was
 / @eg @[.qetl.io.stream_commit;`streamnone;{x}]  ->  "stream: streamnone is not open"
 .qetl.io.stream_commit:{[id]
     s:.qetl.io.stream_of id;
@@ -142,7 +144,7 @@
         .qetl.io.attribute_columns[hsym `$(s`path),"/";s`rule];
         .qetl.io.assign_row_ids[hsym `$(s`path),"/";s`target];
         .qetl.io.step`streamed;
-        .qetl.io.swap[s`root;s`day;s`target];
+        .qetl.io.swap[s`root;s`day;s`target;s`was];
         / finished, not touched: finish would sort it again. It is counted as finished for the deployment's reload (stream_settle).
         `.qetl.io.streamed upsert (s`root;s`day;s`target);
         s`rows};enlist s;{[e] e}];

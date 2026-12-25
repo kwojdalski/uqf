@@ -201,11 +201,13 @@
     tc:$[.qetl.plant.time_column in cols batch; .qetl.plant.time_column; partition_column];
     {[root;target;d] .qetl.io.part_rows[root;d;target]>0}[root;target] each distinct .qetl.io.days_of[root;batch tc]}
 
-/ Private: how many rows a date's table holds; 0 when it has none or is not there.
+/ Private: how many rows a date's table holds; 0 when it has none or is not there. Its first column's, not the table's:
+/ PeachQ throws 'corrupt on one whose columns are uneven, as another process's append leaves them for a moment.
 / @private
 .qetl.io.part_rows:{[root;d;t]
-    p:hsym `$.qetl.io.part_path[root;d;t],"/";
-    $[()~key hsym `$.qetl.io.part_path[root;d;t],"/.d"; 0; count get p]}
+    base:.qetl.io.part_path[root;d;t];
+    c:$[()~key hsym `$base,"/.d"; (); get hsym `$base,"/.d"];
+    $[count c; count get hsym `$base,"/",string first c; 0]}
 
 / The partition date of each time: the calendar date, except in a root a scoped manager was made
 / for, where it is the native stack's own (.qetl.io.scoped_day_of, #2193).
@@ -231,29 +233,17 @@
     {[root;target;data;days;d]
         part:hsym `$(string .Q.par[root;d;target]),"/";
         rows:data where days=d;
-        existing:key part;
-        / A partition a previous run finished carries p#sym; appending out of
-        / order to it is not safe, so the attribute comes off here and
-        / finish sorts and puts it back.
-        / A declared rule's other attributes (s#time, say) would refuse the
-        / append the same way, so every column of the rule loses its own.
-        {[part;existing;col] if[col in existing; @[part;col;`#]]}[part;existing] each
-            $[count r:.qetl.io.declared_rule[target]; key r; `sym];
-        / The FIRST write of a table into a date is staged and swapped in like a
-        / keyed one (#2185): a bare `set` writes .d and then the column files one
-        / by one, so a kill left a partition the HDB could not read and recover
-        / threw on. Staged, it appears whole or not at all.
-        / An EMPTY table - retire's, or the one .Q.chk fills in - is replaced the
-        / same way (#3260 COREB-3): its general columns (a string's, emptied, is
-        / ()) refused every later append's typed one.
-        $[(()~existing) or 0=.qetl.io.part_rows[root;d;target]; [.qetl.io.stage[root;d;target;rows]; .qetl.io.swap[root;d;target]];
-          .[{[root;d;target;part;rows] .qetl.io.append_begin[root;d;target;.qetl.io.part_rows[root;d;target];count rows]; part upsert rows; .qetl.io.append_end[root;d;target]};(root;d;target;part;rows);{[root;d;target;part;rows;e]
+        / a date with no rows of the table: staged and swapped in whole
+        if[.qetl.io.write_first[root;d;target;rows]; :`.qetl.io.touched upsert (root;d;target)];
+        / A partition a previous run finished carries p#sym; appending out of order to it is not safe, so the attribute
+        / comes off here and finish sorts and puts it back. A declared rule's other attributes (s#time, say) would
+        / refuse the append the same way, so every column of the rule loses its own.
+        .qetl.io.strip_attribute[root;d;target] each (get ` sv .Q.par[root;d;target],`.d) inter $[count r:.qetl.io.declared_rule[target]; key r; `sym];
+        .[{[root;d;target;part;rows] .qetl.io.append_begin[root;d;target;pre:.qetl.io.part_rows[root;d;target];count rows]; part upsert rows; .qetl.io.append_end[root;d;target]; .qetl.io.realign[root;d;target;pre;(get ` sv .Q.par[root;d;target],`.d)#rows]};(root;d;target;part;rows);{[root;d;target;part;rows;e]
               / PeachQ's xasc leaves a string column of a finished date as 77h, which its splayed upsert refuses ('nyi):
               / the date is rewritten from a copy instead, staged and swapped in as a keyed write is
               if[not (.qetl.io.on_peachq) and "nyi"~e; 'e];
-              existing:flip {x til count x} each flip select from get part;
-              .qetl.io.stage[root;d;target;existing,rows];
-              .qetl.io.swap[root;d;target]}[root;d;target;part;rows]]];
+              .qetl.io.rewrite[root;d;target;{[part;rows;root;d;t] .qetl.io.stage[root;d;t;(flip {x til count x} each flip select from get part),rows]; 1b}[part;rows]]}[root;d;target;part;rows]];
         `.qetl.io.touched upsert (root;d;target);
         }[root;target;data;days] each distinct days;
     count batch}
@@ -460,6 +450,7 @@
         / a key without time may also owe the next day's late-filed twins: that is the full path's
         spills:$[0b~fold; 0b; count .qetl.io.spill_steps[root;target;data;opts;dates;strategy]];
         if[(not 0b~fold) and not spills; .qetl.io.write_hdb[root;partition_column;target;fold]; :count fold]];
+    was:.qetl.io.stands[root;;target] each dates; / before any is read
     plan:{[root;target;data;days;strategy;o;d]
         part:hsym `$(string .Q.par[root;d;target]),"/";
         rows:data where days=d;
@@ -475,19 +466,33 @@
         r:.qetl.io.resolve[strategy;existing;rows;o];
         if[`fill=strategy; .qetl.io.log_fill[target;existing;rows;o]];
         (part;d;.qetl.io.plain r;.qetl.io.written[strategy;existing;rows;r;o])
-        }[root;target;data;days;strategy;o] each dates;
-    / the rows written, not the batch: a repeated key folds (#2870)
-    n:sum "j"$plan[;3];
-    plan,:.qetl.io.spill_steps[root;target;data;opts;dates;strategy];
-    / STAGED, THEN SWAPPED. Writing `set` straight onto the live partition
+        }[root;target;data;days;strategy;o];
+    steps:plan each dates;
+    spill:.qetl.io.spill_steps[root;target;data;opts;dates;strategy];
+    / STAGED, THEN SWAPPED; a date another process wrote to meanwhile is resolved again. Writing `set` straight onto the live partition
     / rewrote it column by column while the HDB had it mapped: a kill part way
     / left columns of different lengths, and a reload in between mapped a
     / half-written table. Every date is written whole into the staging area
     / first - an error there leaves the HDB exactly as it was - and only then
     / renamed into place, one directory at a time.
-    {[root;target;step] .qetl.io.stage[root;step 1;target;step 2]}[root;target] each plan;
-    {[root;target;step] .qetl.io.swap[root;step 1;target]; `.qetl.io.touched upsert (root;step 1;target);}[root;target] each plan;
-    n}
+    {[root;target;step] .qetl.io.stage[root;step 1;target;step 2]}[root;target] each steps;
+    again:{[plan;root;d;t] st:plan d; `.qetl.io.redone set st 3; .qetl.io.stage[root;d;t;st 2]; 1b}[plan];
+    n:{[root;target;again;step;was]
+        r:.[{.qetl.io.swap . x; 1b};enlist (root;step 1;target;was);{[e] e}];
+        if[not 1b~r; if[not r like "*",.qetl.io.changed_text; 'r]; .qetl.io.rewrite[root;step 1;target;again]];
+        `.qetl.io.touched upsert (root;step 1;target);
+        $[1b~r; step 3; .qetl.io.redone]}[root;target;again]'[steps;was];
+    if[count spill;
+        .qetl.io.rewrite[root;d:(first spill) 1;target;{[data;opts;dates;strategy;root;d;t]
+            sp:.qetl.io.spill_steps[root;t;data;opts;dates;strategy];
+            $[count sp; [.qetl.io.stage[root;d;t;(first sp) 2]; 1b]; 0b]}[data;opts;dates;strategy]];
+        `.qetl.io.touched upsert (root;d;target)];
+    / the rows written, not the batch: a repeated key folds (#2870)
+    sum "j"$n}
+
+/ Private: the rows the last date resolved again came to (write_hdb_keyed).
+/ @private
+.qetl.io.redone:0
 
 / Private: throw what a keyed write would refuse, before anything is enumerated
 / or written (#3432 COREB3-12). Per date: the append path's own check of the
@@ -671,33 +676,7 @@
     / Nothing to finish.
     if[0=count todo; :0];
     .qetl.io.restore_retired[root;] each distinct todo`tbl;
-    {[root;d;t]
-        / Gone since it was queued (quarantined by recover, or retired): nothing to finish.
-        if[()~key hsym `$.qetl.io.part_path[root;d;t],"/.d"; :(::)]; .qetl.io.align_part[root;d;t]; / a date a live process's failed append tore is cut first, never sorted with nulls
-        c:get hsym `$.qetl.io.part_path[root;d;t],"/.d";
-        rule:.qetl.io.sort_rule[t;c];
-        / SORTED IN STAGING, NEVER IN PLACE (#2184). xasc rewrites a splayed
-        / table one column file at a time, so a kill part way through left some
-        / columns permuted and the rest not - every column the same length,
-        / nothing to detect - and the next finish then "finished" the scramble.
-        / The sort, the attributes and the compression run on a copy in staging;
-        / the swap puts the finished copy in with two renames. A kill leaves the
-        / old partition or the new one, and sweep_staging restores or discards.
-        base:.qetl.io.stage_copy[root;d;t];
-        part:hsym `$base,"/";
-        / WRITE-TIME COMPRESSION (#2151), when the table's policy says `write or
-        / `both. The sort is the write that touches every column file, so it is
-        / what runs under .z.zd - the way TorQ's own end-of-day sort does
-        / (.wdb.setcompression) - and .z.zd is put back after, so nothing else
-        / this process writes is compressed. A partition already compressed
-        / gets no triple: it is not compressed again, and KDB-X's xasc leaves it as it is (PeachQ's rewrites it plain).
-        zd:.qetl.io.write_triple[t;part];
-        / the sort resolves the symbols: against the root's file, not this process's copy (#3499)
-        .qetl.io.with_domains[root;enlist part;{[zd;a] .qetl.compression.with_zd[zd;.qetl.io.order_partition;a]}[zd];enlist (part;rule;t)];
-        if[(count zd) and count rule; .qetl.compression.apply_columns[t;part]];
-        .qetl.io.step`sorted;
-        .qetl.io.swap[root;d;t];
-        }[root]'[todo`dt;todo`tbl];
+    .qetl.io.finish_part[root]'[todo`dt;todo`tbl];
     / Not over a native stack's root (io_hdb_scoped.q): it would fill dates and
     / tables nobody asked about.
     / .Q.chk fills EVERY partition of the root, so it must not run while one

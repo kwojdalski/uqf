@@ -67,6 +67,12 @@
 .qcmpo.refuse:{[msg] -2 "compress_offline: ",msg; exit 1}
 .qcmpo.try:{[f;a] .[{[g;b] (1b;g . b)};(f;a);{[e] (0b;e)}]}
 .qcmpo.mv:{[src;dst] system "mv -f ",.qcmpo.sw[src]," ",.qcmpo.sw dst;}
+/ Move a file to where there is none: 0b, both as they were, when one is there by then - ln never replaces, mv would. On a
+/ filesystem with no hard links it is a mv after a look, with an instant between the two.
+.qcmpo.place:{[src;dst]
+    if[@[{[c] system c; 1b};"ln ",.qcmpo.sw[src]," ",.qcmpo.sw[dst]," 2>/dev/null";{[e] 0b}]; .qcmpo.rm src; :1b];
+    if[.qcmpo.exists dst; :0b];
+    .qcmpo.mv[src;dst]; 1b}
 .qcmpo.rm:{[path] system "rm -rf ",.qcmpo.sw path;}
 .qcmpo.mkdir:{[path] system "mkdir -p ",.qcmpo.sw path;}
 / removes `path` only when it is empty: the date directory a finished table's backup leaves behind (H7)
@@ -244,6 +250,23 @@
     .qcmpo.fsync each work,/:"/",/:string key .qcmpo.hp work;
     1b}
 
+/ What install throws when the source changed under it and is back in place: nothing is left to recover.
+.qcmpo.changed:"the source changed as it was being replaced: it was put back as it is, and is not compressed"
+
+/ Put a column's files back from the backup. A file another process began in their place holds its rows alone: they are
+/ added to the column. A nested column's two files cannot be joined so, and are left for a person, as an install that died is.
+/ @throws error naming both when the rows cannot be added
+.qcmpo.put_back:{[c;tdir;bdir;fs]
+    begun:fs where .qcmpo.exists each tdir,/:"/",/:fs;
+    aside:(c`scratch),"/begun";
+    if[count begun;
+        if[1<count fs; '"another process wrote to the column during the install - before you put the backup back, append the live file's rows to it; live ",tdir,", backup ",bdir];
+        / it is one write, over by the time this looks again
+        system "sleep 0.2"; .qcmpo.rm aside; .qcmpo.mv[tdir,"/",first fs;aside]];
+    if[not all {[tdir;bdir;f] .qcmpo.place[bdir,"/",f;tdir,"/",f]}[tdir;bdir] each fs;
+        '"another process keeps writing to the column - before you put the backup back, append the live file's rows",$[count begun; " and those of ",aside; ""]," to it; live ",tdir,", backup ",bdir];
+    if[count begun; .[.qcmpo.hp tdir,"/",first fs;();,;{x til count x} get .qcmpo.hp aside]; .qcmpo.rm aside];}
+
 .qcmpo.install:{[c;d;tbl;col;fs;v]
     tdir:.qcmpo.tdir[c`root;d;tbl];
     bdir:(c`scratch),"/backup/",(string d),"/",string tbl;
@@ -251,10 +274,17 @@
     .qcmpo.mkdir bdir;
     {[tdir;bdir;f] .qcmpo.mv[tdir,"/",f;bdir,"/",f]}[tdir;bdir] each fs;
     .qcmpo.hook[`moved] c;
-    {[tdir;work;f] .qcmpo.mv[work,"/",f;tdir,"/",f]}[tdir;work] each fs;
+    / A writer that takes no claim may have appended since the source was last compared: where it is now nobody opens it by
+    / its path, so it is compared again and put back if it changed. One that finds no file here makes one of its own, which
+    / is never written over (place): the source is put back, with those rows added.
+    moved:c[`prints]~.qcmpo.fingerprint each bdir,/:"/",/:fs;
+    if[moved; moved:all {[tdir;work;f] .qcmpo.place[work,"/",f;tdir,"/",f]}[tdir;work] each fs];
+    if[not moved; .qcmpo.put_back[c;tdir;bdir;fs]; '.qcmpo.changed];
     .qcmpo.fsync tdir;
     w:get .qcmpo.hp tdir,"/",string col;
-    if[not (w~v) and (.qcmpo.ty[w]=.qcmpo.ty v) and attr[w]=attr v; '"the installed column differs from the source"];
+    / rows another process has appended since are after ours, and its append took the attribute off
+    more:count[w]>count v;
+    if[not ($[more; count[v]#w; w]~v) and (.qcmpo.ty[w]=.qcmpo.ty v) and more or attr[w]=attr v; '"the installed column differs from the source"];
     {[c;tdir;f] if[not .qcmpo.is_target[c;.qcmpo.header[tdir;f]]; '"the installed file ",f," does not report the requested compression"]}[c;tdir] each fs;
     1b}
 
@@ -316,7 +346,12 @@
     .qcmpo.mkdir "/" sv -1_"/" vs mk;
     .qcmpo.atomic[mk;.qcmpo.jpath[ctx;d;tbl;col]];
     .qcmpo.hook[`installing] ctx;
-    done:.qcmpo.try[.qcmpo.install[ctx;d;tbl;col;fs];enlist v];
+    done:.qcmpo.try[.qcmpo.install[ctx,enlist[`prints]!enlist prints;d;tbl;col;fs];enlist v];
+    if[done~(0b;.qcmpo.changed);
+        .qcmpo.journal[ctx;d;tbl;col;`state`error!("failed";last done)];
+        .qcmpo.rm mk;
+        .qcmpo.rm (ctx`scratch),"/work";
+        :.qcmpo.row[d;tbl;col;`failed;info`bytes;info`bytes;last done]];
     if[not first done; :.qcmpo.row[d;tbl;col;.qcmpo.rr;info`bytes;0;last done]];
     after:.qcmpo.info[ctx;tdir;col];
     / journal `installed` FIRST, the marker last: a marker gone while the entry still says `installing` lets a writer in over a partition whose

@@ -78,12 +78,62 @@
     .qetl.io.step`staged;
     p}
 
-/ Private: rename a staged table into its partition, retiring the old one.
+/ ------------------------------------------------------------ A WRITER THAT TAKES NO CLAIM
+/ .
+/ Our claims keep uqf's writers apart, not a native one: a rewrite reads the live partition, works on a copy, and what a
+/ native writer appended meanwhile was dropped with the old directory. So a rewrite notes how the partition stood before
+/ it read it (stands), and the swap gives up when that has changed: the staged copy is dropped, the live partition keeps
+/ every row, and the rewrite is made again (undisturbed), a few times; a finish that never gets through leaves the date
+/ unsorted and says so, a write throws.
+/ .
+/ The comparison and the rename are one perl process, and the directory is compared again under its new name, where no
+/ writer opens it by path: an append that got in between is seen then, and the directory put back. What is left is an
+/ append that spans the renames: the columns it had still to write are made afresh at the live path, or all of them when
+/ it begins between the two. The replacement is not moved over that; the partition is put back and those rows are added
+/ to it (rejoin). Rows we cannot match up - a writer killed or refused half way - are kept in the staging area's
+/ quarantine, and named. An append of ours IN PLACE renames nothing and loses nothing, but each writer adds its rows a
+/ column at a time, so the two can lie in another order in one column than in the next: realign looks, and puts it right.
+
+/ Private: the swap's file work, as perl: `stand DIR` prints how a directory stands - every file's name, size, inode and
+/ modification time, digested (a wide table's list is longer than an argument may be) - or `absent; `out LIVE OLD WAS`
+/ retires a partition that still stands as WAS (`any` for whatever is there); `in NEW LIVE` moves a table to a place
+/ where there is none; `standfile FILE` and `over NEW FILE WAS` are the same for one column file. A rename across
+/ filesystems (error 18) is mv's, a copy: its files are not compared again.
 / @private
-.qetl.io.swap:{[root;d;t]
+.qetl.io.swap_script:"use integer;eval{require Time::HiRes};my $s=Time::HiRes->can(\"stat\")||sub{stat(shift)};",
+    "sub st{my $d=shift;opendir(my $h,$d) or return \"absent\";my $x=5381;for my $n(sort grep{!/^\\.\\.?$/}readdir $h){my @a=$s->(\"$d/$n\");",
+    "$x=($x^$_)*1099511628211 for unpack(\"C*\",sprintf(\"%s %s %s %.6f;\",$n,@a[1,7,9]))}\"h$x\"}",
+    "my $far=0;sub mv{my($f,$t)=@_;return 1 if rename $f,$t;return 0 if $!+0!=18;$far=1;system(\"mv\",$f,$t)==0}",
+    "my($do,@p)=@ARGV;",
+    "sub sf{my @a=$s->(shift);sprintf(\"%s %s %.6f\",@a[1,7,9])}",
+    "if($do eq \"stand\"){print st($p[0])}elsif($do eq \"standfile\"){print sf($p[0])}",
+    "elsif($do eq \"over\"){print sf($p[1])ne$p[2]?\"changed\":mv($p[0],$p[1])?\"ok\":\"failed: $!\"}",
+    "elsif($do eq \"in\"){print -e $p[1]?\"split\":mv(@p)?\"ok\":-e $p[1]?\"split\":\"failed: $!\"}",
+    "else{my($l,$o,$w)=@p;my $any=$w eq \"any\";",
+    "if(!$any&&st($l)ne$w){print \"changed\"}elsif(!-e $l){print \"ok\"}elsif(!mv($l,$o)){print \"failed: $!\"}",
+    "elsif($any||$far||st($o)eq$w){print \"ok\"}elsif(!-e $l&&rename($o,$l)){print \"changed\"}else{print \"split\"}}"
+
+/ Private: run it; its one word, "" when the call itself failed.
+/ @private
+.qetl.io.swap_step:{[args] $[count r:.qetl.io.sh["perl -e '",.qetl.io.swap_script,"'";args]; first r; ""]}
+
+/ Private: how a date's table stands now, for a swap to compare with: taken BEFORE the partition is read.
+/ @private
+.qetl.io.stands:{[root;d;t] .qetl.io.swap_step ("stand";.qetl.io.part_path[root;d;t])}
+
+/ Private: what a swap throws when the live partition is not as it was read; undisturbed knows it by this.
+/ @private
+.qetl.io.changed_text:" changed while it was being rewritten - another process writes to it without a claim"
+
+/ Private: rename a staged table into its partition, retiring the old one.
+/ @param was how the partition stood when it was read (stands), or "any" where what is there is meant to go whatever it holds
+/ @throws error, the partition as it was and nothing staged, when it no longer stands so
+/ @private
+.qetl.io.swap:{[root;d;t;was]
     .qetl.io.refuse_compressing[root;d;t];
     live:.qetl.io.part_path[root;d;t];
     old:.qetl.io.staged[root;`old;d;t];
+    new:.qetl.io.staged[root;`new;d;t];
     / A retired copy whose live table is missing is the only copy of the
     / partition (#2496): a writer killed between the renames left it.
     / Refused, never deleted - restore_retired puts it back first.
@@ -94,13 +144,96 @@
     .qetl.io.sh["mkdir -p";(.qetl.io.staging[root]),"/old/",string d];
     / The date directory, whatever its segment: the live path less its table.
     .qetl.io.sh["mkdir -p";(neg 1+count string t)_live];
-    if[not ()~key hsym `$live; .qetl.io.sh["mv";(live;old)]];
+    out:.qetl.io.swap_step ("out";live;old;was);
+    / nothing of ours may reach the live path from here on
+    if[not out~"ok"; .qetl.io.sh["rm -rf";new]];
+    if[out~"split"; .qetl.io.rejoin[root;d;t]];
+    if[any out~/:("changed";"split"); '"hdb: ",string[t]," on ",string[d],.qetl.io.changed_text];
+    if[not out~"ok"; '"hdb: cannot retire ",live," (",out,")"];
     .qetl.io.step`live_retired;
-    .qetl.io.sh["mv";(.qetl.io.staged[root;`new;d;t];live)];
+    moved:.qetl.io.swap_step ("in";new;live);
+    if[moved~"split"; .qetl.io.sh["rm -rf";new]; .qetl.io.rejoin[root;d;t]; '"hdb: ",string[t]," on ",string[d],.qetl.io.changed_text];
+    if[not moved~"ok"; '"hdb: cannot move ",new," into place (",moved,")"];
     .qetl.io.step`swapped_in;
     .qetl.io.append_end[root;d;t];
     .qetl.io.sh["rm -rf";old];
     }
+
+/ Private: the column lengths of a table directory, null for a column that is not there.
+/ @private
+.qetl.io.lengths_of:{[base;c] {[base;c] f:hsym `$base,"/",string c; $[()~key f; 0N; @[{count get x};f;{[e] 0N}]]}[base] each c}
+
+/ Private: put a retired partition back when an append found the live path empty and began a table of its own there.
+/ .
+/ What it began is moved aside, and its columns added to the retired copy, which nobody else opens, before that goes back.
+/ An append caught half way leaves uneven columns: its next one begins another table at the empty path, so pieces are
+/ gathered, in order, until every column comes to one length. A writer that died half way never gets there: after five
+/ seconds the partition goes back as it was, and the pieces stay in quarantine, named.
+/ @throws error naming the pieces that could not be matched up
+/ @private
+.qetl.io.rejoin:{[root;d;t]
+    live:.qetl.io.part_path[root;d;t];
+    old:.qetl.io.staged[root;`old;d;t];
+    qd:(.qetl.io.staging[root]),"/quarantine/",string d;
+    .qetl.io.sh["mkdir -p";qd];
+    c:get hsym `$old,"/.d";
+    kept:(); until:.z.p+0D00:00:05;
+    while[1b;
+        if[not ()~key hsym `$live; .qetl.io.sh["mv";(live;q:qd,"/",string[t],".native.",string[.z.i],".",string "j"$.z.p)]; kept,:enlist q];
+        have:.qetl.io.lengths_of[old;c];
+        even:$[any null have; 0b; 1=count distinct $[count kept; have+sum each flip 0^.qetl.io.lengths_of[;c] each kept; have]];
+        if[even; .qetl.io.join_pieces[root;old;kept;c]; kept:()];
+        / not back over a table begun meanwhile: that is the next piece
+        if[even or .z.p>until; if["ok"~.qetl.io.swap_step ("in";old;live);
+            if[count kept;
+                .qetl.log.ch.err[`storage;"another process appended to a partition while it was being swapped, and its rows cannot be matched up: they are kept beside the HDB";
+                    `table`date`partition_rows`kept_rows`kept!(t;d;c!have;{[c;n] c!n}[c] each .qetl.io.lengths_of[;c] each kept;`$kept)];
+                '"hdb: ",string[t]," on ",string[d]," - rows another process appended while it was being swapped are in ",(", " sv kept),"; the details are in the ERROR log line just before this"];
+            :1b]];
+        if[.z.p>until+0D00:00:30; '"hdb: ",string[t]," on ",string[d]," is in ",old,", and cannot be put back: another process keeps writing at ",live];
+        if[not even; @[system;"sleep 0.05";::]]]}
+
+/ Private: add each piece's columns to a retired copy's, and remove the piece.
+/ @private
+.qetl.io.join_pieces:{[root;old;kept;c]
+    if[0=count kept; :(::)];
+    .qetl.io.with_domains[root;enlist hsym `$old,"/";{[old;kept;c]
+        {[old;kept;c] f:hsym `$old,"/",string c;
+            {[f;g] if[not ()~key g; .[f;();,;{x til count x} get g]]}[f] each hsym `$kept,\:"/",string c}[old;kept] each c};(old;kept;c)];
+    .qetl.io.sh["rm -rf";] each kept;}
+
+/ How often a rewrite is made again when the partition changed under it, and the pause before the next, in seconds.
+.qetl.io.rewrite_pauses:0.05 0.2 0.5
+
+/ Private: rewrite a date's table while nothing else writes to it: `prepare` stages the replacement from the live
+/ partition, which is then swapped in - from the start again when the partition changed meanwhile.
+/ @param prepare a function of (root;d;t) that stages it; 0b from it means there is nothing to do any more
+/ @return `swapped, `nothing, or `disturbed: it changed every time, and is as its other writer left it
+/ @private
+.qetl.io.undisturbed:{[root;d;t;prepare]
+    i:0;
+    while[1b;
+        was:.qetl.io.stands[root;d;t];
+        made:.[{[f;a] (1b;f . a)};(prepare;(root;d;t));{[e] (0b;e)}];
+        if[made~(1b;0b); :`nothing];
+        $[first made;
+            [r:.[{.qetl.io.swap . x; 1b};enlist (root;d;t;was);{[e] e}];
+             if[1b~r; :`swapped];
+             if[not r like "*",.qetl.io.changed_text; 'r]];
+            / a partition read while an append is under way can fail in any step - with uneven columns, say; any other error is its own
+            if[was~.qetl.io.stands[root;d;t]; 'last made]];
+        .qetl.io.sh["rm -rf";.qetl.io.staged[root;`new;d;t]];
+        if[i=count .qetl.io.rewrite_pauses; :`disturbed];
+        @[system;"sleep ",string .qetl.io.rewrite_pauses i;::];
+        i+:1]}
+
+/ Private: undisturbed, for a write: one that never gets through is an error, with nothing of it in the partition.
+/ @return `swapped or `nothing
+/ @private
+.qetl.io.rewrite:{[root;d;t;prepare]
+    r:.qetl.io.undisturbed[root;d;t;prepare];
+    if[r=`disturbed; '"hdb: ",string[t]," on ",string[d],.qetl.io.changed_text];
+    r}
 
 / Remove one date's table from the HDB, through the staging area.
 / .
@@ -134,7 +267,8 @@
     / emptied, its symbols re-enumerated against root: the mapped enumeration's domain is not loaded here
     if[(count others) and not .qetl.io.all_empty[root;d;others];
         .qetl.io.stage[root;d;t;.Q.en[root;] .qetl.io.plain flip {$[(type x) within 20 76h; `symbol$(); 0#x]} each flip select from get hsym `$live,"/"];
-        .qetl.io.swap[root;d;t];
+        / what the date holds is meant to go, whoever wrote it
+        .qetl.io.swap[root;d;t;"any"];
         :1b];
     / every table removed is checked BEFORE the first is: an empty one dropped first and the refusal on the target after it left the date half removed
     .qetl.io.refuse_compressing[root;d;] each others;
@@ -166,8 +300,10 @@
 / replacement never swapped in: it is put back, so the partition reads as it
 / did before the write began - the window was never covered, so the next run
 / writes it again. An `old` table whose partition is present was replaced
-/ and only its removal was lost. A `new` table is a write that never reached
-/ its swap, and goes.
+/ and only its removal was lost - unless its `new` is still staged: then the
+/ replacement never landed, the live table is one another process began in the
+/ gap, and the two are joined (rejoin). A `new` table is a write that never
+/ reached its swap, and goes.
 / .
 / ONE TABLE, because several backfills may write one HDB at once, each its
 / own table: sweeping another process's staging would restore or delete a
@@ -185,17 +321,19 @@
     s:.qetl.io.staging[root];
     if[()~key hsym `$s; :0];
     under:{[s;day;kind] n:$[()~key hsym `$s,"/",kind; `symbol$(); key hsym `$s,"/",kind]; $[null day; n; n where n=`$string day]}[s;day];
+    staged:{[s;target;ds] ds where {[s;target;d] not ()~key hsym `$s,"/new/",string[d],"/",string target}[s;target] each ds}[s;target] under "new";
     {[s;target;d] .qetl.io.sh["rm -rf";s,"/new/",string[d],"/",string target]}[s;target] each under "new";
     dates:under "old";
     pairs:{[target;d] (d;target)}[target] each dates where
         {[s;target;d] not ()~key hsym `$s,"/old/",string[d],"/",string target}[s;target] each dates;
-    restored:{[root;pr]
+    restored:{[root;staged;pr]
         d:"D"$string pr 0;
         live:.qetl.io.part_path[root;d;pr 1];
         old:.qetl.io.staged[root;`old;d;pr 1];
         $[()~key hsym `$live;
             [.qetl.io.sh["mkdir -p";(neg 1+count string pr 1)_live]; .qetl.io.sh["mv";(old;live)]; 1];
-            [.qetl.io.sh["rm -rf";old]; 0]]}[root] each pairs;
+          (pr 0) in staged; [.qetl.io.rejoin[root;d;pr 1]; 1];
+            [.qetl.io.sh["rm -rf";old]; 0]]}[root;staged] each pairs;
     / "j"$ before sum: with nothing to restore, `each` over no pairs gives a
     / general empty list, `sum` leaves it `()`, and recover's `restored>0`
     / threw 'type - every recover of a table with no old staging failed.
@@ -495,7 +633,7 @@
 .qetl.io.trim_ragged:{[root;d;t]
     base:.qetl.io.part_path[root;d;t];
     c:get hsym `$base,"/.d";
-    n:{[base;c] @[{count get x};hsym `$base,"/",string c;{[e] 0N}]}[base] each c;
+    n:.qetl.io.still_lengths[root;d;t;base;c];
     / a column that cannot be mapped (PeachQ reads a nested column whose data is short as corrupt) cannot be cut from its first rows either
     ai:.qetl.io.append_intent[root;d;t];
     if[any null n; .qetl.io.refuse_unreadable[t;d;base;c;n;count ai]];
@@ -517,6 +655,24 @@
     .qetl.io.append_end[root;d;t];
     .qetl.io.log_trim[t;d;c;n;m;q];
     1b}
+
+/ Private: the columns' lengths, once nobody is appending: a native writer's append leaves them uneven while it runs, and
+/ a trim then cut the rows it had written so far. Uneven lengths with no marker of ours are read again until a second passes
+/ with no change to any file.
+/ @throws error when they are uneven and still changing after half a minute
+/ @private
+.qetl.io.still_lengths:{[root;d;t;base;c]
+    now:{[base;c;ignored] {[base;c] @[{count get x};hsym `$base,"/",string c;{[e] 0N}]}[base] each c}[base;c];
+    n:now[]; until:.z.p+0D00:00:30;
+    if[(1=count distinct n) or 0<count .qetl.io.append_intent[root;d;t]; :n];
+    was:.qetl.io.stands[root;d;t];
+    while[1b;
+        @[system;"sleep 1";::];
+        n:now[];
+        is:.qetl.io.stands[root;d;t];
+        if[(1=count distinct n) or is~was; :n];
+        if[.z.p>until; '"hdb: ",string[t]," on ",string[d]," is being written to by another process, and its columns are uneven meanwhile"];
+        was:is]}
 
 / Private: refuse a ragged partition the ledger covers, logging the steps whole (a signalled message is cut at 255 characters).
 / @private

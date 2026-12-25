@@ -157,7 +157,7 @@
     root:.qt.qetl.retention.hdb[];
     .qetl.io.write[.qetl.io.hdb[root;`deal_time];`rtother;([] deal_time:enlist 2026.01.02D08:00:00.000000000; sym:enlist `USDJPY; px:enlist 150f)];
     / the state the old retire left: both tables of 01-02 emptied in place
-    {[root;tbl] .qetl.io.stage[root;2026.01.02;tbl;0#get hsym `$.qetl.io.part_path[root;2026.01.02;tbl],"/"]; .qetl.io.swap[root;2026.01.02;tbl]}[root] each `rtdeals`rtother;
+    {[root;tbl] .qetl.io.stage[root;2026.01.02;tbl;0#get hsym `$.qetl.io.part_path[root;2026.01.02;tbl],"/"]; .qetl.io.swap[root;2026.01.02;tbl;"any"]}[root] each `rtdeals`rtother;
     .qt.qetl.retention.declare[`rt_stuck;root];
     p:.qetl.retention.run[`rt_stuck;.qt.qetl.retention.as_at;enlist[`apply]!enlist 1b];
     .qunit.assertEquals[(`2026.01.02 in p`item;()~key hsym `$1_string[root],"/2026.01.02");11b;"planned, and removed whole"]};
