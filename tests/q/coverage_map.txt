@@ -696,6 +696,7 @@ src/etl/core/io_remote_chunks.q	.qetl.io.remote.submit_chunk	test_io_remote.q
 src/etl/core/io_remote_spool.q	.qetl.io.remote.spool.batches	test_io_remote_spool.q
 src/etl/core/io_remote_spool.q	.qetl.io.remote.spool.call	test_io_remote_spool.q
 src/etl/core/io_remote_spool.q	.qetl.io.remote.spool.on_taken	test_io_remote_spool.q
+src/etl/core/io_remote_spool.q	.qetl.io.remote.spool.on_taking	test_io_remote_spool.q
 src/etl/core/io_remote_spool.q	.qetl.io.remote.spool.replay	test_io_remote_spool.q
 src/etl/core/io_remote_spool.q	.qetl.io.remote.spool.report	test_io_remote_spool.q
 src/etl/core/io_remote_spool.q	.qetl.io.remote.spool.touched	test_io_remote_spool.q

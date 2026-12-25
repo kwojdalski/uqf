@@ -16,6 +16,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+import typer
 from attach_backfill_support import UQF_ROOT
 from test_attach_backfill_remote import (  # noqa: F401
     FROM,
@@ -41,7 +42,7 @@ from uqs.attach import (
     ship_writer,
 )
 from uqs.attach.backfill import state_dir_of
-from uqs.cli.job import backfill_receive, backfill_ssh
+from uqs.cli.job import backfill_attached, backfill_receive, backfill_shipped, backfill_ssh
 from uqs.deploy import targets
 from uqs.interpreter import q_interpreter
 from uqs.paths import UqsError, paths_for_root
@@ -587,13 +588,38 @@ def test_a_report_covered_late_releases_no_claim_filed_since_its_import(tmp_path
 def test_a_ship_killed_before_its_first_message_leaves_no_run_behind(tmp_path):
     done = subprocess.Popen(["true"])
     done.wait()
-    dead = tmp_path / "ship" / "dead"
-    (dead / "spool").mkdir(parents=True)
-    ship_state.write(dead, worker="w", writer="h:/r", stage="extracting", pid=done.pid)
-    starting = tmp_path / "ship" / "starting"
-    (starting / "spool").mkdir(parents=True)
-    ship_state.write(starting, worker="w", writer="h:/r", stage="extracting", pid=os.getpid())
-    kept = _kept_run(tmp_path, "kept", worker="w", writer="h:/r", stage="spooled", pid=done.pid)
+    me = ship_state.this_uqs()
+
+    def run(name: str, uqs: dict) -> Path:
+        where = tmp_path / "ship" / name
+        (where / "spool").mkdir(parents=True)
+        ship_state.write(where, worker="w", writer="h:/r", stage="extracting", uqs=uqs)
+        return where
+
+    dead = run("dead", {**me, "pid": done.pid})
+    reused = run("reused", {**me, "started": "2020-01-01T00:00:00+00:00"})
+    starting = run("starting", me)
+    # a state directory shared with another machine: its pid is no process here
+    elsewhere = run("elsewhere", {**me, "pid": done.pid, "host": "another-host"})
+    kept = _kept_run(tmp_path, "kept", worker="w", writer="h:/r", uqs={**me, "pid": done.pid})
     ship_state.drop_abandoned(tmp_path)
-    assert not dead.exists(), "it holds nothing to ship"
+    assert not dead.exists() and not reused.exists(), "they hold nothing to ship"
     assert starting.is_dir() and kept.is_dir(), "a live run's, and one with messages, stay"
+    assert elsewhere.is_dir(), "nor is one of another machine shown dead from here"
+
+
+@pytest.mark.parametrize("where", ["import", "resumed"])
+def test_an_unsorted_day_is_said_wherever_its_import_ran(monkeypatch, where):
+    """The usual recovery finds the spool of the run that was cut short: its report is under
+    `resumed`, and the day it named was not said."""
+    one = {"committed": ["a"], "left_unsorted": ["2026.01.02 deals"]}
+    report = {"shipped": where == "import", "resumed": [], "import": {}}
+    report |= {"import": one} if where == "import" else {"resumed": [{"import": one}]}
+    said = []
+    monkeypatch.setattr(backfill_ship, "ship", lambda *a, **k: (report, 0))
+    monkeypatch.setattr(backfill_attached, "_report", lambda _r, _json, text: said.append(text))
+    with pytest.raises(typer.Exit):
+        backfill_shipped.shipped("a1", "w", "v1", FROM, TO, as_json=False, writer=WRITER)
+    assert "Not sorted: 2026.01.02 deals" in said[0]
+    assert "the next uqf backfill that writes a day sorts it" in said[0]
+    assert "something else" not in said[0], "who changed it is not known"

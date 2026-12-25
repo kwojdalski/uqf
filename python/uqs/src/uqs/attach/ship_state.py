@@ -9,13 +9,16 @@ the batches an import reports committed (scripts/jobs/attached_ship_cover.q).
 from __future__ import annotations
 
 import json
+import os
 import shutil
+import socket
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from uqs import state
 from uqs.attach.backfill import Destination
-from uqs.liveness import pid_alive
+from uqs.liveness import local_pid_space, process_gone
 
 #: The coverage ledger's file in a state directory (.qetl.coverage.ledger_path).
 LEDGER = "etl_coverage"
@@ -47,11 +50,20 @@ def write(run_dir: Path, **fields: Any) -> dict[str, Any]:
 
 def drop_abandoned(state_dir: Path) -> None:
     """Remove the runs whose uqs was killed before the extractor kept a message: they hold nothing
-    to ship, and no later run would look at them again."""
+    to ship, and no later run would look at them again. One started on another machine or in
+    another container that shares this directory cannot be shown dead from here, and stays."""
     for run_dir in (state_dir / "ship").glob("*"):
-        pid = read(run_dir).get("pid")
-        if pid and not pid_alive(pid) and not any((run_dir / "spool").glob("*.msg")):
+        run = read(run_dir).get("uqs")
+        if not run or any((run_dir / "spool").glob("*.msg")):
+            continue
+        if process_gone(run["host"], run["pid"], run["started"], run["pid_space"]):
             shutil.rmtree(run_dir, ignore_errors=True)
+
+
+def this_uqs() -> dict[str, Any]:
+    """This process, as `process_gone` tells it from another given its pid."""
+    return {"pid": os.getpid(), "host": socket.gethostname(), "pid_space": local_pid_space(),
+            "started": datetime.now(UTC).isoformat()}  # fmt: skip
 
 
 def read(run_dir: Path) -> dict[str, Any]:

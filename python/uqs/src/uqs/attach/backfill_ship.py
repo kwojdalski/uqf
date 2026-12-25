@@ -218,7 +218,7 @@ def ship(
     spool.mkdir(parents=True)
     # marked before the extractor runs, so a spool from an interrupted extract is still shipped
     ship_state.write(
-        run_dir, worker=worker, writer=writer, stage="extracting", pid=os.getpid(),
+        run_dir, worker=worker, writer=writer, stage="extracting", uqs=ship_state.this_uqs(),
         remote_spool=f"{to.root}/{REMOTE_SPOOLS}/{attachment}/{run_id}",
     )  # fmt: skip
     try:

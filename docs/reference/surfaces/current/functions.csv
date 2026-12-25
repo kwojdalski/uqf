@@ -396,6 +396,7 @@ qetl.io.remote.spool,batches,function,1,dir
 qetl.io.remote.spool,call,function,2,dir m
 qetl.io.remote.spool,carrying,value,,
 qetl.io.remote.spool,on_taken,function,1,x
+qetl.io.remote.spool,on_taking,function,1,m
 qetl.io.remote.spool,replay,function,2,dir user
 qetl.io.remote.spool,report,function,2,t reload
 qetl.io.remote.spool,stop_file,value,,

@@ -69,12 +69,14 @@
     / a refused batch's later chunks are not staged
     if[id in key acc; if[`refused~first acc id; :acc]];
     take:{[m;user] $[(first m)~`.qetl.io.remote.submit; .qetl.io.remote.accept[m 1;user]; .qetl.io.remote.accept_chunk[m 1;user]]};
+    .qetl.io.remote.spool.on_taking m;
     a:@[take[m];user;{[e] if[e~"stop"; 'e]; `status`rows`error!(`refused;0;e)}];
     .qetl.io.remote.spool.on_taken[];
     acc,enlist[id]!enlist (a`status;$[`rows in key a; a`rows; 0];$[`error in key a; a`error; ""])}
 
-/ Called after each message a replay takes: the receiver's, which notes the partitions it wrote
-/ (scripts/jobs/attached_unfinished.q). The generic null does nothing.
+/ Called with each message a replay is about to take, and after it: the receiver's, which note the partitions a batch
+/ writes (scripts/jobs/attached_unfinished.q). What they throw ends the replay. These do nothing.
+.qetl.io.remote.spool.on_taking:{[m] (::)}
 .qetl.io.remote.spool.on_taken:{[x] (::)}
 
 / Replay a spool through the receiver's entry points as `user`, and say what became of each batch.

@@ -11,6 +11,7 @@ system "l scripts/jobs/attached_unfinished.q";
 
 / the journal and the hook are the process's: a later suite's replay notes nothing
 .qt.qetl.attached_unfinished.tearDown_release:{[]
+    `.qetl.io.remote.spool.on_taking set {[m] (::)};
     `.qetl.io.remote.spool.on_taken set {[x] (::)};
     .qetl.io.remote.open `;
     `.qetl.io.touched set 0#.qetl.io.touched;}
@@ -42,11 +43,11 @@ system "l scripts/jobs/attached_unfinished.q";
 .qt.qetl.attached_unfinished.bytes:{[root;day] p:` sv root,(`$string day),`sdeals; f!read1 each ` sv/: p,/:f:asc key p}
 
 / An import whose finish never came: its process, and the to-do list in it, are gone.
-.qt.qetl.attached_unfinished.import_killed:{[d] .qdev.receiver.begin_note[]; r:.qetl.io.remote.spool.replay[d;`w]; `.qetl.io.touched set 0#.qetl.io.touched; r}
+.qt.qetl.attached_unfinished.import_killed:{[d] .qdev.receiver.begin_note[hsym `$d,"_hdb";`time]; r:.qetl.io.remote.spool.replay[d;`w]; `.qetl.io.touched set 0#.qetl.io.touched; r}
 
 / An import to its end, as attached_receiver.q runs it: the statuses, and what it left alone.
 .qt.qetl.attached_unfinished.import_whole:{[d]
-    .qdev.receiver.begin_note[];
+    .qdev.receiver.begin_note[hsym `$d,"_hdb";`time];
     r:.qetl.io.remote.spool.replay[d;`w];
     .qdev.receiver.requeue[];
     .qetl.io.remote.finish[`uat;`deals];
@@ -91,3 +92,63 @@ system "l scripts/jobs/attached_unfinished.q";
          {[root] f:` sv root,`2026.01.02`sdeals`notional; f set 4#get f};
          {[root] hdel ` sv root,`2026.01.02`sdeals`notional});
         ("a native append";"uneven columns";"a missing column")];};
+
+/ An import stopped dead at one of the spool's two calls, before or after it did its work; what it would have finished
+/ dies with it.
+.qt.qetl.attached_unfinished.killed_at:{[d;hook;early]
+    .qdev.receiver.begin_note[hsym `$d,"_hdb";`time];
+    h:`$".qetl.io.remote.spool.",string hook; f:get h;
+    h set {[f;early;x] if[not early; f x]; '"killed"}[f;early];
+    r:@[.qetl.io.remote.spool.replay[;`w];d;{[e] e}];
+    `.qetl.io.touched set 0#.qetl.io.touched;
+    r}
+
+/ Killed once the batch is committed and before its note: the day was unsorted, and nothing said so.
+.qt.qetl.attached_unfinished.test_a_batch_committed_but_not_noted_is_named_and_not_sorted:{[t]
+    x:.qt.qetl.attached_unfinished.native[]; d:x 0; root:x 1;
+    .qunit.assertEquals[.qt.qetl.attached_unfinished.killed_at[d;`on_taken;1b];"killed";"after the commit"];
+    .qunit.assertEquals[count get ` sv root,`2026.01.02`sdeals`time;9;"the rows are there"];
+    before:.qt.qetl.attached_unfinished.bytes[root;2026.01.02];
+    do[2; .qunit.assertEquals[.qt.qetl.attached_unfinished.import_whole d;(`duplicate`committed;enlist "2026.01.02 sdeals");"the next import names the day"]; .qunit.assertEquals[.qt.qetl.attached_unfinished.bytes[root;2026.01.02];before;"and leaves it as it is"]; .qetl.io.remote.forget last .qetl.io.remote.spool.batches d];
+    / a later batch into the day is this import's own write: it finishes the day, and the name goes
+    o:@[.qt.qetl.attached_unfinished.opts;`source_version;:;`v2];
+    .qetl.io.write_keyed[.qetl.io.remote.manager[.qetl.io.remote.spool.call d;`uat;`deals];`sdeals;.qt.qetl.attached_unfinished.batch 2;o];
+    .qunit.assertEquals[last .qt.qetl.attached_unfinished.import_whole d;();"nothing is named any more"];
+    .qunit.assertEquals[(attr;count)@\:get ` sv root,`2026.01.02`sdeals`sym;(`p;11);"the day is sorted"]};
+
+/ Killed when the note is written and the batch not begun: nothing of ours is there, so there is nothing to say.
+.qt.qetl.attached_unfinished.test_a_batch_noted_but_never_begun_is_not_named:{[t]
+    x:.qt.qetl.attached_unfinished.native[]; d:x 0; root:x 1;
+    native:.qt.qetl.attached_unfinished.bytes[root;2026.01.02];
+    .qt.qetl.attached_unfinished.killed_at[d;`on_taking;0b];
+    .qunit.assertEquals[exec dt from .qdev.receiver.unfinished;enlist 2026.01.02;"the note was written first"];
+    .qunit.assertEquals[.qt.qetl.attached_unfinished.bytes[root;2026.01.02];native;"the day was not touched"];
+    .qdev.receiver.begin_note[root;`time];
+    .qunit.assertEquals[(.qdev.receiver.requeue[];.qdev.receiver.left_unsorted[]);(0;());"neither sorted nor named"];
+    .qunit.assertEquals[count .qdev.receiver.unfinished;0;"and forgotten"];
+    .qunit.assertEquals[.qt.qetl.attached_unfinished.import_whole d;(`committed`committed;());"the import then runs as the first"]};
+
+/ A note that cannot be written: the batch was committed first, and its day unsorted with no trace of it.
+.qt.qetl.attached_unfinished.test_a_batch_whose_note_cannot_be_written_is_not_taken:{[t]
+    x:.qt.qetl.attached_unfinished.native[]; d:x 0; root:x 1;
+    native:.qt.qetl.attached_unfinished.bytes[root;2026.01.02];
+    block:.qdev.receiver.note_file[],".tmp"; system "mkdir -p '",block,"/x'";
+    .qdev.receiver.begin_note[root;`time];
+    r:@[.qetl.io.remote.spool.replay[;`w];d;{[e] (`threw;e)}];
+    system "rm -r '",block,"'";
+    .qunit.assertEquals[(first r;last[r] like "cannot write the note of unfinished partitions*");(`threw;1b);"the import ends, saying why"];
+    .qunit.assertEquals[(count .qetl.io.remote.journal;.qt.qetl.attached_unfinished.bytes[root;2026.01.02]);(0;native);"with nothing committed"];
+    .qunit.assertEquals[.qt.qetl.attached_unfinished.import_whole d;(`committed`committed;());"and with room again it is done"]};
+
+/ A batch in chunks writes at its last one: its partitions, of every chunk, are noted by then.
+.qt.qetl.attached_unfinished.test_a_batch_in_chunks_is_noted_whole_before_its_last:{[t]
+    root:last .qt.qetl.attached_unfinished.native[];
+    .qdev.receiver.begin_note[root;`time];
+    chunk:{[i;t] (`.qetl.io.remote.submit_chunk;`target`batch_id`seq`of`rows!(`sdeals;`x;i;2;([] time:enlist t)))};
+    .qdev.receiver.before_batch chunk[0;2026.01.02D09:00:00.000000000];
+    .qunit.assertEquals[count .qdev.receiver.unfinished;0;"a chunk that is only staged writes nothing"];
+    .qdev.receiver.after_batch[];
+    .qdev.receiver.before_batch chunk[1;2026.01.03D09:00:00.000000000];
+    .qunit.assertEquals[exec dt from .qdev.receiver.unfinished;2026.01.02 2026.01.03;"both days are noted before the batch is written"];
+    .qdev.receiver.after_batch[];
+    .qunit.assertEquals[count .qdev.receiver.unfinished;0;"and neither once it proved refused"]};
