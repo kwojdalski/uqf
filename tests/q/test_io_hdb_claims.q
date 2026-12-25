@@ -266,6 +266,38 @@
     .qunit.assertEquals[blockers;enlist e;"the other container's live claim blocks this process"];
     system"rm -rf ",e};
 
+/ claim_record's second try: try_take THROWS when its owner write fails, so a register the last claim_give removed
+/ between the make and the take must be made again, and one that really cannot be written must be named at once.
+.qt.qetl.io.claims.test_a_register_removed_between_its_make_and_its_take_is_made_again:{[t]
+    .qt.qetl.io.claims.clear[];
+    r:.qt.qetl.io.claims.root;
+    reg:.qetl.io.hdb_claims r;
+    `.qt.qetl.io.claims.was_take set .qetl.job.bounded.state.try_take;
+    `.qt.qetl.io.claims.tries set 0;
+    / the first take meets the register gone and throws, as a failed owner write does
+    `.qetl.job.bounded.state.try_take set {[path;pid]
+        .qt.qetl.io.claims.tries+:1;
+        if[1=.qt.qetl.io.claims.tries; system "rmdir ",.qetl.job.bounded.state.shell_word "/" sv -1_"/" vs path; 'path];
+        .qt.qetl.io.claims.was_take[path;pid]};
+    e:@[.qetl.io.claim_record[reg;`$"trade/*";`write;"c";];.z.i;{[e] "failed: ",e}];
+    `.qetl.job.bounded.state.try_take set .qt.qetl.io.claims.was_take;
+    .qunit.assertTrue[not "failed: "~8#e;"the claim was recorded"];
+    .qunit.assertEquals[.qt.qetl.io.claims.tries;2;"after one more try"];
+    .qetl.io.claim_give e};
+
+.qt.qetl.io.claims.test_a_register_that_cannot_be_written_is_reported_at_once:{[t]
+    .qt.qetl.io.claims.clear[];
+    r:.qt.qetl.io.claims.root;
+    reg:.qetl.io.hdb_claims r;
+    `.qt.qetl.io.claims.was_take set .qetl.job.bounded.state.try_take;
+    `.qt.qetl.io.claims.tries set 0;
+    / the register is there and the take fails: nothing was removed, so there is nothing to make again
+    `.qetl.job.bounded.state.try_take set {[path;pid] .qt.qetl.io.claims.tries+:1; '"lock: cannot create a lock - is its directory writable? ",path};
+    got:@[.qetl.io.claim_record[reg;`$"trade/*";`write;"c";];.z.i;{[e] "failed: ",e}];
+    `.qetl.job.bounded.state.try_take set .qt.qetl.io.claims.was_take;
+    .qunit.assertTrue[got like "failed: lock: cannot create a lock - is its directory writable? *";"today's message"];
+    .qunit.assertEquals[.qt.qetl.io.claims.tries;1;"not tried twice"]};
+
 / --- read claims (#3488) ---------------------------------------------------------------------------------
 
 / A second live pid that is neither this process nor `other`: its parent's.

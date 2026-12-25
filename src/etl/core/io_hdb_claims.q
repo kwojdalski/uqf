@@ -292,10 +292,14 @@
 / @private
 .qetl.io.claim_record:{[reg;res;mode;kind;pid]
     e:reg,"/",kind,".",string[pid],".",string "j"$.z.p;
-    / twice: the last claim's give may remove the register between the make and the take (claim_give)
-    if[0<>{[reg;e;pid] .qetl.job.bounded.state.ensure_dir reg; .qetl.job.bounded.state.try_take[e;pid]}[reg;e;pid];
+    / twice: the last claim's give may remove the register between the make and the take (claim_give). try_take
+    / THROWS when its owner write fails, so the first try is protected; its error stands unless the register is gone.
+    r:.[{[reg;e;pid] .qetl.job.bounded.state.ensure_dir reg; .qetl.job.bounded.state.try_take[e;pid]};(reg;e;pid);{[e] e}];
+    if[10h=type r;
+        if[not ()~key hsym `$reg; 'r];
         .qetl.job.bounded.state.ensure_dir reg;
-        if[0<>.qetl.job.bounded.state.try_take[e;pid]; '"hdb claim: could not record a claim at ",e]];
+        r:.qetl.job.bounded.state.try_take[e;pid]];
+    if[0<>r; '"hdb claim: could not record a claim at ",e];
     if[`read=mode; (hsym `$e,"/mode") 0: enlist "read"];
     (hsym `$e,"/resources") 0: string (),res;
     e}
