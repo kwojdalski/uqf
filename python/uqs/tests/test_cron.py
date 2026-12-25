@@ -832,3 +832,38 @@ def test_an_entry_removed_while_its_run_is_in_progress_leaves_no_outcome(
     entries.save({"d": again})
     assert runs.last_outcome("d") is None
     assert runs.status(again, at("2026-11-28T07:30"))["state"] == "never run"
+
+
+def test_an_entry_removed_and_added_again_during_its_run_does_not_inherit_the_outcome(
+    cron_dir, tmp_path, monkeypatch
+):
+    import subprocess
+
+    entries.save({"d": entries.entry("d", "0 6 * * *", "job run x --once")})
+
+    def replaced(argv, **kw):
+        with entries.locked():
+            entries.drop("d")
+            entries.save({"d": entries.entry("d", "30 7 * * *", "job run x --once")})
+        return subprocess.CompletedProcess(argv, 3)
+
+    monkeypatch.setattr(runs.child, "run", replaced)
+    assert runs.run(entries.entry("d", "0 6 * * *", "job run x --once"), check.RUN, tmp_path) == 3
+    assert runs.last_outcome("d") is None
+
+
+def test_an_entries_lock_held_past_its_wait_costs_the_run_its_outcome_not_its_exit_code(
+    cron_dir, tmp_path, monkeypatch
+):
+    import fcntl
+    import subprocess
+
+    entries.save({"d": entries.entry("d", "0 6 * * *", "job run x --once")})
+    monkeypatch.setattr(entries, "LOCK_WAIT_SECONDS", 0.05)
+    monkeypatch.setattr(runs.child, "run", lambda argv, **kw: subprocess.CompletedProcess(argv, 3))
+    lock = entries.directory() / entries.LOCK
+    with lock.open("a") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        code = runs.run(entries.entry("d", "0 6 * * *", "job run x --once"), check.RUN, tmp_path)
+    assert code == 3
+    assert "outcome not recorded" in entries.log_path("d").read_text()

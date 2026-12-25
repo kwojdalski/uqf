@@ -657,6 +657,39 @@ def test_detach_hands_rows_another_attachment_relies_on_to_it(world):
     assert csv.read_text() == ORIGINAL and live(fake, "sort1") == []
 
 
+def test_the_heir_is_judged_again_under_its_lock_and_another_is_chosen(world, monkeypatch):
+    """An heir detached between the choice and its lock must not be handed rows nobody removes."""
+    from uqs.attach import sort_handover
+
+    fake, make, state, csv = world
+    att = make()
+    apply_(att, fake, state)
+    for name, manifest_state in (("a-gone", "rolled_back"), ("z-user", "verified")):
+        other = Manifest(name, "tok", state=manifest_state, path=Manifest.path_for(name, state))
+        other.operations.append(Op(1, "sort_rows", str(csv), TABLE, "done", "existing"))
+        other.save()
+        config.save(make(name, folder=f"b-{name}"), state)
+    monkeypatch.setattr(sort_handover, "heirs", lambda *a: ["a-gone", "z-user"])
+    assert detach_(att, fake, state).outcome == "rolled_back"
+    assert Manifest.load("a-gone", state).operations[0].ownership == "existing"
+    assert Manifest.load("z-user", state).operations[0].ownership == "created"
+
+
+def test_a_busy_heir_stops_the_detach_rather_than_losing_its_rows(world):
+    fake, make, state, csv = world
+    att = make()
+    apply_(att, fake, state)
+    other = Manifest("busy", "tok", state="verified", path=Manifest.path_for("busy", state))
+    other.operations.append(Op(1, "sort_rows", str(csv), TABLE, "done", "existing"))
+    other.save()
+    config.save(make("busy", folder="b-busy"), state)
+    text = csv.read_text()
+    with config.locked("busy", state), pytest.raises(AttachmentError, match="cannot take them now"):
+        detach_(att, fake, state)
+    assert csv.read_text() == text
+    assert Manifest.load("busy", state).operations[0].ownership == "existing"
+
+
 def test_a_failed_reload_during_detach_is_partial_and_a_retry_finishes(world):
     fake, make, state, csv = world
     att = make()

@@ -28,6 +28,7 @@
 .qt.qpipe.job.reference_price.setUp_fresh:{[]
     .qt.qpipe.job.reference_price.forget[];
     .qetl.job.stream.reset `reference_price;
+    `.qpipe.job.reference_price.refused set (`symbol$())!();
     .qt.qetl.job.stream.reset[];
     `.qt.qpipe.job.reference_price.clock set .qt.qpipe.job.reference_price.at 0;
     `.qpipe.job.reference_price.now set {[] .qt.qpipe.job.reference_price.clock};
@@ -68,16 +69,22 @@
     .qunit.assertEquals[(last .qt.qpipe.job.reference_price.published[])`source_time;.qt.qpipe.job.reference_price.at 12;"later, the book at :12 is final"]};
 
 / The first book a definition sees arrives a few milliseconds after the instant it is for; the job was running then, so that instant is its own.
-/ A definition that refuses does not stop the ones after it: each is produced, and the refusal is raised once they are.
+/ A definition that refuses does not stop the ones after it: each is produced, and every refusal is named - once, until it changes.
 .qt.qpipe.job.reference_price.test_one_definitions_refusal_does_not_stop_the_others:{[t]
     rule:([] days:enlist `all; from:enlist 00:00; to:enlist 24:00; venues:enlist `all; method:enlist `best_top; window:enlist 0D; every:enlist 0D; stale:enlist 0D00:00:10);
     .qetl.refprice.define[`bad_ref;`sym`rules!(`BTC;rule)];
     .qetl.refprice.define[`good_ref;`sym`clock`rules!(`BTC;`receipt;rule)];
+    .qetl.refprice.define[`bad2_ref;`sym`rules!(`BTC;rule)];
     .qpipe.job.reference_price.on_batch[`market_data;update clock:`receipt from .qt.qpipe.job.reference_price.books ((`x;1;100f;102f);(`y;3;101f;103f))];
     `.qt.qpipe.job.reference_price.clock set .qt.qpipe.job.reference_price.at 10.25;
-    .qunit.assertThrows[.qpipe.job.reference_price.on_timer;::;"refprice: bad_ref: r1 found books of BTC on another clock*";"the refusal is still raised"];
+    .qpipe.job.reference_price.on_timer[];
     p:.qt.qpipe.job.reference_price.published[];
-    .qunit.assertEquals[(distinct p`definition;p`source_time);(enlist `good_ref;.qt.qpipe.job.reference_price.at 1 3);"and the definition after it is produced"]};
+    .qunit.assertEquals[(distinct p`definition;p`source_time);(enlist `good_ref;.qt.qpipe.job.reference_price.at 1 3);"the definition between them is produced"];
+    r:.qpipe.job.reference_price.refused;
+    .qunit.assertEquals[asc key r;`bad2_ref`bad_ref;"every refused definition is named"];
+    .qunit.assertTrue[all {0<count ss[x;"r1 found books of BTC on another clock"]} each value r;"with its refusal"];
+    .qpipe.job.reference_price.on_timer[];
+    .qunit.assertEquals[.qpipe.job.reference_price.refused;r;"and the same refusal is not new on the next tick"]};
 
 / A venue on the clock that goes quiet while another clock ticks is no refusal in a live definition: the clock has been seen.
 .qt.qpipe.job.reference_price.test_a_quiet_clock_after_a_book_on_it_is_not_refused_live:{[t]

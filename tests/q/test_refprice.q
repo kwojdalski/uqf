@@ -578,6 +578,12 @@
         halves:(.qt.qetl.refprice.over[`quiet;b;s;at 30]),.qt.qetl.refprice.over[`quiet;b;at 30;at 90];
         .qunit.assertEquals[halves;whole;"the same rows as one window, for ",msg];
         .qunit.assertEquals[count .qt.qetl.refprice.over[`quiet;b;at 30;at 90];0 + count select from whole where source_time>=at 30;"and none made up where the clock is quiet: ",msg]}[s;at;b]'[msgs;defs];
+    / and before its first book on the clock is no refusal either: the clock is in the data, later
+    later:.qt.qetl.refprice.books ((`y;at 1;100f;102f);(`x;at 60;99f;101f));
+    later:update clock:`receipt from later where source_time<at 60;
+    .qetl.refprice.define[`quiet;`sym`rules!(`BTC;rule)];
+    .qunit.assertEquals[count .qt.qetl.refprice.over[`quiet;later;s;at 30];0;"a window before the clock's first book has no price, not a refusal"];
+    .qunit.assertEquals[(.qt.qetl.refprice.over[`quiet;later;s;at 90])`source_time;enlist at 60;"and the longer window prices from the first book"];
     .qetl.refprice.define[`never;`sym`rules!(`BTC;rule)];
     r:update clock:`receipt from .qt.qetl.refprice.books ((`x;s;100f;102f);(`x;at 1;101f;103f));
     .qunit.assertThrows[.qt.qetl.refprice.over[`never;r;s];at 5;"refprice: never: r1 found books of BTC on another clock but none on its clock venue*";"a clock that matched nothing is refused"]}

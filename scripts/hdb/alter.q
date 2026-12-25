@@ -751,34 +751,42 @@ undo_step_of:{[st]
 / -addcol writes the column's file and then lists it in .d: a run stopped between the two leaves a file .d does not name,
 / which dbmaint refuses to write over (EEXIST) and a delete of an unlisted column never finds. A resume, and an undo of
 / the partitions its journal names (and only those), clear it first; a new run still meets dbmaint's refusal, for a file that is not ours.
-/ -rename is the same shape: dbmaint hard-links the old column to the new name and only then rewrites .d, so a kill between the
-/ two leaves the new name beside the old, and an undo that reads .d alone calls the partition unchanged and leaves the link
-/ for the rerun to meet as EEXIST. Only a file that IS the old column's own (the same inode) counts as ours.
-/ A kill AFTER .d is written and before dbmaint deletes the old column leaves the reverse: .d lists the new name and the old
-/ column's files remain, links of the new ones - the partition reads as the target, and an undo's rename back would meet them as EEXIST.
+/ -rename is the same shape, both ways: dbmaint hard-links the old column to the new name, rewrites .d, and only then deletes the old
+/ one. Killed between the link and .d, the new name sits beside the old, .d listing the old; killed between .d and the delete, the old
+/ file remains, .d listing the new. In a partition this run's journal names, whichever of the two names .d does NOT list is ours: the
+/ plan refuses a run when the other name's file is there, so it is a leftover of this run - judged by .d, not by what links to what (a
+/ sym compaction or an ordinary write gives the files other inodes). It is only deleted while the listed column is sound (rename_sound).
 / @param d the table directory
-/ @return the files of the added (or renamed-to) column in it, when .d does not list the column; for a rename, the old column's when .d lists only the new
+/ @return the files of the added (or renamed-to) column in it, when .d does not list the column; for a rename, those of the name .d does not list
 stray_files:{[d]
     if[not has_d d; :`symbol$()];
     c:get in_dir[d;`.d];
-    if[op~`rename; :$[(target_col in c) and not new_value in c; rename_links[d;new_value;target_col];
-        (new_value in c) and not target_col in c; rename_links[d;target_col;new_value]; `symbol$()]];
+    if[op~`rename;
+        if[(target_col in c)=new_value in c; :`symbol$()];
+        other:$[target_col in c; new_value; target_col];
+        fs:other,`$string[other],/:("#";"##");
+        :fs where {[d;f] present in_dir[d;f]}[d] each fs];
     if[not op~`addcol; :`symbol$()];
     if[target_col in c; :`symbol$()];
     f:target_col,`$string[target_col],/:("#";"##");
     f where {[d;f] present in_dir[d;f]}[d] each f}
 
-/ The files under one column name that are hard links of the other's: the column, and its nested and symbol-domain companions.
+/ Whether the column .d lists, of a rename killed part way, is the sound copy: its file is there and holds as many rows as every other column
+/ of the partition (an append between the kill and the rerun writes the listed column), so a leftover under the other name is never the
+/ only copy of any row. Refused in the plan, before anything is deleted, rather than guessing which file holds them.
 / @param d the table directory
-/ @param to the name whose files are returned
-/ @param from the name they link to
-rename_links:{[d;to;from]
-    new:to,`$string[to],/:("#";"##");
-    old:from,`$string[from],/:("#";"##");
-    new where {[d;n;o] (present in_dir[d;n]) and (present in_dir[d;o]) and "0"~first first system "test ",shell_word[1_string in_dir[d;n]]," -ef ",shell_word[1_string in_dir[d;o]],"; echo $?"}[d]'[new;old]}
+rename_sound:{[d]
+    c:get in_dir[d;`.d];
+    listed:$[target_col in c; target_col; new_value];
+    if[not present in_dir[d;listed]; :0b];
+    n:{[d;c] count get in_dir[d;c]}[d] each c;
+    1=count distinct n}
 strayed:$[(op in `addcol`rename) and (undoing or resumed);
     {[c] c where 0<count each stray_files each c} holding where (part_sym each holding) in journal_parts;
     `symbol$()];
+if[(op~`rename) and count strayed;
+    unsound:strayed where not rename_sound each strayed;
+    if[count unsound; refuse "a file under the other name of ",string[target_col]," and ",string[new_value]," is left in ",(", " sv partition_of each unsound),", and the column .d lists does not hold as many rows as the others: which file holds the rows is not settled here - nothing was deleted. Repair the partition by hand"]];
 todo:$[undoing; holding where (mine and not states=`source) or holding in strayed; holding where (not states=`target) or holding in strayed];
 todo_states:states holding?todo;
 skipped_done:$[undoing; (); holding where states=`target];
@@ -1017,14 +1025,24 @@ problems:{[]
     bad where 0<count each bad}
 
 / A kill while dbmaint rewrites a column (-cast, -map, -attr) leaves its run directory in <root>/dbmaint.staging$, and `uqs data sym
-/ compact` refuses a root that holds one. This run holds the root's write lock, so no uqf writer is live; what is cleared is the
-/ run directories named at or after the journal's creation (a run id is its start time), whose partitions are this run's.
+/ compact` refuses a root that holds one. What is cleared is what this run wrote: under a run id at or after the journal's creation
+/ (an id is its start time), the table directory of a partition the journal names, holding only files of the column. Another table's, or
+/ a run's with other files in it, is left, and so is every directory that is not empty after.
 clear_staging:{[]
     ck:`$(journal`created) except ".:";
-    areas:{` sv x,`$"dbmaint.staging$"} each distinct {first ` vs first ` vs x} each holding;
-    {[ck;a] ids:key a; ids:ids where ck<=ids;
-        {[a;i] system "rm -rf ",shell_path ` sv a,i}[a] each ids;
-        if[0=count key a; system "rmdir ",shell_path[a]," 2>/dev/null; true"]}[ck] each areas;}
+    own:target_col,`$string[target_col],/:("#";"##");
+    ps:holding where (part_sym each holding) in journal_parts;
+    g:group {` sv (first ` vs first ` vs x),`$"dbmaint.staging$"} each ps;
+    {[ck;own;ps;a;ix]
+        ids:key a;
+        ids:ids where ck<=ids;
+        {[a;own;ds;i]
+            {[a;own;i;d]
+                p:` sv a,i,(part_sym d),tbl;
+                if[(present p) and all (key p) in own; system "rm -rf ",shell_path p];
+                system "rmdir ",shell_path[` sv a,i,part_sym d]," 2>/dev/null; true"}[a;own;i] each ds;
+            system "rmdir ",shell_path[` sv a,i]," 2>/dev/null; true"}[a;own;ps ix] each ids;
+        system "rmdir ",shell_path[a]," 2>/dev/null; true"}[ck;own;ps]'[key g;value g];}
 if[op in `cast`map`attr; clear_staging[]];
 
 found:problems[];

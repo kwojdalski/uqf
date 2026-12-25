@@ -10,41 +10,62 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from uqs.attach import config
 from uqs.attach.config import AttachmentError
 from uqs.attach.manifest import CREATED, DONE, Manifest, Op
 from uqs.attach.sort_pending import SORT_OPS
 
 
-def heir_of(name: str, path: str, table: str, state_dir: Path | None) -> tuple[Manifest, Op] | None:
-    """The first other attachment with a settled use of the rows for `table` in `path`: it
-    takes them over when `name` detaches, so a detach is never refused for rows the user
-    holds the plant's tables against (each blocking the other for good)."""
-    from uqs.attach import config
+def _settled(om: Manifest, path: str, table: str) -> Op | None:
+    """`om`'s settled use of the rows for `table` in `path`, when it is still attached."""
+    if om.state in ("rolled_back", "detached"):
+        return None
+    return next(
+        (
+            o
+            for o in om.operations
+            if o.op in SORT_OPS and (o.process, o.table, o.status) == (path, table, DONE)
+        ),
+        None,
+    )
 
+
+def heirs(name: str, path: str, table: str, state_dir: Path | None) -> list[str]:
+    """The other attachments with a settled use of the rows for `table` in `path`."""
+    out = []
     for other in config.names(state_dir):
         if other == name or not Manifest.exists(other, state_dir):
             continue
         try:
-            om = Manifest.load(other, state_dir)
+            if _settled(Manifest.load(other, state_dir), path, table):
+                out.append(other)
         except AttachmentError:
-            continue  # `_needed_elsewhere` names it as its own blocker
-        if om.state in ("rolled_back", "detached"):
-            continue
-        for o in om.operations:
-            if o.op in SORT_OPS and (o.process, o.table, o.status) == (path, table, DONE):
-                return om, o
+            continue  # `sorting._needed_elsewhere` names it as its own blocker
+    return out
+
+
+def hand_over(name: str, op: Op, state_dir: Path | None) -> str | None:
+    """Pass the ownership of `op`'s rows to the first heir that still uses them once its own lock
+    is held (its state and the use are read again there): its record becomes the creator's, with
+    the creator's post, so its own detach removes them when it is the last. The heir's name;
+    None when nobody uses the rows. Raises when users exist but none can take them now."""
+    users, busy = heirs(name, op.process, op.table, state_dir), []
+    for other in users:
+        try:
+            with config.locked(other, state_dir):
+                om = Manifest.load(other, state_dir)
+                o = _settled(om, op.process, op.table)
+                if o is None:
+                    continue
+                o.ownership, o.post = CREATED, dict(op.post)
+                o.note = "the creator detached: its rows are this attachment's to remove"
+                om.save()
+                return other
+        except AttachmentError as exc:
+            busy.append(f"{other}: {exc}")
+    if busy:
+        raise AttachmentError(
+            f"the sort.csv rows for {op.table} in {op.process} are in use by another attachment "
+            f"that cannot take them now ({'; '.join(busy)}): detach again"
+        )
     return None
-
-
-def hand_over(op: Op, heir: tuple[Manifest, Op], state_dir: Path | None) -> None:
-    """Pass the ownership of `op`'s rows to the heir: its record becomes the creator's, with
-    the creator's post, so its own detach removes them when it is the last."""
-    from uqs.attach import config
-
-    om, o = heir
-    with config.locked(om.attachment, state_dir):
-        om = Manifest.load(om.attachment, state_dir)
-        o = om.find(o.op, o.process, o.table) or o
-        o.ownership, o.post = CREATED, dict(op.post)
-        o.note = "the creator detached: its rows are this attachment's to remove"
-        om.save()

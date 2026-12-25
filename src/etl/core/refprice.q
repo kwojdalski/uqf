@@ -348,8 +348,8 @@
 / A reader over a bounded buffer of books: the live job's, and the one a test builds. The buffer is arranged (mapped_books.q) and
 / carries sym, source, source_time, bid, ask and clock, and every column a variant of the definition declares.
 / @param buffer the arranged books
-/ @return a dictionary of three functions: events (syms; venues; clock; from; to), windows (spec; syms; times) and variants (names; max_age; syms; times; clock) - a clock the null symbol for books on any clock, and a window spec carrying its own
-/ @eg key .qetl.refprice.memory .qetl.mapped.arrange[`sym`venue`source_time;0#([] sym:`symbol$(); venue:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$())]  ->  `events`windows`variants
+/ @return a dictionary of four functions: events (syms; venues; clock; from; to), windows (spec; syms; times), variants (names; max_age; syms; times; clock) and last_on_clock (sym; clock), the time of the instrument's last book on the clock anywhere in the data, null for none - a clock the null symbol for books on any clock, and a window spec carrying its own
+/ @eg key .qetl.refprice.memory .qetl.mapped.arrange[`sym`venue`source_time;0#([] sym:`symbol$(); venue:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$())]  ->  `events`windows`variants`last_on_clock
 .qetl.refprice.memory:{[buffer]
     o:.qetl.mapped.market_order[];
     ev:{[o;buffer;syms;venues;clock;f;t] .qetl.mapped.win.events`order`parts`syms`venues`clock`from`to!(o;enlist buffer;syms;venues;clock;f;t)}[o;buffer];
@@ -359,7 +359,10 @@
     id:.qetl.refprice.readers+:1;
     va:{[id;buffer;names;max_age;syms;times;clock]
         .qetl.variant.live_with[.qetl.refprice.slice_of[id];names;buffer;max_age;syms;times;(count syms)#clock]}[id;buffer];
-    `events`windows`variants!(ev;wi;va)}
+    lc:{[o;buffer;sym;clock]
+        e:.qetl.mapped.win.events`order`parts`syms`venues`clock`from`to!(o;enlist buffer;enlist sym;`all;clock;2000.01.01D;2099.12.31D);
+        $[count e; max e last o; 0Np]}[o;buffer];
+    `events`windows`variants`last_on_clock!(ev;wi;va;lc)}
 
 / Private: how many memory readers were made, to tell one reader's remembered slice from another's.
 / @private
@@ -378,12 +381,33 @@
         if[not id=first .qetl.refprice.slice_cache; .qetl.refprice.slice_cache:(id;.qetl.variant.slice buffer)];
         last .qetl.refprice.slice_cache}[id]}
 
+/ Private: the time of an instrument's last book on a clock over the HDB: the dates newest first, the first with one is read. The partition
+/ values, not a date-only select, name the dates (that select reads every date's column). Null for none.
+/ @param o the market order
+/ @param h a handle, or the HDB's directory (as .qetl.refprice.hdb)
+/ @param sym the instrument
+/ @param clock the clock
+/ @private
+.qetl.refprice.last_on_clock_at:{[o;h;sym;clock]
+    a:`order`sym`clock!(o;sym;clock);
+    .qetl.source.mapped_call[h;{[a]
+        o:.qetl.mapped.order_of a`order;
+        ds:desc $[()~.qetl.mapped.store; $[count .Q.PV; .Q.PV; .qetl.mapped.dates[2000.01.01;2999.12.31]]; .qetl.mapped.dates[2000.01.01;2999.12.31]];
+        i:0; r:0Np;
+        while[(i<count ds) and null r;
+            ps:.qetl.mapped.win.market_parts[o;ds i;ds i];
+            if[count .qetl.mapped.win.pairs[o;ps;enlist a`sym;`all;a`clock];
+                e:.qetl.mapped.win.events`order`parts`syms`venues`clock`from`to!(a`order;ps;enlist a`sym;`all;a`clock;2000.01.01D;2099.12.31D);
+                r:max e last o];
+            i+:1];
+        r};enlist a]}
+
 / A reader over the partitions of market_data mapped in the process behind a handle - the HDB, over IPC - or in this one, given
 / the HDB's directory (.qetl.source.hdb_call, #3488): the primitives of mapped_books.q and mapped_windows.q run where the market
 / is mapped, and what comes back is the instants' and the venues' prices, never the rows.
 / @param h a handle to the process that maps market_data (a function, for a process that maps it itself), or the HDB's directory
 / @return a dictionary of three functions, as memory returns
-/ @eg key .qetl.refprice.hdb {value x}  ->  `events`windows`variants
+/ @eg key .qetl.refprice.hdb {value x}  ->  `events`windows`variants`last_on_clock
 .qetl.refprice.hdb:{[h]
     o:.qetl.mapped.market_order[];
     sk:.qetl.refprice.skew;
@@ -397,7 +421,8 @@
         probes:distinct ([] sym:syms; time:times);
         r:.qetl.variant.read[h;probes;(min times)-max_age;sk;names;max_age];
         .qetl.variant.evaluate[names;r`slice;max_age;syms;times;(count syms)#clock]}[h;sk];
-    `events`windows`variants!(ev;wi;va)}
+    lc:.qetl.refprice.last_on_clock_at[o;h];
+    `events`windows`variants`last_on_clock!(ev;wi;va;lc)}
 
 / The columns a live buffer must carry for a definition: market_data's order, the flat top and clock, and what the definition's
 / variants (fallbacks included) declare they read or match on.
@@ -417,20 +442,26 @@
 / @private
 .qetl.refprice.nulls:{[n] ([] bid:n#0n; ask:n#0n; mid:n#0n)}
 
-/ Private: whether the definition's instrument has had a book on the definition's clock before an instant, in all the reader holds -
-/ a live reader also says whether it has seen one since it started (`clocked`). A venue on the clock that is only quiet in a window is
-/ not a clock that matches nothing.
+/ Private: the instrument|clock pairs already warned about: a quiet clock is said once a process.
 / @private
-.qetl.refprice.seen:{[d;reader;to_t]
-    if[$[`clocked in key reader; reader`clocked; 0b]; :1b];
-    $[to_t>2000.01.01D; 0<count (reader[`events][enlist d`sym;`all;d`clock;2000.01.01D;to_t])`source_time; 0b]}
+.qetl.refprice.warned:`symbol$()
 
-/ Private: refuse books of the instrument that are all on another clock than the definition's - when none of its books before `to_t`
-/ was ever on the clock: where the clock only went quiet for the window, the window has no price, as every other quiet window.
+/ Private: refuse books of the instrument that are all on another clock than the definition's - when the instrument has no book on the
+/ clock anywhere in the data the reader holds, before or after the range (a clock that matches nothing). Where it has, the clock is only
+/ quiet for the range: it has no price there, as any quiet window, and the range gives what that stretch of a longer one gives. That is
+/ said once a process, with the last book on the clock. A live reader also says whether it has seen a book on the clock (`clocked`).
 / @private
-.qetl.refprice.off_clock:{[d;r;reader;to_t]
-    if[.qetl.refprice.seen[d;reader;to_t]; :()];
-    .qetl.refprice.refuse[d`name;string[r`rule_id]," found books of ",string[d`sym]," on another clock but none on its clock ",string[d`clock],": a definition reads one clock - declare the books' clock in the spec (`clock), or name venues that are on it"]}
+.qetl.refprice.off_clock:{[d;r;reader]
+    last_t:reader[`last_on_clock][d`sym;d`clock];
+    clocked:$[`clocked in key reader; reader`clocked; 0b];
+    if[null[last_t] and not clocked;
+        .qetl.refprice.refuse[d`name;string[r`rule_id]," found books of ",string[d`sym]," on another clock but none on its clock ",string[d`clock],": a definition reads one clock - declare the books' clock in the spec (`clock), or name venues that are on it"]];
+    k:`$string[d`sym],"|",string d`clock;
+    if[not k in .qetl.refprice.warned;
+        .qetl.refprice.warned,:enlist k;
+        .qetl.log.ch.warn[`transform;"no price: only books on another clock - a clock that went quiet, or changed for good";
+            `definition`sym`clock`last_book_on_clock!(d`name;d`sym;d`clock;$[null last_t; "none in the data held"; string last_t])]];
+    }
 
 / Private: the price under a window method, over some venues, from books on the definition's clock. Where no venue gives a price,
 / the window is read again on any clock, and a price there is refused rather than returned as null.
@@ -440,7 +471,7 @@
     spec:`method`window`tau`stale`venues`clock!(r`method;r`window;r`tau;r`stale;venues;d`clock);
     w:reader[`windows][spec;syms;times];
     if[0=count w;
-        if[n and count reader[`windows][@[spec;`clock;:;`];syms;times]; .qetl.refprice.off_clock[d;r;reader;1+max times]];
+        if[n and count reader[`windows][@[spec;`clock;:;`];syms;times]; .qetl.refprice.off_clock[d;r;reader]];
         :.qetl.refprice.nulls n];
     comb:.qetl.reference.combines r`combine;
     sides:comb[w`tid;([] bid:w`bid; ask:w`ask);n];
@@ -454,7 +485,7 @@
     v:.qetl.refprice.variant_name[d`name;r`rule_id;fallback];
     a:(reader[`variants][enlist v;r`stale;syms;times;d`clock]) v;
     p:a`same;
-    if[(all null p`mid) and any not null (a`any)`mid; .qetl.refprice.off_clock[d;r;reader;1+max times]];
+    if[(all null p`mid) and any not null (a`any)`mid; .qetl.refprice.off_clock[d;r;reader]];
     p}
 
 / The price of a rule at instants: the method's, over the rule's venues; where that is null and the rule declares a fallback,
@@ -490,7 +521,7 @@
     ev:{[d;reader;f;t;v;clock] asc distinct (reader[`events][enlist d`sym;v;clock;f;t])`source_time}[d;reader;from_t;to_t];
     v:$[`all~r`venues; `all; distinct (r`venues),r`fallback];
     if[0=count ev[v;d`clock];
-        if[count ev[v;`]; .qetl.refprice.off_clock[d;r;reader;to_t]];
+        if[count ev[v;`]; .qetl.refprice.off_clock[d;r;reader]];
         :`timestamp$()];
     if[(`all~r`venues) or 0=count r`fallback; :ev[v;d`clock]];
     own:ev[r`venues;d`clock];

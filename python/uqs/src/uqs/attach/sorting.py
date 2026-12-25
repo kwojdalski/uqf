@@ -65,7 +65,7 @@ from uqs.attach.sort_file import (
     remove,
     sha,
 )
-from uqs.attach.sort_handover import hand_over, heir_of
+from uqs.attach.sort_handover import hand_over, heirs
 from uqs.attach.sort_pending import (
     SORT_OPS,
     UNKNOWN,
@@ -305,8 +305,8 @@ def blockers(
                 for p in removal_problems(op.post, op.table)
             ]
             users, unread = _needed_elsewhere(att.name, op.process, op.table, state_dir)
-            if heir_of(att.name, op.process, op.table, state_dir) is not None:
-                users = []  # revert hands the rows to one of them
+            if given := heirs(att.name, op.process, op.table, state_dir):
+                users = [u for u in users if u not in given]  # revert hands the rows to one of them
             for user in users:
                 out.append(
                     (
@@ -357,16 +357,10 @@ def revert(
     live rules match the file - only then is `op` reverted. Rows another attachment uses
     are not removed: they pass to it, and it removes them when it is the last."""
     steps: list[tuple[str, str, str, str, str]] = []
-    if not op.post.get("removed") and (
-        heir := heir_of(m.attachment, op.process, op.table, state_dir)
-    ):
-        hand_over(op, heir, state_dir)
-        m.finish(
-            op,
-            RETAINED,
-            note=f"rows kept: attachment {heir[0].attachment} uses them and owns them now",
-        )
-        return [("sort_rows", op.process, op.table, "handed over", heir[0].attachment)]
+    taken = None if op.post.get("removed") else hand_over(m.attachment, op, state_dir)
+    if taken:
+        m.finish(op, RETAINED, note=f"rows kept: attachment {taken} uses them and owns them now")
+        return [("sort_rows", op.process, op.table, "handed over", taken)]
     if not op.post.get("removed"):
         # journaled first: a retry after a kill between the file and the record finds
         # its own work (sort_file.remove), not rows an operator took out

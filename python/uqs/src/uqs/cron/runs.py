@@ -106,8 +106,9 @@ def _record(
     e: Entry, started: datetime, finished: datetime, args: list[str], code: int, root: Path | None
 ) -> None:
     """Append one run's outcome to the entry's outcomes file, unless the entry was removed
-    meanwhile: its outcomes went with it, and an entry added later under the name must
-    not inherit this one's. Under the entries lock, as `drop` is."""
+    meanwhile, or removed and added again on another schedule: its outcomes went with it, and one
+    added later under the name must not inherit this one's. Under the entries lock, as `drop`
+    is; where that is held past its wait, the outcome is dropped and logged, never the exit code."""
     record = {
         "entry": e.name,
         "started": started.isoformat(),
@@ -116,14 +117,20 @@ def _record(
         "exit_code": code,
     }
     outcomes = entries.outcomes_path(e.name, root)
-    with entries.locked(root):
-        try:
-            if e.name not in entries.names(root):
-                return
-        except UqsError:  # an unreadable file cannot say it was removed: record
-            pass
-        retention.rotate(outcomes)
-        state.append_lines(outcomes, [json.dumps(record)])
+    try:
+        with entries.locked(root):
+            try:
+                now = entries.load(root, only=e.name).get(e.name)
+                # a preset runs resolved (run, runtime differ): its schedule identifies it
+                if now is None or (now.cron, now.tz) != (e.cron, e.tz):
+                    return
+            except UqsError:  # an unreadable file cannot say it was removed: record
+                pass
+            retention.rotate(outcomes)
+            state.append_lines(outcomes, [json.dumps(record)])
+    except state.StateBusy as exc:  # the run's own exit code is not lost to a held lock
+        with entries.log_path(e.name, root).open("a") as out:
+            out.write(f"uqs cron run {e.name}: outcome not recorded: {exc}\n")
 
 
 def refused(e: Entry, message: str, root: Path | None = None) -> int:
