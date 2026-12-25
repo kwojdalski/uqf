@@ -124,8 +124,13 @@
         schema,'((.qetl.kafka.coordinates,.qetl.kafka.row_index,.qetl.kafka.receipt) inter cols pub)#0#pub;
         schema];
     s:(cols[s] except mi)#s;
-    / the destination's own column order, for the columns the declaration has: the framework projects to it
-    $[mi in cols schema; (cols[pub] inter cols s)#s; (cols[s] except (.qetl.verify.destination dataset)`generated)#s]}
+    if[not mi in cols schema; :(cols[s] except (.qetl.verify.destination dataset)`generated)#s];
+    / a mapping's columns sit in the destination's slots, in the order the mapping gives them (a reorder is reported), and
+    / one the destination does not take follows them (an extra is reported); the framework's own projection is not applied
+    o:cols pub;
+    pay:cols[schema] except mi;
+    o:@[o;where o in pay;:;pay inter o];
+    ((o where o in cols s),pay except o)#s}
 
 / The destination a dataset lands in: the plant's table of that name.
 / @param dataset the dataset, a symbol

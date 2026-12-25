@@ -149,10 +149,11 @@
     r2:.[pass;(ns;spec);{[e] (`failed;e)}];
     .qetl.io.use_default saved;
     setenv[`UQF_FIXTURE_WRITES;fx];
-    held:count select from .qetl.coverage.ledger[] where superseded_at=.qetl.coverage.still_current;
+    / a run whose init threw made no ledger: say nothing of it here, the run's own error is reported
+    held:$[`etl_coverage in tables `.; count select from .qetl.coverage.ledger[] where superseded_at=.qetl.coverage.still_current; 0];
     / the tables the trial made (the ledger, the memory manager's copy of the dataset) are this check's own state: leave none, or the
     / next worker's check is refused as a live process, or finds the last one's rows and schema
-    ![`.;();0b;(tables `.) except had];  / not a query: drops this trial's own tables
+    .qetl.verify.drop_tables (tables `.) except had;
     (r1;r2;held;1b)}
 
 / Coverage recording: a real run over the range, in a sandbox status directory, covers

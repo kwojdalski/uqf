@@ -158,3 +158,12 @@
     b:.qetl.verify.check_coverage[`demo_deals_backfill;.qt.qetl.verify.behaviour.from;.qt.qetl.verify.behaviour.to;3];
     .qunit.assertEquals[(a`status;b`status);`PASS`PASS;"both runs report"];
     .qunit.assertEquals[tables `.;before;"the trial leaves no table of its own"]};
+
+/ A run whose init throws makes no ledger; counting its rows threw 'etl_coverage over the real error.
+.qt.qetl.verify.behaviour.test_a_workers_init_error_is_reported_not_the_missing_ledger:{[t]
+    orig:(.qetl.source.def `demo_deals)`fixture;
+    .qt.support.set_field[`.qetl.source.sources;`demo_deals;`fixture;{[] '"fixture boom"}];
+    r:.qetl.verify.check_coverage[`demo_deals_backfill;.qt.qetl.verify.behaviour.from;.qt.qetl.verify.behaviour.to;3];
+    .qt.support.set_field[`.qetl.source.sources;`demo_deals;`fixture;orig];
+    .qunit.assertEquals[r`status;`UNVERIFIED;"no verdict"];
+    .qunit.assertTrue[(r`reason) like "*fixture boom*";"and it names what threw"]};

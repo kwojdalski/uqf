@@ -33,6 +33,15 @@
 .qetl.verify.behaviour_row:{[name;mode;producer;status;reason;evidence]
     ([] behaviour:enlist name; mode:enlist mode; producer:enlist producer; status:enlist status; reason:enlist reason; evidence:enlist evidence)}
 
+/ Delete the named tables from the root namespace; nothing at all for none.
+/ An empty list would make the functional delete drop the whole root namespace.
+/ @param names the tables to delete, a symbol list
+/ @return the names
+/ @private
+.qetl.verify.drop_tables:{[names]
+    if[count names; ![`.;();0b;names]];  / not a query: drops a check's own tables
+    names}
+
 / Run a function with UQF_STATUS_DIR pointing at a fresh directory, and remove it after.
 / Not guarded: callers that must refuse a live process (in_sandbox) say so themselves.
 / @param f the function

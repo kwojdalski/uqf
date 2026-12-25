@@ -140,6 +140,17 @@
     .qunit.assertEquals[exec column from f ![d;();0b;enlist `price];enlist `price;"a missing payload column is found"];
     .qunit.assertEquals[exec column from f update bogus:1f from d;enlist `bogus;"an extra column is found"]};
 
+/ The projection the helper once applied hid what a decoder's own declaration got wrong: an extra column was dropped, and a
+/ payload column out of order was put back in the destination's.
+.qt.qetl.verify.schema.test_a_decoders_own_extra_or_reordered_column_is_reported:{[t]
+    sd:{[s] .qetl.verify.stream_declared[`order_events;enlist[`outputs]!enlist enlist `order_events;s]};
+    f:{[d] .qetl.verify.schema_findings[`p;`order_events;d;`declared]};
+    base:.qetl.transform.output_schema `dropcopy_fix_map;
+    .qunit.assertEquals[count f sd base;0;"as declared, it fits"];
+    .qunit.assertEquals[exec column from f sd update bogus:1f from base;enlist `bogus;"an extra column is reported"];
+    swapped:(`message_index`sending_time`source_time,(cols base) except `message_index`source_time`sending_time)#base;
+    .qunit.assertEquals[exec column from f sd swapped;`source_time`sending_time;"two payload columns out of order are reported"]};
+
 .qt.qetl.verify.schema.test_a_jobs_declared_transform_describes_its_first_output_only:{[t]
     p:{[ds] first exec declared from .qetl.verify.producers[ds] where producer=`order_lifecycle} each `order_lifecycle`order_open;
     .qunit.assertEquals[(cols p 0) inter `time`final_status;enlist `final_status;"the stamped time is not declared of a stream"];
