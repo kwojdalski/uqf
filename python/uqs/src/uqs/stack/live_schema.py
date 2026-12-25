@@ -151,10 +151,16 @@ def memory_findings(
 
 def declared_columns(found: dict, table: str) -> list[tuple[str, str]]:
     """The (name, type letter) columns plant_tables.q declares for `table`, from the exporter's
-    document."""
+    document. A nested column is " " in an empty table: its element type letter (upper case, "F"
+    for a list of floats) is the document's `nested` entry, and what every padder needs - a column
+    sent as " " is padded with strings. One the document gives no element type stays " "."""
     for t in found["tables"]:
         if t["name"] == table:
-            return [(c["name"], c["type"]) for c in t["columns"]]
+            nested = t.get("nested", {})
+            return [
+                (c["name"], nested.get(c["name"], c["type"]) if c["type"] == " " else c["type"])
+                for c in t["columns"]
+            ]
     raise UqsError(f"{table!r} is not a table plant_tables.q declares")
 
 

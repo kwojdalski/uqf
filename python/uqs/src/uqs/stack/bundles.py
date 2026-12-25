@@ -259,9 +259,10 @@ def install(p: Plan, root: Path, runtime: str | None = None) -> dict:
 def _install(p: Plan, root: Path, runtime: str | None) -> dict:
     ledger = read_ledger(root)
     previous = ledger.get(p.bundle.name, {})
+    # Overrides first: they are the one addition that can still conflict (with
+    # another bundle's row), and a refusal comes before the claim writes anything.
+    override_files.check_bundle(root, p.overrides, previous.get("overrides", []), p.bundle.name)
     _claim(ledger, p, root)
-    # Overrides first: they are the one addition that can still conflict
-    # with what an operator set since, and nothing else is written yet.
     override_files.merge_bundle(root, p.overrides, previous.get("overrides", []), p.bundle.name)
     for item in p.jobs:
         stack_install.install(item, Mode.COPY, overwrite=item.status is Status.CONFLICT)
