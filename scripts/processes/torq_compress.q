@@ -63,6 +63,30 @@
 / @private
 .qtorq.compress.is_compressed:{[f] 0<count -21!f}
 
+/ Private: would .cmp destroy this uncompressed column? It renames the compressed file over the original and then moves
+/ the hash file (col#), but only for a mapped nested column of type 77h (.cmp.hashfilecheck). KDB-X writes no other;
+/ the plain ones PeachQ writes of one simple type - strings, float ladders - are 77h plus that type, on either q. There
+/ the new file was left beside the old hash file, and nothing reads the pair. A flat column is swapped whole, whatever
+/ hash file an earlier nested one of its name left behind.
+/ @private
+.qtorq.compress.strands:{[f] $[()~key `$string[f],"#"; 0b; @[{[f] type get f};f;77h] within 78 97h]}
+
+/ Private: a plan's rows, each with what is to be done to its file: compress, decompress, or skip where it is in its
+/ target state already or .cmp would destroy it (strands).
+/ @private
+.qtorq.compress.with_action:{[p]
+    p:update action:?[calgo=0; ?[compressed;`decompress;`skip]; ?[compressed;`skip;`compress]] from p;
+    / files first: a hash file is looked for, and a type read, only where a file is to be compressed
+    bad:f where .qtorq.compress.strands each f:exec fullpath from p where action=`compress;
+    update action:`skip from p where fullpath in bad}
+
+/ The rows of a plan left uncompressed although the config compresses them, because .cmp would destroy the
+/ column: a nested one of one simple type that PeachQ wrote. `uqs data compress --offline` does such a column.
+/ @param p rows of a plan (.qtorq.compress.plan)
+/ @return those rows
+/ @eg count .qtorq.compress.kept ([] action:`skip`compress; calgo:2 2i; compressed:10b)  ->  0
+.qtorq.compress.kept:{[p] select from p where action=`skip, calgo>0, not compressed}
+
 / What TorQ's age-based config would do to every file under an HDB, as data. Reads
 / directory listings and file headers and writes nothing (.cmp.showcomp's own
 / side effect is loading the csv into .cmp.compressioncsv).
@@ -71,7 +95,8 @@
 / @param maxage the oldest partition to consider, in days (0W for all)
 / @return table fullpath, table, partition, column, age, calgo, cblocksize, clevel,
 /   compressage, currentsize (all from .cmp.showcomp), plus compressed (the file's state
-/   now) and action: compress, decompress, or skip where it is already in the target state
+/   now) and action: compress, decompress, or skip where it is already in the target state,
+/   or (.qtorq.compress.kept) where .cmp would destroy the column
 / @throws error when .cmp is not loaded, or its checkcsv refuses the config
 / @eg .qtorq.compress.plan[`:/data/hdb;`:/data/config/compressionconfig.csv;365]
 .qtorq.compress.plan:{[hdb;conf;maxage]
@@ -82,7 +107,7 @@
     / given with its two columns typed.
     if[0=count t; :update compressed:`boolean$(), action:`symbol$() from t];
     t:update compressed:.qtorq.compress.is_compressed each fullpath from t;
-    update action:?[calgo=0; ?[compressed;`decompress;`skip]; ?[compressed;`skip;`compress]] from t}
+    .qtorq.compress.with_action t}
 
 / Private: the hash files (col#, col##) a column has, as a list of file symbols.
 / @private
@@ -133,7 +158,7 @@
     out:{[t] select fullpath, table, partition, column, action from t};
     if[0=count p; :update bytes_before:`long$(), bytes_after:`long$() from out update action:`symbol$() from p];
     p:update compressed:.qtorq.compress.is_compressed each fullpath from p;
-    p:update action:?[calgo=0; ?[compressed;`decompress;`skip]; ?[compressed;`skip;`compress]] from p;
+    p:.qtorq.compress.with_action p;
     todo:select from p where action<>`skip;
     if[0=count todo; :update bytes_before:`long$(), bytes_after:`long$() from out todo];
     hashes:(todo`fullpath)!.qtorq.compress.digests each todo`fullpath;

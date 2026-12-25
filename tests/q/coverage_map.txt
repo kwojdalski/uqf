@@ -69,11 +69,14 @@ scripts/processes/torq_compress.q	.qtorq.compress.file_state	test_torq_compress.
 scripts/processes/torq_compress.q	.qtorq.compress.files	test_torq_compress.q
 scripts/processes/torq_compress.q	.qtorq.compress.is_compressed	test_compression_write.q,test_torq_compress.q,test_torq_compress_survey.q
 scripts/processes/torq_compress.q	.qtorq.compress.judge	test_torq_compress.q
+scripts/processes/torq_compress.q	.qtorq.compress.kept	test_torq_compress.q,test_torq_compress_survey.q
 scripts/processes/torq_compress.q	.qtorq.compress.plan	test_compression_write.q,test_torq_compress.q,test_torq_compress_survey.q
 scripts/processes/torq_compress.q	.qtorq.compress.report	test_torq_compress.q
 scripts/processes/torq_compress.q	.qtorq.compress.require_cmp	test_compression_write.q,test_torq_compress.q,test_torq_compress_survey.q
 scripts/processes/torq_compress.q	.qtorq.compress.run	test_torq_compress.q
 scripts/processes/torq_compress.q	.qtorq.compress.sort_rows	test_torq_compress.q
+scripts/processes/torq_compress.q	.qtorq.compress.strands	test_torq_compress.q,test_torq_compress_survey.q
+scripts/processes/torq_compress.q	.qtorq.compress.with_action	test_torq_compress.q,test_torq_compress_survey.q
 scripts/processes/torq_compress_survey.q	.qtorq.compress.apply_held	test_torq_compress_survey.q
 scripts/processes/torq_compress_survey.q	.qtorq.compress.apply_partition	test_torq_compress_survey.q
 scripts/processes/torq_compress_survey.q	.qtorq.compress.check_change	test_torq_compress_survey.q
