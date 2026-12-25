@@ -188,7 +188,8 @@ class UploadTooLarge(FrontendError):
 
 
 class UploadIncomplete(FrontendError):
-    """The bytes did not arrive whole; the helper published nothing."""
+    """The bytes did not arrive whole - at the helper, or from a client that
+    went away; nothing was published."""
 
     status_code = 502
 
