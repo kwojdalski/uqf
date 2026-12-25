@@ -64,3 +64,23 @@ def test_a_nested_column_the_plant_holds_rows_for_is_the_blank_the_declaration_e
     live = Plant(types=("p", "s", "J"))
     p = _plan(DECL + [("note", " "), ("venue", "s")], live)
     assert p.refusals == [] and p.added == [("venue", "s")]
+
+
+def test_a_nested_column_is_declared_with_its_element_type():
+    """plant_tables.q exports a nested column as " " and its element type in `nested`; sent as " "
+    every padder fills the earlier rows with strings, not float lists. One with no element type
+    declared stays " "."""
+    found = {
+        "tables": [
+            {
+                "name": "book",
+                "columns": [
+                    {"name": "time", "type": "p"},
+                    {"name": "bids", "type": " "},
+                    {"name": "note", "type": " "},
+                ],
+                "nested": {"bids": "F"},
+            }
+        ]
+    }
+    assert ls.declared_columns(found, "book") == [("time", "p"), ("bids", "F"), ("note", " ")]
