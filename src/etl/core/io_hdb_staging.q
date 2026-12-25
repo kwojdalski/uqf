@@ -223,6 +223,28 @@
           `table`restored!(target;restored);{[e] (::)}]];
     restored}
 
+/ Private: is this date's table only in the staging area's `old` - a swap between its two renames, live or killed?
+/ @private
+.qetl.io.parked:{[root;d;t] $[()~key hsym `$.qetl.io.part_path[root;d;t]; not ()~key hsym `$.qetl.io.staged[root;`old;d;t]; 0b]}
+
+/ Private: holds_hdb, once no swap of the table is under way: a date missing from the live path may be parked in
+/ staging, and a resent batch judged gone was then appended to the partition the write restored first.
+/ .
+/ A date found missing is judged again under the table's claim. A live writer's swap has ended by then, so what is
+/ still parked is a dead writer's: it is put back, and queued for the next finish, which that writer did not reach.
+/ A date whose replacement landed is not parked, and keeps it. A date all of whose rows are live takes no claim.
+/ @return holds_hdb's booleans
+/ @private
+.qetl.io.holds_restored:{[root;partition_column;target;batch]
+    h:.qetl.io.holds_hdb[root;partition_column;target;batch];
+    / an open stream of this process owns the table's staging, and put its own date right when it opened
+    if[(all h) or .qetl.io.stream_covers[root;`$string[target],"/*"]; :h];
+    .qetl.io.claimed[root;`$string[target],"/*";{[root;partition_column;target;batch]
+        tc:$[.qetl.plant.time_column in cols batch; .qetl.plant.time_column; partition_column];
+        ds:distinct .qetl.io.days_of[root;batch tc];
+        {[root;target;d] .qetl.io.restore_retired_day[root;target;d]; `.qetl.io.touched upsert (root;d;target)}[root;target] each ds where .qetl.io.parked[root;;target] each ds;
+        .qetl.io.holds_hdb[root;partition_column;target;batch]};(root;partition_column;target;batch)]}
+
 / Private: restore_retired for every table under the staging area's `old`,
 / not only the caller's. Only under the root's lock, where anything left there
 / was left by a writer that died, and only before a .Q.chk (#2866).

@@ -417,6 +417,19 @@
         ([] c:`date`time`sym`px; t:"dpsf");
         "the columns and types come from the .d file and one decoded row"]};
 
+/ a finish killed between its two renames: read as a date with no table, its rows left the window with no word
+.qt.qetl.source.local.test_a_date_parked_in_staging_is_refused_not_read_as_empty:{[t]
+    r:.qt.qetl.source.local.root; s:.qetl.io.staging r;
+    system "rm -rf ",s; system "mkdir -p ",s,"/old/2026.09.17";
+    system "mv ",.qt.qetl.source.local.dir[],"/2026.09.17/trades ",s,"/old/2026.09.17/trades";
+    whole:.[.qetl.source.local_read;(r;`trades;2026.09.17D00:00;2026.09.19D00:00);{[e] e}];
+    other:count .qetl.source.local_read[r;`trades;2026.09.18D00:00;2026.09.19D00:00];
+    has:@[.qetl.source.local_has[r;`quotes;];`date`dir!(2026.09.18;` sv r,`2026.09.18);{[e] e}];
+    system "rm -rf ",s;
+    .qunit.assertEquals[whole like "local: trades on 2026.09.17 is only in *";1b;"the window is refused, naming where the date is"];
+    .qunit.assertEquals[other;2;"another date's window reads"];
+    .qunit.assertEquals[has;0b;"a table nobody parked is simply absent"]};
+
 / --- mapped and claimed reads (#3488) -------------------------------------------------------------------
 
 .qt.qetl.source.local.day:2026.09.17D00:00
