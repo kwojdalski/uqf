@@ -14,6 +14,7 @@ import os
 import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -780,6 +781,7 @@ def test_a_server_with_nowhere_for_the_pipe_still_runs_the_command(server, monke
     monkeypatch.setenv("FAKE_EXIT", "3")
     done = _run("uat", ["summary"], input="")
     assert done.returncode == 3 and "[summary]" in done.stdout
+    assert "no temporary directory" in done.stderr, "a --json document may not be alone"
 
 
 def test_the_command_ends_when_ssh_goes_away(server):
@@ -792,3 +794,33 @@ def test_the_command_ends_when_ssh_goes_away(server):
         assert p.stdout and p.stdout.readline() == b"line\n"
         p.stdout.close()
         p.wait(20)
+
+
+@pytest.mark.parametrize("signum", [signal.SIGTERM, signal.SIGHUP])
+def test_a_command_ended_early_leaves_no_pipe_behind(server, monkeypatch, signum):
+    """Ended during the profile, and during the command."""
+    monkeypatch.setenv("HOME", str(server))
+    monkeypatch.setenv("TMPDIR", str(server / "t"))
+    monkeypatch.setenv("PATH", f"/usr/bin:/bin:{os.environ['PATH']}")  # macOS's own mktemp aside
+    (server / "t").mkdir()
+    (server / "bin/mktemp").write_text('#!/bin/sh\nmkdir "$TMPDIR/d" && echo "$TMPDIR/d"\n')
+    (server / "bin/mktemp").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{server / 'bin'}:{os.environ['PATH']}")
+    ready = server / "ready"
+    wait = f'touch "{ready}"; sleep 1\n'
+    uqs = server / "srv/releases/r7/.venv/bin/uqs"
+    remote = control.remote_command(control.remote_for("uat", Path(".")), ["summary"])
+    for profile, command in ((wait, "#!/bin/bash\n"), ("", f"#!/bin/bash\n{wait}")):
+        ready.unlink(missing_ok=True)
+        (server / ".bash_profile").write_text(profile)
+        uqs.write_text(command)
+        with subprocess.Popen(["bash", "-c", remote], stdout=subprocess.DEVNULL) as p:
+            deadline = time.monotonic() + 15
+            while not ready.exists() and time.monotonic() < deadline:
+                time.sleep(0.02)
+            assert ready.exists()
+            if command.endswith("sleep 1\n"):
+                assert not list((server / "t").iterdir()), "gone as soon as it is open"
+            p.send_signal(signum)
+            p.wait(15)
+        assert not list((server / "t").iterdir())

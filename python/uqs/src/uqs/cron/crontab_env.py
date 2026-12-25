@@ -47,9 +47,12 @@ class Shell:
         return tuple(out.items())
 
     def differs(self, line: Mapping[str, str]) -> list[str]:
-        """Each variable this shell gives another value than the line does, in words."""
+        """Each variable this shell gives another value than the line does, or sets to
+        nothing, in words."""
         here = {**self.filed, **self.given}
-        return [
+        off = [f"{n} is set to nothing here and {line[n]} on the line"
+               for n in CARRIED if n in self.cleared and n in line]  # fmt: skip
+        return off + [
             f"{n} is {here[n]} here and {line.get(n, 'not set')} on the line"
             for n in CARRIED
             # one a file gives needs no place on the line

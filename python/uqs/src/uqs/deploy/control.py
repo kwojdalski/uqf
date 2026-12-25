@@ -247,18 +247,26 @@ def shell_command(r: Remote) -> str:
 #: (cliout#3). ssh waits until nothing holds its stdout, so the login shell never gets
 #: it: a daemon the profile leaves running would keep it, on whatever descriptor. $1
 #: opens a pipe by name instead, once the profile is done, and `cat` copies it across.
-#: On a terminal, or with nowhere to make the pipe, the shell keeps stdout as it is.
+#: The command removes the pipe as it opens it; the traps are for one ended before that.
+#: On a terminal the shell keeps stdout as it is, and with nowhere to make the pipe too,
+#: saying so.
 #: The pipe is opened for both ways only while its ends are, so neither open waits; `cat`
 #: is left its only reader, so a writer still ends when ssh goes away.
 #: One line, and only bash parses it: the account's login shell may be csh, which reads
 #: `3>&1` as an ambiguous redirect (review of cliout#3).
 LOGIN_SHELL = (
-    'if [ -t 1 ] || ! d=$(mktemp -d 2>/dev/null); then exec bash -lc "$1"; fi; '
-    'if ! mkfifo "$d/out" 2>/dev/null; then rmdir "$d"; exec bash -lc "$1"; fi; '
+    'if [ -t 1 ]; then exec bash -lc "$1"; fi; '
+    'if ! d=$(mktemp -d 2>/dev/null) || ! mkfifo "$d/out" 2>/dev/null; then '
+    '[ -z "$d" ] || rmdir "$d"; '
+    "echo uqs: the server has no temporary directory to write to, so anything its login "
+    'profile prints is in this output too >&2; exec bash -lc "$1"; fi; '
+    'gone() { rm -f "$d/out"; rmdir "$d" 2>/dev/null; }; '
+    "trap 'gone; exit 143' TERM; trap 'gone; exit 129' HUP; "
     'exec 7<>"$d/out" 8<"$d/out" 9>"$d/out" 7>&-; '
     "cat <&8 8<&- 9>&- & exec 8<&-; "
-    'bash -lc "exec 1>$(printf %q "$d/out"); $1" 1>&2 9>&-; rc=$?; '
-    'exec 9>&-; wait $!; rm -f "$d/out"; rmdir "$d"; exit $rc'
+    'p=$(printf %q "$d"); '
+    'bash -lc "exec 1>$p/out; rm -f $p/out; rmdir $p; $1" 1>&2 9>&-; rc=$?; '
+    "exec 9>&-; wait $!; gone; exit $rc"
 )
 
 

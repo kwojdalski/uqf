@@ -1,66 +1,73 @@
 """How a release reads the server's shared/config/secrets.env: as data, by a program
-deploy.env runs. It was sourced before, so it is still read with the shell's quoting,
-but nothing in it is expanded or run."""
+deploy.env runs, which expands and runs nothing.
+
+Older releases sourced the file, or read it literally: quotes only around a whole value,
+backslashes and `$` as they stand. A line can be right for one of the two and a wrong
+password for the other - `CORP\\svc`, `"p\\$x"` - and nothing in it says which was meant.
+So a value they read differently is refused, by `prepare`, before anything stops. One
+that passes reads the same to this program, to a shell and to every installed release,
+whose own reader is in its deploy.env and is not touched."""
 
 from __future__ import annotations
 
 #: Prints an `export NAME='value'` line per assignment for deploy.env to eval, or names
-#: the line it cannot read and exits 1. Blank lines and `#` comments are skipped, leading
-#: whitespace and `export ` dropped. A value's quotes and backslashes are taken off as
-#: the shell does: '..' as written, \$ \` \" \\ inside "..", any \x outside, pieces
-#: joined. Three things differ, for passwords pasted as they are: `$` and backticks are
-#: kept as written, and so are spaces in a value with no quote or backslash, less a
-#: ` # comment`. What the shell would have read as something else again is refused: a
-#: second assignment on the line, `$'..'`, a `~` for a directory, a `;`, a value going on to the
-#: next line. A refusal names the line and variable, never the value.
-#: Bytes that are not UTF-8 go through as they are, in any locale. Python 3.8+.
+#: the line it cannot read and exits 1. `literal` is the older data reader; `shell` is a
+#: shell's reading of the same text, or None where it would expand, run or split it.
+#: Blank lines and `#` comments are skipped, `export ` and a ` # comment` dropped. A
+#: refusal names the line and variable, never the value. Bytes that are not UTF-8 go
+#: through as they are, in any locale. Python 3.8+.
 SECRETS_PY = r"""
-import re, shlex, sys
+import os, re, shlex, sys
 path = sys.argv[1]
-assign = re.compile(r"(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)", re.S)
-BLANK = " \t\r\n"
+assign = re.compile(r"(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)")
+
+# what may follow a $ that a shell keeps; anything else may be a name to it
+inert = "/.,:=+%^~]} \t\\"
 
 def refuse(n, why):
     sys.exit("%s line %d: %s" % (path, n, why))
 
-def value_of(text, n, name):
-    out, i, quoted = [], 0, False
+def literal(text):
+    if text[:1] in ("'", '"'):
+        end = text.find(text[0], 1)
+        rest = text[end + 1:].strip()
+        return None if end < 0 or (rest and not rest.startswith("#")) else text[1:end]
+    return re.sub(r"\s+#.*$", "", text).rstrip()
+
+def shell(text):
+    out, i = [], 0
     while i < len(text):
-        c = text[i]
-        if c in "'\"":
-            quoted, i = True, i + 1
-            while i < len(text) and text[i] != c:
-                if c == '"' and text[i] == "\\" and text[i + 1:i + 2] in tuple('$`"\\'):
+        c, after = text[i], text[i + 1:i + 2]
+        if c == "'":
+            end = text.find("'", i + 1)
+            if end < 0:
+                return None
+            out.append(text[i + 1:end])
+            i = end
+        elif c == '"':
+            i += 1
+            while text[i:i + 1] != '"':
+                c, after = text[i:i + 1], text[i + 1:i + 2]
+                if not c or c == "`" or (c == "$" and after not in inert + "'\";&|<>"):
+                    return None
+                if c == "\\" and after in ("$", "`", '"', "\\"):
                     i += 1
                 out.append(text[i])
                 i += 1
-            if i == len(text):
-                refuse(n, "the quote that opens %s's value is not closed" % name)
         elif c == "\\":
-            quoted, i = True, i + 1
-            if i == len(text):
-                refuse(n, "%s's value ends in a backslash - single-quote the value" % name)
-            out.append(text[i])
-        elif c == "$" and text[i + 1:i + 2] in ("'", '"'):
-            refuse(n, "%s's value holds a $ before a quote, which is not read here - "
-                   "single-quote the value" % name)
-        elif c == "~" and (i == 0 or text[i - 1] == ":") and re.match(
-            r"~[+-]?([/: \t]|$)", text[i:]
-        ):
-            refuse(n, "%s's value holds a ~, which is not expanded here - write the "
-                   "directory out, or single-quote the value" % name)
-        elif c == ";" and text[i + 1:i + 2] in ("", " ", "\t"):
-            refuse(n, "%s's value holds a ; that ends a shell command - single-quote the "
-                   "value, one assignment to a line" % name)
+            if not after:
+                return None
+            out.append(after)
+            i += 1
         elif c in " \t":
-            rest = text[i:].strip(BLANK)
-            if not rest or rest.startswith("#"):
-                break
-            if re.match(r"[A-Za-z_][A-Za-z0-9_]*=", rest):
-                refuse(n, "%s's value is followed by another assignment - write one to a "
-                       "line, or single-quote the value" % name)
-            if quoted or re.search(r"['\"\\]", rest):
-                refuse(n, "text follows %s's value - single-quote the whole value" % name)
+            rest = text[i:].strip(" \t")
+            return "".join(out) if not rest or rest.startswith("#") else None
+        elif c in "`;&|<>()" or (c == "$" and after not in inert):
+            return None
+        elif c == "~" and (i == 0 or text[i - 1] == ":"):
+            user = re.match(r"~[^/:\s]*", text[i:]).group()
+            if re.fullmatch(r"~[+-]?\d*", user) or os.path.expanduser(user) != user:
+                return None
             out.append(c)
         else:
             out.append(c)
@@ -68,15 +75,21 @@ def value_of(text, n, name):
     return "".join(out)
 
 lines = []
-with open(path, encoding="utf-8-sig", errors="surrogateescape") as fh:
+with open(path, encoding="utf-8", errors="surrogateescape") as fh:
     for n, raw in enumerate(fh, 1):
-        line = raw.strip(BLANK)
+        line = raw.strip()
         if not line or line.startswith("#"):
             continue
         m = assign.fullmatch(line)
         if m is None:
             refuse(n, "not a NAME=VALUE line")
         name, text = m.groups()
-        lines.append("export %s=%s" % (name, shlex.quote(value_of(text, n, name))))
+        value = literal(text)
+        if value is None or value != shell(text):
+            refuse(n, "%s's value does not read the same to every release - put it in single "
+                   "quotes, on one line. One that holds a single quote goes in double quotes, "
+                   "and can then hold no double quote, dollar sign, backtick or backslash"
+                   % name)
+        lines.append("export %s=%s" % (name, shlex.quote(value)))
 sys.stdout.buffer.write("\n".join(lines + [""]).encode("utf-8", "surrogateescape"))
 """

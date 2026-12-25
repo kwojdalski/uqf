@@ -14,6 +14,7 @@ import signal
 import threading
 import time
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -482,3 +483,30 @@ def test_a_followed_crash_line_is_on_its_own_file_s_channel(paths, monkeypatch, 
 
     log_follow.follow_files(files, None, before=crash, channels=("etl",))
     assert sorted(shown) == ["'rank", "'type", "mine"]
+
+
+def test_a_line_with_no_level_goes_with_the_file_s_last_record_before_the_follow(
+    paths, monkeypatch, stop_follow
+):
+    """hdb1 last logged on another channel: its error, first after the history, was shown."""
+    files = [paths.log_dir / "out_rdb1.log", paths.log_dir / "out_hdb1.log"]
+    files[0].write_text(_line(1, "rdb1", "ERROR", "storage", "mine") + "\n")
+    files[1].write_text(_line(1, "hdb1", "ERROR", "ipc", "theirs") + "\n")
+    shown = stop_follow(monkeypatch, 2)
+    real = log_follow.follow_files
+
+    def follow_files(_present: Any, *args: Any, **kwargs: Any) -> None:
+        def crash():
+            with files[1].open("a") as out:
+                out.write("'hidden\n")
+            time.sleep(0.5)  # hdb1's line has been read by now, or is read after rdb1's
+            with files[0].open("a") as out:
+                out.write("'type\n")
+
+        given: dict[str, Any] = {**kwargs, "awaited": None, "before": crash}
+        real(files, *args, **given)
+
+    monkeypatch.setattr(log_follow, "follow_files", follow_files)
+    monkeypatch.setattr(logs, "_expected_log_files", lambda *_a: files)
+    log_follow.follow_logs(paths, "rdb1 hdb1", channels=["storage"])
+    assert shown == ["mine", "'type"]

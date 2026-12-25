@@ -776,6 +776,8 @@ def test_a_shell_that_lacks_a_carried_variable_says_nothing_about_the_line(
     )
     # and set to nothing, as the help says, takes it off
     monkeypatch.setenv("UQS_DATA_ROOT", "")
+    [found] = findings()
+    assert found["kind"] == "environment" and "set to nothing here" in found["message"]
     assert runner.invoke(cli.app, ["cron", "install"]).exit_code == 0
     assert "UQS_DATA_ROOT" not in fake_crontab.read_text()
 

@@ -14,8 +14,9 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 
 from uqs.paths import UqsError, UqsPaths
@@ -40,6 +41,12 @@ def _pump(stream: Any, out_queue: Any, done: threading.Event, stem: str = "-") -
             except queue.Full:
                 if done.is_set():
                     return
+
+
+def _ends_on(f: Path, channels: tuple[str, ...]) -> bool:
+    """Whether *f*'s last record is on the channels: where a line with no level goes next."""
+    last = [r for r in logs._file_records(f, 200) if not r.get("unleveled")] if channels else []
+    return not last or logs._on_channels(last[-1], channels)
 
 
 def follow_logs(
@@ -74,6 +81,7 @@ def follow_logs(
         awaited=[f for f in expected if f not in files],
         history=lambda: logs._recent_records(files, lines, min_level, chosen),
         channels=chosen,
+        shown={f.stem: _ends_on(f, chosen) for f in files},
         await_seconds=None,  # a log that has not appeared is waited for as long as it takes
     )
 
@@ -145,7 +153,9 @@ def follow_files(
     parse: Callable[[str], dict[str, str] | None] = logs.parse_or_keep,
     channels: tuple[str, ...] = (),
     await_seconds: float | None = AWAIT_LOG_SECONDS,
+    shown: Mapping[str, bool] = MappingProxyType({}),
 ) -> None:
+    """`shown` is, by file, whether the last record already in it is on the channels."""
     log = logs.log_sink()
     line_queue: queue.Queue[tuple[str, str]] = queue.Queue(maxsize=MAX_QUEUED_LINES)
     tails: list[subprocess.Popen[bytes]] = []
@@ -199,7 +209,7 @@ def follow_files(
             before()
         if awaited:
             threading.Thread(target=await_new, args=(list(awaited),), daemon=True).start()
-        shown: dict[str, bool] = {}  # by file, whether its last record is on the channels
+        on = dict(shown)
         while True:
             stem, line = line_queue.get()
             rec = parse(line)
@@ -209,8 +219,8 @@ def follow_files(
             if rec is None:
                 continue
             if not rec.get("unleveled"):  # one of those goes with the record before it
-                shown[stem] = logs._on_channels(rec, channels)
-            if shown.get(stem, True):
+                on[stem] = logs._on_channels(rec, channels)
+            if on.get(stem, True):
                 logs.emit(log, rec, min_level)
     except KeyboardInterrupt:
         pass
