@@ -167,7 +167,7 @@
     / the date was removed since: an emptied table goes with it, and rows go back into a date of their own - the next finish
     / fills in the tables it lacks
     if[()~key hsym `$dd:(neg 1+count string t)_p 0;
-        if[0~@[{count get hsym `$x,"/",string first get hsym `$x,"/.d"};p 2;{[e] 1}]; .qetl.io.discard p; :0b];
+        if[0~@[{count get hsym `$x,"/",string first get hsym `$x,"/.d"};p 2;{[e] 1}]; .qetl.io.drop_retired p; :0b];
         .qetl.io.sh["mkdir -p";dd]];
     r:.qetl.io.swap_step (enlist "settle"),p;
     if[r~"undecided"; .qetl.io.refuse_undecided[root;d;t]];
@@ -365,7 +365,7 @@
 
 / Private: delete a retired copy (p: swap_paths), out of `old` first: half deleted there, it was put back as the partition.
 / @private
-.qetl.io.discard:{[p]
+.qetl.io.drop_retired:{[p]
     .qetl.io.sh["rm -rf";p 1]; .qetl.io.sh["mkdir -p";"/" sv -1_"/" vs p 1];
     .qetl.io.sh["mv";p 2 1]; .qetl.io.sh["rm -rf";p 1];}
 
@@ -376,7 +376,7 @@
     .qetl.io.append_end[root;d;t];
     p:.qetl.io.swap_paths[root;d;t];
     .qetl.io.sh["mkdir -p";(.qetl.io.staging[root]),"/old/",string d];
-    .qetl.io.sh["mv";p 0 2]; .qetl.io.discard p;}
+    .qetl.io.sh["mv";p 0 2]; .qetl.io.drop_retired p;}
 
 / Private: put right what a run killed mid-write left in the staging area,
 / for one table.

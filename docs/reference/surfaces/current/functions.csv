@@ -255,6 +255,7 @@ qetl.io,default,dict,,
 qetl.io,default_strategy,value,,
 qetl.io,defers_ready,function,1,mgr
 qetl.io,desym,function,1,t
+qetl.io,discard,dict,,
 qetl.io,due,function,4,state status now interval
 qetl.io,eod_waiting,function,2,root dates
 qetl.io,eod_waiting_for,function,3,cfg range_from range_to

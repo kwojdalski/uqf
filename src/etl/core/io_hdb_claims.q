@@ -293,7 +293,7 @@
 .qetl.io.claim_record:{[reg;res;mode;kind;pid]
     e:reg,"/",kind,".",string[pid],".",string "j"$.z.p;
     / again: the last claim's give may remove the register between the make and the take (claim_give), and another claimant
-    / bring it back before this looks. An error that is not that stands after ten tries.
+    / have brought it back by now, so that it is there does not say the error is another. One that is stands after ten tries.
     i:0;
     while[not 0~r:.[{[reg;e;pid] .qetl.job.bounded.state.ensure_dir reg; .qetl.job.bounded.state.try_take[e;pid]};(reg;e;pid);{[e] e}];
         if[10<=i+:1; '$[10h=type r; r; "hdb claim: could not record a claim at ",e]]];
