@@ -345,6 +345,17 @@ def run(a: Args) -> None:
     safety.json_needs_yes(a.as_json, a.yes, "compress")
     if not a.as_json:
         compress_offline_show.show_plan(doc)
+    t = doc["totals"]
+    if t["changed"] and not (t["columns_to_compress"] or t["already_compressed"] or t["held"]):
+        # every column was replaced under the plan: nothing was done, and "nothing to do" with
+        # exit 0 would read as a finished run
+        why = "every selected column was replaced by a writer while the plan was read - run again"
+        if a.as_json:
+            empty = {"state": "failed", "reason": why, "rows": [], "interrupted": []}
+            emit({**result_doc(req, root, empty, ""), "plan": t, "dry_run": False})
+        else:
+            console.print(f"[red]{why}[/]")
+        raise typer.Exit(code=1)
     if not doc["totals"]["columns_to_compress"] and not doc["interrupted"]:
         if a.as_json:
             empty = {"state": "completed", "reason": "", "rows": [], "interrupted": []}

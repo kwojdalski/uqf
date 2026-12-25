@@ -1147,3 +1147,9 @@
         "io_hdb: the row numbers of t needs .qetl.plant.row_ids - load src/etl/plant_tables.q (src/etl/init.q loads it)";
         "io_hdb: the compression of t needs .qetl.compression.for_write - load src/etl/core/compression.q (src/etl/init.q loads it)");
         "the sort rule, the row numbers and the compression each refuse, naming the module to load"]};
+
+/ A run-time on_conflict override over a worker declared with no key (append) met a bare 'rank.
+.qt.qetl.io.test_a_keyed_write_without_a_key_is_refused_by_name:{[t]
+    .qunit.assertThrows[{.qetl.io.write_keyed[.qetl.io.memory;`io_nokey;.qt.qetl.io.batch[];`on_conflict`row_key!(`upsert;`symbol$())]};::;
+        "write_keyed: on_conflict upsert matches rows by a row_key and io_nokey was given none*";"named, not a rank error"];
+    .qunit.assertEquals[.qetl.io.write_keyed[.qetl.io.memory;`io_nokey;.qt.qetl.io.batch[];`on_conflict`row_key!(`append;`symbol$())];3;"append needs none"]};

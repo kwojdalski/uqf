@@ -244,6 +244,12 @@
         .qetl.retention.candidate[name;`hdb_partitions;tbl;`$string d;f;t;.qetl.retention.part_rows[root;d;tbl];
             sum count each .qetl.retention.claims_over[;f;t] each .qetl.retention.names_of decl]}[name;decl;root;tbl] each dts}
 
+/ Private: the plan items that coverage claims under the table's own name where the declared dataset is another.
+/ @private
+.qetl.retention.other_claims:{[decl;p]
+    if[(decl[`kind]<>`hdb_partitions) or decl[`table]=decl`dataset; :()];
+    p where {[t;r] 0<count .qetl.retention.claims_over[t;r`range_from;r`range_to]}[decl`table] each p}
+
 / Private: the names coverage may hold a declaration's data under: its dataset, and the table's own name - a wrong
 / but real dataset must not hide the table's claims.
 / @private
@@ -310,6 +316,12 @@
     / an applied run that cannot tell its dataset from a misspelling removes nothing (the declaration may predate the worker or the ledger)
     if[(decl[`kind]=`hdb_partitions) and not .qetl.retention.covered_name decl;
         '"retention: ",string[name],": dataset ",string[decl`dataset]," is no dataset this process knows - refusing to remove partitions its claims cannot be checked for; set `no_coverage in the declaration if the table has none"];
+    / claims under the table's OWN name, when the declared dataset is another, are never withdrawn: the ledger does not say
+    / which root they belong to, and another root's table of that name must not lose them (supersede withdraws the dataset's)
+    if[count o:.qetl.retention.other_claims[decl;p];
+        '"retention: ",string[name]," would remove ",string[count o]," item(s) of ",string[decl`table],
+         " that etl_coverage claims under the table's own name ",string[decl`table],", not the declared dataset ",
+         string[decl`dataset]," - supersede withdraws only the dataset's claims: fix the declaration's dataset"];
     if[(not .qetl.retention.flag[opts;`supersede]) and any p[`claims]>0;
         '"retention: ",string[name]," would remove ",string[sum 0<p`claims],
          " item(s) of ",string[decl`table]," that etl_coverage still claims for ",
@@ -376,18 +388,21 @@
 / @private
 .qetl.retention.apply_hdb:{[id;decl;p;sup]
     {[id;decl;sup;r]
-        dd:{[decl;ds] decl,enlist[`dataset]!enlist ds}[decl] each .qetl.retention.names_of decl;
-        cls:{[r;d] .qetl.retention.claims_over[d`dataset;r`range_from;r`range_to]}[r] each dd;
-        if[(any 0<count each cls) and not sup;
+        cl:.qetl.retention.claims_over[decl`dataset;r`range_from;r`range_to];
+        / a claim under the table's own name that appeared since the plan was read: never withdrawn here (run says why)
+        if[count .qetl.retention.other_claims[decl;enlist r];
+            '"retention: ",string[r`name]," stopped before removing ",string[r`item]," of ",string[decl`table],
+             ": etl_coverage has claimed it under the table's own name since the plan was read"];
+        if[(0<count cl) and not sup;
             '"retention: ",string[r`name]," stopped before removing ",string[r`item]," of ",string[decl`table],
              ": etl_coverage has claimed it for ",string[decl`dataset]," since the plan was read -",
              " pass `supersede to withdraw the claims in the same run"];
-        n:sum {[r;d;cl] $[count cl; .qetl.retention.withdraw[d;r;cl]; 0]}[r]'[dd;cls];
+        n:$[count cl; .qetl.retention.withdraw[decl;r;cl]; 0];
         / under the root's write lock, as every writer is (#1083, #2302): unlocked, this could
         / remove a partition mid-write and share a writer's staging path for the swap
         .qetl.io.locked[decl`root;.qetl.io.retire;(decl`root;"D"$string r`item;r`target)];
-        late:{[r;d] .qetl.retention.claims_over[d`dataset;r`range_from;r`range_to]}[r] each dd;
-        n+:sum {[r;d;cl] $[count cl; .qetl.retention.withdraw[d;r;cl]; 0]}[r]'[dd;late];
+        late:.qetl.retention.claims_over[decl`dataset;r`range_from;r`range_to];
+        if[count late; n+:.qetl.retention.withdraw[decl;r;late]];
         .qetl.retention.record[id;enlist r;n]}[id;decl;sup] each p;
     }
 

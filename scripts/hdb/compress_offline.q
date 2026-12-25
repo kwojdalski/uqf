@@ -187,20 +187,28 @@
 / is listed as `changed`, never converted. Any error of a directory that held still is real and fails the run.
 .qcmpo.plan_table:{[c;d;tbl]
     tdir:.qcmpo.tdir[c`root;d;tbl];
+    / a table that is simply not there is not stamped or retried: only a writer's retired copy in the staging area, or a
+    / date directory that cannot be listed (an error to report, not a table to wait for), says it may be changing
+    if[(()~key .qcmpo.hp tdir,"/.d") and (not ()~key .qcmpo.hp "/" sv -1_"/" vs tdir) and ()~key .qcmpo.hp .qcmpo.retired[c;d;tbl];
+        :.qcmpo.plan_once[c;d;tbl]];
     n:0;
     while[1b;
         s0:.qcmpo.stamp tdir;
         r:.[.qcmpo.plan_once;(c;d;tbl);{[e] e}];
+        if[()~r; :r];
         e:10h=type r;
         held:s0~.qcmpo.stamp tdir;
         bad:$[e; 1b; any (r`state) in `missing`absent];
         if[held and not bad; :r];
         n+:1;
         if[n>=$[e; 30; $[held and all (r`state) in `absent; 2; 30]];
-            / an error of a directory that held still, and was there, is the real one
-            if[e and held and 0<count s0; 'r];
+            / an error of a directory that held still is the real one - a date directory that cannot be entered, say
+            if[e and held; 'r];
             :$[held and not e; r; .qcmpo.changed_rows[c;d;tbl;r]]];
         system "sleep 0.01"]}
+
+/ Where a writer's swap puts the table's live copy while it swaps in the new one (io_hdb_staging.q's `old`).
+.qcmpo.retired:{[c;d;tbl] (1_string c`root),".staging/old/",(string d),"/",string tbl}
 
 / The identity of a table's directory - its inode and mtime - or "" when it is not there: a swap changes it.
 .qcmpo.stamp:{[tdir] @[{first system "stat -c %i:%.9Y:%.9Z ",.qcmpo.sw[x]," 2>/dev/null || stat -f %i:%Fm:%Fc ",.qcmpo.sw[x]," 2>/dev/null"};tdir;{[e] ""}]}

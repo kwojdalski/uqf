@@ -535,6 +535,9 @@
     / one - but not silent (#1089): several sources' keys are unique only in
     / the captures sampled, and a key that stops being unique would otherwise
     / collapse rows with no trace.
+    / an empty key matches no row: a bare 'rank would be all a run-time on_conflict override over an append worker's no key said
+    if[(not `append=strategy) and 0=count (),opts`row_key;
+        '"write_keyed: on_conflict ",string[strategy]," matches rows by a row_key and ",string[target]," was given none - declare a target_key, or use `append"];
     if[not `append=strategy; .qetl.io.folded[mgr;target;batch;opts`row_key]];
     $[`write_keyed in key mgr; (mgr`write_keyed)[target;batch;opts];
       `append=strategy; (mgr`write)[target;batch];
