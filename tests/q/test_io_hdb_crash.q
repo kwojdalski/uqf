@@ -493,7 +493,8 @@
     m[`write][`hragged;([] time:2026.01.02D12:00:00.000000000+1000000*til 5; sym:`$"s",/:string ids mod 5; id:ids; k:ids*3; px:ids%7)];
     `.qetl.io.append_end set old;
     .qunit.assertEquals[2#.qt.qetl.hdb_crash.seen;20 5;"the marker holds the rows the date had and the rows the append adds"];
-    .qunit.assertTrue[(4=count .qt.qetl.hdb_crash.seen) and .qt.qetl.hdb_crash.seen[2]<=.z.p;"and the time it began and its run"];
+    .qunit.assertTrue[(5=count .qt.qetl.hdb_crash.seen) and .qt.qetl.hdb_crash.seen[2]<=.z.p;"and the time it began and its run"];
+    .qunit.assertTrue[not "-"~last .qt.qetl.hdb_crash.seen;"and the identity of the partition it speaks of"];
     .qetl.io.append_end[root;2026.01.02;`hragged];
     .qunit.assertEquals[.qetl.io.append_intent[root;2026.01.02;`hragged];();"and append_end drops it"];
     m[`write][`hragged;([] time:2026.01.02D13:00:00.000000000+1000000*til 5; sym:`$"s",/:string ids mod 5; id:ids; k:ids*3; px:ids%7)];
@@ -798,3 +799,22 @@
     `.qetl.log.ch.err set old;
     .qunit.assertTrue[all r like\: "refused: /hdb/2026.01.02/hnest has a column that cannot be read (note)*";"names the column"];
     .qunit.assertTrue[(.qt.qetl.hdb_crash.said like "*Restore note (and note#) from a backup*") and not .qt.qetl.hdb_crash.said like "*KDB-X*";"with no marker the only way back is a backup"]};
+
+/ A killed append's marker outlives a rebuild of the date by a writer that does not know it (`uqs data replay`: TorQ's clean
+/ deletes the table, then writes it anew). The marker speaks of the partition it was written for: the rebuilt one keeps every row.
+.qt.qetl.hdb_crash.rebuilt:{[kill_after_first_column]
+    root:.qt.qetl.hdb_crash.root[]; m:.qetl.io.hdb[root;`time];
+    m[`write][`hragged;.qt.qetl.hdb_crash.rows[]];
+    .qetl.io.append_begin[root;2026.01.02;`hragged;20;5];
+    if[kill_after_first_column; .qt.qetl.hdb_crash.ragged[root;`time]];
+    p:.qetl.io.part_path[root;2026.01.02;`hragged]; system "rm -rf ",p;
+    b:.qt.qetl.hdb_crash.rows[],.qt.qetl.hdb_crash.rows[] 0 1 2 3 4;
+    (hsym `$p,"/") set .Q.en[root;`sym`time xasc b];
+    trimmed:.qetl.io.align_part[root;2026.01.02;`hragged];
+    (root;trimmed;count get hsym `$p,"/time";.qetl.io.append_intent[root;2026.01.02;`hragged])}
+
+.qt.qetl.hdb_crash.test_a_stale_append_marker_does_not_cut_a_rebuilt_date:{[t]
+    r:.qt.qetl.hdb_crash.rebuilt[0b];
+    .qunit.assertEquals[r 1 2 3;(0b;25;());"killed before its first column: all 25 rows kept, the marker dropped"];
+    r:.qt.qetl.hdb_crash.rebuilt[1b];
+    .qunit.assertEquals[r 1 2 3;(0b;25;());"killed after a column: likewise"]};
