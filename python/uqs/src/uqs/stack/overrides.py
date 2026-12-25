@@ -326,18 +326,43 @@ def merge_bundle(
         _merge_bundle(root, new_rows, previous, name)
 
 
+def check_bundle(
+    root: Path,
+    new_rows: list[tuple[str, str, str]],
+    previous: list[list[str]],
+    name: str,
+) -> None:
+    """Refuse what merge_bundle would refuse, writing nothing: an install asks
+    before its ledger claim, so a refusal leaves the tree as it found it."""
+    with locked((root / HOST_FILE).parent):
+        _merged(root, new_rows, previous, name)
+
+
 def _merge_bundle(
     root: Path, new_rows: list[tuple[str, str, str]], previous: list[list[str]], name: str
 ) -> None:
-    path = root / BUNDLE_FILE
-    host_path = root / HOST_FILE
-    rows = _rows(path)
+    rows, host_rows, migrated = _merged(root, new_rows, previous, name)
+    if not rows and not (root / BUNDLE_FILE).is_file() and not migrated:
+        return
+    _write_rows(root / BUNDLE_FILE, rows)
+    if migrated:
+        _write_rows(root / HOST_FILE, host_rows)
+
+
+def _merged(
+    root: Path, new_rows: list[tuple[str, str, str]], previous: list[list[str]], name: str
+) -> tuple[dict[tuple[str, str], str], dict[tuple[str, str], str], bool]:
+    """The bundle file's rows and the host file's once this bundle's are in, and
+    whether the host file lost a migrated row. Raises on another bundle's row.
+    A host row set over one this bundle installed wins when the stack starts:
+    it is no conflict, and it is left as it is."""
+    rows = _rows(root / BUNDLE_FILE)
     # a ledger row the bundle file already holds was installed there: an equal host row is the
     # operator's own, not a leftover (hunt 1223)
     installed = {(proc, fld) for proc, fld, _value in previous if (proc, fld) in rows}
     for proc, fld, _value in previous:
         rows.pop((proc, fld), None)
-    host_rows = _rows(host_path)
+    host_rows = _rows(root / HOST_FILE)
     # Earlier installs placed bundle rows in the host file. Move rows only
     # when they still match the ledger; changed values belong to the operator.
     migrated = False
@@ -345,10 +370,13 @@ def _merge_bundle(
         if (proc, fld) not in installed and host_rows.get((proc, fld)) == value:
             host_rows.pop((proc, fld))
             migrated = True
+    owned = {(proc, fld) for proc, fld, _value in previous}
     for proc, fld, value in new_rows:
-        if (proc, fld) in host_rows and host_rows[(proc, fld)] != value:
+        # a row this bundle installed before may since have been set over by the operator: that is
+        # the operator's choice, not a conflict. A host row the bundle never installed is refused.
+        if (proc, fld) not in owned and host_rows.get((proc, fld), value) != value:
             raise BundleError(
-                f"{host_path}: {proc} {fld} is already {host_rows[(proc, fld)]!r}, "
+                f"{HOST_FILE}: {proc} {fld} is already {host_rows[(proc, fld)]!r}, "
                 f"bundle {name} sets {value!r}"
             )
         if rows.get((proc, fld), value) != value:
@@ -357,8 +385,4 @@ def _merge_bundle(
                 f"bundle {name} sets {value!r}"
             )
         rows[(proc, fld)] = value
-    if not rows and not path.is_file() and not migrated:
-        return
-    _write_rows(path, rows)
-    if migrated:
-        _write_rows(host_path, host_rows)
+    return rows, host_rows, migrated
