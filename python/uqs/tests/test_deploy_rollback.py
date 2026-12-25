@@ -237,7 +237,7 @@ def test_an_interrupted_stop_or_start_is_not_restored_over(log_text, marker):
     assert not remote.ran("rm -rf /opt/uqf/deploy.lock"), "the lock is kept"
     said = log_text()
     assert "rollback NOT restored: not rolled back: the rollback step was interrupted" in said
-    assert "pgrep -af 'timeout -k 10 '" in said and "rm -r /opt/uqf/deploy.lock" in said
+    assert "pgrep -af 'timeout -k [1]0 '" in said and "rm -r /opt/uqf/deploy.lock" in said
 
 
 def test_an_interrupted_rollback_whose_restore_fails_says_nothing_runs(log_text):

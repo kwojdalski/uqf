@@ -12,7 +12,9 @@ it was run with.
 
 from __future__ import annotations
 
+import base64
 import os
+import shlex
 import subprocess
 from pathlib import Path
 
@@ -137,6 +139,11 @@ def test_a_prepared_release_without_deploy_env_says_so(server):
     assert control.run(_remote("prepared"), ["summary"], tty=False) == 0
 
 
+def _crossed(command: str) -> str:
+    """The script a `sudo -i` command carries (remote.as_service_user)."""
+    return base64.b64decode(shlex.split(command)[-1].split()[3]).decode()
+
+
 def test_the_service_account_runs_a_source_release_too():
     r = control.Remote(
         "uat", "h", "/srv/uqf", remote_user="svc",
@@ -145,7 +152,7 @@ def test_the_service_account_runs_a_source_release_too():
     )  # fmt: skip
     command = control.remote_command(r, ["status"])
     assert command.startswith("sudo -n -iu svc bash -c ")
-    assert "/opt/py/bin/python3 -m uqs status" in command
+    assert "/opt/py/bin/python3 -m uqs status" in _crossed(command)
 
 
 def test_the_shell_puts_the_interpreter_and_source_first(server):
@@ -200,7 +207,8 @@ def test_a_pushed_release_target_is_unchanged():
     assert r.launch_mode == launch.RELEASE
     command = control.remote_command(r, ["status"])
     assert command.startswith("sudo -n -iu svc bash -c ")
-    assert ".venv/bin/uqs status" in command and "-m uqs" not in command
+    script = _crossed(command)
+    assert ".venv/bin/uqs status" in script and "-m uqs" not in script
 
 
 def test_push_reads_a_source_target_without_refusing_its_launch_keys(server):

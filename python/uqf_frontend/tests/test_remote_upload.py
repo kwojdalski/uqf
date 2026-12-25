@@ -318,11 +318,6 @@ def test_a_service_account_is_reached_through_sudo(served, tmp_path, monkeypatch
     assert words[:5] == ["sudo", "-n", "-iu", "svc-uqf", "bash"]
 
 
-def test_the_bootstrap_is_one_line(served):
-    """`sudo -i` escapes a newline in its command into a line continuation."""
-    assert "\n" not in remote_files.BOOTSTRAP
-
-
 # ------------------------------------------------------------ overwrite
 
 

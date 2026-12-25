@@ -61,7 +61,7 @@ from uqs.deploy.launch import (
     settings,
     uqs_command,
 )
-from uqs.deploy.remote import diagnostic
+from uqs.deploy.remote import as_service_user, diagnostic
 from uqs.paths import UqsError, UqsUsageError
 
 #: What ssh exits with when it, rather than the remote command, failed.
@@ -249,7 +249,7 @@ def _in_release(r: Remote, then: str) -> str:
     inner = preflight(r.dest, r.launch_mode, r.launch_python, r.launch_env_file) + then
     if r.remote_user:
         # as `uqs deploy push` runs every step: the service account's login
-        return f"sudo -n -iu {shlex.quote(r.remote_user)} bash -c {shlex.quote(inner)}"
+        return as_service_user(r.remote_user, inner)
     # a login shell, like sudo -i: the account's own QHOME, QCMD and PATH. What
     # its profile prints goes to stderr, and stdout is restored for the command
     # alone, so a `--json` document is all stdout carries (cliout#3).
@@ -329,9 +329,7 @@ def current_release(r: Remote, runner: Runner = subprocess.run) -> str:
     current = shlex.quote(f"{r.dest.rstrip('/')}/current")
     inner = f'if [ ! -L {current} ]; then exit {NO_RELEASE}; fi; basename "$(readlink {current})"'
     shell = (
-        f"sudo -n -iu {shlex.quote(r.remote_user)} bash -c {shlex.quote(inner)}"
-        if r.remote_user
-        else f"bash -lc {shlex.quote(inner)}"
+        as_service_user(r.remote_user, inner) if r.remote_user else f"bash -lc {shlex.quote(inner)}"
     )
     opts = ["-o", "BatchMode=yes", "-o", f"ConnectTimeout={r.connect_timeout}"]
     # ConnectTimeout bounds only the connect: a hung login shell or sudo would not end
