@@ -55,7 +55,7 @@ def _switch(words: list[str], name: str) -> str | None:
 def _port_in(procfile: Path, procname: str, stackid: int) -> int | None:
     """`procname`'s port from its own stack's process.csv, resolved."""
     try:
-        with procfile.open(newline="") as handle:
+        with procfile.open(newline="", errors="replace") as handle:  # another stack's file
             rows = {row.get("procname"): row for row in csv.DictReader(handle)}
     except OSError:
         return None

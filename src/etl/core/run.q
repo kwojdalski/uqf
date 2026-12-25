@@ -271,7 +271,7 @@
         if[not (asc cols value `etl_run_meta)~asc cols .qetl.run.empty_meta[];
             '"reload: etl_run_meta has columns ",(" " sv string cols value `etl_run_meta)," - expected ",(" " sv string cols .qetl.run.empty_meta[])];
         .qetl.job.bounded.state.require_types[`etl_run_meta;value `etl_run_meta;.qetl.run.empty_meta[]]];
-    if[s`torn; .qetl.log.ch.warn[`coverage;"the run metadata's tail ends in a partial record, dropped";enlist[`path]!enlist `$.qetl.run.meta_tail_path[]]];
+    if[0<count d:.qetl.alog.damage s; .qetl.log.ch.warn[`coverage;"the run metadata's tail is damaged (",d,"): the rest is read, and the next append keeps what it cannot read beside the tail as <tail>.damaged.<k>";enlist[`path]!enlist `$.qetl.run.meta_tail_path[]]];
     if[count s`records;
         .qetl.run.init_meta[];
         / a record already in the file is a fold that stopped before it cleared the tail: read once
@@ -580,7 +580,7 @@
         .qetl.run.persist[];
         .qetl.alog.append[.qetl.run.meta_tail_path[];t];
         `etl_run_meta insert rows;
-        if[.qetl.alog.max_tail<=count (.qetl.alog.scan .qetl.run.meta_tail_path[])`records; .qetl.run.persist_meta[]]};
+        if[.qetl.alog.max_tail<=(.qetl.alog.scan .qetl.run.meta_tail_path[])`n; .qetl.run.persist_meta[]]};
         enlist (n#id;n#dataset;n#range_from;n#range_to;
                 ks;.qetl.run.as_text each value facts;n#.z.p)];
     n}

@@ -173,4 +173,19 @@
     .qunit.assertTrue[p=7;"the process's precision is put back"];
     .qunit.assertEquals[.j.k j;`a`b`c`d!(123456789.25;"inf";(1f;"-inf");`x`y!("inf";1.5));"digits kept, infinity as text, at any depth"];
     .qunit.assertEquals[.qetl.webhook.finite 1 2f;1 2f;"a finite vector is untouched"];
-    .qunit.assertEquals[.qetl.webhook.finite 1 0w;(1f;"inf");"a vector with an infinity is a list"]}
+    .qunit.assertEquals[.qetl.webhook.finite 1 0w;(1f;"inf");"a vector with an infinity is a list"]};
+
+/ hunt 1225 #11: .j.j writes a symbol's bytes as they are, and an endpoint refuses a body that is not UTF-8.
+.qt.qetl.webhook.test_a_symbol_that_is_not_utf8_goes_out_as_valid_text:{[t]
+    had:`uqf_utf8 in key `.lg;
+    was:$[had; .lg.uqf_utf8; ::];
+    text:read0 `:scripts/torqconfig/settings/default.q;
+    i:first where text like "uqf_utf8:*";
+    `.lg.uqf_utf8 set value "\n" sv {[x] x til 1+first where x like "    o}"} (enlist (count "uqf_utf8:")_text i),(1+i)_text;
+    j:.qetl.webhook.json `a`b`c`d!(`$"caf\351";("x\377";1 0w);`$("\351";"ok");`$"caf\303\251");
+    k:.qetl.log.utf8 `EURUSD;
+    s:.qpipe.job.alert_sink.payload `severity`sym`book`product`metric`observed`cap!(`hard;`$"EU\351";`b;`spot;`net;1f;2f);
+    $[had; `.lg.uqf_utf8 set was; ![`.lg;();0b;enlist `uqf_utf8]];
+    .qunit.assertEquals[.j.k j;`a`b`c`d!("caf\357\277\275";("x\357\277\275";(1f;"inf"));("\357\277\275";"ok");"caf\303\251");"each bad byte is U+FFFD, at any depth; valid text is kept"];
+    .qunit.assertEquals[k;`EURUSD;"a symbol stays a symbol"];
+    .qunit.assertTrue[not any "\351" in s;"and an alert's text and breach alike"]};

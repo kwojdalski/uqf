@@ -64,6 +64,21 @@
     .qunit.assertEquals[()~key hsym `$.qetl.io.staged[r;`new;d;`market_data];1b;"the staging is gone"];
     .qunit.assertEquals[count .qetl.io.claim_entries .qetl.io.hdb_claims r;0;"and so is the claim"]};
 
+/ rows another process added to the date while it was rebuilt went with the old directory: the rebuild is refused instead
+.qt.qetl.io.stream.test_a_date_written_to_since_the_stream_opened_is_kept:{[t]
+    r:.qt.qetl.io.stream.root; d:.qt.qetl.io.stream.day;
+    id:.qetl.io.stream_open[r;`market_data;d];
+    .qetl.io.stream_append[id;.qt.qetl.io.stream.chunk[`AAA;2]];
+    .qetl.io.stream_commit id;
+    id2:.qetl.io.stream_open[r;`market_data;d];
+    .qetl.io.stream_append[id2;.qt.qetl.io.stream.chunk[`BBB;5]];
+    / the other process, which takes no claim
+    part:hsym `$(.qetl.io.part_path[r;d;`market_data]),"/";
+    .qetl.io.with_domains[r;enlist part;{[part] part upsert 1#select from get part};enlist part];
+    .qunit.assertThrows[.qetl.io.stream_commit;id2;"*another process writes to it without a claim";"the commit is refused"];
+    .qunit.assertEquals[(.qt.qetl.io.stream.read[])`sym;5#`AAA;"the date holds its rows and the added one"];
+    .qunit.assertEquals[count .qetl.io.streams;0;"and the stream is given up"]};
+
 / a null sym sorts first, so a chunk of it opens a stream and p# holds
 .qt.qetl.io.stream.test_a_null_sym_chunk_comes_first:{[t]
     id:.qetl.io.stream_open[.qt.qetl.io.stream.root;`market_data;.qt.qetl.io.stream.day];

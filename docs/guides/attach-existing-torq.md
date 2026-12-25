@@ -529,6 +529,12 @@ uqs job backfill piggybank_ledger_backfill --attachment pb-uat --writer uat-host
   refuses. `uqs job receiver stop --attachment NAME` stops it. An extractor then
   fails its next window without covering it, and the next run sends it again.
 
+- One receiver or import works on a destination's batch journal at a time, also
+  between shells whose `UQS_ATTACH_DIR` differs. Each is recorded beside the
+  journal, in the status directory (`remote_journal.owner.json`), so
+  `job receiver stop`, `job attachment status` and `job attachment remove` see
+  it from either.
+
 - Reactions of the backfilled dataset (`rebuild_positions`, for example) are
   refused and recorded as owed. They belong on the stack's side.
 
@@ -548,6 +554,8 @@ Nothing is checked on the stack's side:
 
 - It appends only, and a window whose acknowledgement was lost is appended
   again.
+- A date whose only copy a killed uqf write left in `<hdb>.staging/old` is
+  refused. `uqs data check --attachment NAME --apply` puts it back.
 - Columns that differ from a partition on disk fail inside the wdb, possibly
   after some dates are written.
 - Rows dated today land in a partition that the wdb's own end of day then writes

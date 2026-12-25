@@ -20,7 +20,7 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import IO
 
-from uqs.attach import backfill_owner, config
+from uqs.attach import backfill_owner, config, journal_owner
 from uqs.attach.backfill_run import abandoned_unless_claimed
 from uqs.attach.config import AttachmentError
 from uqs.logger import get_logger
@@ -67,10 +67,12 @@ def finish(
     *,
     attach_root: Path | None = None,
     stop: Path | None = None,
+    journal_of: Path | None = None,
 ) -> int:
     """Wait until q has gone, drop its owner record, and return its exit code. However many times
     it is interrupted meanwhile, the wait goes on - with `stop` touched, the file that asks q to
-    stop at its next safe point - and KeyboardInterrupt is raised at the end."""
+    stop at its next safe point - and KeyboardInterrupt is raised at the end. `journal_of` is the
+    state directory whose batch journal it was recorded on (journal_owner), if on any."""
     presses = said = 0
     while True:
         try:
@@ -92,6 +94,8 @@ def finish(
     # another uqs may hold the lock for a moment: a record left naming a gone pid is no owner
     with contextlib.suppress(AttachmentError), config.locked(attachment, attach_root):
         backfill_owner.release(attachment, worker, attach_root, pid=proc.pid)
+    if journal_of is not None:
+        journal_owner.release(journal_of, proc.pid)
     if presses:
         raise KeyboardInterrupt
     return code

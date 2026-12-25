@@ -20,6 +20,7 @@ from uqs.attach import (
     backfill_child,
     backfill_owner,
     config,
+    journal_owner,
     receiver_contract,
     run_log_retention,
 )
@@ -34,10 +35,10 @@ from uqs.liveness import on_this_host
 from uqs.paths import UqsError, UqsPaths
 from uqs.process_stop import DEFAULT_GRACE_SECONDS, stop_pids
 from uqs.stack import runs
+from uqs.stack.backfill_status import journal_owners
 
 RECEIVER = Path("scripts") / "jobs" / "attached_receiver.q"
-#: The receiver's batch journal and access file, in the destination's state directory.
-JOURNAL = "remote_journal"
+#: The receiver's access file, in the destination's state directory.
 ACCESS = "receiver.access"
 #: The one line an import prints (scripts/jobs/attached_receiver.q), then its JSON.
 IMPORT_LINE = "IMPORT "
@@ -105,10 +106,15 @@ def _admitted(
         "-readers", readers or "_none_", "-gateways", gateways or "_none_",
         "-user", att.stack.user,
         *(["-calendar", co["calendar"]] if co.get("calendar") else []),
-        "-journal", str(dest.state_dir / JOURNAL), "-writers", ",".join(users),
+        "-journal", str(dest.state_dir / journal_owner.JOURNAL), "-writers", ",".join(users),
         "-max_rows", str(int(binding.get("max_rows", receiver_contract.DEFAULT_MAX_ROWS))),
     ]  # fmt: skip
     return _Admitted(att, contract, binding, dest, co, readers, users, flags, q)
+
+
+def _until(co: dict[str, Any]) -> datetime:
+    """When a receiver or an import admitted under `co` ends at the latest: at its -deadline."""
+    return datetime.fromisoformat(co["writes_stop_at"])
 
 
 def receive(
@@ -134,6 +140,7 @@ def receive(
     with config.locked(attachment, attach_root):
         require_verified(attachment, attach_root)
         backfill_owner.refuse_while_active(attachment, attach_root, then="start the receiver again")
+        journal_owner.refuse_while_held(dest.state_dir, then="start the receiver again")
         if dry_run:
             return _served(None, port, dest, contract, binding, co, a.readers, None)
         access = _access_file(dest, att.stack.user, att.stack.password())
@@ -150,7 +157,8 @@ def receive(
                     [str(a.q), str(paths.repo_root / RECEIVER), *flags],
                     cwd=paths.repo_root, env=env, out=out,
                     claim=lambda pid: backfill_owner.claim(
-                        attachment, receiver, pid, dest.identity, attach_root
+                        attachment, receiver, pid, dest.identity, attach_root,
+                        journal=(dest.state_dir, _until(co)),
                     ),
                 )  # fmt: skip
         except OSError as exc:
@@ -191,6 +199,7 @@ def import_spool(
     with config.locked(attachment, attach_root):
         require_verified(attachment, attach_root)
         backfill_owner.refuse_while_active(attachment, attach_root, then="import again")
+        journal_owner.refuse_while_held(a.dest.state_dir, then="import again")
         try:
             with log.open("wb") as out:
                 proc = backfill_child.start(
@@ -198,18 +207,21 @@ def import_spool(
                      "-stop_file", str(stop), *(["-dry_run"] if dry_run else [])],
                     cwd=paths.repo_root, env=env, out=out,
                     claim=lambda pid: backfill_owner.claim(
-                        attachment, name, pid, a.dest.identity, attach_root, stop_file=stop
+                        attachment, name, pid, a.dest.identity, attach_root, stop_file=stop,
+                        journal=(a.dest.state_dir, _until(a.co)),
                     ),
                 )  # fmt: skip
         except OSError as exc:
             raise UqsError(f"could not start the import: {exc}. See {log}") from None
-    code = backfill_child.finish(proc, attachment, name, attach_root=attach_root, stop=stop)
+    code = backfill_child.finish(
+        proc, attachment, name, attach_root=attach_root, stop=stop, journal_of=a.dest.state_dir
+    )
     if code == EXIT_STOPPED:
         raise UqsError(
             f"the import was stopped before the spool's end; import {spool} again for the rest "
             f"(what it committed is not written twice). See {log}"
         )
-    lines = [ln for ln in log.read_text().split("\n") if ln.startswith(IMPORT_LINE)]
+    lines = [ln for ln in log.read_text(errors="replace").split("\n") if ln.startswith(IMPORT_LINE)]
     if not lines:
         raise UqsError(f"the import reported nothing (exit {code}); see {log}")
     return {
@@ -243,6 +255,7 @@ def stop_receivers(
     dry_run: bool = False,
     kill: bool = False,
     grace: float = DEFAULT_GRACE_SECONDS,
+    paths: UqsPaths | None = None,
 ) -> list[dict[str, Any]]:
     """Stop this machine's receivers for `attachment` (`uqs job receiver stop`), so a
     detach here - which refuses while one runs - can go ahead. An extractor elsewhere
@@ -255,10 +268,15 @@ def stop_receivers(
     SIGKILL only with `kill`. Its ownership is released only once it is gone - one
     still running keeps its record, so a detach still refuses (#2689). Returns each
     receiver's record with its `outcome`: stopped, killed or still running. A record is
-    released only while it still names the stopped pid, under the attachment lock (#2984)."""
+    released only while it still names the stopped pid, under the attachment lock (#2984).
+    `paths`: also the one started from another attach root, by its record beside the batch
+    journal in that runtime's status directory."""
+    known = backfill_owner.active(attachment, attach_root)
+    shared = journal_owners(paths, attachment) if paths is not None else []
+    known += [r for r in shared if r.get("pid") not in [k.get("pid") for k in known]]
     runs = [
         run
-        for run in backfill_owner.active(attachment, attach_root)
+        for run in known
         if str(run.get("worker", "")).endswith(".receiver")
         and on_this_host(str(run.get("host", "")), run.get("pid_space"))
     ]
@@ -288,4 +306,8 @@ def stop_receivers(
                 backfill_owner.release(
                     attachment, str(run["worker"]), attach_root, pid=int(run["pid"])
                 )
+        for run in gone:
+            for held in shared:
+                if held.get("pid") == run["pid"]:
+                    journal_owner.release(Path(held["file"]).parent, int(run["pid"]))
     return runs

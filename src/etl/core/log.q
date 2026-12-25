@@ -114,6 +114,16 @@ if[not @[{get x; 1b}; `.qetl.run.proc_name; {[e] 0b}];
 / unregistered would silence every line.
 .qetl.log.torq_names:`INF`WARN`ERR!`INFO`WARNING`ERROR
 
+/ A string or symbols with each byte that is not UTF-8 as U+FFFD, by the routine every TorQ process loads for its log
+/ lines (scripts/torqconfig/settings/default.q). Outside TorQ, where there is none, as it came.
+/ @param x a string, a symbol or a symbol list
+/ @return it, of the same type
+/ @eg .qetl.log.utf8 `EURUSD  ->  `EURUSD
+.qetl.log.utf8:{[x]
+    if[not `uqf_utf8 in key `.lg; :x];
+    if[11h=type x; :.z.s each x];
+    $[-11h=type x; `$.lg.uqf_utf8 string x; .lg.uqf_utf8 x]}
+
 / Register this file's levels with TorQ's routing tables if TorQ is loaded
 / and has not heard of them: INFO, WARNING and ERROR routed as TorQ routes
 / INF, WARN and ERR; TRACE and DEBUG off (0), so nothing changes for a

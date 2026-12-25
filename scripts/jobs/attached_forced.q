@@ -13,23 +13,45 @@
 / have (forced_append carries its type check as a bound argument). They stay in the root context so
 / they serialize as plain lambdas.
 
-/ Evaluated BY THE WRITER, before anything is written: the journal entry of an unfinished offline compression of this date and table,
-/ "" when there is none. The marker's path is the writer's own to find (it runs none of our code): the root's staging area, as
-/ .qetl.io.compress_marker names it, spelled out so it serializes as a plain lambda.
+/ Evaluated BY THE WRITER: the staging area beside its HDB root, as .qetl.io.staging names it, spelled out so it
+/ serializes as a plain lambda (the writer runs none of our code).
 / @param db the writer's HDB root, a file symbol
-/ @param d the date
-/ @param t the table
-/ @return the journal entry's path, or ""
-.qdev.attached.forced_pending:{[db;d;t]
+/ @return the path, as a string
+/ @eg .qdev.attached.forced_staging `:/data/x/../hdb/  ->  "/data/hdb.staging"
+.qdev.attached.forced_staging:{[db]
     p:1_string db;
     if[not "/"=first p; p:(system"cd"),"/",p];
     s:"/" vs p;
     s:s where not (s~\:"") or s~\:enlist ".";
     s:{[k;x] $[x~".."; -1_k; k,enlist x]}/[();s];
-    m:"/",("/" sv s),".staging/compress/",string[d],".",string t;
+    "/",("/" sv s),".staging"}
+
+/ Evaluated BY THE WRITER, before anything is written: where a uqf write killed between its two renames - or still between
+/ them - left the only copy of this date's table, "" when the date has its table or uqf parked none. Written as a new
+/ partition, the date's rows in staging were deleted by the next uqf write, which took them for ones already replaced.
+/ It is named, not put back: this path takes no claim, so nothing here can tell a dead writer's copy from one whose
+/ owner is about to move the new partition in, and a native writer may be at the date too.
+/ @param db the writer's HDB root, a file symbol
+/ @param d the date
+/ @param t the table
+/ @return the parked copy's path, or ""
+/ @eg .qdev.attached.forced_parked[`:/no/such/hdb;2026.09.01;`fx]  ->  ""
+.qdev.attached.forced_parked:{[staging;db;d;t]
+    if[not ()~key .Q.par[db;d;t]; :""];
+    old:staging[db],"/old/",string[d],"/",string t;
+    $[()~key hsym `$old; ""; old]}[.qdev.attached.forced_staging]
+
+/ Evaluated BY THE WRITER, before anything is written: the journal entry of an unfinished offline compression of this date and table,
+/ "" when there is none. The marker is in the root's staging area, as .qetl.io.compress_marker names it.
+/ @param db the writer's HDB root, a file symbol
+/ @param d the date
+/ @param t the table
+/ @return the journal entry's path, or ""
+.qdev.attached.forced_pending:{[staging;db;d;t]
+    m:staging[db],"/compress/",string[d],".",string t;
     if[()~key hsym `$m; :""];
     j:first read0 hsym `$m;
-    $[()~key hsym `$j; ""; 0<count ss[raze read0 hsym `$j;"\"state\":\"installed\""]; ""; j]}
+    $[()~key hsym `$j; ""; 0<count ss[raze read0 hsym `$j;"\"state\":\"installed\""]; ""; j]}[.qdev.attached.forced_staging]
 
 / Evaluated BY THE WRITER, before anything is written: refuse rows whose columns or column types are not
 / the partition's own (#2194). upsert onto a splayed table appends column by column, so a batch with one
@@ -71,14 +93,17 @@
 / @param target the table
 / @param rows the date's rows, with a time column and no date column
 / @return the rows appended
-/ @throws error when the batch's columns or types differ from the partition's, or the date is one the
+/ @throws error when the date's only copy is parked in staging or an offline compression of it is unfinished, when
+/   the batch's columns or types differ from the partition's, or the date is one the
 /   writer's HDB has no partition for while it holds other tables (.qetl.io.scoped_require_partitions, #3315)
 / The writer runs none of our code, so the checks travel with the call (GH2-11): forced_append is a
-/ projection that carries forced_require_types, scoped_native and scoped_require_partitions as its first
-/ arguments, and serializes with them. The native tables are read on each call: a forced run writes one table.
-.qdev.attached.forced_append:{[check;native;require;pending;root;d;target;rows]
+/ projection that carries forced_require_types, scoped_native, scoped_require_partitions, and the two staging checks
+/ (one argument: a lambda takes eight) as its first arguments, and serializes with them. The native tables are read on each call: a forced run writes one table.
+.qdev.attached.forced_append:{[check;native;require;staged;root;d;target;rows]
     db:$[null root; hsym .wdb.hdbdir; root];
-    if[count j:pending[db;d;target]; '"refused: an offline compression of ",string[target]," on ",string[d]," is unfinished - its original columns are in a backup, and its recovery would put them back over these rows: ",j];
+    if[count p:staged[0][db;d;target];
+        '"refused: ",string[target]," on ",string[d]," is only in staging, where a killed uqf write left it: a partition written now would replace its rows - put it back first with uqs data check --attachment NAME --apply; it is at ",p];
+    if[count j:staged[1][db;d;target]; '"refused: an offline compression of ",string[target]," on ",string[d]," is unfinished - its original columns are in a backup, and its recovery would put them back over these rows: ",j];
     part:` sv .Q.par[db;d;target],`;
     require[db;native db;target;`$1_string db;enlist d];
     check[.Q.par[db;d;target];rows];
@@ -86,14 +111,15 @@
     have:key part;
     if[`sym in have; @[{@[x;`sym;`#]};part;::]];
     $[()~have; part set data; part upsert data];
-    count data}[.qdev.attached.forced_require_types;.qetl.io.scoped_native;.qetl.io.scoped_require_partitions;.qdev.attached.forced_pending]
+    count data}[.qdev.attached.forced_require_types;.qetl.io.scoped_native;.qetl.io.scoped_require_partitions;(.qdev.attached.forced_parked;.qdev.attached.forced_pending)]
 
 / Evaluated BY THE WRITER at the end: sort each date's partition by the table's declared sort order and
 / put `p# on sym (where the interpreter can), as a finished partition is left. Returns how many it sorted.
 / @param root as forced_append's
 / @param target the table
 / @param order the declared sort columns (sort.csv), sent by the manager: the writer has no plant
-/ @param dates the dates written
+/ @param dates the dates written; one a uqf write has parked in staging since is skipped - its rows are written, and
+/   an error here would have the run made again, and appended twice
 / @return the partitions sorted
 .qdev.attached.forced_sort:{[root;target;order;dates]
     db:$[null root; hsym .wdb.hdbdir; root];

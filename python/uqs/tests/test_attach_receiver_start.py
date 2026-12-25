@@ -74,6 +74,7 @@ def started(tmp_path, monkeypatch):
     )
     monkeypatch.setattr(br, "require_verified", lambda *a, **k: None)
     monkeypatch.setattr(br.backfill_owner, "refuse_while_active", lambda *a, **k: None)
+    monkeypatch.setattr(br.journal_owner, "refuse_while_held", lambda *a, **k: None)
     proc = _FakeProc()
     monkeypatch.setattr(br.backfill_child.subprocess, "Popen", lambda *a, **k: proc)
     return proc

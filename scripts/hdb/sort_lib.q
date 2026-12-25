@@ -216,7 +216,7 @@ sort_partition_here:{[root;dt;table_name;rule]
     why:unsorted_reason[dir;table_name;rule];
     if[0=count why; :0b];
     resort:why like "not sorted*";
-    .qetl.io.locked[root;{[root;dt;table_name;rule;resort]
+    if[`disturbed=.qetl.io.locked[root;.qetl.io.undisturbed;(root;dt;table_name;{[rule;resort;root;dt;table_name]
         base:.qetl.io.stage_copy[root;dt;table_name];
         part:hsym `$base,"/";
         / the order is worked out on the staged copy and every column rewritten in it; a partition that is
@@ -226,5 +226,6 @@ sort_partition_here:{[root;dt;table_name;rule]
         want:count get ` sv .Q.par[root;dt;table_name],first key rule;
         got:count get hsym `$base,"/",string first key rule;
         if[want<>got; '"sort of ",string[table_name]," ",string[dt]," changed its row count"];
-        .qetl.io.swap[root;dt;table_name]};(root;dt;table_name;rule;resort)];
+        1b}[rule;resort])];
+        '"sort: ",string[table_name]," ",string[dt]," was not sorted: another process kept writing to it - it is as that process left it; stop it, then sort again"];
     1b}

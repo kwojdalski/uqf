@@ -681,3 +681,14 @@
     .qunit.assertThrows[m;"{\"a\":\"x\",\"b\":[[1,2],\"\"]}";"b: expected an array of arrays of numbers";"an empty string"];
     .qunit.assertThrows[m;"{\"a\":\"x\",\"b\":[[1,2],{}]}";"b: expected an array of arrays of numbers";"an empty object"];
     .qunit.assertEquals[last m "{\"a\":\"x\",\"b\":[[1,2],[]]}";(1 2f;0#0f);"an empty array still reads"]};
+
+/ hunt 1225 #6: KDB-X's .j.k reads a whole literal of 2^63 or more as 2^63, so a float field took a tenth or a third of
+/ the number sent with nothing refused.
+.qt.qetl.kafka.test_a_whole_number_past_the_long_range_is_read_as_sent:{[t]
+    one:{[lit] first .qetl.kafka.decode_json[(enlist `q)!enlist "f";"{\"note\":\"a\\\"25000000000000000000\",\"q\":",lit,"}"]};
+    lits:("25000000000000000000";"-25000000000000000000";"100000000000000000000";"9223372036854775808";"9223372036854775808.0";"1e20";"25000000000000000000.5";"9007199254740992");
+    .qunit.assertTrue[(one each lits)~2.5e19 -2.5e19 1e20 9223372036854775808 9223372036854775808 1e20 2.5e19 9007199254740992f;"each is the float it says"];
+    got:.qetl.kafka.decode_json[`a`b`s!"F s";"{\"a\":[1,-25000000000000000000, 3.5],\"b\":[[1,2],[100000000000000000000]],\"s\":\"x\\\\\"}"];
+    .qunit.assertTrue[got~(1 -2.5e19 3.5;(1 2f;enlist 1e20);`$"x\\");"in an array and an array of arrays too"];
+    .qunit.assertThrows[.qetl.kafka.decode_json[(enlist `q)!enlist "j"];"{\"q\":25000000000000000000}";"q: expected a whole number below 2^53*";"a whole-number field still refuses one"];
+    .qunit.assertEquals[.qetl.kafka.widen "{\"a\":[1e20,12],\"b\":\"25000000000000000000\"}";"{\"a\":[1e20,12],\"b\":\"25000000000000000000\"}";"nothing else is touched, a string's digits least of all"]};

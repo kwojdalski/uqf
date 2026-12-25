@@ -137,7 +137,12 @@ def _segments(root: Path) -> list[Path]:
     par = root / "par.txt"
     if not par.exists():
         return [root]
-    named = [line.strip() for line in par.read_text().splitlines() if line.strip()]
+    # par.txt is the site's: its names are paths, so bytes that are not UTF-8 stay as they are
+    named = [
+        line.strip()
+        for line in par.read_text(errors="surrogateescape").splitlines()
+        if line.strip()
+    ]
     return [root, *(root / n for n in named)]
 
 

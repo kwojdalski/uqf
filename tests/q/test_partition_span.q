@@ -339,3 +339,52 @@ system "l scripts/jobs/attached_lib.q";
     ![`.;();0b;enlist `iodeals];
     .qunit.assertEquals[count local;6;"six ten-minute rows in the hour"];
     .qunit.assertEquals[ipc`time;local`time;"the same rows whichever transport serves them"]};
+
+/ --- a neighbor partition that cannot be read fails the window; it is never dropped as empty ----------------------------------
+
+/ hdb_dates over a real HDB of three dates, in a q of its own (it loads the HDB), after `damage` has run there: the dates it kept, or the error's text.
+.qt.qetl.io.partition_span.on_disk:{[damage]
+    d:first system "mktemp -d";
+    (hsym `$d,"/t.q") 0: (
+        "\\l src/init.q"; "\\l src/etl/init.q"; "d:\"",d,"/hdb\"; r:hsym `$d;";
+        "mk:{[r;dt;st] (` sv r,(`$string dt),`orders,`) set .Q.en[r] ([] time:count[st]#dt+0D12; source_time:st; sym:count[st]#`A)};";
+        "mk[r;2026.01.01;2026.01.01D10 2026.01.01D11]; mk[r;2026.01.02;2026.01.01D23:59:59 2026.01.02D10]; mk[r;2026.01.03;enlist 2026.01.03D10];";
+        "system \"l \",d;";
+        damage;
+        "lo:2026.01.01D00; hi:2026.01.02D00; sp:.qetl.io.partition_span[lo;hi];";
+        "-1 .Q.s1 @[{.qetl.io.hdb_dates[`orders;`source_time;x;y;z]}[lo;hi];sp;{\"ERR \",x}]; exit 0");
+    out:system "exec ",(first .z.X)," ",d,"/t.q -q </dev/null 2>&1";
+    system "chmod -R u+rwX ",d,"; command rm -rf ",d;
+    $[10h=type out; out; last out]}
+
+/ The same HDB served by a q started with -u and called over IPC as ipc_span does: there `system`, and any path outside the root, are
+/ refused to a client ('access), so a neighbor's absence must be settled without them.
+.qt.qetl.io.partition_span.on_disk_served:{[damage]
+    d:first system "mktemp -d";
+    (hsym `$d,"/t.q") 0: (
+        "\\l src/init.q"; "\\l src/etl/init.q"; "d:\"",d,"/hdb\"; r:hsym `$d;";
+        "mk:{[r;dt;st] (` sv r,(`$string dt),`orders,`) set .Q.en[r] ([] time:count[st]#dt+0D12; source_time:st; sym:count[st]#`A)};";
+        "mk[r;2026.01.01;2026.01.01D10 2026.01.01D11]; mk[r;2026.01.02;2026.01.01D23:59:59 2026.01.02D10]; mk[r;2026.01.03;enlist 2026.01.03D10];";
+        "system \"l \",d;";
+        damage;
+        "(hsym `$d,\".users\") 0: enlist \"u:5ebe2294ecd0e0f08eab7690d2a6ee69\"; port:36000+rand 900; while[not ()~key hsym `$\"/tmp/kx.\",string port; port:36000+rand 900];";
+        "pid:first system \"sh -c 'exec ",(first .z.X)," \",d,\" -p \",string[port],\" -u \",d,\".users -q </dev/null >/dev/null 2>&1 & echo $!'\";";
+        "h:0N; n:0; while[(null h) and n<50; h:@[hopen;`$\"::\",string[port],\":u:secret\";{0N}]; n+:1; if[null h; system \"sleep 0.2\"]];";
+        "lo:2026.01.01D00; hi:2026.01.02D00; sp:.qetl.io.partition_span[lo;hi];";
+        "out:@[{x (.qetl.io.hdb_dates;`orders;`source_time;lo;hi;sp)};h;{\"ERR \",x}];";
+        "-1 .Q.s1 out; @[system;\"kill \",pid,\" 2>/dev/null; sleep 0.3; rm -f /tmp/kx.\",string port;{[e] ::}]; exit 0");
+    out:system "exec ",(first .z.X)," ",d,"/t.q -q </dev/null 2>&1";
+    system "chmod -R u+rwX ",d,"; command rm -rf ",d;
+    $[10h=type out; out; last out]}
+
+.qt.qetl.io.partition_span.test_an_unreadable_neighbor_fails_the_window_and_an_absent_one_holds_no_row:{[t]
+    p:.qt.qetl.io.partition_span.on_disk;
+    .qunit.assertEquals[p["x:1;"];"2026.01.01 2026.01.02";"healthy: the neighbor holding a row inside the window is kept"];
+    r:p["system \"chmod 000 \",d,\"/2026.01.02/orders/source_time\";"];
+    .qunit.assertTrue[(0<count ss[r;"ERR"]) and 0<count ss[r;"Permission denied"];"an unreadable neighbor is the window's error, not a short read: ",r];
+    r:p["system \"mv \",d,\"/2026.01.02/orders \",d,\".gone\";"];
+    .qunit.assertEquals[r;",2026.01.01";"a table absent from the neighbor holds no row"];
+    / the source HDB may refuse `system` to a client (q -u): the absence is settled without it, not refused with a bare 'access
+    gone:"system \"mv \",d,\"/2026.01.02/orders \",d,\".gone\";";
+    .qunit.assertEquals[.qt.qetl.io.partition_span.on_disk_served[gone];",2026.01.01";"over IPC to a -u server too"];
+    .qunit.assertEquals[.qt.qetl.io.partition_span.on_disk_served["x:1;"];"2026.01.01 2026.01.02";"and a healthy neighbor"]};
