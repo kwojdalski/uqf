@@ -284,7 +284,7 @@
             msg:"hdb claim: could not claim ",(", " sv string res),$[`read=mode; " to read"; ""]," within ",string[(w 1)-w 0];
             :(0b;msg," - ",who,.qetl.job.bounded.state.owner_desc first in_way;marker)];
         w:.[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`waiting;first in_way;w);w];
-        system"sleep 0.05"]}
+        @[system;"sleep 0.05";::]]}
 
 / Private: write a register entry - a claim (kind "c") or a writer's pending marker ("p"): its owner,
 / atomically with the directory, then a read's mode, then its resources. Until they are written the entry
@@ -407,7 +407,7 @@
             '"hdb claim: could not take ",gate," within ",string[wait]," - a claim is held by ",
              (.qetl.job.bounded.state.owner_desc first in_way)];
         w:.[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`waiting;first in_way;w);w];
-        system"sleep 0.05"];
+        @[system;"sleep 0.05";::]];
     .[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`took;gate;w);::];
     / the sym mutex shares the one deadline: it gets what is left of `wait`, and a refusal says the whole of it
     @[.qetl.job.bounded.state.take_lock_file[.qetl.io.hdb_sym_lock root;;pid];0D|(w 1)-.z.p;
