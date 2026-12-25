@@ -231,9 +231,25 @@ table_dirs:{[root;table_name]
 / @return an empty typed list, enumerated if symbol; one empty string for a string id
 declared_default:{[root;table_name;col]
     empty:0#(value table_name)col;
+    el:$[0h=type empty; nested_element[table_name;col]; " "];
     $[11h=abs type empty; (.Q.en[root] flip enlist[`v]!enlist empty)`v;
       (0h=type empty) and col in id_text_cols; enlist "";
+      (0h=type empty) and not el=" "; enlist 0#(lower el)$();
       empty]}
+
+/ The element type this tree declares for a nested column (.qetl.plant.nested, exported to src/etl/generated/plant_schema.json beside this
+/ script's tree): an old partition's empty row is an empty list of that type, as the plant pads a live add with. " " when the tree declares
+/ none, or this script runs without it, and the column stays as it was.
+/ @param table_name the table
+/ @param col the nested column
+/ @return the type character, upper case, or " "
+nested_element:{[table_name;col]
+    f:hsym `$script_dir,"../../src/etl/generated/plant_schema.json";
+    if[()~key f; :" "];
+    t:(.j.k raze read0 f)`tables;
+    if[not table_name in key t; :" "];
+    n:t[table_name]`nested;
+    $[col in key n; first n col; " "]}
 
 / The history-fill rules for `clock` (#1925): one row per (table, market, name)
 / in scripts/hdb/clock_rules.csv, found from this script's own path. Read

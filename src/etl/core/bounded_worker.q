@@ -535,7 +535,7 @@
     if[`replace=strategy; .qetl.job.bounded.runtime.require_inside_window[worker;batch;w]];
     opts:.qetl.job.bounded.runtime.write_opts[worker;strategy;w];
     n:.qetl.io.write_keyed[.qetl.io.for_cfg cfg;cfg`dataset;batch;opts];
-    .qetl.job.bounded.write_state[worker;`last_batch;.qetl.io.handed[.qetl.io.for_cfg cfg;cfg`dataset;strategy;batch;opts]]; n}
+    .qetl.job.bounded.write_state[worker;`last_batch;.qetl.io.kept[.qetl.io.for_cfg cfg;strategy;batch;opts`row_key]]; n}
 
 / The conflict strategy this run writes under: the operator's override when
 / one is set - on_conflict in config, UQF_ON_CONFLICT, or `uqs job backfill

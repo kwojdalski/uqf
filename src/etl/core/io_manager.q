@@ -72,8 +72,8 @@
 / and rows always held.
 / .
 / `held` takes (target;batch;opts) and returns the rows the target holds in the window opts name (time_column, range_from, range_to,
-/ and partition_column and partition for a worker that shares the dataset), in the batch's columns: what a reaction is handed after a write
-/ that kept rows the batch did not carry (`ignore, `fill) or left the window holding more than the batch (`append). The memory and HDB
+/ and partition_column and partition for a worker that shares the dataset), in the batch's columns: what a reaction is handed (handed)
+/ for every strategy but `replace. The memory and HDB
 / managers carry it; one without it hands over the batch as the write folded it, as before.
 / .
 / Any other key is refused: a misspelt `flush` used to be dropped, and the
@@ -382,23 +382,26 @@
     if[`append=strategy; :batch];
     batch where $[`ignore=strategy; .qetl.io.first_seen; .qetl.io.last_seen] .qetl.io.fold_key[mgr;batch;row_key]}
 
-/ The rows a reaction is handed after a write: what the target holds for the window where the write kept rows of its own or
-/ added to them (`ignore, `fill, `append) and the manager can read it back (`held), else the batch as the write folded it (kept).
-/ `replace and `upsert leave the window as the fold, so they read nothing.
+/ The rows a reaction is handed: what the target holds for the window when the manager can read it back (`held`), else the batch as the
+/ write folded it (kept). Every strategy but `replace leaves the window holding rows the batch does not carry - `upsert, `fail, `ignore and
+/ `fill keep rows of the dataset's own, `append adds to them - so a reaction handed the batch would derive from other rows than the
+/ dataset has. `replace leaves the window as the fold, so it reads nothing. Called when a reaction runs (.qetl.job.bounded.reaction_rows),
+/ never during the write, so a failed read leaves the reaction owed and not the window unpublished.
 / @param mgr the io manager the batch was written through
 / @param target the table written
 / @param strategy one of `strategies`
 / @param batch the rows
-/ @param opts the write's opts: row_key, and for held time_column, range_from and range_to
+/ @param opts the write's opts: row_key, and for held time_column, range_from and range_to, and the worker's output_reach as reach
 / @return the rows to hand to reactions
-/ @eg .qetl.io.handed[.qetl.io.memory;`ioh_eg;`upsert;([] id:1 1 2; v:1 2 3);enlist[`row_key]!enlist `id]  ->  ([] id:1 2; v:2 3)
+/ @eg .qetl.io.handed[.qetl.io.memory;`ioh_eg;`replace;([] id:1 1 2; v:1 2 3);enlist[`row_key]!enlist `id]  ->  ([] id:1 2; v:2 3)
 .qetl.io.handed:{[mgr;target;strategy;batch;opts]
-    $[(strategy in `ignore`fill`append) and `held in key mgr; (mgr`held)[target;batch;opts]; .qetl.io.kept[mgr;strategy;batch;opts`row_key]]}
+    $[(not `replace=strategy) and `held in key mgr; (mgr`held)[target;batch;opts]; .qetl.io.kept[mgr;strategy;batch;opts`row_key]]}
 
 / Private: the rows of a table inside a window, as the write's opts name it - a worker that shares the dataset with others owns its
-/ partition's rows only (as without_superseded).
+/ partition's rows only (as without_superseded). Without a window column the table is the window.
 / @private
 .qetl.io.in_window:{[t;opts]
+    if[not opts[`time_column] in cols t; :t];
     w:((>=;opts`time_column;opts`range_from);(<;opts`time_column;opts`range_to));
     if[(`partition_column in key opts) and not null opts`partition_column; w,:enlist (=;opts`partition_column;enlist opts`partition)];
     .qetl.query.local[`storage;{[t;w] ?[t;w;0b;()]};(t;w)]}

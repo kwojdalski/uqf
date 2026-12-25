@@ -711,21 +711,51 @@
     p:.qt.qetl.io.part[root;2026.01.02;`iodeals];
     .qunit.assertEquals[(count p;asc p`notional);(2;9e6 9e6);"two deals on the 2nd, each restated, none doubled"]};
 
-/ what a reaction is handed after a write that kept rows of its own: the rows the target holds for the window, not the batch
+/ what a reaction is handed: the rows the target holds for the window, not the batch - under every strategy but replace
 .qt.qetl.io.handed_after:{[m;target;b;s] o:.qt.qetl.io.hdb_opts s; .qetl.io.write_keyed[m;target;b;o]; .qetl.io.handed[m;target;s;b;o]}
 
-.qt.qetl.io.test_a_reaction_is_handed_what_the_target_holds_after_ignore_and_append:{[t]
+.qt.qetl.io.test_a_reaction_is_handed_what_the_target_holds_under_every_strategy_but_replace:{[t]
     d:.qt.qetl.io.deals[];
-    later:update notional:7e6 from d;
+    later:update notional:7e6 from 2#d;
     ms:(.qetl.io.hdb[.qt.qetl.io.hdb_dir[];`deal_time];.qetl.io.memory);
     ts:`iohand_hdb`iohand_mem;
     {[m;target;d;later]
         .qt.qetl.io.handed_after[m;target;d;`upsert];
-        ig:.qt.qetl.io.handed_after[m;target;later;`ignore];
-        .qunit.assertEquals[(count ig;asc ig`notional);(3;exec asc notional from d);"ignore hands over the rows the dataset kept, not the batch's"];
+        up:.qt.qetl.io.handed_after[m;target;later;`upsert];
+        .qunit.assertEquals[(count up;sum up`notional);(3;14e6+3e6);"upsert hands over the row the batch dropped too"];
+        ig:.qt.qetl.io.handed_after[m;target;update notional:9e6 from later;`ignore];
+        .qunit.assertEquals[(count ig;sum ig`notional);(3;14e6+3e6);"ignore hands over the rows the dataset kept, not the batch's"];
         ap:.qt.qetl.io.handed_after[m;target;later;`append];
-        .qunit.assertEquals[count ap;6;"append hands over the whole window the dataset holds"]}[;;d;later]'[ms;ts];
-    .qunit.assertEquals[.qetl.io.handed[.qetl.io.memory;`iohand_none;`upsert;([] id:1 1 2; v:1 2 3);enlist[`row_key]!enlist `id];([] id:1 2; v:2 3);"upsert is the fold, read from nowhere"]};
+        .qunit.assertEquals[count ap;5;"append hands over the whole window the dataset holds"];
+        rp:.qt.qetl.io.handed_after[m;target;later;`replace];
+        .qunit.assertEquals[count rp;2;"replace is the fold, read from nowhere"]}[;;d;later]'[ms;ts]};
+
+.qt.qetl.io.test_the_hdb_hands_over_rows_filed_by_a_later_time_than_the_window_column_and_decodes_them:{[t]
+    root:.qt.qetl.io.hdb_dir[];
+    m:.qetl.io.hdb[root;`time];
+    b:([] id:1 2; time:2026.01.02D23:59:50.000000000 2026.01.03D00:00:05.000000000; ev:2#2026.01.02D23:59:49.000000000; s:`a`b; ns:(`p`q;enlist `r));
+    o:`on_conflict`row_key`time_column`range_from`range_to!(`upsert;`id;`ev;2026.01.02D00:00:00.000000000;2026.01.03D00:00:00.000000000);
+    .qetl.io.write_keyed[m;`iohand_reach;b;o];
+    .qunit.assertEquals[count .qetl.io.handed[m;`iohand_reach;`upsert;b;o,enlist[`reach]!enlist 0D00:01];2;"read out to the output reach: both rows"];
+    h:`id xasc .qetl.io.handed[m;`iohand_reach;`upsert;b;o,enlist[`reach]!enlist 1D];
+    .qunit.assertEquals[(h`s;h`ns);(b`s;b`ns);"symbols and nested symbols come back plain"];
+    .qunit.assertEquals[count .qetl.io.handed[m;`iohand_reach;`upsert;b;o];1;"without a reach only the window's own date is read"]};
+
+.qt.qetl.io.test_a_memory_table_without_the_window_column_is_handed_whole:{[t]
+    o:`on_conflict`row_key`time_column`range_from`range_to!(`upsert;`id;`;2026.01.02D00:00:00.000000000;2026.01.03D00:00:00.000000000);
+    b:([] id:1 2; v:1 2f);
+    .qetl.io.write_keyed[.qetl.io.memory;`iohand_nocol;b;o];
+    .qunit.assertEquals[.qetl.io.handed[.qetl.io.memory;`iohand_nocol;`upsert;b;o];b;"no window column to cut on: the table"]};
+
+/ a table a killed write parked in staging is refused, not read as empty
+.qt.qetl.io.test_a_parked_partition_is_refused_not_read_as_empty:{[t]
+    root:.qt.qetl.io.hdb_dir[];
+    m:.qetl.io.hdb[root;`deal_time];
+    .qetl.io.write_keyed[m;`iopark;.qt.qetl.io.deals[];.qt.qetl.io.hdb_opts`upsert];
+    p:.qetl.io.part_path[root;2026.01.02;`iopark];
+    st:(.qetl.io.staging root),"/old/2026.01.02";
+    system"mkdir -p ",st; system"mv ",p," ",st,"/iopark";
+    .qunit.assertThrows[{.qetl.io.handed . x};(m;`iopark;`upsert;.qt.qetl.io.deals[];.qt.qetl.io.hdb_opts`upsert);"*is only in*";"parked, so refused"]};
 
 / a batch with no time column is partitioned by the manager's partition_column, and the fold follows; so does a remote manager
 .qt.qetl.io.test_a_key_repeated_across_midnight_in_the_partition_column_is_kept_once_per_date:{[t]

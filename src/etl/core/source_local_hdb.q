@@ -205,7 +205,7 @@
 
 / Private: the rows of a mapped window column in [a;b): by binary search when it is s#, else one pass.
 / @private
-.qetl.source.local_within:{[t;a;b] $[`s=attr t; i+til (t binr b)-i:t binr a; where (t>=a)&t<b]}
+.qetl.source.local_within:{[t;a;b] $[`s=attr t; i+til (t binr b)-i:t binr a; (type t) in 5 6 7 12 14 16h; where t within (a;b-1); where (t>=a)&t<b]}
 
 / Private: the positions of `syms` in the domain file the enumerated column `v` names - those it holds.
 / @private
@@ -479,3 +479,22 @@
     "/ `h` is the HDB directory, read from its files with no process in between.\n/ Send the query with .qetl.source.local[h;{[read;from_ts;to_ts] ...};range_from;range_to]:\n/ read[`table`columns`time!(`table;`col1`col2;`time);from_ts;to_ts] returns the\n/ rows of [from_ts;to_ts) on the `time` column, only those columns, symbols decoded\n/ against the HDB's own sym file: mapped, so only those rows are copied, and read\n/ under a read claim on each partition. Add syms (and sym_column) to keep only\n/ those symbols' rows. read[`table;from_ts;to_ts] alone returns whole partitions.")];
 
 \d .
+
+/ Private: the rows an HDB root holds in a window, in the batch's columns (the manager's `held`, io_manager.q): the local transport's read
+/ (.qetl.source.local_read) - claimed for reading, so a writer's swap is never seen half done; a table a killed write parked refused, not read
+/ as empty; mapped, only the window's rows taken out and decoded - over the dates the window's rows can be filed under, out to opts`reach
+/ (the worker's output_reach), cut on the window column, or on `time` where the batch holds none. Nothing is written.
+/ @private
+.qetl.io.held_hdb:{[root;target;batch;opts]
+    tc:$[opts[`time_column] in cols batch; opts`time_column; `time];
+    k:"j"$ceiling (`long$$[`reach in key opts; opts`reach; 0D])%`long$1D;
+    s:`table`columns`time`date_skew!(target;cols batch;tc;k);
+    r:.[.qetl.source.local_read;(root;s;opts`range_from;opts`range_to);{[root;target;b;opts;k;e]
+        if[not e like "local: no partition of*"; 'e];
+        / no date holds the table: empty - unless a killed write parked it, which is not having none
+        d0:.qetl.io.days_of[root;opts`range_from];
+        ds:(d0-k)+til 1+(2*k)+.qetl.io.days_of[root;opts[`range_to]-1]-d0;
+        if[any .qetl.io.parked[root;;target] each ds; '"local: ",string[target]," is only in ",.qetl.io.staging[root],"/old - a killed write left it there"];
+        0#b}[root;target;batch;opts;k]];
+    (cols batch)#r}
+.qetl.io.readers[`held]:.qetl.io.held_hdb

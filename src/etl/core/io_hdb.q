@@ -189,7 +189,13 @@
         .qetl.io.holds_restored[root;partition_column];
         / a date written a sym at a time and swapped in once (io_hdb_stream.q, #3566)
         `open`append`commit`abort`spared`spared_syms!(.qetl.io.stream_open[root;;];.qetl.io.stream_append;.qetl.io.stream_commit;.qetl.io.stream_abort;.qetl.io.stream_spared;.qetl.io.stream_spared_syms);
-        .qetl.io.held_hdb[root])}
+        / the rows a window holds: read by the local transport, which sets .qetl.io.readers`held when it loads - a direct reference back
+        / would join the two files in one dependency cycle
+        {[r;t;b;o] (.qetl.io.readers`held)[r;t;b;o]}[root])}
+
+/ Private: readers a manager's keys call that another file owns, set by it when it loads: `held, the rows a window holds (source_local_hdb.q).
+/ @private
+.qetl.io.readers:enlist[`held]!enlist {[root;target;batch;opts] '"held: the local transport (source_local_hdb.q) is not loaded"}
 
 / Private: is `target` present on each date `batch`'s rows fall on? What a
 / remote receiver asks before it answers a re-sent batch `duplicate (#2845): a
@@ -201,21 +207,6 @@
 .qetl.io.holds_hdb:{[root;partition_column;target;batch]
     tc:$[.qetl.plant.time_column in cols batch; .qetl.plant.time_column; partition_column];
     {[root;target;d] .qetl.io.part_rows[root;d;target]>0}[root;target] each distinct .qetl.io.days_of[root;batch tc]}
-
-/ Private: the rows an HDB root holds in a window, in the batch's columns (the manager's `held`, io_manager.q): each date it covers read
-/ through the root's enumeration domains and cut on the write's time column, or `time` where a partition lacks it. Nothing is written.
-/ @private
-.qetl.io.held_hdb:{[root;target;batch;opts]
-    span:{[f;t] f+til 1+t-f}[.qetl.io.days_of[root;opts`range_from];.qetl.io.days_of[root;opts[`range_to]-1]];
-    parts:{[root;target;d] hsym `$(string .Q.par[root;d;target]),"/"}[root;target] each span;
-    parts:parts where not ()~/: key each parts;
-    if[0=count parts; :0#batch];
-    read:{[opts;part]
-        t:get part;
-        o:@[opts;`time_column;{[t;c] $[c in cols t; c; `time]}[t]];
-        flip {$[(abs type x) within 20 76h; value x; x]} each flip .qetl.io.in_window[t;o]}; / an enumeration decoded, a plain column as it is
-    rows:.qetl.io.with_domains[root;parts;{[read;opts;parts] raze read[opts] each parts}[read;opts];enlist parts];
-    (cols[batch] inter cols rows)#rows}
 
 / Private: how many rows a date's table holds; 0 when it has none or is not there. Its first column's, not the table's:
 / PeachQ throws 'corrupt on one whose columns are uneven, as another process's append leaves them for a moment.
