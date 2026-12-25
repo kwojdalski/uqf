@@ -189,7 +189,11 @@
     names:get .qcmpo.hp tdir,"/.d";
     raze {[c;d;tbl;tdir;col]
         cc:.qcmpo.codec[c;d;tbl;col];
-        i:.qcmpo.info[cc;tdir;col];
+        / the plan reads partitions no claim holds yet, so a writer's swap can take a file from under it: that column is
+        / left alone and listed as held, never as converted - a rerun takes it
+        i:.[.qcmpo.info;(cc;tdir;col);{[e] e}];
+        if[10h=type i;
+            :enlist .qcmpo.plan_row[d;tbl;string col;`files`bytes`nested`at_target!("";0;0b;0b);`held;cc,enlist[`held]!enlist "a writer replaced it while the plan was read (",i,") - left unchanged; run again to compress it"]];
         enlist .qcmpo.plan_row[d;tbl;string col;i;$[0=count i`files;`missing;count cc`held;`held;i`at_target;`skipped;`todo];cc]}[c;d;tbl;tdir] each names}
 
 / ------------------------------------------------------------------ the journal

@@ -302,6 +302,27 @@ def test_a_source_changed_while_its_copy_was_made_is_abandoned_untouched(
     assert entry["state"] == "failed"
 
 
+def test_a_column_a_writer_swaps_while_the_plan_reads_it_is_held_and_the_run_goes_on(
+    q, hdb, tmp_path, monkeypatch
+):
+    # the plan stats partitions no claim holds yet: one column's first read fails as a swap would
+    hooked(
+        monkeypatch,
+        tmp_path,
+        ".qcmpo.info0:.qcmpo.info; .qcmpo.seen:0b;"
+        " .qcmpo.info:{[c;tdir;col]"
+        ' if[(col=`px) and (tdir like "*2026.11.17*") and not .qcmpo.seen;'
+        ' .qcmpo.seen:1b; \'"os"]; .qcmpo.info0[c;tdir;col]};',
+    )
+    res = engine.apply(_paths(tmp_path), req_for(hdb, tmp_path))
+    assert res["state"] == "completed"
+    by = {(r["partition"], r["column"]): r for r in res["rows"]}
+    held = by[("2026.11.17", "px")]
+    assert held["state"] == "held" and "writer replaced it" in held["error"]
+    assert engine.totals(res["rows"])["columns"] == {"converted": 5, "held": 1}
+    assert algs(snapshot(q, hdb, tmp_path), "2026.11.17", "deal_a")["px"] == 0, "left as it was"
+
+
 def test_too_little_free_space_fails_the_column_before_anything_is_written(q, hdb, tmp_path):
     before = snapshot(q, hdb, tmp_path)
     res = engine.apply(_paths(tmp_path), req_for(hdb, tmp_path, reserve_bytes=10**15))
