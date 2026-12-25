@@ -198,3 +198,11 @@ def test_the_newest_log_is_found_by_its_stamp_not_its_mtime(world):
     os.utime(state / "logs" / "w-b.log", (1, 1))
     (row,) = backfill_status.rows(world.paths)
     assert row["outcome"] == "queryable"
+
+
+def test_a_receivers_own_log_is_no_run(world):
+    """A receiver has no RESULT line, so one stopped the normal way read "the run died or was
+    killed; re-run the same command" for good - and nothing re-runs a receiver."""
+    state = leave(world, "pb-uat", "abc123", {"worker": "w", "state": "completed"})
+    (state / "logs" / "demo_deals.receiver-20261224T120000000000.log").write_text("served\n")
+    assert [r["worker"] for r in backfill_status.rows(world.paths)] == ["w"]

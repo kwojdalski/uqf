@@ -58,7 +58,8 @@
     f:` sv root,(`$string d),table,`source_time;
     st:$[()~key f; `timestamp$(); get f];
     sd:`date$st;
-    late:d>skew+sd;
+    / a null source_time is on no day, so no window can miss it: the sources filter it out, and nulls sort below every date
+    late:(not null sd) and d>skew+sd;
     if[not any late; :flip `arrival`source_date`lag`n`min_time`max_time!(`date$();`date$();`long$();`long$();`timestamp$();`timestamp$())];
     t:select n:count i, min_time:min st, max_time:max st by source_date:sd from ([] st:st where late; sd:sd where late);
     t:0!t;

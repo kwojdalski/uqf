@@ -47,6 +47,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
+from uqs import toml_blocks
 from uqs.deploy import components, inspection, launch, overrides, target_file
 from uqs.deploy.config import Config, DeployError, make_config
 from uqs.deploy.target_keys import RENAMED, check_types, flag, read_durations, unknown_target
@@ -174,7 +175,7 @@ def line_of(text: str, table: str, key: str | None = None) -> int | None:
     (an inline table, say)."""
     parts = [re.escape(p) for p in table.split(".")]
     header = re.compile(r"^\s*\[\s*" + r"\s*\.\s*".join(parts) + r"\s*\]\s*(#.*)?$")
-    lines = text.splitlines()
+    lines = toml_blocks.lines_of(text)
     start = next((i for i, ln in enumerate(lines) if header.match(ln)), None)
     if start is None or key is None:
         return None if start is None else start + 1

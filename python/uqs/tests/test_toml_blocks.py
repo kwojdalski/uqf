@@ -8,6 +8,7 @@ import tomllib
 import pytest
 
 from uqs import toml_blocks
+from uqs.deploy import target_file, targets
 from uqs.paths import UqsError
 
 
@@ -25,6 +26,17 @@ def test_a_header_looking_line_in_a_multi_line_string_is_text():
         tomllib.loads(toml_blocks.replace(text, ("b",), '[b]\nrun = "z"\n'))["a"]["note"]
         == "[prod]\nsecond\n"
     )
+
+
+def test_a_separator_toml_allows_inside_a_string_or_comment_ends_no_line():
+    """U+2028, U+2029 and U+0085 cut a line for str.splitlines and not for TOML: every
+    change of a file holding one was refused as having an unclosed string."""
+    text = '# by\u0085hand\n[a]\nrun = "x\u2028y\u2029z"\n\n[b]\nrun = "y"\n'
+    assert toml_blocks.remove(text, ("a",)) == '[b]\nrun = "y"\n'
+    assert toml_blocks.replace(text, ("b",), '[b]\nrun = "z"\n') == text.replace('"y"', '"z"')
+    assert toml_blocks.block_text(text, ("a",)) == text.split("\n\n")[0] + "\n\n"
+    assert target_file.rename(text, ("b",), ("c",)) == text.replace("[b]", "[c]")
+    assert targets.line_of(text, "b") == 5
 
 
 def test_a_splice_that_changes_another_entry_is_refused(monkeypatch):
