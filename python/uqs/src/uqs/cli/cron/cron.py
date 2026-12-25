@@ -291,9 +291,11 @@ def install(dry_run: safety.DryRunOpt = False, as_json: InstallJson = False) -> 
     while this ran. Another checkout's lines are kept unless that checkout is
     gone. A variable the line carries and this shell lacks is kept: set it to
     nothing to take it off. `--dry-run` prints the diff."""
-    current = _load()
     try:
         with crontab.locked():
+            current = (
+                _load()
+            )  # read under the lock: an add + install may have finished while it waited
             text = crontab.read()
             ctx = _context(datetime.now(UTC))
             planned = crontab.plan(text, current, ctx)

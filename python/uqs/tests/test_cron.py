@@ -462,6 +462,7 @@ def test_run_adds_wait_logs_and_records_the_outcome(cron_dir, tmp_path, monkeypa
     import subprocess
 
     e = entries.entry("d", "0 6 * * *", "job backfill deals_backfill --last 1d")
+    entries.save({"d": e})
     assert runs.command(e, check.BACKFILL)[-1] == "--wait"
     assert "--wait" not in runs.command(
         entries.entry("u", "0 6 * * *", "job run x --once"), check.RUN
@@ -789,3 +790,45 @@ def test_a_value_the_checkout_s_file_gives_is_no_difference():
     assert filed.onto({}) == () and filed.onto({"QHOME": "/kx"}) == (("QHOME", "/kx"),)
     # the file changed: the line's older value would outrank it
     assert filed.differs({"QHOME": "/old"}) and filed.onto({"QHOME": "/old"}) == ()
+
+
+def test_install_reads_the_entries_under_the_crontab_lock(fake_crontab, cron_dir, monkeypatch):
+    """An add + install that finished while this install waited for the lock was written
+    over: the entries were read before it."""
+    fake_crontab.write_text(OTHER)
+    entries.save({DEALS.name: DEALS})
+    other = entries.entry("second", "0 7 * * *", "job run x --once")
+    held = crontab.locked
+
+    def another_terminal_first():
+        crontab.locked = held
+        entries.save({DEALS.name: DEALS, other.name: other})
+        assert runner.invoke(cli.app, ["cron", "install"]).exit_code == 0
+        return held()
+
+    monkeypatch.setattr(crontab, "locked", another_terminal_first)
+    assert runner.invoke(cli.app, ["cron", "install"]).exit_code == 0
+    assert "cron run second" in fake_crontab.read_text()
+    assert "cron run deals-daily" in fake_crontab.read_text()
+
+
+def test_an_entry_removed_while_its_run_is_in_progress_leaves_no_outcome(
+    cron_dir, tmp_path, monkeypatch
+):
+    """The run's end wrote the outcomes file back: an entry added later under the name
+    read failing before its first due time."""
+    import subprocess
+
+    entries.save({"d": entries.entry("d", "0 6 * * *", "job run x --once")})
+
+    def removed_meanwhile(argv, **kw):
+        with entries.locked():
+            entries.drop("d")
+        return subprocess.CompletedProcess(argv, 3)
+
+    monkeypatch.setattr(runs.child, "run", removed_meanwhile)
+    assert runs.run(entries.entry("d", "0 6 * * *", "job run x --once"), check.RUN, tmp_path) == 3
+    again = entries.entry("d", "0 6 * * *", "job run x --once")
+    entries.save({"d": again})
+    assert runs.last_outcome("d") is None
+    assert runs.status(again, at("2026-11-28T07:30"))["state"] == "never run"
