@@ -59,15 +59,20 @@
         / only an ABSENT table or column holds no row: the OS's no such file in that partition, or a name q does not know (the
         / table, `date, the column). Anything else - permission, a corrupt file - is an error of the window, never a short read. A partition being swapped is absent for a
         / moment: a writer's retired copy under <root>.staging says so, and it is waited for (the window fails past two seconds);
-        / without that evidence a second and third look settle it.
+        / with no staging area at all nothing swaps, and the absence stands at once.
         while[10h=type r;
             if[r in (string tbl;"date";string col); :0b];  / no such table, not a partitioned one, no such column: no partition holds a row
             if[not r like "*No such file or directory"; 'r];
+            / the staging area is a sibling of the root; no area, no swap, and a process that refuses `system` (q -u: a client's
+            / call runs under reval) cannot say - either way the absence stands at once, as it did before this looked
+            if[not @[{any (string each key `:..) like "*.staging"};::;{[e] 0b}]; :0b];  / no staging beside the root (the usual case), or a q -u that cannot look: no process to start
+            stg:@[{(first system "pwd"),".staging"};::;{[e] ""}];
+            if[(0=count stg) or ()~key hsym `$stg; :0b];
             n+:1;
-            swapping:not ()~key hsym `$(first system "pwd"),".staging/old/",(string d),"/",string tbl;
+            swapping:not ()~key hsym `$stg,"/old/",(string d),"/",string tbl;
             if[(n>=3) and not swapping; :0b];
             if[n>=40; 'r];
-            system "sleep 0.05";
+            @[system;"sleep 0.05";{[e] ::}];
             r:.[go;(tbl;col;d);{[e] e}]];
         $[0=count r; 0b; [lo_d:first r`a; hi_d:first r`b; (not null lo_d) and (hi_d>=lo) and lo_d<hi]]}[tbl;col;lo;hi];
     ok:not edge;
