@@ -274,3 +274,9 @@
     m:.qt.fixture.dropcopy.rows_of `kafka_message;
     .qunit.assertEquals[(m`payload;m`offset);(("new A";"new B");2 3j);"the rotated log's lines are published, offsets running on"];
     .qt.qpipe.job.dropcopy_file_feed.forget[]};
+
+/ hunt 1225 #8: every carriage return in the line was dropped, so a message with one in a free-text field failed its
+/ own BodyLength and CheckSum.
+.qt.qpipe.job.dropcopy_file_feed.test_a_carriage_return_inside_a_line_is_the_message_s:{[t]
+    got:.qpipe.job.dropcopy_file_feed.split["";"58=a\rb|\r\nplain\n\r\nrest"];
+    .qunit.assertEquals[got;`lines`pending!(("58=a\rb|";"plain");"rest");"only the one that ends the line goes"]};

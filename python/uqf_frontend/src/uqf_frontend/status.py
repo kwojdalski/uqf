@@ -201,7 +201,7 @@ def read_dir(directory: Path | None) -> tuple[list[WorkerStatus], list[dict[str,
 
     for path in sorted(directory.glob(f"{FILENAME_PREFIX}*{FILENAME_SUFFIX}")):
         try:
-            parsed = _parse(path.read_text())
+            parsed = _parse(path.read_text(errors="replace"))
         except Exception as exc:
             # Deliberately broad: a truncated, empty or non-JSON file is a
             # data problem to report against that file, not an outage.

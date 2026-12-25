@@ -49,8 +49,9 @@
 
 / A value for `.j.j`, which writes a float infinity as the bare token inf, and that is not JSON (the endpoint
 / refuses the whole body): each float infinity, at any depth of a dictionary or a list, as the text "inf" or "-inf".
+/ Text and symbols go out as UTF-8 for the same reason (.qetl.log.utf8).
 / @param x a value
-/ @return x with its float infinities as text
+/ @return x with its float infinities as text, and its text valid UTF-8
 / @eg .qetl.webhook.finite `a`b!(0w;1.5)
 .qetl.webhook.finite:{[x]
     t:type x;
@@ -58,13 +59,14 @@
       0h=t; .qetl.webhook.finite each x;
       t in 8 9h; $[any x in 0w -0w; .qetl.webhook.finite each x; x];
       t in -8 -9h; $[x=0w; "inf"; x=-0w; "-inf"; x];
+      t in 10 -11 11h; .qetl.log.utf8 x;
       x]}
 
 / The digits a number in `json` is written with.
 .qetl.webhook.precision:15
 
 / A value as JSON text for an endpoint: floats at full precision (under the process's \P, 7 by default, .j.j rounded 1234567.89
-/ to 1234568, #3263) and a float infinity as text (`finite`).
+/ to 1234568, #3263), a float infinity as text and bytes that are not UTF-8 replaced (`finite`).
 / @param x a dictionary or a list
 / @return JSON text
 / @eg .qetl.webhook.json `a`b!(123456789.25;0w)

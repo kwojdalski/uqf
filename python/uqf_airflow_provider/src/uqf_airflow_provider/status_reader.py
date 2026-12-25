@@ -164,8 +164,8 @@ def read_status_file(path: Path) -> WorkerStatus:
     does not match `.qetl.status.write_status`'s contract, rather than guessing.
     """
     try:
-        raw: Any = json.loads(path.read_text())
-    except (OSError, ValueError) as exc:  # ValueError: bad JSON, or not UTF-8 (S8)
+        raw: Any = json.loads(path.read_text(errors="replace"))
+    except (OSError, ValueError) as exc:  # ValueError: bad JSON
         raise MalformedStatusFile(f"{path}: {type(exc).__name__}: {exc}") from exc
 
     if not isinstance(raw, dict):

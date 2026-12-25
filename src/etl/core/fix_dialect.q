@@ -129,12 +129,14 @@
 / @private
 .qetl.fix.value:{[spec;col;t;tag;raw]
     if[0=count raw; :.qetl.fix.nulls t];
+    / a symbol ends at a NUL: "EUR\000USD" would be `EUR, silently
+    if[("\000" in raw) and (t="s") or col in key .qetl.fix.dialect.mapped; .qetl.fix.bad_value[tag;raw;"holds a NUL character"]];
     if[col in key .qetl.fix.dialect.mapped;
         m:spec .qetl.fix.dialect.mapped col;
         if[not (k:`$raw) in key m; .qetl.fix.bad_value[tag;raw;"is not one of ",", " sv string key m]];
         :m k];
     if[t="C"; :raw];
-    if[t="s"; :`$raw];
+    if[t="s"; if[0=count trim raw; .qetl.fix.bad_value[tag;raw;"is blank"]]; :`$raw];
     if[t="p"; :.qetl.fix.timestamp[tag;raw]];
     if[t="j"; v:$[.qetl.fix.is_number[0b;raw]; "J"$raw; 0Nj]; if[(null v) or 0W=abs v; .qetl.fix.bad_value[tag;raw;"is not a whole number"]]; :v];
     if[t="f"; v:$[.qetl.fix.is_number[1b;raw]; "F"$raw; 0n]; if[(null v) or 0w=abs v; .qetl.fix.bad_value[tag;raw;"is not a finite number"]]; :v];

@@ -293,3 +293,11 @@
     .qunit.assertThrows[{.qetl.fix.dialect.define[`fix_h;x]};@[d;`tags;,;(enlist `sym)!enlist 35];
         "define: FIX dialect fix_h maps sym to a FIX header or trailer tag*";"a column's own tag"];
     .qunit.assertFalse[`fix_h in key .qetl.fix.dialects;"and nothing is registered"]};
+
+/ hunt 1225 #7: a symbol ends at a NUL, so BTC\000USD was published as BTC; a blank order id was one like any other.
+.qt.qetl.fix.test_a_symbol_tag_holding_a_nul_or_only_blanks_is_refused:{[t]
+    v:{[col;t;tag;raw] .qetl.fix.value[.qetl.fix.dialect.get `fix;col;t;tag;raw]};
+    .qunit.assertThrows[v[`sym;"s";55];"BTC\000USD";"fix: bad_value: tag 55=BTC?USD holds a NUL character";"a NUL inside"];
+    .qunit.assertThrows[v[`side;"j";54];"1\0002";"fix: bad_value: tag 54=1?2 holds a NUL character";"and in a mapped code, which was read as 1"];
+    .qunit.assertThrows[v[`order_id;"s";37];"  ";"fix: bad_value: tag 37=*is blank";"only blanks"];
+    .qunit.assertEquals[(v[`sym;"s";55;"BTC USD"];v[`parent_id;"s";526;""]);(`$"BTC USD";`);"a blank inside is text, and an absent tag is null"]};
