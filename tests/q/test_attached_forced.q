@@ -129,6 +129,38 @@ system "l scripts/jobs/attached_lib.q";
     system "rm -f ",mk," ",j;
     .qunit.assertEquals[r;1;"an entry that says installed no longer refuses"]};
 
+/ A uqf finish killed at each step of its swap, then a forced append, then a uqf write: every row acknowledged is there.
+/ Between the renames the date's only copy is in staging: written as new, it was deleted by the write after it.
+.qt.qetl.attached_forced.test_a_forced_append_after_a_killed_swap_loses_no_row:{[t]
+    out:{[name]
+        root:hsym `$first system"mktemp -d"; d:2026.09.01; mgr:.qetl.io.hdb[root;`time];
+        b:([] time:d+0D01*1+til 5; sym:5#`A; px:5#1f);
+        mgr[`write][`fxq;b];
+        `.qetl.io.step set {[name;s] if[s=name; '"killed"]}[name];
+        killed:"killed"~@[mgr`finish;::;{[e] e}];
+        `.qetl.io.step set {[name] (::)};
+        `.qetl.io.touched set 0#.qetl.io.touched;
+        r:.[.qdev.attached.forced_append;(root;d;`fxq;update time:time+0D10 from 2#b);{[e] e}];
+        mgr[`write][`fxq;update time:time+0D12 from 1#b];
+        n:count get hsym `$.qetl.io.part_path[root;d;`fxq],"/time";
+        system "rm -rf ",(1_string root),"*";
+        (killed;$[10h=type r; r like "refused: fxq on 2026.09.01 is only in staging*"; r];n)} each `staged`sorted`live_retired`swapped_in;
+    .qunit.assertEquals[out[;0];1111b;"each step is a kill"];
+    .qunit.assertEquals[out[;1];(2;2;1b;2);"refused, naming the copy, between the renames alone"];
+    .qunit.assertEquals[out[;2];8 8 6 8;"and no row is lost: the parked five are back"]};
+
+.qt.qetl.attached_forced.test_a_parked_copy_beside_a_partition_that_landed_refuses_nothing:{[t]
+    root:hsym `$first system"mktemp -d"; old:.qdev.attached.forced_staging[root],"/old/2026.09.01/fxq";
+    none:.qdev.attached.forced_parked[root;2026.09.01;`fxq];
+    system "mkdir -p ",old;
+    parked:.qdev.attached.forced_parked[root;2026.09.01;`fxq];
+    system "mkdir -p ",(1_string root),"/2026.09.01/fxq"; (hsym `$(1_string root),"/2026.09.01/fxq/.d") set enlist `a;
+    landed:.qdev.attached.forced_parked[root;2026.09.01;`fxq];
+    same:.qdev.attached.forced_staging[root]~.qetl.io.staging root;
+    system "rm -rf ",(1_string root),"*";
+    .qunit.assertEquals[(none;parked;landed);("";old;"");"only a date with no table of its own is parked"];
+    .qunit.assertEquals[same;1b;"in the staging area the uqf writers use"]};
+
 .qt.qetl.attached_forced.test_the_refusal_lists_every_mismatched_column:{[t]
     db:.qt.qetl.attached_forced.native[];
     rows:([] sym:enlist `USDJPY; time:enlist 2026.09.01D12:00:00.000000000; px:enlist 150; qty:enlist 5f);
