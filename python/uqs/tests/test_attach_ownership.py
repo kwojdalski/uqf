@@ -554,6 +554,23 @@ def test_a_cut_another_machines_block_took_the_place_of_is_finished(world, monke
     assert verify.verify(a, fake, state, ROOT).ok
 
 
+def test_a_block_never_written_is_not_settled_by_another_machines(world, monkeypatch):  # noqa: F811
+    """Killed before our block went in; M2 of the same name then wrote its own. Nothing could
+    settle ours, and neither add nor remove got past it."""
+    fake, make, state, schema, log = world
+    a = make("pb-a")
+    with monkeypatch.context() as mp:
+        mp.setattr(persist, "write", lambda *x: (_ for _ in ()).throw(KeyboardInterrupt))
+        with pytest.raises(KeyboardInterrupt):
+            apply_(a, fake, state)
+    theirs = persist.render("pb-a", "0" * 24, (TableSpec(SECOND, a.tables[0].columns, ()),))
+    schema.write_text(text := schema.read_text() + theirs)
+    with pytest.raises(AttachmentError, match="attach under another name"):
+        apply_(a, fake, state)
+    assert detach_(a, fake, state).outcome == "rolled_back"
+    assert schema.read_text() == text
+
+
 @pytest.mark.parametrize("uses", [False, True])
 def test_a_block_an_older_uqs_worded_differently_follows_the_files_own_edits(  # noqa: F811
     world,  # noqa: F811

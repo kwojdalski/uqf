@@ -291,21 +291,21 @@ def left(
     """What a write whose outcome was never learned left in the file (#2905), read
     and not written: the record of the block for `specs` - the `+uses` one with
     `uses` - as `write` reports it when the file holds exactly that block, None
-    when it holds no block of that name. Any other block under the name (another
-    token's, or an edited one) is refused: it is not this write's to record."""
+    when it holds none under that name and token (another token's is another machine's
+    attachment of the same name). An edited one is refused: not this write's to record."""
     file = _file(where)
     name, rendered = rendering(att, token, specs, uses)
     text = file.read()
     if text is None:
         raise AttachmentError(f"{file.label} does not exist")
-    span = block_text.locate(text, name)
+    span = block_text.written_by(text, name, token)
     if span is None:
         return None
     record = as_written(name, rendered, file, text, span)
     if record is None:
         raise AttachmentError(
-            f"{file.label} holds a uqs-attach block for {name} that is not the one this "
-            "attachment writes: it carries another token, or was edited"
+            f"{file.label} holds a uqs-attach block for {name} that is not as this "
+            "attachment writes it: it was edited"
         )
     return record
 
