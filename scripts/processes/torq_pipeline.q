@@ -267,6 +267,27 @@ widen_cand:{[c;nm;ty]
     nm:(),nm;
     c,'flip nm!{$[x in "C ";();x in .Q.A;0#enlist (lower x)$();x$()]} each (),ty}
 
+/ Put the shape a live column add makes among a table's candidates: the newest shape lacking the column, widened, in front of the first
+/ shape that already has it - or last, when none has. Two adds in one log period are recorded as one shape (old; old+A+B), and the
+/ messages logged between them (old+A) fit neither, so the first add must not be taken for known because a LATER shape holds its column.
+/ name_columns only moves forward, so the order is the order the plant made the changes in. A shape that is already there is not added again.
+/ @param t the table
+/ @param nm the added columns
+/ @param ty their type letters
+/ @return ()
+/ @private
+add_cand:{[t;nm;ty]
+    cs:sub_cands t;
+    have:{[nm;c] all nm in cols c}[nm] each cs;
+    if[all have; :()];
+    i:last where not have;
+    w:widen_cand[cs i;nm;ty];
+    if[(cols w) in cols each cs; :()];
+    j:$[count k:(where have) where (where have)>i; first k; count cs];
+    .qtorq.sub_cands[t]:(j#cs),(enlist w),j _ cs;
+    if[(t in key sub_sch_at) and sub_sch_at[t]>=j; .qtorq.sub_sch_at[t]+:1];
+    ()}
+
 / A live schema change as a job sees it: a live batch is a table that already names its columns, and a job selects what it declared by
 / name, so there is nothing to widen - but the shapes a replayed message is NAMED by (sub_cands, from the day's meta table) now include
 / one more: a message logged after the marker is wider than any shape the plant opened a log with, and would be quarantined until the next
@@ -278,9 +299,7 @@ widen_cand:{[c;nm;ty]
 / @private
 .qtorq.job_uqf_schema:{[t;nm;ty]
     .qetl.log.ch.info[`ipc;"the plant added columns to a table";`table`columns!(t;nm)];
-    if[t in key sub_cands;
-        c:last sub_cands t;
-        if[not all nm in cols c; .qtorq.sub_cands[t],:enlist .qtorq.widen_cand[c;nm;ty]]];
+    if[t in key sub_cands; .qtorq.add_cand[t;nm;ty]];
     / answer the plant, once the work is done, and only on the handle this job subscribed through (a replay inside another call has some other .z.w)
     ph:@[{get sub_handle};::;0N];
     if[(.z.w>0) and $[-6h=type ph; .z.w=ph; 0b];
