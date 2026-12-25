@@ -293,9 +293,7 @@ def install(dry_run: safety.DryRunOpt = False, as_json: InstallJson = False) -> 
     nothing to take it off. `--dry-run` prints the diff."""
     try:
         with crontab.locked():
-            current = (
-                _load()
-            )  # read under the lock: an add + install may have finished while it waited
+            current = _load()  # under the lock: an add + install may have finished meanwhile
             text = crontab.read()
             ctx = _context(datetime.now(UTC))
             planned = crontab.plan(text, current, ctx)
