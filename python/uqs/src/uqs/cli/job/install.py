@@ -14,6 +14,7 @@ from typing import Annotated
 
 import typer
 from rich.console import Group
+from rich.markup import escape
 from rich.panel import Panel
 from rich.table import Table
 
@@ -104,7 +105,7 @@ def _declarations(items: list[Item]) -> list[Declaration]:
         try:
             found.extend(read_file(item.destination))
         except UqsError as exc:
-            console.print(f"[red]cannot read {item.destination.name}:[/] {exc}")
+            console.print(f"[red]cannot read {item.destination.name}:[/] {escape(str(exc))}")
     return found
 
 
@@ -229,7 +230,7 @@ def _install_all(todo: list[Item], mode: Mode, replace: set, repo_root: Path) ->
         try:
             stack_install.install(item, mode, overwrite=item.source in replace)
         except OSError as exc:
-            console.print(f"[red]✗[/] {item.source.name}: {exc}")
+            console.print(f"[red]✗[/] {item.source.name}: {escape(str(exc))}")
             failed += 1
             continue
         console.print(

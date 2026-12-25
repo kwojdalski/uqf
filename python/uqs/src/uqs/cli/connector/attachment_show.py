@@ -58,7 +58,7 @@ def show(name: NameArg, as_json: ShowJson = False) -> None:
         emit(doc)
         return
     for key, value in doc["state"].items():
-        console.print(f"[bold]{key}[/]: {value}", soft_wrap=True, highlight=False)
+        console.print(f"[bold]{key}[/]: {escape(str(value))}", soft_wrap=True, highlight=False)
     console.print_json(data=doc["attachment"])
     if waivers:
         console.print(f"[bold]backfill overrides[/] ({record}):", highlight=False)

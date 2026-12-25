@@ -732,3 +732,15 @@ def test_add_and_remove_keep_every_other_line_of_the_file(tmp_path):
     text = (tmp_path / entries.FILE).read_bytes().decode()
     assert "# e1: keep it after e2\r\n[e1]" in text and "[e2]" not in text
     assert "# owned by the desk\r\n" in text
+
+
+def test_a_crontab_line_is_printed_as_written_never_as_markup(fake_crontab, cron_dir):
+    """`[/var/log/x]` in the user's own line raised MarkupError out of status, and out of
+    an install that had already written the crontab (hunt 1225)."""
+    line = "0 1 * * * uqs cron run b # see [/var/log/x] [red]"
+    fake_crontab.write_text(line + "\n")
+    entries.save({DEALS.name: DEALS})
+    for argv in (["status"], ["install", "--dry-run"], ["install"]):
+        said = runner.invoke(cli.app, ["cron", *argv])
+        assert said.exit_code == 0, said.output
+        assert line in " ".join(said.output.split()), argv

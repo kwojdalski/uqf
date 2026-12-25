@@ -183,7 +183,8 @@ def changes_the_server(args: Sequence[str]) -> bool:
     --dry-run/-n (#1732), and tests/test_dry_run_tree.py runs each one's to
     show it writes nothing (#1880) - but one marked `dry_run_starts` (a
     backfill's, which starts a process to fetch); a read-only or
-    confirms-on-server command does not, except under the option it is
+    confirms-on-server command does not (nor a group run alone, marked read-only:
+    `config sources`), except under the option it is
     marked `acts_when` (`status --interactive`); anything else, or anything
     that does not parse, may."""
     p = parse(args)
@@ -191,8 +192,8 @@ def changes_the_server(args: Sequence[str]) -> bool:
         return True
     if p.help or not p.path:
         return False
-    if p.command is None:
-        return True
+    if p.command is None:  # a group and no command: only one marked as reading alone does not ask
+        return effect_of(p.ctx.command) is not Effect.READ_ONLY
     if p.given("--dry-run") is True and not trait_of(p.command, "dry_run_starts"):
         return False
     if _dry_by_default(p.command) and not p.given("--apply"):

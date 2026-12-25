@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Any
 
 import typer
+from rich.markup import escape
 from rich.table import Table
 
 from uqs import activity_log, timerange
@@ -374,7 +375,7 @@ def finish(doc: dict[str, Any], result: dict | None, *, as_json: bool, applied: 
     if as_json:
         emit({"ok": failed is None, **doc, "dry_run": not applied, "result": result})
     elif failed:
-        console.print(f"[red]FAILED[/] at {failed['partition']}: {failed['error']}")
+        console.print(f"[red]FAILED[/] at {failed['partition']}: {escape(str(failed['error']))}")
     elif result is not None:
         console.print(f"[green]compressed[/] {len(result['partitions'])} partition(s)")
         console.print(f"[dim]recorded   {result['audit']}[/]")

@@ -10,6 +10,7 @@ import os
 from typing import Annotated
 
 import typer
+from rich.markup import escape
 
 from uqs import toml_blocks
 from uqs.cli.common import safety
@@ -67,11 +68,13 @@ def _say(s: adopt.Survey, r: control.Remote) -> None:
         return
     console.print("  launches     from source: no .venv/bin/uqs with a deploy.env")
     env = f"{s.env_file} (from {s.env_source})" if s.env_file else "none found"
-    console.print(f"  environment  {env}")
+    console.print(f"  environment  {env}", markup=False)
     for p in s.probes:
-        verdict = "[green]imports uqf[/]" if p.ok else f"[red]{p.said or 'fails'}[/]"
+        verdict = "[green]imports uqf[/]" if p.ok else f"[red]{escape(p.said or 'fails')}[/]"
         where = p.path or p.given
-        console.print(f"  python       {p.source}: {where} - {verdict}", highlight=False)
+        console.print(
+            f"  python       {p.source}: {escape(str(where))} - {verdict}", highlight=False
+        )
 
 
 @target_app.command("adopt", cls=ChangesState)

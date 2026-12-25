@@ -228,8 +228,10 @@ def _fill(paths) -> bool:
 def _report(done: live_schema.Result) -> None:
     console.print(f"{done.plan.table}: added in the running stack")
     for o in done.outcomes:
-        console.print(f"  {o.get('who')} (handle {o.get('handle')}): {o.get('outcome')}")
+        console.print(
+            f"  {o.get('who')} (handle {o.get('handle')}): {o.get('outcome')}", markup=False
+        )
     for r in done.readers:
-        console.print(f"  {r['process']}: {r['outcome']}")
+        console.print(f"  {r['process']}: {r['outcome']}", markup=False)
     for line in done.next_steps:
-        console.print(f"[dim]next:[/] {line}")
+        console.print(f"[dim]next:[/] {escape(line)}")

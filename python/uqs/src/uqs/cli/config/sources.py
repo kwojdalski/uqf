@@ -10,17 +10,27 @@ from __future__ import annotations
 from typing import Annotated
 
 import typer
+from rich.markup import escape
 from rich.table import Table
+from typer.core import TyperGroup
 
 from uqs.cli.common.concepts import SourceArg
-from uqs.cli.common.safety import ChangesState, dry_run_note
+from uqs.cli.common.safety import ChangesState, Effect, dry_run_note
 from uqs.cli.common.shared import _die, _paths, console
 from uqs.cli.config.config import config_app
 from uqs.model import transports
 from uqs.paths import UqsError
 from uqs.stack import source_settings
 
+
+class _ReadsAlone(TyperGroup):
+    """`config sources` with no command after it only reads, so `--target` asks nothing."""
+
+    effect = Effect.READ_ONLY
+
+
 sources_app = typer.Typer(
+    cls=_ReadsAlone,
     add_completion=False,
     invoke_without_command=True,
     help="The sources the stack reads: check, stub.\n\n"
@@ -46,7 +56,8 @@ def sources_show(ctx: typer.Context) -> None:
     if path is None:
         console.print(
             f"no sources.csv in any config layer (looked in {searched}) - every source "
-            "uses UQF_SOURCE_CRED_<SOURCE> or its fixture"
+            "uses UQF_SOURCE_CRED_<SOURCE> or its fixture",
+            markup=False,
         )
         return
     console.print(f"reading {path}", markup=False)
@@ -60,13 +71,14 @@ def sources_show(ctx: typer.Context) -> None:
         table.add_column(col)
     for row in rows:
         shared = row.get("shared_by") or []
-        table.add_row(
+        cells = (
             row["source"] + (f" (shared by {', '.join(shared)})" if shared else ""),
             row["transport"],
             row["origin"],
             row["secret_env"],
             "; ".join(row["problems"]) or "-",
         )
+        table.add_row(*(escape(str(c)) for c in cells))  # the file's text, never markup
     console.print(table)
 
 
@@ -87,7 +99,9 @@ def sources_stub(
     try:
         names = transports.names()
         transport = source_settings.declared_transport(source)
-        console.print(source_settings.add_stub(paths, source, transport, names, dry_run))
+        console.print(
+            source_settings.add_stub(paths, source, transport, names, dry_run), markup=False
+        )
         if dry_run:
             console.print(dry_run_note())
     except UqsError as exc:
