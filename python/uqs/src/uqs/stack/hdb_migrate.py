@@ -30,6 +30,7 @@ from pathlib import Path
 from uqs.interpreter import q_interpreter
 from uqs.paths import UqsError, UqsPaths, UqsUsageError
 from uqs.qsaid import said as q_said
+from uqs.stack import hdb_settle
 from uqs.stack.env import with_interpreter
 from uqs.stack.hdb_types import declared_schema
 
@@ -350,6 +351,7 @@ def migrate(
     swapped = False
     staged: int | None = None  # the staged table's inode, once it is staged
     try:
+        hdb_settle.settle_staging(paths, q, env, given)
         stage_root = Path(tempfile.mkdtemp(prefix=root.name + ".migration-", dir=root.parent))
         stage = stage_root / "new" / partition.strftime("%Y.%m.%d") / table
         stage.mkdir(parents=True)

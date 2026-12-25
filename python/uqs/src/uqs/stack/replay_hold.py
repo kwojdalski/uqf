@@ -114,6 +114,14 @@ def interrupts_held() -> Iterator[Interrupts]:
         raise KeyboardInterrupt
 
 
+@contextlib.contextmanager
+def _then(after: Callable[[], None]) -> Iterator[None]:
+    try:
+        yield
+    finally:
+        after()
+
+
 def run(
     paths: UqsPaths,
     hdb_dir: Path,
@@ -121,6 +129,7 @@ def run(
     base_port: int,
     launch: Callable[[], subprocess.CompletedProcess[str]],
     reload: Callable[[], list[dict[str, Any]]] | None = None,
+    after: Callable[[], None] = lambda: None,
 ) -> subprocess.CompletedProcess[str]:
     """Launch `procname` under the hold on `hdb_dir`, and keep it until it has gone.
 
@@ -139,9 +148,11 @@ def run(
     `reload` asks the stack's own HDB readers to reload, and runs while the hold is
     still taken: the replay rewrites partitions under a reader that has them mapped,
     and one left alone answers `count i` from its old map and `select` from the new
-    files (#3508). A reader that did not reload is reported, not hidden."""
+    files (#3508). A reader that did not reload is reported, not hidden.
+
+    `after` is called with the hold still taken, however the replay ended or was refused."""
     mark = log_mark(paths, procname)
-    with held(paths, hdb_dir) as holder:
+    with held(paths, hdb_dir) as holder, _then(after):
         if procname in alive.running(paths, base_port):
             raise UqsError(
                 f"{procname} is already running under base port {base_port}, so this replay "

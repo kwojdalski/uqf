@@ -433,6 +433,32 @@
     decl:enlist[`dataset]!enlist ds;
     sum 0,{[decl;c] .qetl.retention.withdraw[decl;`range_from`range_to#c;enlist c]}[decl] each cl}
 
+/ Claim again claims that withdraw_on withdrew, for a partition that was not replaced after all.
+/ .
+/ Those claims alone: a run files and withdraws coverage under the ledger's lock, not the HDB root's, so others may have been
+/ withdrawn meanwhile. And not one whose window another claim was filed over since: that run may have overwritten the rows, and
+/ would have withdrawn this claim had it been current. Left withdrawn it under-claims, the safe direction.
+/ @param cl the claims, as claims_on gave them
+/ @param since an instant before they were withdrawn
+/ @return a boolean for each claim: whether it stands again
+/ @eg .qetl.retention.put_back[.qetl.retention.claims_on[enlist `no_such_dataset;2026.09.12];.z.p]  ->  `boolean$()
+.qetl.retention.put_back:{[cl;since]
+    if[0=count cl; :`boolean$()];
+    .qetl.coverage.attach[];
+    .qetl.coverage.with_lock[{[cl;since]
+        .qetl.coverage.reload[];
+        led:.qetl.coverage.ledger[]; cur:.qetl.coverage.still_current; id:`dataset`partition`source_version`range_from`range_to`run_id;
+        idx:{[led;cur;since;id;c]
+            newer:exec i from led where superseded_at=cur, recorded_at>=since, dataset=c`dataset, partition=c`partition, range_from<c`range_to, range_to>c`range_from;
+            mine:exec i from led where superseded_at>=since, superseded_at<cur, dataset=c`dataset, partition=c`partition;
+            $[count newer; `long$(); mine where (id#led mine)~\:id#c]}[led;cur;since;id] each cl;
+        / one that was never withdrawn - the replay was refused first - stands as it did
+        stands:{[now;c] any now~\:c}[id#select from led where superseded_at=cur] each id#cl;
+        if[count all_of:raze idx;
+            `etl_coverage set update superseded_at:cur from led where i in all_of;
+            .qetl.coverage.persist[]];
+        stands or 0<count each idx};(cl;since)]}
+
 / Private: remove the HDB partitions, one at a time: supersede, remove, record.
 / .
 / The claims over each item are read again when it is reached, not taken from

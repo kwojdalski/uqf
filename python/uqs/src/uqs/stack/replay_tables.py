@@ -119,12 +119,16 @@ def _probe(paths: UqsPaths, plan: ReplayPlan, named: tuple[str, ...]) -> dict[st
     return json.loads(said[-1][3:])
 
 
-def _holds_day(hdb_dir: Path, day: str) -> bool:
-    """Whether the HDB has a partition for `day`, in its root or a par.txt segment."""
+def _roots(hdb_dir: Path) -> list[Path]:
+    """Where the HDB's partitions may lie: its root and its par.txt segments."""
     par = hdb_dir / "par.txt"
     lines = par.read_text(errors="surrogateescape").split("\n") if par.is_file() else []
-    segments = [hdb_dir / ln.strip() for ln in lines if ln.strip()]
-    return any((root / day).exists() for root in [hdb_dir, *segments])
+    return [hdb_dir, *(hdb_dir / ln.strip() for ln in lines if ln.strip())]
+
+
+def _holds_day(hdb_dir: Path, day: str) -> bool:
+    """Whether the HDB has a partition for `day`."""
+    return any((root / day).exists() for root in _roots(hdb_dir))
 
 
 def _listed(names: Iterable[str]) -> str:
@@ -197,8 +201,19 @@ def settle(
             f"not in the log are lost until they are backfilled again. {flags} accepts that, "
             "withdraws the claims and says how to refill them; --table replays the others"
         )
-    commands, by_hand = refills(paths, claims, day, writer_of)
-    return replace(settled, claims=tuple(claims), refills=commands, by_hand=by_hand)
+    told = {
+        t: refills(paths, [c for c in claims if c["table"] == t], day, writer_of)
+        for t in dict.fromkeys(c["table"] for c in claims)
+    }
+    return replace(
+        settled,
+        claims=tuple(claims),
+        refills=tuple(c for commands, _ in told.values() for c in commands),
+        by_hand=tuple(h for _, by_hand in told.values() for h in by_hand),
+        told=tuple(
+            (t, x) for t, (cs, hs) in told.items() for x in (*map("refill: {}".format, cs), *hs)
+        ),
+    )
 
 
 def _pins(state: Path, here: Path) -> bool | None:
@@ -275,22 +290,3 @@ def _claims(paths: UqsPaths, plan: ReplayPlan) -> list[dict[str, Any]]:
         for ledger in ours
         for c in _ledger_q(paths, plan, ledger, ".qetl.retention.claims_on")
     ]
-
-
-def withdraw(paths: UqsPaths, plan: ReplayPlan) -> None:
-    """Withdraw the claims `plan` was confirmed over, before tpreplay1 deletes their rows: a
-    run stopped in between leaves rows nothing claims, never a claim over nothing. Called
-    with the root held, so what the plan read is read again first, and a difference refuses."""
-    assert plan.day is not None
-    if _holds_day(plan.hdb_dir, plan.day) != plan.day_in_hdb:
-        raise UqsError(f"{plan.hdb_dir} gained or lost its {plan.day} partition since the plan")
-    if _claims(paths, plan) != list(plan.claims):
-        raise UqsError(
-            "a backfill recorded coverage of these tables since the plan was made - "
-            "nothing was replayed; run this again"
-        )
-    for ledger in dict.fromkeys(c["ledger"] for c in plan.claims):
-        _ledger_q(
-            paths, plan, Path(ledger),
-            "{[ds;d] ([] n:.qetl.retention.withdraw_on[;d] each ds)}",
-        )  # fmt: skip

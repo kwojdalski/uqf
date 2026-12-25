@@ -25,10 +25,7 @@ from uqs import state
 from uqs.attach.config import AttachmentError
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import alive
-from uqs.stack.backfill_status import JOURNAL_OWNER, journal_owner, journal_owners
-
-#: The batch journal, in a destination's state directory.
-JOURNAL = "remote_journal"
+from uqs.stack.backfill_status import JOURNAL, JOURNAL_OWNER, journal_owner, journal_owners
 
 
 def claim(state_dir: Path, record: dict[str, Any], until: datetime) -> None:
