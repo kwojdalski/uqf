@@ -845,7 +845,7 @@
     .qunit.assertEquals[r 2;enlist `qtp_job;"in the health state"];
     .qunit.assertEquals[count errs;1;"one ERROR, however many tables resubscribe"];
     .qunit.assertTrue[0<count ss[errs[0;2];"2026.10.08 2026.10.09"];"naming the days it missed"];
-    .qunit.assertTrue[0<count ss[errs[0;2];"Restart the job"];"and the remedy"]};
+    .qunit.assertTrue[0<count ss[errs[0;2];"A restart replays nothing for this job"];"and the remedy: qtp_job has no carry, so no restart recovers it"]};
 
 .qt.qtorq.pipeline.test_a_resubscription_on_the_plants_own_day_asks_for_no_log_and_gaps_nothing:{[t]
     hooks:.qt.qtorq.pipeline.hooks_on 2026.10.10;
@@ -877,7 +877,30 @@
         .j.k raze read0 hsym `$.qetl.status.status_dir[],"/stream_health_qtp_job.txt"}[hooks]];
     f:r 0;
     .qunit.assertEquals[(f`failing;0<f`failed);(1b;1b);"failing even though no batch failed since the last beat"];
-    .qunit.assertTrue[0<count ss[f`last_error;"Restart the job"];"with the reason"]};
+    .qunit.assertTrue[0<count ss[f`last_error;"A restart replays nothing for this job"];"with the reason"]};
+
+/ The remedy names what recovers THIS job: a restart only where its catch-up replays earlier days (a carry, a restore_from), else its twin.
+.qt.qtorq.pipeline.test_the_remedy_is_the_one_that_recovers_this_job:{[t]
+    a:.qetl.job.stream.gap_advice[`posbook;2026.01.03;2026.01.05];
+    .qunit.assertTrue[a like "Restart the job - its catch-up replays*";"a job with a carry: a restart"];
+    a:.qetl.job.stream.gap_advice[`executions;2026.01.03;2026.01.05];
+    .qunit.assertTrue[(a like "A restart replays nothing for this job*") and 0<count ss[a;"uqs job backfill eq_fills_backfill --from 2026-01-03 --to 2026-01-05;"];"no carry: its twin's command and range"];
+    a:.qetl.job.stream.gap_advice[`arbitrage;2026.01.03;2026.01.05];
+    .qunit.assertTrue[0<count ss[a;"and no bounded twin refills it"];"no twin: said so"]};
+
+/ A restart that recovers nothing must not clear the standing sign of the loss; one that replays does.
+.qt.qtorq.pipeline.test_a_restart_that_recovers_nothing_keeps_the_gap:{[t]
+    system "mkdir -p build/test-status"; setenv[`UQF_STATUS_DIR;"build/test-status"];
+    hg:.qetl.stream_health.gapped; j:`qtp_gap_job;
+    .qetl.stream_health.gap[j;"missed a roll"];
+    `.qetl.stream_health.gapped set (`symbol$())!();
+    kept:.qetl.stream_health.resume_gap[j;0b];
+    still:j in key .qetl.stream_health.gapped;
+    `.qetl.stream_health.gapped set (`symbol$())!();
+    cleared:not .qetl.stream_health.resume_gap[j;1b];
+    gone:()~key hsym `$.qetl.stream_health.gap_path j;
+    `.qetl.stream_health.gapped set hg;
+    .qunit.assertEquals[(kept;still;cleared;gone);1111b;"kept across a restart that replays nothing, dropped by one that replays"]};
 
 / A started job records this day (torq_stream.q): it is asked over the handle sub_handle names, and is null when the plant does not answer.
 .qt.qtorq.pipeline.test_the_plants_day_is_read_over_the_subscription_handle:{[t]

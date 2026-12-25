@@ -52,7 +52,40 @@
 / @eg .qetl.stream_health.gap[`eg_gap_job;"missed a roll"]`failed  ->  1
 .qetl.stream_health.gap:{[job;reason]
     .qetl.stream_health.gapped[job]:enlist reason;
+    / on disk too: a restart that replays nothing for this job (no carry, no restore_from) must not wipe the only standing sign of the loss
+    .[{(hsym `$.qetl.stream_health.gap_path x) 0: enlist y};(job;reason);{[e] ()}];
     .qetl.stream_health.record[job;0b;reason]}
+
+/ Where a job's gap is kept across a restart.
+/ @param job the streaming job's name
+/ @return the file's path, a string
+/ @eg .qetl.stream_health.gap_path `eg_gap_job
+.qetl.stream_health.gap_path:{[job] .qetl.status.status_dir[],"/stream_gap_",string[job],".txt"}
+
+/ A job starts: one whose restart REPLAYS what it missed (a carry or a restore_from) is whole again, so its gap is dropped; one
+/ whose restart replays nothing stays gapped, with the reason it had, until the missed days are refilled and the gap is cleared.
+/ @param job the streaming job's name
+/ @param recovers 1b when the restart replays the days the job missed
+/ @return 1b when the job is still gapped
+/ @eg .qetl.stream_health.resume_gap[`eg_gap_job;1b]
+.qetl.stream_health.resume_gap:{[job;recovers]
+    p:@[.qetl.stream_health.gap_path;job;{[e] ""}];
+    if[(0=count p) or ()~key hsym `$p; :0b];
+    if[recovers; .qetl.stream_health.clear_gap job; :0b];
+    why:"still gapped - a restart replays nothing for this job: ",first read0 hsym `$p;
+    .qetl.stream_health.gapped[job]:enlist why;
+    .qetl.log.ch.warn[`ipc;why;enlist[`job]!enlist job];
+    .qetl.stream_health.record[job;0b;why];
+    1b}
+
+/ Clear a job's gap, in memory and on disk: once the days it missed are refilled.
+/ @param job the streaming job's name
+/ @return the job's name
+/ @eg .qetl.stream_health.clear_gap `eg_gap_job
+.qetl.stream_health.clear_gap:{[job]
+    .qetl.stream_health.gapped:job _ .qetl.stream_health.gapped;
+    @[{hdel hsym `$.qetl.stream_health.gap_path x};job;{[e] ()}];
+    job}
 
 / Per job, the polling pages fetched while the previous page was in doubt
 / (#1651, stream_delivery.q): republished whole as possibly duplicated, or

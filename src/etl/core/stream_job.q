@@ -683,6 +683,8 @@
     tr[`connect][];
     .qetl.job.stream.rolling.roll_hooks[job]:enlist $[`plant_roll in key tr; tr`plant_roll; {[] 0Np}];
     .qetl.job.stream.require_recovery[job;tr];
+    / a gap a restart cannot recover stays reported (stream_health.q)
+    .qetl.stream_health.resume_gap[job;(replay and `carry in key d) or .qetl.job.stream.restores job];
     if[count d`outputs;
         if[`check_publishable in key tr; tr[`check_publishable] d`outputs];
         .qetl.job.stream.wire[job;tr[`publisher][]]];
