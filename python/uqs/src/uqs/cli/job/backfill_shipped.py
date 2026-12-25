@@ -31,6 +31,10 @@ def shipped(attachment, worker, version, bound_from, bound_to, *, as_json, **how
         if report["shipped"]
         else "nothing was shipped"
     )
+    if report.get("asked_readers"):
+        text += ", but the readers had not shown earlier rows: asked again, " + (
+            "and they still do not" if code == 3 else "and they do now"
+        )
     if report.get("pending"):  # a rehearsal delivers none of what an earlier run left
         text += f" ({len(report['pending'])} earlier spool(s) wait for a real run)"
     _report(report, as_json, text)

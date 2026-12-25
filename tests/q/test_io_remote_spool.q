@@ -90,3 +90,56 @@
     .qetl.io.calendar:old 0; .qetl.io.native_day_fn:old 1;
     .qunit.assertEquals[r;2026.10.01 2026.10.02 2026.10.03;"the 23:00 row is in partition 10.03"];
     .qunit.assertEquals[.qetl.io.remote.spool.touched[([] time:enlist 2026.10.01D10:00);`];`date$();"no time column, no days"]}
+
+/ An error raised while a batch is taken, in place of the write; the real one is put back after.
+.qt.qetl.io.remote.spool.replay_failing:{[d;e]
+    old:.qetl.io.remote.accept;
+    `.qetl.io.remote.accept set {[e;req;user] 'e}[e];
+    r:.[.qetl.io.remote.spool.replay;(d;`w);{[e] e}];
+    `.qetl.io.remote.accept set old;
+    r}
+
+/ an interrupt is not a verdict on the batch in hand: reported refused, it was never imported again
+.qt.qetl.io.remote.spool.test_an_interrupt_ends_the_replay_and_refuses_no_batch:{[t]
+    d:.qt.qetl.io.remote.spool.reset[];
+    .qt.qetl.io.remote.spool.write[d;.qt.qetl.io.remote.spool.batch 3];
+    .qunit.assertEquals[.qt.qetl.io.remote.spool.replay_failing[d;"stop"];"stop";"the interrupt is passed on"];
+    .qunit.assertEquals[exec status from .qt.qetl.io.remote.spool.replay_failing[d;"no"];enlist `refused;"any other error is a refusal"]};
+
+.qt.qetl.io.remote.spool.test_a_replay_asked_to_stop_takes_no_further_batch:{[t]
+    d:.qt.qetl.io.remote.spool.reset[];
+    .qt.qetl.io.remote.spool.write[d;.qt.qetl.io.remote.spool.batch 3];
+    stop:d,"/x.stop";
+    .qetl.io.remote.spool.stop_file:stop;
+    (hsym `$stop) 0: enlist "";
+    asked:.[.qetl.io.remote.spool.replay;(d;`w);{[e] e}];
+    n:count .qetl.io.remote.journal;
+    hdel hsym `$stop;
+    r:.[.qetl.io.remote.spool.replay;(d;`w);{[e] e}];
+    .qetl.io.remote.spool.stop_file:"";
+    .qunit.assertEquals[asked;"stop";"the request ends the replay"];
+    .qunit.assertEquals[n;0;"before the batch, not inside it"];
+    .qunit.assertEquals[exec status from r;enlist `committed;"with no request it is taken"]};
+
+/ an import killed before it finished its partitions: the next one's batches are all duplicates, and write nothing
+.qt.qetl.io.remote.spool.test_a_duplicate_s_partitions_are_queued_for_the_finish:{[t]
+    d:.qt.qetl.io.remote.spool.reset[];
+    .qt.qetl.io.remote.spool.write[d;.qt.qetl.io.remote.spool.batch 3];
+    .qt.qetl.io.remote.spool.queued:();
+    mgr:.qetl.io.memory,enlist[`recover]!enlist {[t;f;e] .qt.qetl.io.remote.spool.queued,:enlist (t;f;e); 1};
+    k:.qetl.io.remote.grant_key[`uat;`deals];
+    .qetl.io.remote.grants[k]:@[.qetl.io.remote.grants k;`mgr;:;mgr];
+    .qetl.io.remote.spool.replay[d;`w];
+    .qunit.assertEquals[count .qt.qetl.io.remote.spool.queued;0;"a batch just written is the writer's own to queue"];
+    .qetl.io.remote.spool.replay[d;`w];
+    .qunit.assertEquals[.qt.qetl.io.remote.spool.queued;enlist (`sdeals;2026.01.02D00:00:00.000000000;2026.01.03D00:00:00.000000000);"the duplicate's window is looked at"];
+    .qunit.assertEquals[.qetl.io.remote.spool.requeue `symbol$();0;"no duplicate, nothing to queue"]};
+
+/ an import of no batch only asks the readers, so what they answered is all it can report
+.qt.qetl.io.remote.spool.test_an_empty_spool_reports_what_the_readers_answered:{[t]
+    d:.qt.qetl.io.remote.spool.reset[];
+    r:.qetl.io.remote.spool.replay[d;`w];
+    .qunit.assertEquals[count r;0;"no batch"];
+    rep:.qetl.io.remote.spool.report[r;`failed];
+    .qunit.assertEquals[count each rep`committed`unreloaded`refused;0 0 0;"none is named"];
+    .qunit.assertEquals[rep`reload;`failed;"but the readers' answer is there"]};

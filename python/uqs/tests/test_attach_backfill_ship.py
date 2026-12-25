@@ -29,9 +29,13 @@ from test_attach_backfill_remote import (  # noqa: F401
 )
 
 from uqs.attach import (
+    backfill_child,
+    backfill_owner,
+    backfill_plan,
     backfill_receiver,
     backfill_remote,
     backfill_ship,
+    config,
     ship_state,
     ship_writer,
 )
@@ -261,7 +265,10 @@ def test_the_import_prefers_the_projects_uqs_and_names_both_when_neither_is_foun
     assert "[ -x .venv/bin/uqs ]" in seen[0] and '"$U" job receiver import' in seen[0]
 
 
-def test_cover_files_a_chunked_batch_once_from_chunks_that_each_carry_the_window(tmp_path):
+def test_cover_files_a_chunked_batch_once_from_chunks_that_each_carry_the_window(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv(config.ATTACH_DIR_ENV, str(tmp_path / "attachments"))
     spool, state = tmp_path / "spool", tmp_path / "state"
     spool.mkdir()
     state.mkdir()
@@ -290,7 +297,9 @@ def test_cover_files_a_chunked_batch_once_from_chunks_that_each_carry_the_window
     assert chunks == {"n": 2, "window": True}, done.stdout + done.stderr
     paths = paths_for_root(UQF_ROOT)
     for _ in range(2):  # the second run finds the window covered and files nothing more
-        backfill_ship.cover(paths, state, spool, {"committed": [batch_id]})
+        backfill_ship.cover(
+            paths, state, spool, {"committed": [batch_id]}, attachment="a1", worker="w"
+        )
     ledger = tmp_path / "ledger.q"
     ledger.write_text(
         f't:get hsym `$"{state}/etl_coverage";\n'
@@ -367,9 +376,10 @@ def test_a_refused_resumed_batch_is_signalled_before_an_unreloaded_one(
     assert code == 1
 
 
-def test_cover_claims_the_destination_calendar_s_partitions_not_utc_dates(tmp_path):
+def test_cover_claims_the_destination_calendar_s_partitions_not_utc_dates(tmp_path, monkeypatch):
     """The real load path (#3548): the import's report names the stack's roll calendar, and the
     cover script adopts it: a 23:00 row of a stack rolling at 22:00 UTC claims the next day."""
+    monkeypatch.setenv(config.ATTACH_DIR_ENV, str(tmp_path / "attachments"))
     spool, state = tmp_path / "spool", tmp_path / "state"
     spool.mkdir()
     state.mkdir()
@@ -392,8 +402,9 @@ def test_cover_claims_the_destination_calendar_s_partitions_not_utc_dates(tmp_pa
     batch_id = next(ln for ln in done.stdout.splitlines() if ln.startswith("ID "))[3:]
     roll22 = "off=-7200000000000,adj=0"
     backfill_ship.cover(
-        paths_for_root(UQF_ROOT), state, spool, {"committed": [batch_id], "calendar": roll22}
-    )
+        paths_for_root(UQF_ROOT), state, spool, {"committed": [batch_id], "calendar": roll22},
+        attachment="a1", worker="w",
+    )  # fmt: skip
     ledger = tmp_path / "ledger.q"
     ledger.write_text(
         f't:get hsym `$"{state}/etl_coverage";\n-1 "LEDGER ",-3!last flip t;exit 0;\n'
@@ -425,3 +436,83 @@ def test_a_dry_run_delivers_nothing_a_failed_run_left_and_names_it(world, approv
     assert not remote.calls, "no ssh or rsync: a dry run changes nothing"
     assert ship_state.read(left)["stage"] == "spooled"
     assert not (state / "etl_coverage").exists()
+
+
+def test_a_rerun_asks_readers_that_did_not_reload_again_and_exits_3_until_they_do(
+    world,  # noqa: F811
+    approved,  # noqa: F811
+    receivers,  # noqa: F811
+):
+    """The spool is gone and every window covered, so the re-run fetched nothing, sent nothing
+    and exited 0 "queryable" over coverage no reader had been released to."""
+
+    def importer(contract, spool):
+        return backfill_receiver.import_spool(
+            world.paths, "pb-uat", contract, spool, ipc=world.stack
+        )
+
+    def owed() -> bool:
+        dest = backfill_remote.resolve(world.paths, "pb-uat", WORKER, on_this_machine=False)
+        return backfill_plan.evaluate(world.paths, dest, WORKER, "v1", FROM, TO, None)[
+            "reload_owed"
+        ]
+
+    remote = Remote(world.tmp / "remote", importer)
+    ship_dir = state_dir_of(world.paths, "pb-uat") / "ship"
+    world.reader.flag.touch()  # it refuses to reload
+    first, code = _ship(world, remote)
+    assert code == 3 and first["import"]["unreloaded"] and first["extract"]["queryable"] is False
+    assert not list(ship_dir.glob("*")), "the covered spool is gone"
+    rows = read_rows(world.hdb, "2015.01.07")
+
+    still, code = _ship(world, remote)
+    assert code == 3 and still["asked_readers"] and not still["shipped"]
+    assert still["extract"]["outcome"] == "written_not_queryable" and owed()
+
+    world.reader.flag.unlink()
+    now, code = _ship(world, remote)
+    assert code == 0 and now["asked_readers"] and now["import"]["reload"] == "reloaded"
+    assert now["extract"]["outcome"] == "queryable" and not owed()
+    assert read_rows(world.hdb, "2015.01.07") == rows, "nothing was written again"
+    assert not list(ship_dir.glob("*"))
+
+    remote.calls.clear()
+    settled, code = _ship(world, remote)
+    assert code == 0 and settled["asked_readers"] is False and not remote.calls
+
+
+def test_an_imported_spool_of_any_length_is_covered_without_its_ids_on_the_command_line(
+    tmp_path, monkeypatch
+):
+    """Linux refuses an argument over 128 KiB, some 3,900 ids: the spool of a long backfill
+    stayed at "imported", and every re-run stopped at it."""
+    monkeypatch.setenv(config.ATTACH_DIR_ENV, str(tmp_path / "attachments"))
+    ids = [f"{i:032x}" for i in range(4000)]
+    report = {"committed": ids, "duplicate": [], "unreloaded": ids, "refused": []}
+    run = _kept_run(
+        tmp_path / "a1-dest", "r1", worker="w", writer=WRITER, stage="imported",
+        remote_spool="/opt/uqf/state/ship/a1/r1", report=report,
+    )  # fmt: skip
+    seen = {}
+
+    def start(argv, *, claim, **_kw):
+        seen["argv"], seen["ids"] = argv, (run / "committed.ids").read_text().split()
+        done = subprocess.Popen(["true"])
+        claim(done.pid)
+        seen["owner"] = [r["worker"] for r in backfill_owner.active("a1")]
+        return done
+
+    monkeypatch.setattr(backfill_child, "start", start)
+    ssh = []
+
+    def runner(argv, **_):
+        ssh.append(argv[-1])
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    _out, code = backfill_ship.deliver(
+        paths_for_root(UQF_ROOT), ship_writer.parse(WRITER), "a1", run, "c", 0, runner
+    )
+    assert max(map(len, seen["argv"])) < 4096 and seen["ids"] == ids
+    assert "-unreloaded" in seen["argv"] and code == 3
+    assert [c.split()[0] for c in ssh] == ["rm"], "it was not imported again"
+    assert not run.exists() and not backfill_owner.active("a1")

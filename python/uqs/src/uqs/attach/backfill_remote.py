@@ -169,6 +169,7 @@ def remote_plan(
         "dataset": facts["dataset"],
         "source_version": version,
         "windows": facts["windows"],
+        "reload_owed": facts["reload_owed"],
         "mutates": False,
         "forced": force,
     }

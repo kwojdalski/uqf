@@ -4,6 +4,7 @@ port: Popen returns a fake that only records what was asked of it."""
 
 from __future__ import annotations
 
+import io
 import socket
 from contextlib import nullcontext
 from types import SimpleNamespace
@@ -22,6 +23,7 @@ class _FakeProc:
 
     pid = 999999
     terminated = False
+    stdin = io.BytesIO()
 
     def poll(self):
         return None
@@ -73,7 +75,7 @@ def started(tmp_path, monkeypatch):
     monkeypatch.setattr(br, "require_verified", lambda *a, **k: None)
     monkeypatch.setattr(br.backfill_owner, "refuse_while_active", lambda *a, **k: None)
     proc = _FakeProc()
-    monkeypatch.setattr(br.subprocess, "Popen", lambda *a, **k: proc)
+    monkeypatch.setattr(br.backfill_child.subprocess, "Popen", lambda *a, **k: proc)
     return proc
 
 
@@ -98,7 +100,7 @@ def test_a_receiver_that_cannot_start_is_refused_by_name(tmp_path, started, monk
     def no_q(*a, **k):
         raise FileNotFoundError(2, "No such file or directory")
 
-    monkeypatch.setattr(br.subprocess, "Popen", no_q)
+    monkeypatch.setattr(br.backfill_child.subprocess, "Popen", no_q)
     with pytest.raises(UqsError, match="could not start the receiver"):
         _receive(tmp_path)
 
