@@ -34,29 +34,41 @@ def plant_ours(obs: Observation, m: Manifest) -> set[str]:
     return {t for t, led in tp.get("owned", {}).items() if led.get("token") == m.token}
 
 
-def drift(att: Attachment, obs: Observation, m: Manifest, ipc: Ipc) -> list[Blocker]:
-    """Everything that makes a reversal unsafe or unprovable right now."""
+def drift(
+    att: Attachment, obs: Observation, m: Manifest, ipc: Ipc, forget: frozenset[str] = frozenset()
+) -> list[Blocker]:
+    """Everything that makes a reversal unsafe or unprovable right now. The processes in
+    `forget` are gone for good - detach refused any that discovery still lists - so
+    nothing on them is left to verify."""
     found: list[Blocker] = []
-    procs = {p.procname: p for p in obs.procs()}
+    procs = {p.procname: p for p in obs.asked()}
+    listed = retain.listed(obs)
     for op in m.operations:
         if op.status not in (DONE, PENDING) or op.ownership not in (CREATED, SHARED):
+            continue
+        if op.process in forget:
             continue
         if op.op in sorting.SORT_OPS:
             continue  # a file, not a process: sorting.blockers judges it
         if op.op in BLOCKS:
             found += _block(att, m, op, ipc, procs)
         elif (proc := procs.get(op.process)) is None or not proc.up:
+            gone = op.ownership == SHARED and listed is not None and op.process not in listed
             found.append(
                 Blocker(
                     op.process,
                     "not reachable, so what this attachment created there cannot be verified",
-                    f"start {op.process}, or remove {op.table} by hand once it is safe",
+                    f"start {op.process}, or remove {op.table} by hand once it is safe"
+                    + f"; if {op.process} was removed from the stack for good, detach with "
+                    f"--forget-consumer {op.process}" * gone,
                 )
             )
         elif op.ownership == CREATED and op.op != "consumer_subscribe":  # the table is not ours
             found += _table_state(att, m, op, proc, plant_ours(obs, m))
     plant = {o.table: o.ownership for o in m.operations if o.op == "stp_register"}  # #1472
     for op in m.operations:
+        if op.process in forget:
+            continue
         if op.op in CONSUMER_OPS and op.ownership == CREATED and op.status in (DONE, PENDING):
             if plant.get(op.table) != CREATED:  # the consumer's own table, not the first
                 found.append(
@@ -135,8 +147,9 @@ def forgotten_users(
     host: Host | None = None,
 ) -> list[Blocker]:
     """Other attachments saved beside this one, on the same stack, that still use a
-    table this one created - a done SHARED `stp_register` of it on the same
-    tickerplant - while the tickerplant's ledger record no longer lists them (#2764).
+    table this one created - a done SHARED `stp_register` of it (or one retried, its answer
+    lost) on the same tickerplant - while the tickerplant's ledger record no longer lists
+    them (#2764).
 
     stp_unregister.q refuses to remove a table whose record names a user, but the
     record is all it can see: a tickerplant restart rebuilds it from the creator's
@@ -180,7 +193,7 @@ def forgotten_users(
             continue
         for op in om.operations:
             if (
-                op.op == "stp_register" and op.ownership == SHARED and op.status == DONE
+                op.op == "stp_register" and op.ownership == SHARED and op.status in (DONE, PENDING)
                 and op.process == tp.procname and op.table in mine
                 and not live.listed_user(probe, op.table, other)
             ):  # fmt: skip

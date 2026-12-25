@@ -39,6 +39,8 @@ OP_STATUSES = (PENDING, DONE, FAILED, REVERTED, RETAINED)
 CREATED, EXISTING, SHARED = "created", "existing", "shared"
 #: The note an unblock journals before it cuts a block, so a retry after a kill can finish.
 REMOVING = "removing the block"
+#: What the note of a done step starts with when a retry of it was refused: it is as it was.
+RETRY_FAILED = "still as it was; retry failed: "
 #: The attachment's state. `verified` opens the publisher's start gate.
 STATES = (
     "applying",
@@ -195,11 +197,13 @@ class Manifest:
         """Journal `op` as pending - and return it - BEFORE the remote call.
         A retry reuses the operation's record rather than adding a second.
 
-        Reopening a FINISHED operation (done, reverted, retained: a re-add after a
-        rollback or a detach) starts a new attempt, so the last one's ownership and
-        post are cleared with it (#3343): a lost write must read as pending with no
-        ownership, which every resolver settles from the stack, and never as the
-        earlier attempt's `created` with its `removed` post, which a revert skips."""
+        Reopening one that is IN PLACE (done, retained) keeps its ownership and post
+        until the retry replaces them: what it made is still on the stack, and a
+        refused retry (`finish`) or a lost one (outcome.unresolved) changes that only
+        on evidence. A REVERTED one is gone, so both are cleared with it (#3343): a lost
+        write must read as pending with no ownership, which every resolver settles from
+        the stack, and never as the earlier attempt's `created` with its `removed` post,
+        which a revert skips."""
         entry = self.find(op, process, table)
         if entry is None:
             entry = Op(len(self.operations) + 1, op, process, table)
@@ -208,7 +212,7 @@ class Manifest:
             # A retry of an attempt whose outcome we never learned: what was true
             # before the FIRST try is the record. The second sees what the first made.
             pre = entry.pre
-        else:
+        elif entry.status == REVERTED:
             entry.ownership, entry.post = "", {}
         entry.status, entry.pre, entry.at = PENDING, pre, now()
         entry.depends_on = depends_on or []
@@ -218,8 +222,13 @@ class Manifest:
 
     def finish(self, entry: Op, status: str, ownership: str = "", post: dict | None = None,
                note: str = "") -> None:  # fmt: skip
+        """Settle `entry`. A retry that FAILED changed nothing, so a step that was in place
+        before it (`begin` kept its ownership) is done as it was, never a failed step
+        nobody owns: a detach would skip it and leave it on the stack."""
         if status not in OP_STATUSES:
             raise ValueError(f"unknown operation status {status!r}")
+        if status == FAILED and entry.ownership and not ownership:
+            status, note = DONE, RETRY_FAILED + note
         entry.status, entry.at = status, now()
         if ownership:
             entry.ownership = ownership

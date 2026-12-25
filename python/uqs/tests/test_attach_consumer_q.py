@@ -127,6 +127,26 @@ def test_a_failed_attach_leaves_the_subscriptions_exactly_as_they_were(q_binary,
     assert rows(after) == rows(before)
 
 
+def test_a_refused_retry_leaves_the_table_ours_and_removable(q_binary, tmp_path):
+    """What Manifest.finish keeps a step's ownership on: with no tickerplant handle the
+    retry is refused, our record is still on the table, and consumer_detach takes it out."""
+    (tmp_path / "detach.q").write_text(source("consumer_detach") + "\n")
+    first, again, owned, removed, held = run_q(
+        q_binary,
+        tmp_path,
+        "delete from `.sub.SUBSCRIPTIONS where procname=`stp2;"
+        f"out attach {req()};.sub.pc[::;0i];H:0#H;out attach {req()};"
+        "out .uqfattach.owned`L;"
+        f'detach:value "\\n" sv read0 hsym `$"{tmp_path}/detach.q";'
+        f"out detach {req(dry_run=False)};out `L in tables[];",
+    )
+    assert json.loads(first)["status"] == "created"
+    assert json.loads(again) == {"status": "refused", "detail": "no tickerplant connection"}
+    assert json.loads(owned)["token"] == "tok"
+    assert json.loads(removed) == {"status": "removed", "problems": []}
+    assert held is False
+
+
 def test_a_held_table_without_a_subscription_is_answered_subscribed(q_binary, tmp_path):
     """#1459: rdb1 holds L (one row) but no live subscription for it. Attaching
     subscribes it and says so - not `existing` - and reports it added L to

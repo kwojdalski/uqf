@@ -25,12 +25,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from uqs.attach import config, live, manifest, plan, sorting
-from uqs.attach.apply_schema import block, unblock
+from uqs.attach.apply_schema import block, recompute, unblock
 from uqs.attach.config import Attachment, AttachmentError
 from uqs.attach.facts import Facts
 from uqs.attach.findings import Finding, blockers
 from uqs.attach.manifest import CREATED, DONE, EXISTING, FAILED, SHARED, Manifest
-from uqs.attach.outcome import subscription
+from uqs.attach.outcome import apply_stopped, refused_retries, subscription
 from uqs.attach.remote import Ipc, IpcError
 from uqs.attach.schema import TableSpec
 from uqs.attach.topology import Proc, probe_dir
@@ -359,6 +359,9 @@ def apply(
                 s for s in att.tables
                 if (e := m.find("stp_register", tp.procname, s.name)) and e.ownership == SHARED
             ]  # fmt: skip
+            if att.persist in config.DURABLE:
+                stale = recompute(m, ipc, att, tp, made, used)
+                result.steps += [Step(*s) for s in stale]
             if att.persist in config.DURABLE and made:
                 result.steps.append(Step(*block(m, ipc, att, tp, made, deps)))
             if att.persist in config.DURABLE and used:
@@ -370,22 +373,9 @@ def apply(
         except (IpcError, AttachmentError) as exc:
             m.set_state("partial", str(exc))
             result.state = "partial"
-            raise ApplyFailed(_failure(m, result, exc), result) from None
+            raise ApplyFailed(apply_stopped(m, exc), result) from None
+        for op in refused_retries(m):
+            op.note = ""  # converged since
         m.set_state("applied", f"{result.mutations()} change(s)")
         result.state = "applied"
         return result
-
-
-def _failure(m: Manifest, result: ApplyResult, exc: Exception) -> str:
-    done = [f"{o.op} {o.process} {o.table}" for o in m.operations if o.status == DONE]
-    pending = [
-        f"{o.op} {o.process} {o.table}" for o in m.operations if o.status == manifest.PENDING
-    ]
-    failed = [f"{o.op} {o.process} {o.table}: {o.note}" for o in m.operations if o.status == FAILED]
-    return (
-        f"apply stopped: {exc}. The stack is partially changed (no cross-process atomicity is "
-        f"claimed). done: {done or 'nothing'}; outcome unknown: {pending or 'none'}; "
-        f"failed: {failed or 'none'}. Re-run `uqs job attachment add {m.attachment}` (it is "
-        f"idempotent and resolves unknown steps by asking the process), or "
-        f"`uqs job attachment remove {m.attachment}` to reverse."
-    )

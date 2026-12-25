@@ -75,7 +75,7 @@ def retain(
             result.retained.append(f"{op.op} {op.process}: {op.table}{until}")
             if not result.dry_run:
                 m.finish(op, RETAINED, note=KEPT_UNTIL_RESTART if dropped else KEPT)
-        elif op.ownership == SHARED and op.status == DONE and not result.dry_run:
+        elif op.ownership == SHARED and op.status in (DONE, PENDING) and not result.dry_run:
             if op.op == "schema_uses":
                 # no longer a user, so a restart must not make it one again
                 try:
@@ -166,8 +166,12 @@ def unblock(att: Attachment, m: Manifest, op: Op, ipc: Ipc, procs: dict[str, Pro
 
 
 def listed(obs: Observation | None) -> frozenset[str] | None:
-    """The processes the stack's discovery lists, up or not (None when not observed)."""
-    return None if obs is None else frozenset(p.procname for p in obs.procs())
+    """The processes the stack's discovery lists, up or not, managed by the attachment or
+    not (a `--replace --consumer` drops one that still runs). None when discovery was not
+    asked or did not answer: that says nothing of who is gone."""
+    if obs is None or not obs.discovery.up:
+        return None
+    return frozenset({s["procname"] for s in obs.services} | {p.procname for p in obs.procs()})
 
 
 FORGOTTEN = "consumer removed from the stack for good: its ledger was not edited"

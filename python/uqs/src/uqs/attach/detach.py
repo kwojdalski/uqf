@@ -254,13 +254,12 @@ def _reverse(
             "the stack cannot be read, so nothing can be verified or reversed: "
             + "; ".join(f.message for f in structural)
         )
-    procs = {p.procname: p for p in obs.procs() if p.up}
+    procs = {p.procname: p for p in obs.asked() if p.up}
     if still := sorted(forget & (retain.listed(obs) or frozenset())):
         # before any step, not as the rollback or the retain reaches that consumer (retain.leave)
         return _refuse(m, result, [_still_listed(p) for p in still], previous, dry_run)
-    unknown = [
-        Blocker(*found) for found in unresolved(m, plant_ours(obs, m), procs, save=not dry_run)
-    ]
+    settled = unresolved(m, plant_ours(obs, m), procs, save=not dry_run)
+    unknown = [Blocker(*found) for found in settled if found[0] not in forget]
     unknown += [Blocker(*found) for found in sort_pending.resolve_pending(m, save=not dry_run)]
     unknown += [
         Blocker(*found) for found in unresolved_blocks(att, m, ipc, procs, save=not dry_run)
@@ -283,7 +282,7 @@ def _reverse(
     expect = {t: _subscribers_added(m, t, procs, resumed) for t in {o.table for o in m.operations}}
     result.blockers = (
         unknown
-        + drift(att, obs, m, ipc)
+        + drift(att, obs, m, ipc, forget)
         + forgotten_users(att, obs, m, state_dir, host)
         + [Blocker(*b) for b in sorting.blockers(att, obs, ipc, m, state_dir, host)]
         + _dry_runs(ipc, m, procs, ours, expect)
@@ -349,7 +348,7 @@ def _rollback(
                 result.steps += [Step(*s) for s in steps]
             elif op.op in BLOCKS and op.ownership in (CREATED, SHARED):
                 result.steps.append(retain.unblock(att, m, op, ipc, procs))
-            elif op.ownership == SHARED:
+            elif op.ownership == SHARED or (op.ownership == CREATED and op.process in forget):
                 forgot = retain.leave(ipc, procs, m, op, retain.listed(obs), forget)
                 m.finish(
                     op,
