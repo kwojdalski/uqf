@@ -227,7 +227,12 @@ The rule that makes it safe to add is the coverage ledger's own:
   anything - unless it is also told to `supersede`, which withdraws those claims
   first. Supersede first, remove second: an interruption leaves unclaimed data
   (a redundant refill), never a claim over nothing (a window a backfill skips
-  for good).
+  for good). `supersede` withdraws the claims of the declared `dataset` only:
+  claims under the table's own name, when another dataset is declared, may
+  belong to another root, so with `supersede` the item is removed, those claims
+  stay, and a warning names them - withdraw them if they describe this very
+  root, or a backfill will not refill those days. Without `supersede` the run is
+  refused.
 - **It records what it removed.** `etl_retention` is append-only, written after
   each removal, and no declaration can prune it.
 - **HDB partitions are removed through the writer's staging**

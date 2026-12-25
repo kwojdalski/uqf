@@ -605,24 +605,30 @@
     .qetl.retention.run[`rt_same;.qt.qetl.retention.as_at;enlist[`apply]!enlist 1b];
     .qunit.assertEquals[.qt.qetl.retention.held[root];enlist 2026.02.20;"the table's own name needs no worker"]};
 
-/ A wrong but REAL dataset name hid the claims under the table's own name: they block the run, supersede or not.
-.qt.qetl.retention.test_claims_under_the_tables_name_block_a_run_beside_a_wrong_dataset:{[t]
+/ A wrong but REAL dataset name hid the claims under the table's own name: they block a run without supersede, and with it
+/ the item goes, the claims stay and a warning names them.
+.qt.qetl.retention.test_claims_under_the_tables_name_block_a_run_and_survive_supersede:{[t]
     root:.qt.qetl.retention.hdb[];
     .qetl.retention.define[`rt_wrong;`kind`root`table`dataset`horizon!(`hdb_partitions;root;`rtdeals;`rtother_ds;30D)];
     .qetl.coverage.stage_completion[`rtdeals;`;.qt.qetl.retention.v;`timestamp$2026.01.03;`timestamp$2026.01.04;4];
-    .qunit.assertEquals[(.qetl.retention.plan[`rt_wrong;.qt.qetl.retention.as_at])`claims;0 1;"the plan counts the claim"];
-    msg:"retention: rt_wrong would remove 1 item(s) of rtdeals that etl_coverage claims under the table's own name rtdeals, not the declared dataset rtother_ds*";
-    .qunit.assertThrows[{.qetl.retention.run[`rt_wrong;.qt.qetl.retention.as_at;enlist[`apply]!enlist 1b]};::;msg;"an applied run refuses, naming the table"];
-    .qunit.assertThrows[{.qetl.retention.run[`rt_wrong;.qt.qetl.retention.as_at;`apply`supersede!11b]};::;msg;"and supersede does not withdraw them"];
+    .qetl.coverage.stage_completion[`rtother_ds;`;.qt.qetl.retention.v;`timestamp$2026.01.02;`timestamp$2026.01.03;4];
+    .qunit.assertEquals[(.qetl.retention.plan[`rt_wrong;.qt.qetl.retention.as_at])`claims;1 1;"the plan counts both claims"];
+    .qunit.assertThrows[{.qetl.retention.run[`rt_wrong;.qt.qetl.retention.as_at;enlist[`apply]!enlist 1b]};::;
+        "retention: rt_wrong would remove 1 item(s) of rtdeals that etl_coverage claims under the table's own name rtdeals, not the declared dataset rtother_ds*";"refused without supersede"];
     .qunit.assertEquals[.qt.qetl.retention.held[root];2026.01.02 2026.01.03 2026.02.20;"nothing was removed"];
-    .qunit.assertEquals[exec count i from .qetl.coverage.read_disk[] where dataset=`rtdeals, superseded_at=.qetl.coverage.still_current;1;"and the claim stands"]};
+    lines:.qt.support.captured_log[0b;{.qetl.retention.run[`rt_wrong;.qt.qetl.retention.as_at;`apply`supersede!11b]}];
+    .qunit.assertEquals[.qt.qetl.retention.held[root];enlist 2026.02.20;"with supersede the items go"];
+    cur:{exec count i from .qetl.coverage.read_disk[] where dataset=x, superseded_at=.qetl.coverage.still_current};
+    .qunit.assertEquals[(cur`rtdeals;cur`rtother_ds);(1;0);"the table-name claim stands, the dataset's is withdrawn"];
+    .qunit.assertTrue[any {x like "*still claims under the table's own name*"} each lines[;2];"and a warning says so"]};
 
-/ Another root's table of the same name, declared with its own dataset, must not lose the live HDB's claims.
-.qt.qetl.retention.test_an_archive_root_never_withdraws_the_live_hdbs_claims:{[t]
+/ Another root's table of the same name, declared with its own dataset, can be pruned: its days go, the live HDB's claims stay.
+.qt.qetl.retention.test_an_archive_root_prunes_and_leaves_the_live_hdbs_claims:{[t]
     arch:.qt.qetl.retention.hdb[];
     .qetl.coverage.stage_completion[`rtdeals;`;.qt.qetl.retention.v;`timestamp$2026.01.02;`timestamp$2026.01.04;4];
     .qetl.retention.define[`rt_arch;`kind`root`table`dataset`horizon!(`hdb_partitions;arch;`rtdeals;`rtother_ds;30D)];
-    .qunit.assertThrows[{.qetl.retention.run[`rt_arch;.qt.qetl.retention.as_at;`apply`supersede!11b]};::;
-        "retention: rt_arch would remove 2 item(s) of rtdeals that etl_coverage claims under the table's own name*";"refused"];
-    .qunit.assertEquals[.qt.qetl.retention.held[arch];2026.01.02 2026.01.03 2026.02.20;"the archive keeps its days"];
+    .qunit.assertThrows[{.qetl.retention.run[`rt_arch;.qt.qetl.retention.as_at;enlist[`apply]!enlist 1b]};::;
+        "retention: rt_arch would remove 2 item(s) of rtdeals that etl_coverage claims under the table's own name*";"refused without supersede"];
+    .qetl.retention.run[`rt_arch;.qt.qetl.retention.as_at;`apply`supersede!11b];
+    .qunit.assertEquals[.qt.qetl.retention.held[arch];enlist 2026.02.20;"the archive's days are removed"];
     .qunit.assertEquals[exec count i from .qetl.coverage.read_disk[] where dataset=`rtdeals, superseded_at=.qetl.coverage.still_current;1;"the live claim is not withdrawn"]};
