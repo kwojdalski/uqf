@@ -1072,7 +1072,7 @@
 .qt.qetl.io.count_swaps:{[f;args]
     .qt.qetl.io.swaps:0;
     orig:.qetl.io.swap;
-    `.qetl.io.swap set {[orig;root;d;target] .qt.qetl.io.swaps+:1; orig[root;d;target]}[orig];
+    `.qetl.io.swap set {[orig;root;d;target;was] .qt.qetl.io.swaps+:1; orig[root;d;target;was]}[orig];
     r:.[f;args;{[e] e}];
     `.qetl.io.swap set orig;
     r}

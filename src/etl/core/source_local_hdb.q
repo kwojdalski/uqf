@@ -241,13 +241,23 @@
     if[(count d`syms) and null d`sym_column; d[`sym_column]:`sym];
     d}
 
+/ Private: does a partition hold a table? Refused when a killed write parked it in the HDB's staging area: read as
+/ absent, the date's rows were left out of the window with no word. The caller holds a read claim, so no live
+/ writer is between its two renames.
+/ @private
+.qetl.source.local_has:{[root;table;part]
+    if[not ()~key hsym `$(string ` sv part[`dir],table),"/.d"; :1b];
+    if[.qetl.io.parked[root;part`date;table];
+        '"local: ",string[table]," on ",string[part`date]," is only in ",.qetl.io.staging[root],"/old - a killed write left it there; the next write or recover of the table, or `uqs data check --apply`, puts it back"];
+    0b}
+
 / Private: one partition of one table, the rows a read selects, with the partition's `date` first (as a
 / select from a mapped HDB has it). Each column it needs is mapped, the rows found on the window and
-/ symbol columns, and only those rows taken out. Empty list when that partition has no such table.
+/ symbol columns, and only those rows taken out. Empty list when that partition has no such table (local_has).
 / @private
 .qetl.source.local_window:{[root;s;range_from;range_to;part]
     base:string ` sv part[`dir],s`table;
-    if[()~key hsym `$base,"/.d"; :()];
+    if[not .qetl.source.local_has[root;s`table;part]; :()];
     cs:get hsym `$base,"/.d";
     if[(s`finished) and not .qetl.io.is_finished_in[root;base];
         '"local: ",string[s`table]," on ",string[part`date]," is written but not finished - a writer appended to it and has not sorted it yet; read it once it has"];
@@ -389,7 +399,8 @@
     t:`market_data;
     parts:{[root;t;lo;hi]
         ps:.qetl.source.local_parts[root;lo;hi];
-        ps where {[t;p] not ()~key hsym `$(string ` sv p[`dir],t),"/.d"}[t] each ps}[root;t];
+        / the newest partition's columns are asked over every date: one parked elsewhere is not this read's
+        ps where $[null lo; {[t;p] not ()~key hsym `$(string ` sv p[`dir],t),"/.d"}[t]; .qetl.source.local_has[root;t]] each ps}[root;t];
     part:{[root;parts;t;sel;d]
         ps:parts[d;d];
         if[0=count ps; :flip (key sel)!(count sel)#enlist ()];

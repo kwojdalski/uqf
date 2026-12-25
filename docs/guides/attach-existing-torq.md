@@ -554,6 +554,8 @@ Nothing is checked on the stack's side:
 
 - It appends only, and a window whose acknowledgement was lost is appended
   again.
+- A date whose only copy a killed uqf write left in `<hdb>.staging/old` is
+  refused. `uqs data check --attachment NAME --apply` puts it back.
 - Columns that differ from a partition on disk fail inside the wdb, possibly
   after some dates are written.
 - Rows dated today land in a partition that the wdb's own end of day then writes

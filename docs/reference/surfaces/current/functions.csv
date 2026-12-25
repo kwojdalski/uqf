@@ -309,6 +309,7 @@ qetl.io,required,value,,
 qetl.io,resolve,function,4,strategy existing batch opts
 qetl.io,restore_locks,function,1,
 qetl.io,retire,function,3,root d t
+qetl.io,rewrite_pauses,value,,
 qetl.io,scoped_check_date,function,5,bounds partition_column target batch range_to
 qetl.io,scoped_day_of,function,1,times
 qetl.io,scoped_native,function,1,root

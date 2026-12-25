@@ -496,6 +496,42 @@ def _journal_states(tmp_path) -> list[str]:
     return [json.loads(f.read_text())["state"] for f in (scratch / "journal").glob("*.json")]
 
 
+#: Another process's append to a column file, in q.
+APPEND = '{[f] v:get f; f set (`#v),1#v} hsym `$.qcmpo.tdir[c`root;c`partition;c`table],"/px"'
+
+
+def test_a_row_appended_just_before_a_column_is_moved_is_kept(q, hdb, tmp_path, monkeypatch):
+    """After the last comparison and before the move: the row went with the backup."""
+    hooked(
+        monkeypatch,
+        tmp_path,
+        f'.qcmpo.hook[`installing]:{{[c] if["px"~string c`column; {APPEND}]}};',
+    )
+    before = snapshot(q, hdb, tmp_path)["2026.11.17/deal_a/px"][1]
+    res = engine.apply(_paths(tmp_path), req_for(hdb, tmp_path))
+    (failed,) = [r for r in res["rows"] if r["state"] == "failed"]
+    assert res["state"] == "failed" and "it was put back as it is" in failed["error"]
+    after = snapshot(q, hdb, tmp_path)["2026.11.17/deal_a/px"]
+    assert after[1] == before + before[:1] and after[0] == 0, "with the row, and not compressed"
+    assert _journal_states(tmp_path) == ["failed"], "nothing is left to recover"
+    assert not list(Path(f"{hdb}.staging").rglob("compress/*")), "and no writer is held off"
+
+
+def test_rows_written_where_a_column_was_moved_from_join_it(q, hdb, tmp_path, monkeypatch):
+    """An append that found no file made one, and the install went over it."""
+    live = hdb / "2026.11.17" / "deal_a" / "px"
+    hooked(
+        monkeypatch,
+        tmp_path,
+        f'.qcmpo.hook[`moved]:{{[c] if["px"~string c`column; (hsym `$"{live}") set 7 8f]}};',
+    )
+    before = snapshot(q, hdb, tmp_path)["2026.11.17/deal_a/px"][1]
+    res = engine.apply(_paths(tmp_path), req_for(hdb, tmp_path))
+    assert res["state"] == "failed" and _journal_states(tmp_path) == ["failed"]
+    after = snapshot(q, hdb, tmp_path)["2026.11.17/deal_a/px"]
+    assert after[1] == before + [7, 8] and after[0] == 0
+
+
 def test_the_marker_is_dropped_after_the_journal_says_installed_never_before(
     q, hdb, tmp_path, monkeypatch
 ):

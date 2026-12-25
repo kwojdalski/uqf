@@ -278,7 +278,7 @@ system "l scripts/jobs/attached_lib.q";
 / kill between the two renames leaves.
 .qt.qetl.hdb_scoped.with_torn_swap:{[f]
     orig:.qetl.io.swap;
-    `.qetl.io.swap set {[root;d;t]
+    `.qetl.io.swap set {[root;d;t;was]
         live:.qetl.io.part_path[root;d;t];
         old:.qetl.io.staged[root;`old;d;t];
         system"mkdir -p ",(.qetl.io.staging[root]),"/old/",string d;

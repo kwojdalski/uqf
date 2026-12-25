@@ -50,8 +50,10 @@ scripts/bench/compression_lib.q	.qdev.cbench.write_copy	test_bench_compression.q
 scripts/jobs/attached_forced.q	.qdev.attached.forced_append	test_attached_forced.q
 scripts/jobs/attached_forced.q	.qdev.attached.forced_manager	test_attached_forced.q
 scripts/jobs/attached_forced.q	.qdev.attached.forced_max_date	test_attached_forced.q
+scripts/jobs/attached_forced.q	.qdev.attached.forced_parked	test_attached_forced.q
 scripts/jobs/attached_forced.q	.qdev.attached.forced_require_types	test_attached_forced.q
 scripts/jobs/attached_forced.q	.qdev.attached.forced_sort	test_attached_forced.q
+scripts/jobs/attached_forced.q	.qdev.attached.forced_staging	test_attached_forced.q
 scripts/jobs/attached_lib.q	.qdev.attached.inspect	test_attached_readers.q,test_docstring_examples.q
 scripts/jobs/attached_lib.q	.qdev.attached.readers	test_attached_readers.q
 scripts/jobs/attached_lib.q	.qdev.attached.reload_all	test_attached_readers.q
