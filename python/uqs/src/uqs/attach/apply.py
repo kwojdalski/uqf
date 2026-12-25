@@ -163,7 +163,9 @@ def _in_place(proc: Proc, spec: TableSpec, token: str, consumer: bool) -> bool:
 def _register(m: Manifest, ipc: Ipc, att: Attachment, tp: Proc, spec: TableSpec) -> Step:
     prior = m.done("stp_register", tp.procname, spec.name)
     if prior is not None and _in_place(tp, spec, m.token, False):
-        if prior.ownership == SHARED and not live.listed_user(tp.probe or {}, spec.name, att.name):
+        if prior.ownership == SHARED and not live.listed_user(
+            tp.probe or {}, spec.name, att.name, m.token
+        ):
             pass  # the plant forgot we use it (a restart without our +uses block): join again
         elif prior.ownership != CREATED or _mine(tp, spec.name, m.token):
             return Step("stp_register", tp.procname, spec.name, "already")

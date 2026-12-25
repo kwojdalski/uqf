@@ -40,7 +40,7 @@ from pathlib import Path
 from uqs.attach import backfill_owner, config, native, retain, sort_pending, sorting
 from uqs.attach.apply import Step
 from uqs.attach.config import Attachment, AttachmentError
-from uqs.attach.drift import Blocker, drift, forgotten_users, not_gone, plant_ours
+from uqs.attach.drift import Blocker, drift, forgotten_users, not_gone, own_use, plant_ours
 from uqs.attach.evidence import EMPTY_LOG, Evidence, evidence
 from uqs.attach.facts import Host
 from uqs.attach.manifest import (
@@ -112,7 +112,9 @@ def _subscribers_added(m: Manifest, table: str, procs: dict[str, Proc], resumed:
     )
 
 
-def _request(m: Manifest, op: Op, dry_run: bool, ours: set[str], expect: dict[str, int]) -> dict:
+def _request(
+    m: Manifest, op: Op, dry_run: bool, ours: set[str], expect: dict[str, int], own: frozenset[str]
+) -> dict:
     req: dict = {"table": op.table, "token": m.token, "dry_run": dry_run}
     if op.op == "consumer_attach" and op.table in ours:
         req["follows_plant"] = True
@@ -125,6 +127,8 @@ def _request(m: Manifest, op: Op, dry_run: bool, ours: set[str], expect: dict[st
             "empty_size": EMPTY_LOG,
             "expect_subscribers": expect.get(op.table, 0),
         }
+        if op.table in own:
+            req["own_user"] = True
     return req
 
 
@@ -141,13 +145,14 @@ def _removable(m: Manifest, procs: dict[str, Proc]) -> list[Op]:
 
 
 def _dry_runs(
-    ipc: Ipc, m: Manifest, procs: dict[str, Proc], ours: set[str], expect: dict[str, int]
-) -> list[Blocker]:
+    ipc: Ipc, m: Manifest, procs: dict[str, Proc], ours: set[str], expect: dict[str, int],
+    own: frozenset[str],
+) -> list[Blocker]:  # fmt: skip
     """Ask each process to run its own removal checks, changing nothing."""
     out: list[Blocker] = []
     for op in _removable(m, procs):
         answer = ipc.call(
-            procs[op.process].endpoint, INVERSE[op.op], _request(m, op, True, ours, expect)
+            procs[op.process].endpoint, INVERSE[op.op], _request(m, op, True, ours, expect, own)
         )
         out += [
             Blocker(op.process, problem, "nothing was removed; resolve it, then detach again")
@@ -276,17 +281,17 @@ def _reverse(
             result.interrupted = False
             return result
         return retain.retain(att, ipc, procs, m, result, obs, forget)
-    ours = plant_ours(obs, m)
+    ours, own = plant_ours(obs, m), own_use(att, obs, m, ipc)
     # counted once, from the probe taken before anything is reversed: one handle for each consumer
     # still subscribed, which the tickerplant keeps listing until the table is unregistered
     resumed = previous in ("rollback_partial", "detaching")
     expect = {t: _subscribers_added(m, t, procs, resumed) for t in {o.table for o in m.operations}}
     result.blockers = (
         unknown
-        + drift(att, obs, m, ipc, forget)
+        + drift(att, obs, m, ipc, forget, own)
         + forgotten_users(att, obs, m, state_dir, host)
         + [Blocker(*b) for b in sorting.blockers(att, obs, ipc, m, state_dir, host)]
-        + _dry_runs(ipc, m, procs, ours, expect)
+        + _dry_runs(ipc, m, procs, ours, expect, own)
     )
     if result.blockers:
         return _refuse(m, result, result.blockers, previous, dry_run)
@@ -300,7 +305,7 @@ def _reverse(
         return result
     result.interrupted = False  # _rollback reports its own failures, and sets its own state
     backups = config.directory(att.name, state_dir) / "backups"
-    return _rollback(att, ipc, procs, m, result, ours, expect, obs, backups, forget, host)
+    return _rollback(att, ipc, procs, m, result, ours, expect, own, obs, backups, forget, host)
 
 
 def _refuse(
@@ -326,6 +331,7 @@ def _rollback(
     result: DetachResult,
     ours: set[str],
     expect: dict[str, int],
+    own: frozenset[str],
     obs: Observation | None = None,
     backups: Path | None = None,
     forget: frozenset[str] = frozenset(),
@@ -356,7 +362,9 @@ def _rollback(
                 if op.process not in procs:
                     raise AttachmentError(f"{op.process} cannot be reached to remove {op.table}")
                 answer = ipc.call(
-                    procs[op.process].endpoint, INVERSE[op.op], _request(m, op, False, ours, expect)
+                    procs[op.process].endpoint,
+                    INVERSE[op.op],
+                    _request(m, op, False, ours, expect, own),
                 )
                 if answer.get("status") not in ("removed", "absent"):
                     m.finish(op, PENDING, note=f"{answer.get('status')}: {answer.get('problems')}")

@@ -33,7 +33,8 @@
 / @return JSON {"status": "created"|"owned"|"shared"|"existing"|"refused"|"failed", ...}
 / .
 / "shared" is a table another attachment created: with "join" this attachment is added
-/ to that record's users, so the creator's detach knows it is still needed.
+/ to that record's users, so the creator's detach knows it is still needed. Two machines can
+/ use one attachment name, so "joined" keeps "name token" beside the name.
 {[req]
  r:.j.k $[10h=type req;req;string req];
  t:`$r`table;
@@ -57,6 +58,7 @@
   if[same and inl and (not mine) and `join in key r;
    rec:own t;
    rec[`users]:distinct (),$[`users in key rec;rec`users;()],enlist att;
+   rec[`joined]:distinct (),$[`joined in key rec;rec`joined;()],enlist att," ",tok;
    .uqfattach.owned[t]:.j.j rec];
   own:g[`.uqfattach.owned;()!()];
   own:$[count own;(key own)!.j.k each value own;()!()];

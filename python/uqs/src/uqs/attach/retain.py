@@ -109,7 +109,7 @@ def retain(
         raise AttachmentError(
             "; ".join(unleft)
             + f". Once the block is as it was written, `uqs job attachment add {att.name} "
-            "--no-start` records the file as it is now; then detach again" * blocks
+            f"--no-start` records the file as it is now ({REOPENS}); then detach again" * blocks
         )
     if not result.dry_run:
         m.set_state("detached", "; ".join(result.evidence.reasons + result.evidence.unknown))
@@ -179,6 +179,11 @@ def listed(obs: Observation | None) -> frozenset[str] | None:
     return frozenset({s["procname"] for s in obs.services} | {p.procname for p in obs.procs()})
 
 
+#: What an `add --no-start` advised to a stopped detach also does.
+REOPENS = (
+    "it also opens the start gate again and puts the publisher's row back in the process "
+    "file, so start nothing before the detach"
+)
 FORGOTTEN = "consumer removed from the stack for good: its ledger was not edited"
 
 
@@ -221,5 +226,9 @@ def leave(
             "lists this attachment, and the table's creator cannot detach until it does. "
             "Start it, then detach again"
         )
-    ipc.call(proc.endpoint, "ledger_leave", {"table": op.table, "attachment": m.attachment})
+    ipc.call(
+        proc.endpoint,
+        "ledger_leave",
+        {"table": op.table, "attachment": m.attachment, "token": m.token},
+    )
     return False

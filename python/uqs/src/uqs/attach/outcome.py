@@ -225,12 +225,16 @@ def interrupted(att: Attachment, m: Manifest, why: str, dry_run: bool) -> str:
         return f"dry run could not finish: {why}"
     if m.state == "detaching":
         m.set_state("detaching", f"detach interrupted: {why}")
+    # a reason that already ends in what to do is not followed by other advice
+    then = (
+        "" if "detach again" in why else
+        f" Make the stack readable, then run `uqs job attachment remove {att.name}` again "
+        "(every step is safe to repeat)."
+    )  # fmt: skip
     return (
         f"detach stopped: {why}. {att.publisher.procname} is stopped and attachment {att.name} "
         "is not `verified`, so the publisher cannot be started again (the start gate stays "
-        f"closed). What was reversed so far is recorded in the manifest. Make the stack "
-        f"readable, then run `uqs job attachment remove {att.name}` again (every step is safe "
-        "to repeat)."
+        f"closed). What was reversed so far is recorded in the manifest.{then}"
     )
 
 

@@ -84,12 +84,23 @@ def ask(att: Attachment, ipc: Ipc) -> tuple[dict, str]:
     return tp.probe or {}, tp.endpoint.label
 
 
-def listed_user(probe: dict, table: str, name: str) -> bool:
+def same_name(record: dict, name: str, token: str) -> bool:
+    """Whether an attachment called `name` under ANOTHER token - another machine's - has
+    joined the table of ownership `record`, which lists its users by name alone."""
+    joined = [j.split(" ") for j in record.get("joined", [])]
+    return any(n == name and t != token for n, t in joined)
+
+
+def listed_user(probe: dict, table: str, name: str, token: str) -> bool:
     """Whether the tickerplant's `probe` lists attachment `name` among the users
     of `table`'s ownership record - what a SHARED table's use is, to the plant:
     its creator's removal refuses while the list names someone (stp_unregister.q).
-    Asked by verify, by apply (to join again), by this check and by detach."""
-    return name in probe.get("owned", {}).get(table, {}).get("users", [])
+    Asked by verify, by apply (to join again), by this check and by detach. A name only
+    another machine's attachment put there (`same_name`) is not this one's."""
+    record = probe.get("owned", {}).get(table, {})
+    if name not in record.get("users", []):
+        return False
+    return f"{name} {token}" in record.get("joined", []) or not same_name(record, name, token)
 
 
 def forgotten(att: Attachment, m: Manifest, probe: dict) -> list[str]:
@@ -101,7 +112,7 @@ def forgotten(att: Attachment, m: Manifest, probe: dict) -> list[str]:
         op.table
         for op in m.operations
         if op.op == "stp_register" and op.status == DONE and op.ownership == SHARED
-        and not listed_user(probe, op.table, att.name)
+        and not listed_user(probe, op.table, att.name, m.token)
     ]  # fmt: skip
 
 

@@ -34,7 +34,7 @@ _LISTED = {
 }
 
 
-def _place(op: Op) -> tuple[str, str]:
+def place(op: Op) -> tuple[str, str]:
     """(path, process) of the file `op`'s block is in, or was to go into."""
     by = str(op.pre.get("by", "uqs"))
     path = str(op.post.get("path") or op.pre.get("path", ""))
@@ -47,7 +47,8 @@ def adopt(att: Attachment, m: Manifest, ipc: Ipc, procs: dict[str, Proc], *, sav
     its journal did not: a kill or a lost answer after a swap.
 
     The block under this attachment's name is read for the tables it lists and rendered
-    for them with this attachment's token. Byte for byte the same, it is ours: its step is
+    for them with this attachment's token. Byte for byte the same, and for tables a step
+    in place records or was being replaced for (`swap_to`), it is ours: its step is
     recorded done, and any other step of that kind in that file is over. Any other block
     is left for the caller to refuse as edited, and a file that cannot be read likewise."""
     changed = False
@@ -55,9 +56,9 @@ def adopt(att: Attachment, m: Manifest, ipc: Ipc, procs: dict[str, Proc], *, sav
         uses = kind == "schema_uses"
         name = uses_name(att.name) if uses else att.name
         ops = [o for o in m.operations if o.op == kind and o.status != REVERTED]
-        for path in dict.fromkeys(_place(o)[0] for o in ops):
-            here = [o for o in ops if _place(o)[0] == path]
-            process = _place(max(here, key=lambda o: o.at))[1]
+        for path in dict.fromkeys(place(o)[0] for o in ops):
+            here = [o for o in ops if place(o)[0] == path]
+            process = place(max(here, key=lambda o: o.at))[1]
             try:
                 file = schema_files.file_of(path, process, ipc, procs)
                 text = file.read()
@@ -74,6 +75,9 @@ def adopt(att: Attachment, m: Manifest, ipc: Ipc, procs: dict[str, Proc], *, sav
             if ours is None:
                 tables = listed.findall(found)
                 specs = tuple(s for s in att.tables if s.name in tables)
+                known = {t for o in here for t in (o.table, o.pre.get("swap_to"))}
+                if ",".join(s.name for s in specs) not in known:
+                    continue  # whole lines were taken out: edited, though it still renders
                 _, rendered = rendering(att, m.token, specs, uses)
                 record = as_written(name, rendered, file, text, span) if specs else None
                 if record is None:

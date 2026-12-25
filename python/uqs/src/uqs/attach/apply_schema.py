@@ -33,6 +33,7 @@ from uqs.attach.manifest import (
     FAILED,
     PENDING,
     REMOVING,
+    RETAINED,
     REVERTED,
     SHARED,
     Manifest,
@@ -56,17 +57,17 @@ def block(
     marker = persist.uses_name(att.name) if uses else att.name
     path = probe_dir(tp.probe or {}, "schemafile")
     name = ",".join(s.name for s in specs)
-    prior = m.done(kind, "schema-file", name)
-    if prior is not None:
-        record = persist.BlockRecord(**prior.post)
+    prior = m.find(kind, "schema-file", name)
+    if prior is not None and prior.status in (DONE, RETAINED) and prior.ownership:
+        # judged by the hash of what was written, never by writing it again: an older uqs
+        # worded the block another way. Only the rest of the file may have changed.
         try:
-            found = persist.problems(
-                record, att, m.token, tuple(specs),
-                schema_files.file_of(record.path, record.process, ipc, {tp.procname: tp}),
-            )  # fmt: skip
-        except AttachmentError as exc:
-            found = [str(exc)]
-        if not found:
+            record = _intact(ipc, att, prior, {tp.procname: tp})
+        except AttachmentError:
+            record = None  # edited, or not readable: the write below says which
+        if record is not None:
+            if prior.status != DONE or asdict(record) != prior.post:
+                m.finish(prior, DONE, ownership, asdict(record))
             return (kind, path, name, "already", "")
     op = m.begin(kind, "schema-file", name, {"path": path, "by": _writer(att, tp)}, deps)
     where: str | schema_files.File = path
@@ -161,6 +162,10 @@ def blocks(
         _intact(ipc, att, op, procs)
     steps: list[tuple[str, ...]] = []
     for kind, ops in swaps.items():
+        # said before the write, for block_swap.adopt to know a block the journal misses
+        for op in ops:
+            op.pre = {**op.pre, "swap_to": want[kind]}
+        m.save()
         steps += _swap(m, ipc, att, tp, ops, wanted[kind])
     for kind, specs in wanted.items():
         if specs and not any(s[0] == kind for s in steps):

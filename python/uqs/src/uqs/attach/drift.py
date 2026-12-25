@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from uqs.attach import config, live, persist, retain, schema_files, sorting
+from uqs.attach import block_swap, block_text, config, live, persist, retain, schema_files, sorting
 from uqs.attach.config import Attachment, AttachmentError
 from uqs.attach.facts import Host
 from uqs.attach.manifest import CREATED, DONE, PENDING, SHARED, Manifest, Op
@@ -34,8 +34,41 @@ def plant_ours(obs: Observation, m: Manifest) -> set[str]:
     return {t for t, led in tp.get("owned", {}).items() if led.get("token") == m.token}
 
 
+def own_use(att: Attachment, obs: Observation, m: Manifest, ipc: Ipc) -> frozenset[str]:
+    """The tables whose tickerplant record may list this attachment among the users of its
+    OWN table: a restart read the `+uses` block it wrote before the table became its own.
+
+    The record names users, and another machine may have an attachment of the same name. So
+    only a table a +uses step of this manifest lists counts, and not when that name was
+    also put there by another token: one that joined (`joined`, live.same_name), or one
+    whose +uses block is in the schema file. A file that cannot be read says nothing."""
+    tp = obs.tickerplant
+    owned = ((tp.probe or {}) if tp else {}).get("owned", {})
+    steps = [o for o in m.operations if o.op == "schema_uses"]
+    tables = {t for o in steps for t in o.table.split(",") if att.name in
+              owned.get(t, {}).get("users", [])
+              and not live.same_name(owned[t], att.name, m.token)}  # fmt: skip
+    if not tables or tp is None:
+        return frozenset()
+    path, process = block_swap.place(max(steps, key=lambda o: o.at))
+    try:
+        text = schema_files.file_of(path, process, ipc, {tp.procname: tp}).read()
+        span = block_text.locate(text or "", persist.uses_name(att.name))
+    except AttachmentError, OSError:
+        return frozenset()
+    begin = block_text.begin_marker(persist.uses_name(att.name), m.token)
+    if text is None or (span and block_text.bare(text[span[0] :].split("\n")[0]) != begin):
+        return frozenset()
+    return frozenset(tables)
+
+
 def drift(
-    att: Attachment, obs: Observation, m: Manifest, ipc: Ipc, forget: frozenset[str] = frozenset()
+    att: Attachment,
+    obs: Observation,
+    m: Manifest,
+    ipc: Ipc,
+    forget: frozenset[str] = frozenset(),
+    own: frozenset[str] = frozenset(),
 ) -> list[Blocker]:
     """Everything that makes a reversal unsafe or unprovable right now. The processes in
     `forget` are gone for good - detach refused any that discovery still lists - so
@@ -64,7 +97,7 @@ def drift(
                 )
             )
         elif op.ownership == CREATED and op.op != "consumer_subscribe":  # the table is not ours
-            found += _table_state(att, m, op, proc, plant_ours(obs, m))
+            found += _table_state(att, m, op, proc, plant_ours(obs, m), own)
     plant = {o.table: o.ownership for o in m.operations if o.op == "stp_register"}  # #1472
     for op in m.operations:
         if op.process in forget:
@@ -105,15 +138,22 @@ def not_gone(m: Manifest, obs: Observation, forget: frozenset[str]) -> list[Bloc
             known = [
                 p.procname for p in obs.asked() if table in (p.probe or {}).get("subscribed", [])
             ]
-            # a chained tickerplant that holds the table takes it from this one
+            # a chained tickerplant that holds the table takes it from this one. A filtered
+            # subscription is not among `subscribers`, and which process holds it is not
+            # known: so many of the known ones explain no handle
             known += [p.procname for p in obs.chained if table in (p.probe or {}).get("tables", [])]
-            if (found := int(handles.get(table, 0))) > len(known):
+            filtered = int(((tp.probe or {}) if tp else {}).get("filtered", {}).get(table, 0))
+            explained = max(0, len(known) - filtered)
+            if (found := int(handles.get(table, 0))) > explained:
                 out.append(
                     Blocker(
                         process,
                         f"--forget-consumer {process}: the tickerplant sends {table} to {found} "
-                        f"subscriber(s), and {len(known)} are accounted for "
-                        f"({', '.join(known) or 'none'}), so {process} may still be running "
+                        f"subscriber(s), and {explained} are accounted for "
+                        f"({', '.join(known) or 'none'}"
+                        + f"; {filtered} of them may be filtered"
+                        * bool(filtered)
+                        + f"), so {process} may still be running "
                         "although discovery does not list it - nothing was changed",
                         f"if {process} runs, get it back into discovery (restart it) and detach "
                         "without --forget-consumer; if another process holds that subscription, "
@@ -136,7 +176,7 @@ def _block(att: Attachment, m: Manifest, op: Op, ipc: Ipc, procs: dict[str, Proc
     where = record.path + (f" on {record.process}" if record.process else "")
     again = (
         f"run `uqs job attachment add {att.name} --no-start`, which records {where} as it is "
-        "now, then detach again"
+        f"now ({retain.REOPENS}), then detach again"
     )
     return [
         Blocker(
@@ -152,7 +192,8 @@ def _block(att: Attachment, m: Manifest, op: Op, ipc: Ipc, procs: dict[str, Proc
     ]
 
 
-def _table_state(att: Attachment, m: Manifest, op: Op, proc: Proc, ours: set[str]) -> list[Blocker]:
+def _table_state(att: Attachment, m: Manifest, op: Op, proc: Proc, ours: set[str],
+                 own: frozenset[str] = frozenset()) -> list[Blocker]:  # fmt: skip
     p, t = proc.probe or {}, op.table
     seen = p.get("schemas", {}).get(t, [])
     if not seen:
@@ -175,11 +216,17 @@ def _table_state(att: Attachment, m: Manifest, op: Op, proc: Proc, ours: set[str
                 f"{t} carries no ownership record of this attachment",
                 "ownership cannot be established; leave it. If a restart dropped the table and "
                 f"another attachment made it since, `uqs job attachment add {att.name} --no-start` "
-                "records that, then detach again",
+                f"records that ({retain.REOPENS}), then detach again",
             )  # fmt: skip
         )
-    # never its own user: a restart that read a +uses block not yet taken out says so
-    elif ledger is not None and (users := [u for u in ledger.get("users", []) if u != att.name]):
+    # its own name, when only its own +uses block put it there (own_use; the plant's record only)
+    elif ledger is not None and (
+        users := [
+            u + " (of another machine)" * (u == att.name)
+            for u in ledger.get("users", [])
+            if u != att.name or op.op != "stp_register" or t not in own
+        ]
+    ):
         out.append(
             Blocker(
                 proc.procname,
@@ -246,7 +293,7 @@ def forgotten_users(
             if (
                 op.op == "stp_register" and op.ownership == SHARED and op.status in (DONE, PENDING)
                 and op.process == tp.procname and op.table in mine
-                and not live.listed_user(probe, op.table, other)
+                and not live.listed_user(probe, op.table, other, om.token)
             ):  # fmt: skip
                 found.append(
                     Blocker(

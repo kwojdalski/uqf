@@ -19,7 +19,17 @@ from test_attach_detach_logic import (  # noqa: F401 - the attach world
     world,
 )
 
-from uqs.attach import block_text, config, facts, plan, resolution, schema_files, verify
+from uqs.attach import (
+    apply_schema,
+    block_text,
+    config,
+    facts,
+    persist,
+    plan,
+    resolution,
+    schema_files,
+    verify,
+)
 from uqs.attach.config import AttachmentError
 from uqs.attach.manifest import CREATED, DONE, FAILED, PENDING, SHARED, Manifest, Op
 from uqs.attach.remote import Endpoint, IpcError
@@ -474,6 +484,123 @@ def test_ownership_that_changes_again_after_a_killed_swap_converges(world, monke
     assert verify.verify(c, fake, state, ROOT).ok
 
 
+def self_user(world, monkeypatch):  # noqa: F811
+    """pb-a's +uses step lists TABLE, which became its own; a kill left the +uses block in the
+    file, and a restart read it: pb-a is a user of its own table."""
+    fake, make, state, schema, log = world
+    t, a = make("pb-t", runtime_only=True), make("pb-a")
+    apply_(t, fake, state)
+    apply_(a, fake, state)
+    drop(fake, TABLE)
+    with monkeypatch.context() as mp:
+        mp.setattr(apply_schema, "unblock", lambda *x: (_ for _ in ()).throw(KeyboardInterrupt))
+        with pytest.raises(KeyboardInterrupt):
+            apply_(a, fake, state)
+    fake.named("stp1")["owned"][TABLE]["users"] = ["pb-a"]
+    return a
+
+
+@pytest.mark.parametrize("own_too", [False, True])
+def test_a_table_another_machine_uses_under_the_same_name_is_kept(world, monkeypatch, own_too):  # noqa: F811
+    """Users are plain names, and the creator's own was ignored: M1's remove dropped the
+    table under M2's attachment of the same name, whose manifest stayed as verified."""
+    fake, make, state, schema, log = world
+    a = self_user(world, monkeypatch) if own_too else make("pb-a")
+    if not own_too:
+        apply_(a, fake, state)
+    m2 = state.parent / "m2"
+    theirs = dataclasses.replace(a, persist="runtime-only")
+    config.save(theirs, m2)
+    apply_(theirs, fake, m2)
+    refused = detach_(a, fake, state)
+    assert refused.outcome == "refused"
+    assert "pb-a (of another machine)" in refused.blockers[0].reason
+    assert TABLE in fake.named("stp1")["tables"] and TABLE in fake.named("rdb1")["tables"]
+    assert verify.verify(theirs, fake, m2, ROOT).ok
+    assert detach_(theirs, fake, m2).outcome == "rolled_back"
+    if not own_too:  # with both, the name was one entry and left with M2
+        assert not fake.named("stp1")["owned"][TABLE]["users"]
+    assert detach_(a, fake, state).outcome == "rolled_back"
+
+
+def test_a_name_its_own_uses_block_put_there_holds_nothing_back(world, monkeypatch):  # noqa: F811
+    fake, make, state, schema, log = world
+    a = self_user(world, monkeypatch)
+    assert detach_(a, fake, state).outcome == "rolled_back"
+    assert TABLE not in fake.named("stp1")["tables"]
+
+
+def test_a_name_another_machines_uses_block_put_there_is_theirs(world, monkeypatch):  # noqa: F811
+    """After our +uses block went, M2 of the same name wrote its own, which a restart read."""
+    fake, make, state, schema, log = world
+    a = self_user(world, monkeypatch)
+    apply_(a, fake, state)
+    theirs = persist.render_uses("pb-a", "0" * 24, (TABLE,))
+    schema.write_text(schema.read_text() + theirs)
+    refused = detach_(a, fake, state)
+    assert refused.outcome == "refused"
+    assert "pb-a (of another machine)" in refused.blockers[0].reason
+
+
+@pytest.mark.parametrize("uses", [False, True])
+def test_a_block_an_older_uqs_worded_differently_follows_the_files_own_edits(  # noqa: F811
+    world,  # noqa: F811
+    monkeypatch,
+    uses,
+):
+    """Rendered again it did not match, so the add that remove advised failed with "already
+    holds a different block", and nothing got the attachment out."""
+    fake, make, state, schema, log = world
+    if uses:
+        apply_(make("pb-t"), fake, state)
+    a = make("pb-a")
+    with monkeypatch.context() as mp:
+        mp.setattr(persist, "_CREATED_BY", "/ Added by an older uqs.")
+        mp.setattr(persist, "_USES_REMOVED_BY", "/ attachment created.")
+        apply_(a, fake, state)
+    schema.write_text("quote:([] time:`timestamp$())\n" + schema.read_text())
+    refused = detach_(a, fake, state)
+    assert refused.outcome == "refused"
+    assert "add pb-a --no-start`" in refused.blockers[0].action
+    assert "start nothing before the detach" in refused.blockers[0].action
+    before = schema.read_text()
+    assert apply_(a, fake, state).state == "applied" and schema.read_text() == before
+    assert verify.verify(a, fake, state, ROOT).ok
+    assert detach_(a, fake, state).outcome == "rolled_back"
+
+
+def test_a_block_with_one_tables_lines_taken_out_is_edited(world):  # noqa: F811
+    """What is left renders as a block for the other table, and was taken for one."""
+    fake, make, state, schema, log = world
+    a = two_tables(make("pb-a"), state)
+    apply_(a, fake, state)
+    token = Manifest.load("pb-a", state).token
+    whole = persist.render("pb-a", token, a.tables)
+    cut = persist.render("pb-a", token, a.tables[1:])
+    assert whole in schema.read_text()
+    schema.write_text(schema.read_text().replace(whole, cut))
+    with pytest.raises(AttachmentError, match="already holds a different uqs-attach block"):
+        apply_(a, fake, state)
+    refused = detach_(a, fake, state)
+    assert refused.outcome == "refused" and "was edited" in refused.blockers[0].reason
+
+
+def test_a_detach_stopped_at_a_uses_block_gives_one_instruction(world):  # noqa: F811
+    fake, make, state, schema, log = world
+    apply_(make("pb-t"), fake, state)
+    a = make("pb-a")
+    apply_(a, fake, state)
+    fake.publish(TABLE)
+    schema.write_text("quote:([] time:`timestamp$())\n" + schema.read_text())
+    with pytest.raises(AttachmentError) as stopped:
+        detach_(a, fake, state)
+    said = str(stopped.value)
+    assert "add pb-a --no-start`" in said and "start nothing before the detach" in said
+    assert "Make the stack readable" not in said
+    apply_(a, fake, state)
+    assert detach_(a, fake, state).outcome == "detached"
+
+
 # --------------------------------------------- consumers that left
 
 
@@ -550,6 +677,10 @@ def test_a_chained_tickerplant_accounts_for_its_subscription(world):  # noqa: F8
     assert refused.outcome == "refused"
     assert "3 subscriber(s), and 2 are accounted for (wdb1, sctp1)" in refused.blockers[0].reason
     fake.named("stp1")["subscribers"][TABLE] = 2
+    # sctp1's subscription is filtered, so the second handle is not its own but rdb1's
+    fake.named("stp1")["filtered"][TABLE] = 1
+    assert detach_(b, fake, state, forget=frozenset({"rdb1"})).outcome == "refused"
+    fake.named("stp1")["filtered"].clear()
     assert detach_(b, fake, state, forget=frozenset({"rdb1"})).outcome == "rolled_back"
 
 

@@ -147,42 +147,60 @@ def test_a_refused_retry_leaves_the_table_ours_and_removable(q_binary, tmp_path)
     assert held is False
 
 
-def test_a_creator_listed_among_its_own_users_can_still_detach(q_binary, tmp_path):
-    """A restart that reads our +uses block before apply took it out lists us as a user of
-    our own table. Another attachment there still holds the detach back."""
-    (tmp_path / "detach.q").write_text(source("consumer_detach") + "\n")
-    users = ".uqfattach.owned[`L]:.j.j (.j.k .uqfattach.owned`L),enlist[`users]!enlist "
-    refused, removed = run_q(
+def test_a_name_two_machines_use_is_left_only_by_its_last_token(q_binary, tmp_path):
+    """Users are plain names. Joining records "name token" too, so one machine's leave does
+    not take out the name another machine's attachment still uses."""
+    (tmp_path / "leave.q").write_text(source("ledger_leave") + "\n")
+
+    def leave(token: str) -> str:
+        return f"out leave {qstr({'table': 'L', 'attachment': 'pb-uat', 'token': token})};"
+
+    answers = run_q(
         q_binary,
         tmp_path,
         "delete from `.sub.SUBSCRIPTIONS where procname=`stp2;"
-        f"attach {req()};"
-        f'detach:value "\\n" sv read0 hsym `$"{tmp_path}/detach.q";'
-        f'{users}("pb-uat";"pb-c");out detach {req(dry_run=False)};'
-        f'{users}enlist "pb-uat";out detach {req(dry_run=False)};',
+        f'leave:value "\\n" sv read0 hsym `$"{tmp_path}/leave.q";'
+        f"attach {req(token='owner', attachment='pb-c')};"
+        f"attach {req(token='m1')};attach {req(token='m2')};attach {req(token='m2')};"
+        "out .uqfattach.owned`L;" + leave("m1") + leave("m2"),
     )
-    assert json.loads(refused) == {"status": "refused", "problems": ["used by attachment(s) pb-c"]}
-    assert json.loads(removed) == {"status": "removed", "problems": []}
+    record, first, last = (json.loads(a) for a in answers)
+    assert record["users"] == ["pb-uat"]
+    assert record["joined"] == ["pb-uat m1", "pb-uat m2"]
+    assert first == {"status": "left", "users": ["pb-uat"]}
+    assert last == {"status": "left", "users": []}
 
 
-def test_the_plants_own_check_ignores_the_creator_among_the_users(q_binary, tmp_path):
-    """stp_unregister.q, as consumer_detach.q: only another attachment holds it back."""
+@pytest.mark.parametrize(
+    ("users", "joined", "own_user", "problem"),
+    [
+        (["pb-uat"], [], True, ""),
+        (["pb-uat"], [], False, "pb-uat"),
+        (["pb-uat"], ["pb-uat tok"], True, ""),
+        (["pb-uat"], ["pb-uat other"], True, "pb-uat"),
+        (["pb-uat", "pb-c"], ["pb-uat tok", "pb-uat2 x"], True, "pb-c"),
+    ],
+)
+def test_the_plant_ignores_the_creators_name_only_when_told_and_not_joined_elsewhere(
+    q_binary, tmp_path, users, joined, own_user, problem
+):
     (tmp_path / "unregister.q").write_text(source("stp_unregister") + "\n")
-    owned = '.uqfattach.owned:enlist[`L]!enlist .j.j `token`attachment`users!("tok";"pb-uat";'
-    ask = qstr({"table": "L", "token": "tok", "empty_size": 8, "expect_subscribers": 0,
-                "dry_run": True})  # fmt: skip
-    refused, allowed = run_q(
+    record = {"token": "tok", "attachment": "pb-uat", "users": users, "joined": joined}
+    request = {"table": "L", "token": "tok", "empty_size": 8, "expect_subscribers": 0,
+               "dry_run": True} | ({"own_user": True} if own_user else {})  # fmt: skip
+    (answer,) = run_q(
         q_binary,
         tmp_path,
         f"{LEDGER};currlog:([tbl:`$()]logname:`$();handle:`int$());"
         ".stplg.msgcount:enlist[`L]!enlist 0;.stpps.subrequestall:enlist[`L]!enlist ();"
         f'.stplg.kdbtplog:hsym `$"{tmp_path}/none";'
         f'unregister:value "\\n" sv read0 hsym `$"{tmp_path}/unregister.q";'
-        f'{owned}("pb-uat";"pb-c"));out unregister {ask};'
-        f'{owned}enlist "pb-uat");out unregister {ask};',
+        f".uqfattach.owned:enlist[`L]!enlist {qstr(record)};out unregister {qstr(request)};",
     )
-    assert json.loads(refused) == {"status": "refused", "problems": ["used by attachment(s) pb-c"]}
-    assert json.loads(allowed) == {"status": "dry_run", "problems": []}
+    assert json.loads(answer) == {
+        "status": "refused" if problem else "dry_run",
+        "problems": [f"used by attachment(s) {problem}"] if problem else [],
+    }
 
 
 def test_a_held_table_without_a_subscription_is_answered_subscribed(q_binary, tmp_path):

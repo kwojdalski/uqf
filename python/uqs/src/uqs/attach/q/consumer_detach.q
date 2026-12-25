@@ -32,9 +32,7 @@
  tp:$[`tickerplant in key r;`$r`tickerplant;`];
  other:exec distinct procname from subs where table=t,not procname=tp;
  problems,:$[t in key own;$[tok~own[t]`token;();enlist "the ownership record is another attachment's"];follow;();enlist "no ownership record for the table"];
- / the creator is never its own user: a restart that reads a +uses block it has not taken out yet says so
- us:$[t in key own;$[`users in key own t;((),own[t]`users) except enlist own[t]`attachment;()];()];
- problems,:$[count us;enlist "used by attachment(s) ",", " sv us;()];
+ problems,:$[t in key own;$[`users in key own t;$[count own[t]`users;enlist "used by attachment(s) ",", " sv own[t]`users;()];()];()];
  problems,:$[null tp;enlist "the request names no tickerplant";()];
  problems,:$[count other;enlist "also subscribed from another tickerplant: ",", " sv string other;()];
  problems,:$[t in tables[];$[count value t;enlist "the table holds ",(string count value t)," row(s)";()];()];
