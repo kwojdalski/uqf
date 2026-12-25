@@ -424,3 +424,11 @@ def test_a_sampled_float_infinity_is_read_not_a_traceback(monkeypatch):
     assert [r["bid"] for r in rows] == [1.5, math.inf, None]
     assert [r["ask"] for r in rows] == [-math.inf, 2.5, 3.5]
     assert [r["note"] for r in rows] == ["inf", "x", "-inf"], "text that spells inf is still text"
+
+
+@pytest.mark.parametrize("raw", ["\u2028", "\x85"])
+def test_a_sampled_unicode_separator_does_not_cut_the_answer(monkeypatch, raw):
+    """.j.j writes both raw, and str.splitlines ends a line at each (hunt 1225)."""
+    page = PAGE | {"note": f"ECB{raw}holds"}
+    fake_q(monkeypatch, None, stdout=f"UQS_PREVIEW {json.dumps(page, ensure_ascii=False)}\n")
+    assert stream_preview.preview(default_paths(), "vectorize2") == page

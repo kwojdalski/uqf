@@ -145,6 +145,8 @@ def _run_lock_script(
         cwd=code,
         env=env,
         stdin=subprocess.DEVNULL,
+        # a terminal's Ctrl-C would kill q between the two locks a hand-over rewrites
+        start_new_session=action == "handover",
     )
     assert proc.stdout is not None and proc.stderr is not None
     said: list[str] = []
@@ -187,7 +189,7 @@ def _write_lock(
         wait_s=wait_s, op=op, holder=holder, new_holder=new_holder,
     )  # fmt: skip
     tag = {"acquire": "LOCKED|", "handover": "HANDED|"}.get(action, "RELEASED|")
-    lines = [line for line in result.stdout.splitlines() if line.startswith(tag)]
+    lines = [line for line in result.stdout.split("\n") if line.startswith(tag)]
     if result.returncode != 0 or len(lines) != 1:
         said = q_said(result.stderr or result.stdout)
         if action == "acquire":
@@ -248,7 +250,7 @@ def _run_stage(
             # A refusal naming the check, not a traceback (#3398).
             raise UqsError(f"{STAGE_SCRIPT} did not finish within 600s") from None
     tag = {"reset-check": "PLAN|", "check": "CHECKED|"}.get(mode, "STAGED|")
-    lines = [line for line in result.stdout.splitlines() if line.startswith(tag)]
+    lines = [line for line in result.stdout.split("\n") if line.startswith(tag)]
     if result.returncode != 0 or len(lines) != 1:
         raise UqsError(f"HDB migration stage failed: {q_said(result.stderr or result.stdout)}")
     if mode in ("reset-check", "check"):

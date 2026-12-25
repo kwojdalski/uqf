@@ -153,6 +153,11 @@ def test_a_datasets_producers_are_the_jobs_writing_it(plan):
     assert plan.producers("no_such_dataset") == []
 
 
+def test_a_normalizers_table_is_written_by_it(plan):
+    # a normalizer names its table in `output`, not `outputs`: it was found to write nothing
+    assert plan.producers("order_outcomes") == ["order_outcomes"]
+
+
 def test_a_selected_tree_sets_the_selection_between_the_two_loads():
     assert load_plan_q.selected_tree(["vectorize"]) == (
         "\\l src/init.q",

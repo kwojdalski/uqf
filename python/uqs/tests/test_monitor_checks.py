@@ -81,3 +81,11 @@ def test_a_site_row_with_a_q_string_is_kept_verbatim(tmp_path):
     paths, target = _site(tmp_path, "|".join(monitor_checks.FIELDS) + "\n" + row + "\n")
     monitor_checks.write_monitor_config(paths, [])
     assert target.read_text().splitlines()[1] == row
+
+
+def test_a_site_row_with_a_trailing_separator_is_read_as_torq_reads_it(tmp_path):
+    """Its ninth, empty cell failed the bootstrap with a ValueError (hunt 1225)."""
+    row = "site|cnt|rdb1|f|truefalse|`c|0D00:01|0D00:00:05"
+    paths, target = _site(tmp_path, "|".join(monitor_checks.FIELDS) + "\n" + row + "|\n")
+    monitor_checks.write_monitor_config(paths, [])
+    assert target.read_text().splitlines()[1] == row

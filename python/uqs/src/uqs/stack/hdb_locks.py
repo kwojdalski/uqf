@@ -38,7 +38,7 @@ def run(paths: UqsPaths, hdb: str, *, free: bool) -> dict[str, Any]:
         env=env,
         timeout=300,
     )
-    lines = [line for line in (result.stdout or "").splitlines() if line.startswith("{")]
+    lines = [line for line in (result.stdout or "").split("\n") if line.startswith("{")]
     if not lines:
         said = " | ".join(((result.stderr or "") + (result.stdout or "")).strip().splitlines()[-5:])
         raise UqsError(

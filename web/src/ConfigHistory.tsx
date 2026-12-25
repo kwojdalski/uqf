@@ -174,7 +174,10 @@ export function ConfigHistory({
     // history afterwards is its own problem, never the restore's (#2011).
     try {
       setHistory(await ops.list(target));
+      // What each file is "now" is what the restore changed.
+      setDetail(await ops.show(target, pushId));
     } catch (failure: unknown) {
+      setDetail(undefined); // its "now" is from before the restore
       setError(
         `Restored; reloading the history failed: ${message(failure)}. The restore results stand - reload the history before doing anything else.`,
       );

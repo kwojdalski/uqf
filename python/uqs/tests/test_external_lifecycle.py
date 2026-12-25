@@ -15,6 +15,7 @@ from stop_children import IGNORES, SLOW
 from uqs.external import lifecycle
 from uqs.external.lifecycle import DetachedProcess, process_identity
 from uqs.paths import UqsError
+from uqs.process_stop import pid_running
 
 SLEEP = [sys.executable, "-c", "import time; time.sleep(30)"]
 
@@ -505,3 +506,28 @@ def test_stop_waits_for_a_start_in_progress(proc):
     waited = time.monotonic() - began
     t.join()
     assert waited >= 0.3, f"stop returned after {waited:.2f}s, while a start held the lock"
+
+
+#: What `uv run python streamer.py` is: a parent that passes SIGTERM on and waits for a
+#: child that ignores it.
+LAUNCHER = f"""
+import signal, subprocess, sys
+child = subprocess.Popen([sys.executable, "-c", {IGNORES!r}])
+signal.signal(signal.SIGTERM, lambda *_: child.send_signal(signal.SIGTERM))
+print("child", child.pid, flush=True)
+child.wait()
+"""
+
+
+def test_a_kill_reaches_the_publisher_under_a_launcher(proc, monkeypatch):
+    """Hunt 1225: `connector stop --kill` SIGKILLed `uv run` alone, reported the feed stopped
+    and left its python publishing; the next start ran a second one beside it."""
+    monkeypatch.setattr(lifecycle, "STOP_GRACE_SECONDS", 0.5)
+    pid = _start_ready(proc, LAUNCHER)
+    said = proc.log_path.read_text().split()
+    child = int(said[said.index("child") + 1])
+    assert proc.stop(kill=True) == pid
+    deadline = time.monotonic() + 10
+    while pid_running(child):
+        assert time.monotonic() < deadline, "the publisher outlived its launcher"
+        time.sleep(0.02)

@@ -54,10 +54,13 @@ export function FileBrowser({
     error?: ApiError;
     loading: boolean;
   }>({ loading: true });
+  // The newest listing asked for: only its answer is shown, so an older one
+  // that lands late cannot bring back an entry deleted since.
+  const newest = useRef(0);
 
   useEffect(() => {
     const controller = new AbortController();
-    let active = true;
+    const ask = ++newest.current;
     setState((previous) => ({ ...previous, loading: true }));
     const token = writeToken.get();
     request<RemoteFiles>(
@@ -68,10 +71,10 @@ export function FileBrowser({
       token ? `Bearer ${token}` : undefined,
     )
       .then((data) => {
-        if (active) setState({ data, loading: false });
+        if (ask === newest.current) setState({ data, loading: false });
       })
       .catch((error: unknown) => {
-        if (!active) return;
+        if (ask !== newest.current) return;
         const failure =
           error instanceof ApiError ? error : new ApiError(String(error));
         // Keep the listing that was shown only if it is still this directory.
@@ -85,7 +88,6 @@ export function FileBrowser({
         }));
       });
     return () => {
-      active = false;
       controller.abort();
     };
   }, [target, path, revision]);
@@ -205,6 +207,7 @@ export function FileBrowser({
           onBusy={setDeleting}
           onRefresh={async () => {
             const token = writeToken.get();
+            const ask = ++newest.current;
             try {
               const fresh = await request<RemoteFiles>(
                 remoteFilesPath(target, path),
@@ -213,8 +216,11 @@ export function FileBrowser({
                 "GET",
                 token ? `Bearer ${token}` : undefined,
               );
-              setState({ data: fresh, loading: false });
+              if (ask === newest.current)
+                setState({ data: fresh, loading: false });
             } catch (error) {
+              // a newer listing answers for itself
+              if (ask !== newest.current) return;
               const failure =
                 error instanceof ApiError ? error : new ApiError(String(error));
               setState((previous) => ({
@@ -266,7 +272,9 @@ export function FileBrowser({
           pushes={pushes}
         />
       )}
-      {data && (
+      {/* Kept like the upload panel: a restore's outcome must be shown even
+          if the directory opened meanwhile fails to list. */}
+      {listed.current && (
         <ConfigHistory
           target={target}
           ops={history}

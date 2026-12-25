@@ -286,3 +286,10 @@
     judge:{[exe;books;placed] select from .qpipe.transform.exec_benchmark.fill_rows[exe;books;([] fill_id:enlist "p1"; parent_id:enlist ""; placed_time:enlist placed; liquidity:enlist `aggressive);0#.qpipe.transform.exec_benchmark.parent_orders_in] where benchmark=`pretrade_cost}[exe;books];
     .qunit.assertEquals[count judge t0-0D00:00:10;0;"placed before the day's fit ended: no fit to use"];
     .qunit.assertEquals[count judge t0-0D00:00:03;1;"placed after it: the fit"]};
+
+/ `uqs job check` fits and pins a model in a throwaway directory: nothing may reach the real store, nor be trusted as stored there.
+.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.test_a_capture_stores_no_model_and_trusts_none:{[t]
+    before:(.qetl.snapshot.verified;.qetl.verify.tree hsym `$.qetl.job.bounded.state.lock_dir[]);
+    c:.qetl.verify.capture_bounded[`hdb_exec_benchmark_fit_backfill;.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.day;.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.day+1D];
+    .qunit.assertEquals[c`failures;();"the guard passes"];
+    .qunit.assertEquals[(.qetl.snapshot.verified;.qetl.verify.tree hsym `$.qetl.job.bounded.state.lock_dir[]);before;"the trusted ids and the status directory are as they were"]};

@@ -10,6 +10,8 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
+from rich.text import Text
+
 from uqs.cli.common.safety import dry_run_note
 from uqs.cli.common.shared import _die, console
 from uqs.cli.job.regenerate import tree_lock
@@ -61,7 +63,7 @@ def write_bundle_plan(plan: ScaffoldPlan, bundle: Path, *, dry_run: bool) -> Non
         plan = bundle_mod.into_bundle(plan, bundle)
     except UqsError as exc:
         _die(exc)
-    console.print(plan.render())
+    console.print(plan.render(), markup=False)
     try:
         if dry_run:
             write.prepare(plan, Path.cwd())  # a dry run refuses what the real run would (#2827)
@@ -76,4 +78,4 @@ def write_bundle_plan(plan: ScaffoldPlan, bundle: Path, *, dry_run: bool) -> Non
         _die(exc)
     console.print(f"\n[green]scaffolded {len(written)} file(s) into {bundle}[/]")
     for note in plan.notes:
-        console.print(f"  [yellow]next[/] {note}")
+        console.print("  [yellow]next[/]", Text(note))
