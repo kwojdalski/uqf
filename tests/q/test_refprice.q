@@ -262,6 +262,13 @@
 
 / ---------------------------------------------------------------- missing data
 
+/ A fallback given as a general list or a dictionary was read as no fallback, silently: the rule then priced null where its own venues were quiet.
+.qt.qetl.refprice.test_a_fallback_that_is_a_general_list_or_a_dictionary_is_refused:{[t]
+    rule:.qt.qetl.refprice.rule[`venues`every`stale!(`x;0D00:00:10;0D00:00:05)];
+    .qunit.assertThrows[.qetl.refprice.define[`fb_general];`sym`rules!(`BTC;update fallback:enlist (`y;enlist `z) from rule);"*fallback must be a symbol or a list of sources*";"a general list"];
+    .qunit.assertThrows[.qetl.refprice.define[`fb_dict];`sym`rules!(`BTC;update fallback:enlist (enlist `y)!enlist 1 from rule);"*fallback must be a symbol or a list of sources*";"a dictionary"];
+    .qunit.assertEquals[.qetl.refprice.define[`fb_empty;`sym`rules!(`BTC;update fallback:enlist () from rule)];`fb_empty;"an empty one is still no fallback"]};
+
 .qt.qetl.refprice.test_a_venue_without_a_recent_book_is_null_and_never_another_venues_price:{[t]
     / x quotes at 10:00:00 and nothing after; y quotes at 10:00:00 and 10:00:20
     s:2026.09.17D10:00:00;
