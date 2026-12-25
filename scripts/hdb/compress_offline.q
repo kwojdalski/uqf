@@ -190,7 +190,8 @@
     tdir:.qcmpo.tdir[c`root;d;tbl];
     / a table that is simply not there is not stamped or retried: only a writer's retired copy in the staging area, or a
     / date directory that cannot be listed (an error to report, not a table to wait for), says it may be changing
-    if[(()~key .qcmpo.hp tdir,"/.d") and (not ()~key .qcmpo.hp "/" sv -1_"/" vs tdir) and ()~key .qcmpo.hp .qcmpo.retired[c;d;tbl];
+    day:.qcmpo.hp "/" sv -1_"/" vs tdir;
+    if[@[{(()~key x 0) and (not ()~key x 1) and ()~key x 2};(.qcmpo.hp tdir,"/.d";day;.qcmpo.hp .qcmpo.retired[c;d;tbl]);{[e] 0b}];
         :.qcmpo.plan_once[c;d;tbl]];
     n:0;
     while[1b;
@@ -203,8 +204,9 @@
         if[held and not bad; :r];
         n+:1;
         if[n>=$[e; 30; $[held and all (r`state) in `absent; 2; 30]];
-            / an error of a directory that held still is the real one - a date directory that cannot be entered, say
-            if[e and held; 'r];
+            / an error of a directory that held still is the real one - a date directory that cannot be entered, say - but one
+            / that was away at both looks, in a day that can be listed, was between a writer's renames
+            if[e and held and (0<count s0) or ()~@[key;day;{[e] ()}]; 'r];
             :$[held and not e; r; .qcmpo.changed_rows[c;d;tbl;r]]];
         system "sleep 0.01"]}
 

@@ -15,6 +15,7 @@ import signal
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -72,10 +73,10 @@ main()
 """
 
 
-def _until(what, why: str, seconds: float = 40.0) -> None:
+def _until(what, why: str | Callable[[], str], seconds: float = 40.0) -> None:
     deadline = time.monotonic() + seconds
     while not what():
-        assert time.monotonic() < deadline, why
+        assert time.monotonic() < deadline, why if isinstance(why, str) else why()
         time.sleep(0.02)
 
 
@@ -90,9 +91,11 @@ class Job:
         (tmp / "job.py").write_text(JOB)
         words = [sys.executable, str(tmp / "shell.py"), str(self.box),
                  sys.executable, str(tmp / "job.py"), *argv]  # fmt: skip
+        (tmp / "data").mkdir()  # uqs keeps its own records there, not in the checkout
+        env = {**os.environ, "UQS_DATA_ROOT": str(tmp / "data"), **env}
         self.tty, end = pty.openpty()
         self.proc = subprocess.Popen(  # noqa: S603
-            words, stdin=end, stdout=end, stderr=end, cwd=ROOT, env={**os.environ, **env},
+            words, stdin=end, stdout=end, stderr=end, cwd=ROOT, env=env,
             start_new_session=True,
         )  # fmt: skip
         os.close(end)
@@ -210,9 +213,9 @@ def _wrapped(tmp: Path, binary: Path, act) -> str:
 
 def _act(job: Job, act, working, changed) -> None:
     try:
-        _until(lambda: job.read() and working(), "the q never started its work")
+        _until(lambda: job.read() and working(), lambda: f"q never began: {job.said[-800:]!r}")
         act(job)
-        _until(job.ended, f"uqs did not end: {job.said[-800:]!r}")
+        _until(job.ended, lambda: f"uqs did not end: {job.said[-800:]!r}")
         if act in (kill_of_the_group, kill_of_uqs_alone):  # its next safe point, or at once
             _until(lambda: not job.qs(), "the q outlived its uqs", 6.0)
         assert job.qs() == [], "a q is left with no uqs"
