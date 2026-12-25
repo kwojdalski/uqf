@@ -42,7 +42,7 @@ def _broker_start(a: argparse.Namespace) -> int:
     try:
         kclient.create_topics(b)
         roles = kclient.grant(b) if a.secure else {}
-    except Exception:
+    except BaseException:  # a Ctrl-C too: the directory is not printed yet
         bk.stop(b)
         raise
     print(f"directory   {b.directory}")

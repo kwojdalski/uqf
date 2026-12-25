@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import os
+import signal
 import subprocess
 from pathlib import Path
 
@@ -15,6 +16,9 @@ from uqs.paths import UqsError
 from uqs.stack import alive, hdb_migrate, replay, replay_hold, runtime
 
 HDB = Path("/data/hdb")
+
+#: The real wait, which the `steps` fixture stands in for.
+WAIT_UNTIL_GONE = replay_hold.wait_until_gone
 
 
 def _plan() -> replay.ReplayPlan:
@@ -43,7 +47,9 @@ def steps(monkeypatch):
     monkeypatch.setattr(alive, "running", lambda paths, base_port=None: set())
     monkeypatch.setattr(alive, "instances", lambda paths, base_port=None: {"tpreplay1": [4242]})
     monkeypatch.setattr(
-        replay_hold, "wait_until_gone", lambda paths, name, port: seen.append(("wait", name, port))
+        replay_hold,
+        "wait_until_gone",
+        lambda paths, name, port, interrupts: seen.append(("wait", name, port)),
     )
     monkeypatch.setattr(replay_hold, "confirm_finished", lambda paths, name, mark, hdb=None: None)
 
@@ -123,7 +129,7 @@ def test_a_ctrl_c_does_not_give_up_the_hold_while_the_replay_still_writes(monkey
         return {"tpreplay1": pids}
 
     def ctrl_c(_seconds):
-        raise KeyboardInterrupt
+        signal.raise_signal(signal.SIGINT)
 
     monkeypatch.setattr(alive, "instances", instances)
     monkeypatch.setattr(replay_hold.time, "sleep", ctrl_c)
@@ -146,23 +152,88 @@ def test_a_replay_already_running_refuses_rather_than_reporting_success(steps, m
     assert [s[0] for s in steps] == ["acquire", "release"]
 
 
-def test_a_ctrl_c_while_processes_are_listed_keeps_the_hold(monkeypatch, log_text):
+def test_a_ctrl_c_while_processes_are_listed_keeps_the_hold(steps, monkeypatch, log_text):
     """STACKB-4: an interrupt that lands in the `ps` listing, not the sleep,
-    escaped and released the root under a tpreplay1 still writing."""
-    calls = iter([KeyboardInterrupt, [4242], []])
+    escaped and released the root under a tpreplay1 still writing. A terminal's
+    ends that `ps` too, and its failure is no word on tpreplay1."""
+    looks = iter(["up", "interrupted", "up", "gone"])
 
     def instances(paths, base_port):
-        found = next(calls)
-        if found is KeyboardInterrupt:
-            raise KeyboardInterrupt
-        return {"tpreplay1": found}
+        look = next(looks)
+        steps.append((look,))
+        if look == "interrupted":
+            signal.raise_signal(signal.SIGINT)
+            raise UqsError("ps failed (-2)")
+        return {"tpreplay1": [4242] if look == "up" else []}
 
     monkeypatch.setattr(alive, "instances", instances)
+    monkeypatch.setattr(replay_hold, "wait_until_gone", WAIT_UNTIL_GONE)
     monkeypatch.setattr(replay_hold, "POLL_S", 0)
     with pytest.raises(KeyboardInterrupt):
-        replay_hold.wait_until_gone(stack_paths.default_paths(), "tpreplay1", 6050)
-    assert next(calls, "done") == "done"
+        replay.start(stack_paths.default_paths(), _plan())
+    assert [s[0] for s in steps] == [
+        "acquire", "start", "up", "handover", "interrupted", "up", "gone", "release",
+    ]  # fmt: skip
     assert "tpreplay1 is still writing the HDB" in log_text()
+
+
+@pytest.mark.parametrize("where", ["launch returns", "listing", "handover"])
+def test_a_ctrl_c_between_the_launch_and_the_wait_keeps_the_hold(steps, monkeypatch, where):
+    """Hunt 1225: only the launch and the wait took the interrupt, so one landing while
+    the hold was handed over released the root under a tpreplay1 still writing."""
+
+    def at(place, then):
+        def step(*a, **kw):
+            answer = then(*a, **kw)
+            if place == where:
+                signal.raise_signal(signal.SIGINT)
+            return answer
+
+        return step
+
+    monkeypatch.setattr(runtime, "run_torq_sh", at("launch returns", runtime.run_torq_sh))
+    monkeypatch.setattr(alive, "instances", at("listing", alive.instances))
+    lock = hdb_migrate._write_lock
+
+    def write_lock(paths, q, env, action, hdb=None, **kw):
+        if action == where:
+            signal.raise_signal(signal.SIGINT)
+        return lock(paths, q, env, action, hdb, **kw)
+
+    monkeypatch.setattr(hdb_migrate, "_write_lock", write_lock)
+    with pytest.raises(KeyboardInterrupt):
+        replay.start(stack_paths.default_paths(), _plan())
+    assert [s[0] for s in steps] == ["acquire", "start", "handover", "wait", "release"]
+    assert signal.getsignal(signal.SIGINT) is signal.default_int_handler
+
+
+def test_a_hand_over_that_fails_keeps_the_hold_until_the_replay_is_gone(steps, monkeypatch):
+    lock = hdb_migrate._write_lock
+
+    def write_lock(paths, q, env, action, hdb=None, **kw):
+        lock(paths, q, env, action, hdb, **kw)
+        if action == "handover":
+            raise UqsError("HDB write lock handover failed")
+
+    monkeypatch.setattr(hdb_migrate, "_write_lock", write_lock)
+    with pytest.raises(UqsError, match="handover failed"):
+        replay.start(stack_paths.default_paths(), _plan())
+    assert [s[0] for s in steps] == ["acquire", "start", "handover", "wait", "release"]
+
+
+def test_a_ctrl_c_whose_replay_never_started_gives_the_hold_up(steps, monkeypatch):
+    """torq.sh died of the same Ctrl-C before it launched anything."""
+
+    def interrupted(paths, args, **kw):
+        signal.raise_signal(signal.SIGINT)
+        return subprocess.CompletedProcess(args, -signal.SIGINT)
+
+    monkeypatch.setattr(runtime, "run_torq_sh", interrupted)
+    monkeypatch.setattr(alive, "instances", lambda paths, base_port=None: {})
+    monkeypatch.setattr(replay_hold, "wait_until_gone", WAIT_UNTIL_GONE)
+    with pytest.raises(KeyboardInterrupt):
+        replay.start(stack_paths.default_paths(), _plan())
+    assert [s[0] for s in steps] == ["acquire", "release"]
 
 
 def test_a_ctrl_c_during_the_launch_waits_for_the_replay_before_releasing(steps, monkeypatch):
@@ -171,7 +242,8 @@ def test_a_ctrl_c_during_the_launch_waits_for_the_replay_before_releasing(steps,
 
     def interrupted(paths, args, **kw):
         steps.append(("start", args[1], None))
-        raise KeyboardInterrupt
+        signal.raise_signal(signal.SIGINT)
+        return subprocess.CompletedProcess(args, -signal.SIGINT)
 
     monkeypatch.setattr(runtime, "run_torq_sh", interrupted)
     with pytest.raises(KeyboardInterrupt):
@@ -290,3 +362,18 @@ def test_a_replay_that_has_already_gone_has_nothing_to_hand_the_hold_to(steps, m
     )
     replay.start(stack_paths.default_paths(), _plan())
     assert calls == ["acquire", "release"]
+
+
+def test_a_ctrl_c_ends_a_launch_that_waits_for_the_stack(steps, monkeypatch):
+    """run_torq_sh waits as long as it takes for another command on the stack: the
+    interrupt must end that wait, not be kept until the replay it cancels has run."""
+
+    def waiting(paths, args, **kw):
+        signal.raise_signal(signal.SIGINT)
+        raise AssertionError("the launch went on after the Ctrl-C")
+
+    monkeypatch.setattr(runtime, "run_torq_sh", waiting)
+    monkeypatch.setattr(alive, "instances", lambda paths, base_port=None: {})
+    with pytest.raises(KeyboardInterrupt):
+        replay.start(stack_paths.default_paths(), _plan())
+    assert [s[0] for s in steps] == ["acquire", "wait", "release"]

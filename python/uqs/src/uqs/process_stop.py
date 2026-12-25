@@ -118,6 +118,17 @@ def process_start_mark(pid: int) -> object:
     return f"boot+{fields[19]}" if len(fields) > 19 else process_started(pid)
 
 
+def send_session(pid: int, sig: int) -> None:
+    """`stop_pids`'s `send` for a process started in its own session: a SIGKILL reaches the
+    whole of it. A launcher (`uv run`) passes SIGTERM on to its child but cannot pass on
+    SIGKILL, so the child outlived it and a next start ran a second one beside it. A pid
+    that leads no process group is signalled alone."""
+    if sig == signal.SIGKILL and os.getpgid(pid) == pid:
+        os.killpg(pid, sig)
+    else:
+        os.kill(pid, sig)
+
+
 def stop_pids(
     pids: Iterable[int],
     *,

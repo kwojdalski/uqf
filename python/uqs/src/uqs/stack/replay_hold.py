@@ -16,7 +16,9 @@ from __future__ import annotations
 
 import contextlib
 import os
+import signal
 import subprocess
+import threading
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -59,6 +61,42 @@ def held(paths: UqsPaths, hdb_dir: Path) -> Iterator[list[int]]:
         hdb_migrate._write_lock(paths, q, env, "release", hdb_dir, holder=holder[0])
 
 
+class Interrupts:
+    """The Ctrl-Cs of one replay. The first ends the launch, which may be waiting for
+    another command on the stack; once `launching` is cleared, and after the first, one is
+    only noted: raised where it landed, it escaped between two statements and the hold was
+    released under a tpreplay1 still writing."""
+
+    def __init__(self) -> None:
+        self.pressed = 0
+        self.launching = True
+
+    def __call__(self, signum: int, frame: object) -> None:
+        self.pressed += 1
+        if self.launching and self.pressed == 1:
+            raise KeyboardInterrupt
+
+
+@contextlib.contextmanager
+def interrupts_held() -> Iterator[Interrupts]:
+    """Take SIGINT for the block, and raise one KeyboardInterrupt after it if any came. Off
+    the main thread, and where SIGINT is already ignored, Ctrl-C raises nothing here."""
+    interrupts = Interrupts()
+    if (
+        threading.current_thread() is not threading.main_thread()
+        or signal.getsignal(signal.SIGINT) is signal.SIG_IGN
+    ):
+        yield interrupts
+        return
+    before = signal.signal(signal.SIGINT, interrupts)
+    try:
+        yield interrupts
+    finally:
+        signal.signal(signal.SIGINT, before)
+    if interrupts.pressed:
+        raise KeyboardInterrupt
+
+
 def run(
     paths: UqsPaths,
     hdb_dir: Path,
@@ -71,9 +109,11 @@ def run(
 
     A `procname` already up is refused (STACKB-15): torq.sh's `start` of a running
     process only echoes "already running" and exits 0, so the replay asked for was
-    reported done and never ran (#2862's class). A Ctrl-C while torq.sh is launching
-    does not release the hold either (STACKB-4): the process may be up by then, so it
-    is waited for like any other, and the interrupt is raised once it has gone.
+    reported done and never ran (#2862's class). A Ctrl-C from the launch until the
+    replay has gone does not release the hold (STACKB-4): torq.sh may have launched it
+    even when the interrupt ended torq.sh itself, so it is looked for and waited for like
+    any other, and the interrupt is raised once it has gone. Nor does a hand-over that
+    fails: the hold is then still this uqs's, and is kept until the replay has gone.
 
     torq.sh's exit says only that it launched `procname`: a replay that died while
     loading (a bad schema file, an unreadable log, a q error) reported success. So
@@ -91,30 +131,53 @@ def run(
                 f"would not start: an earlier replay is still writing. Wait for it to exit, or "
                 f"stop it ({remedy.command(f'stop {procname}', base_port)}), then run this again"
             )
-        try:
-            done = launch()
-        except KeyboardInterrupt:
-            hand_over(paths, hdb_dir, procname, base_port, holder)
-            wait_until_gone(paths, procname, base_port)
-            raise
+        done = None
+        with interrupts_held() as interrupts:
+            try:
+                done = launch()
+                interrupts.launching = False
+            except KeyboardInterrupt:
+                pass  # raised again once the replay, if there is one, has gone
+            if done is None or done.returncode == 0 or interrupts.pressed:
+                try:
+                    hand_over(paths, hdb_dir, procname, base_port, holder, interrupts)
+                finally:
+                    wait_until_gone(paths, procname, base_port, interrupts)
+        if done is None:
+            raise KeyboardInterrupt
         if done.returncode == 0:
-            hand_over(paths, hdb_dir, procname, base_port, holder)
-            wait_until_gone(paths, procname, base_port)
             confirm_finished(paths, procname, mark, hdb_dir)
             if reload is not None:
                 report_readers(reload(), base_port)
     return done
 
 
+def _pids(paths: UqsPaths, procname: str, base_port: int, interrupts: Interrupts) -> list[int]:
+    """`procname`'s pids. A terminal's Ctrl-C reaches the `ps` this runs too, whose failure
+    then says nothing of `procname`: look again."""
+    while True:
+        before = interrupts.pressed
+        try:
+            return alive.instances(paths, base_port).get(procname, [])
+        except UqsError:
+            if interrupts.pressed == before:
+                raise
+
+
 def hand_over(
-    paths: UqsPaths, hdb_dir: Path, procname: str, base_port: int, holder: list[int]
+    paths: UqsPaths,
+    hdb_dir: Path,
+    procname: str,
+    base_port: int,
+    holder: list[int],
+    interrupts: Interrupts,
 ) -> None:
     """Record the hold as `procname`'s, now it is running: it writes, and outlives a uqs that
     is killed (torq.sh detached it), whose hold would read as a dead holder's - broken, and
     the root taken beside a replay still writing. The hold then ends with the replay: a
     process gone is a dead holder, and this uqs gives it back as it goes. A replay already
     gone is left as it is: there is nothing to hand to."""
-    pids = alive.instances(paths, base_port).get(procname)
+    pids = _pids(paths, procname, base_port, interrupts)
     if not pids:
         return
     env = with_interpreter(paths)
@@ -190,29 +253,21 @@ def confirm_finished(
     )
 
 
-def wait_until_gone(paths: UqsPaths, procname: str, base_port: int) -> None:
+def wait_until_gone(paths: UqsPaths, procname: str, base_port: int, interrupts: Interrupts) -> None:
     """Return once no `procname` runs under `base_port`.
 
-    A Ctrl-C does not end the wait while `procname` still runs (#3172): the
-    hold would be released under a replay still writing the HDB, and the next
-    writer would take the root beside it. It is reported - with how to end
-    the replay itself - and the wait goes on; once the process has gone, the
-    interrupt is raised so the command still ends as interrupted. One that
-    lands while the processes are being listed counts the same as one in the
-    sleep (STACKB-4)."""
-    interrupted = False
-    while True:
-        try:
-            if not alive.instances(paths, base_port).get(procname):
-                break
-            time.sleep(POLL_S)
-        except KeyboardInterrupt:
-            interrupted = True
+    A Ctrl-C does not end the wait while `procname`
+    still runs (#3172): the hold would be released under a replay still writing the
+    HDB, and the next writer would take the root beside it. It is reported - with how
+    to end the replay itself - and the wait goes on."""
+    said = 0
+    while _pids(paths, procname, base_port, interrupts):
+        if interrupts.pressed > said:
+            said = interrupts.pressed
             log.warning(
                 "{} is still writing the HDB, so its root stays held until it exits - "
                 "{} ends the replay",
                 procname,
                 remedy.command(f"stop {procname}", base_port),
             )
-    if interrupted:
-        raise KeyboardInterrupt
+        time.sleep(POLL_S)

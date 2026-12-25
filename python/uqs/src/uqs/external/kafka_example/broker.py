@@ -39,8 +39,7 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
-from uqs.external.kafka_example.lifecycle_wait import wait_gone
-from uqs.external.lifecycle import DetachedProcess, process_identity
+from uqs.external.lifecycle import DetachedProcess
 from uqs.paths import UqsError
 
 VERSION = "4.3.1"
@@ -226,6 +225,23 @@ def start(
         raise UqsError("java is not on PATH - Kafka needs a JVM (17 or newer)")
     home = fetch_distribution(cache)
     directory = Path(tempfile.mkdtemp(prefix="uqf-kafka-example-", dir=base))
+    try:
+        return _start_in(directory, home, advertised_host, secure, decoy, port, timeout)
+    except KeyboardInterrupt:  # nobody was told the directory, so nobody could stop it
+        stop(Broker(directory, 0, advertised_host, secure))
+        raise
+
+
+def _start_in(
+    directory: Path,
+    home: Path,
+    advertised_host: str,
+    secure: bool,
+    decoy: bool,
+    port: int | None,
+    timeout: float,
+) -> Broker:
+    """`start`'s work in its scratch directory."""
     (directory / MARKER).write_text("created by uqs.external.kafka_example.broker\n")
     users = {u: secrets.token_urlsafe(18) for u in IDENTITIES} if secure else None
     if users:
@@ -249,19 +265,20 @@ def start(
     props.chmod(0o600)  # the JAAS line holds the passwords
     env = {**os.environ, "KAFKA_HEAP_OPTS": "-Xms256m -Xmx512m", "LOG_DIR": str(directory / "logs")}
     script = str(home / "bin" / "kafka-storage.sh")
-    cluster = (
-        subprocess.run(  # noqa: S603
-            [script, "random-uuid"],
-            capture_output=True,
-            text=True,
-            errors="replace",
-            env=env,
-            timeout=120,
-            check=False,
-        )
-        .stdout.strip()
-        .splitlines()[-1]
+    uuid = subprocess.run(  # noqa: S603
+        [script, "random-uuid"],
+        capture_output=True,
+        text=True,
+        errors="replace",
+        env=env,
+        timeout=120,
+        check=False,
     )
+    if uuid.returncode != 0 or not uuid.stdout.strip():
+        raise UqsError(  # a Java too old for this Kafka, say
+            f"kafka-storage random-uuid failed: {uuid.stdout[-400:]}{uuid.stderr[-400:]}"
+        )
+    cluster = uuid.stdout.strip().splitlines()[-1]
     storage = subprocess.run(  # noqa: S603
         [script, "format", "-t", cluster, "-c", str(props)],
         capture_output=True,
@@ -298,19 +315,13 @@ def start(
     raise UqsError(f"the broker {why}; its log ends:\n{tail}")
 
 
-def stop(broker: Broker, *, remove: bool = True, wait: float = 30.0) -> None:
+def stop(broker: Broker, *, remove: bool = True) -> None:
     """Stop the broker this directory's pid file names, then remove the directory.
 
-    SIGTERM to the recorded pid only, after the identity check `DetachedProcess`
-    makes; SIGKILL only if that same pid is still alive after `wait`. The
+    SIGTERM to the recorded process only, after the identity check `DetachedProcess`
+    makes; SIGKILL if that same process outlives the grace: it is disposable. The
     directory is removed only when it carries the marker.
     """
-    proc = broker.process()
-    pid = proc.pid()
-    identity = process_identity(pid) if pid is not None and proc.running() else None
-    pid = proc.stop()
-    if pid is not None and not wait_gone(pid, wait):
-        if identity is not None and process_identity(pid) == identity:
-            os.kill(pid, 9)
+    broker.process().stop(kill=True)
     if remove and (broker.directory / MARKER).is_file():
         shutil.rmtree(broker.directory, ignore_errors=True)
