@@ -4509,7 +4509,7 @@
           "file_count": {
             "type": "integer",
             "maximum": 500.0,
-            "minimum": 0.0,
+            "minimum": 1.0,
             "title": "File Count"
           },
           "total_bytes": {
