@@ -83,6 +83,44 @@ def drift(
     return found
 
 
+def not_gone(m: Manifest, obs: Observation, forget: frozenset[str]) -> list[Blocker]:
+    """Why a process in `forget` may not be gone for good: discovery still lists it, or the
+    tickerplant still sends one of its tables to more processes than the ones that answer
+    here as subscribed - a consumer that runs while discovery lost it holds such a handle."""
+    listed = retain.listed(obs) or frozenset()
+    out = [
+        Blocker(
+            process,
+            f"--forget-consumer {process}: it is still in the stack's discovery, so it was not "
+            "removed for good - nothing was changed",
+            "start it and detach without --forget-consumer, or remove it from the stack first",
+        )
+        for process in sorted(forget & listed)
+    ]
+    tp = obs.tickerplant
+    handles = ((tp.probe or {}) if tp else {}).get("subscribers", {})
+    for process in sorted(forget - listed):
+        tables = {o.table for o in m.operations if o.process == process and o.op in CONSUMER_OPS}
+        for table in sorted(tables):
+            known = [
+                p.procname for p in obs.asked() if table in (p.probe or {}).get("subscribed", [])
+            ]
+            if (found := int(handles.get(table, 0))) > len(known):
+                out.append(
+                    Blocker(
+                        process,
+                        f"--forget-consumer {process}: the tickerplant sends {table} to {found} "
+                        f"subscriber(s), and {len(known)} are accounted for "
+                        f"({', '.join(known) or 'none'}), so {process} may still be running "
+                        "although discovery does not list it - nothing was changed",
+                        f"if {process} runs, get it back into discovery (restart it) and detach "
+                        "without --forget-consumer; if another process holds that subscription, "
+                        "stop it first",
+                    )
+                )
+    return out
+
+
 def _block(att: Attachment, m: Manifest, op: Op, ipc: Ipc, procs: dict[str, Proc]) -> list[Blocker]:
     specs = tuple(s for s in att.tables if s.name in op.table.split(","))
     record = persist.BlockRecord(**op.post)

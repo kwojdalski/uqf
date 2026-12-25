@@ -927,6 +927,7 @@ def test_forget_consumer_detaches_past_a_consumer_removed_for_good_and_only_by_n
     with pytest.raises(AttachmentError, match="no_such_proc.*nothing to forget"):
         detach_(b, fake, state, forget=frozenset({"no_such_proc"}))
     del fake.procs[fake.named("rdb1")["port"]]
+    fake.named("stp1")["subscribers"][TABLE] -= 1  # its handle closed with it
     fake.refresh_discovery()
     with pytest.raises(AttachmentError, match="rdb1 is not in the stack's discovery"):
         detach_(b, fake, state)

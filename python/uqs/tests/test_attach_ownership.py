@@ -3,6 +3,7 @@ restart that hands it a table, and a replacement that drops a consumer."""
 
 from __future__ import annotations
 
+import copy
 import dataclasses
 from typing import Any
 
@@ -18,9 +19,10 @@ from test_attach_detach_logic import (  # noqa: F401 - the attach world
     world,
 )
 
-from uqs.attach import block_text, config, resolution, verify
+from uqs.attach import block_text, config, facts, plan, resolution, schema_files, verify
 from uqs.attach.config import AttachmentError
 from uqs.attach.manifest import CREATED, DONE, FAILED, PENDING, SHARED, Manifest, Op
+from uqs.attach.remote import IpcError
 from uqs.attach.schema import TableSpec
 
 SECOND = "ledger_two"
@@ -187,6 +189,131 @@ def test_a_second_table_that_becomes_ours_joins_the_block(world):  # noqa: F811
     assert apply_(b, fake, state).state == "applied"
 
 
+def second_becomes_shared_first_ours(world):  # noqa: F811
+    """pb-b's published SECOND is in its block, and a restart hands it TABLE as well. pb-c
+    shares SECOND, its block last in the file."""
+    fake, make, state, schema, log = world
+    a, b = make("pb-a", runtime_only=True), two_tables(make("pb-b"), state)
+    c = two_tables(make("pb-c"), state)
+    c = dataclasses.replace(c, tables=c.tables[1:])
+    config.save(c, state)
+    for att in (a, b, c):
+        apply_(att, fake, state)
+    fake.publish(SECOND)
+    drop(fake, TABLE)
+    return b
+
+
+def test_a_file_that_takes_no_append_still_takes_the_replacement(world):  # noqa: F811
+    """The block was cut first and the append then refused (no final newline after pb-c's
+    block): the published table's definition was gone, and every retry said the same."""
+    fake, make, state, schema, log = world
+    b = second_becomes_shared_first_ours(world)
+    schema.write_text(schema.read_text().removesuffix("\n"))
+    rows = [s for s in plan.build(b, fake, ROOT, token_of(b, state)).changes()
+            if s["process"] == "schema file"]  # fmt: skip
+    said = [s["action"] for s in rows]
+    assert (
+        len(said) == 2 and f"block for {SECOND} in {schema} by one for {TABLE}, {SECOND}" in said[0]
+    )
+    assert "removes this attachment's +uses block" in said[1]
+    apply_(b, fake, state)
+    text = schema.read_text()
+    assert {block_text.defined_by(text, t) for t in (TABLE, SECOND)} == {"pb-b"}
+    assert block_text.locate(text, "pb-b+uses") is None
+
+
+def token_of(att, state) -> facts.Facts:
+    return facts.Facts(token=Manifest.load(att.name, state).token, state_dir=state)
+
+
+def test_a_kill_in_the_replacement_never_loses_the_table(world, monkeypatch):  # noqa: F811
+    """Killed before or after every write of the schema file or the manifest: SECOND's
+    block is in the file, and the next add finishes."""
+    fake, make, state, schema, log = world
+    b = second_becomes_shared_first_ours(world)
+    start = copy.deepcopy(fake.procs), schema.read_text(), Manifest.path_for("pb-b", state)
+    before, seen = start[2].read_text(), []
+    real_file, real_save = schema_files.replace_shared, Manifest.save
+
+    def faulty(real, at):
+        def call(*a, **k):
+            for point in ("before", "after"):
+                seen.append(point)
+                if len(seen) == at:
+                    raise KeyboardInterrupt
+                if point == "before":
+                    real(*a, **k)
+                    assert block_text.defined_by(schema.read_text(), SECOND) == "pb-b"
+
+        return call
+
+    def rewind():
+        fake.procs, _ = copy.deepcopy(start[0]), schema.write_text(start[1])
+        start[2].write_text(before)
+        seen.clear()
+
+    at, killed_with_new_block = 0, 0
+    while True:
+        at += 1
+        rewind()
+        with monkeypatch.context() as mp:
+            mp.setattr(schema_files, "replace_shared", faulty(real_file, at))
+            mp.setattr(Manifest, "save", faulty(real_save, at))
+            try:
+                apply_(b, fake, state)
+                break  # past the last write
+            except KeyboardInterrupt:
+                pass
+        text = schema.read_text()
+        assert block_text.defined_by(text, SECOND) == "pb-b", at
+        killed_with_new_block += block_text.defined_by(text, TABLE) == "pb-b"
+        assert apply_(b, fake, state).state == "applied", at
+        text = schema.read_text()
+        assert {block_text.defined_by(text, t) for t in (TABLE, SECOND)} == {"pb-b"}, at
+        assert block_text.locate(text, "pb-b+uses") is None, at
+        assert verify.verify(b, fake, state, ROOT).ok, at
+    assert killed_with_new_block >= 4 and at > 20
+
+
+@pytest.mark.parametrize("when", ["before", "after"])
+def test_a_replacement_whose_answer_is_lost_keeps_the_published_table(world, when):  # noqa: F811
+    """Through the tickerplant: one `schema_file` call holds the old block out, new one in."""
+    fake, make, state, schema, log = world
+    fake.remote_schema("/far/database.q", "trade:([] time:`timestamp$())\n")
+
+    def remote(name, **kw):
+        att = make(name, **kw)
+        att = dataclasses.replace(att, storage=dataclasses.replace(att.storage, schema_file=""))
+        config.save(att, state)
+        return att
+
+    a = remote("pb-a", runtime_only=True)
+    b = two_tables(remote("pb-b", schema_writer="tickerplant"), state)
+    apply_(a, fake, state)
+    apply_(b, fake, state)
+    fake.publish(SECOND)
+    drop(fake, TABLE)
+
+    class Lost:
+        def call(self, ep, op, req):
+            if op != "schema_file" or req["action"] == "read":
+                return fake.call(ep, op, req)
+            if when == "after":
+                fake.call(ep, op, req)
+            raise IpcError(ep, op, "did not answer")
+
+    def owner(table):
+        return block_text.defined_by(fake.stack_files["/far/database.q"].decode(), table)
+
+    with pytest.raises(AttachmentError, match="did not answer"):
+        apply_(b, Lost(), state)
+    assert owner(SECOND) == "pb-b" and owner(TABLE) == ("pb-b" if when == "after" else "")
+    apply_(b, fake, state)
+    assert owner(SECOND) == owner(TABLE) == "pb-b"
+    assert verify.verify(b, fake, state, ROOT).ok
+
+
 # --------------------------------------------- consumers that left
 
 
@@ -226,7 +353,13 @@ def test_a_consumer_removed_for_good_can_be_forgotten(world, published):  # noqa
     assert detach_(b, fake, state, forget=gone).outcome == "refused"
     del fake.procs[port]
     fake.refresh_discovery()
-    fake.named("stp1")["subscribers"][SECOND] -= 1
+    for table in (TABLE, SECOND) if not published else (TABLE,):
+        # discovery lost it but the tickerplant still sends to it: it runs, and is not forgotten
+        running = detach_(b, fake, state, forget=gone)
+        assert running.outcome == "refused"
+        assert f"sends {table} to 2 subscriber(s), and 1" in running.blockers[-1].reason
+        fake.named("stp1")["subscribers"][table] -= 1
+    fake.named("stp1")["subscribers"][SECOND] = 1
     fake.down = {fake.named("discovery1")["port"]}
     with pytest.raises(AttachmentError, match="stack cannot be read"):
         detach_(b, fake, state, forget=gone)
@@ -239,6 +372,16 @@ def test_a_consumer_removed_for_good_can_be_forgotten(world, published):  # noqa
     assert done.outcome == ("detached" if published else "rolled_back")
     assert ("rdb1", "forgotten") in [(s.process, s.outcome) for s in done.steps]
     assert fake.named("wdb1")["owned"][TABLE]["users"] == []
+
+
+def test_only_a_consumer_can_be_forgotten(world):  # noqa: F811
+    """`schema-file` is the process name on the shared +uses block's step: it was accepted."""
+    fake, make, state, schema, log = world
+    a, b = make("pb-a"), make("pb-b")
+    apply_(a, fake, state)
+    apply_(b, fake, state)
+    with pytest.raises(AttachmentError, match="schema-file.*nothing to forget"):
+        detach_(b, fake, state, forget=frozenset({"schema-file"}))
 
 
 # --------------------------------------------- a replacement

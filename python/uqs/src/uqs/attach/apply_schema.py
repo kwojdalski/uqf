@@ -12,16 +12,17 @@ depends on a shared table, and goes either way, as detach's `_retain` takes it.
 
 Whose a table is can change under a durable attachment: a --transient creator's
 table is gone after a tickerplant restart, and the user that applies next creates
-it. Its blocks then say what is no longer true, so `recompute` takes out each of
-its OWN blocks that lists other tables than it should, before `block` writes the
-right one; another attachment's block is never read as its own (the marker names it).
+it. Its blocks then say what is no longer true, so `blocks` replaces each of its OWN
+blocks that lists other tables than it should; another attachment's block is never
+read as its own (the marker names it).
 """
 
 from __future__ import annotations
 
 from dataclasses import asdict
+from pathlib import Path
 
-from uqs.attach import config, live, persist, schema_files
+from uqs.attach import block_swap, config, live, persist, schema_files
 from uqs.attach.config import Attachment, AttachmentError
 from uqs.attach.evidence import evidence
 from uqs.attach.facts import Host
@@ -100,46 +101,161 @@ def _writer(att: Attachment, tp: Proc) -> str:
     return tp.procname if att.persist == "remote-schema-file" else "uqs"
 
 
-def recompute(
-    m: Manifest, ipc: Ipc, att: Attachment, tp: Proc, made: list[TableSpec], used: list[TableSpec]
-) -> list[tuple[str, ...]]:
-    """Take out this attachment's blocks that do not list the tables it creates (`made`)
-    and shares (`used`) now, for `block` to write the ones that do. Only a block exactly
-    as this attachment's token writes it is cut; an edited one is refused. A cut and the
-    append after it are two changes: stopped in between, the manifest says the block is
-    out, the attachment is not verified, and the next apply writes the new one."""
-    want = {"schema_block": ",".join(s.name for s in made),
-            "schema_uses": ",".join(s.name for s in used)}  # fmt: skip
-    stale = [
+def _where(att: Attachment, ipc: Ipc, tp: Proc) -> schema_files.File:
+    """The schema file this attachment's blocks go into now."""
+    path = probe_dir(tp.probe or {}, "schemafile")
+    if att.persist == "remote-schema-file":
+        return schema_files.RemoteFile(ipc, tp.endpoint, path)
+    return schema_files.LocalFile(str(Path(path).resolve()))
+
+
+def _same_file(op: Op, att: Attachment, tp: Proc) -> bool:
+    """Whether the block `op` records is in the schema file the tickerplant reads now."""
+    path, process = str(op.post.get("path", "")), op.post.get("process", "")
+    now = probe_dir(tp.probe or {}, "schemafile")
+    remote = att.persist == "remote-schema-file" and process == tp.procname
+    return remote or path in (now, str(Path(now).resolve()))
+
+
+def stale(m: Manifest | None, want: dict[str, str]) -> list[Op]:
+    """The blocks in place, or of unknown outcome, for other tables than `want` names."""
+    if m is None:
+        return []
+    return [
         o for o in m.operations
         if o.op in BLOCKS and o.status != REVERTED and o.table != want[o.op]
     ]  # fmt: skip
+
+
+def blocks(
+    m: Manifest, ipc: Ipc, att: Attachment, tp: Proc,
+    made: list[TableSpec], used: list[TableSpec], deps: list[int],
+) -> list[tuple[str, ...]]:  # fmt: skip
+    """Make the schema file hold this attachment's blocks for the tables it creates
+    (`made`) and shares (`used`) now.
+
+    A block for other tables is REPLACED in one write (block_swap.swap): cut first, a
+    refused or lost append would leave a published table that a restart then drops. A
+    block no longer wanted is cut last, once the ones that are wanted are in. Every block
+    to replace or cut is checked before anything is written, and only one exactly as this
+    attachment wrote it is touched."""
+    wanted = {"schema_block": made, "schema_uses": used}
+    want = {kind: ",".join(s.name for s in specs) for kind, specs in wanted.items()}
     procs = {tp.procname: tp}
-    if any(not o.ownership for o in stale):
+    old = stale(m, want)
+    if any(not o.ownership for o in old):
         found = unresolved_blocks(att, m, ipc, procs, save=True)
-        if any(o.status == PENDING and not o.ownership for o in stale):
+        if any(o.status == PENDING and not o.ownership for o in old):
             raise AttachmentError("; ".join(f"{why}: {action}" for _, why, action in found))
-    steps = []
-    for op in [o for o in stale if o.ownership and o.status != REVERTED]:
-        for table in set(op.table.split(",")) & {s.name for s in made}:
-            # a restart that read the old +uses block made it a user of its own table
-            if op.op == "schema_uses" and live.listed_user(tp.probe or {}, table, att.name):
-                ipc.call(tp.endpoint, "ledger_leave", {"table": table, "attachment": att.name})
-        specs = tuple(s for s in att.tables if s.name in op.table.split(","))
-        record = persist.BlockRecord(**op.post)
-        try:
-            file = schema_files.file_of(record.path, record.process, ipc, procs)
-            if persist.problems(record, att, m.token, specs, file):
-                # changed outside the block is no reason to keep it: read it again, as `block` does
-                fresh = persist.left(att, m.token, specs, file, op.op == "schema_uses")
-                if fresh is None:
-                    m.finish(op, REVERTED, note="the block was gone from the file")
-                    continue
-                op.post = asdict(fresh)
-        except (OSError, AttachmentError) as exc:
-            raise AttachmentError(f"the schema file {record.path}: {exc}") from None
+    old = [o for o in old if o.ownership and o.status != REVERTED]
+    swaps = {
+        kind: ops
+        for kind in BLOCKS
+        if want[kind] and (ops := [o for o in old if o.op == kind and _same_file(o, att, tp)])
+    }
+    cuts = [o for o in old if not any(o in ops for ops in swaps.values())]
+    for kind, ops in swaps.items():
+        _swap(m, ipc, att, tp, ops, wanted[kind], check=True)
+    for op in cuts:
+        _intact(ipc, att, op, procs)
+    for table in {t for o in old if o.op == "schema_uses" for t in o.table.split(",")}:
+        # a restart that read the old +uses block made it a user of its own table
+        mine = table in want["schema_block"].split(",")
+        if mine and live.listed_user(tp.probe or {}, table, att.name):
+            ipc.call(tp.endpoint, "ledger_leave", {"table": table, "attachment": att.name})
+    steps: list[tuple[str, ...]] = []
+    for kind, ops in swaps.items():
+        steps += _swap(m, ipc, att, tp, ops, wanted[kind])
+    for kind, specs in wanted.items():
+        if specs and not any(s[0] == kind for s in steps):
+            steps.append(block(m, ipc, att, tp, specs, deps, uses=kind == "schema_uses"))
+    for op in cuts:
+        fresh = _intact(ipc, att, op, procs)
+        if fresh is None:
+            m.finish(op, REVERTED, note="the block was gone from the file")
+            continue
+        op.post = asdict(fresh)
         steps.append(unblock(m, ipc, att, tp, op, "the tables it creates or shares changed"))
     return steps
+
+
+def _intact(ipc: Ipc, att: Attachment, op: Op, procs: dict) -> persist.BlockRecord | None:
+    record = persist.BlockRecord(**op.post)
+    try:
+        file = schema_files.file_of(record.path, record.process, ipc, procs)
+        return block_swap.intact(record, att, file)
+    except (OSError, AttachmentError) as exc:
+        raise AttachmentError(f"the schema file {record.path}: {exc}") from None
+
+
+def _swap(
+    m: Manifest, ipc: Ipc, att: Attachment, tp: Proc, ops: list[Op], specs: list[TableSpec],
+    check: bool = False,
+) -> list[tuple[str, ...]]:  # fmt: skip
+    """Replace the block `ops` record by the one for `specs`. The journal follows the
+    write in one save: stopped before it, the file holds the new block, which the next
+    apply finds as written (block_swap.swap) and records. [] when there is no block to
+    replace, for `block` to append one."""
+    kind, uses, file = ops[0].op, ops[0].op == "schema_uses", _where(att, ipc, tp)
+    records = [persist.BlockRecord(**o.post) for o in ops]
+    try:
+        record = block_swap.swap(att, m.token, records, tuple(specs), file, uses, check)
+    except (OSError, AttachmentError) as exc:
+        raise AttachmentError(f"the schema file {file.path}: {exc}") from None
+    if check:
+        return []
+    if record is not None:
+        name = ",".join(s.name for s in specs)
+        pre = {"path": record.path, "by": _writer(att, tp)}
+        new = m.begin(kind, "schema-file", name, pre, ops[0].depends_on)
+    for op in ops:
+        op.status, op.note = REVERTED, "the tables it creates or shares changed"
+    if record is None:
+        m.save()
+        return []
+    m.finish(new, DONE, SHARED if uses else CREATED, asdict(record))
+    was = ", ".join(o.table for o in ops)
+    return [(kind, record.path, name, "created", f"replaced the block for {was} in one write")]
+
+
+def planned(m: Manifest | None, att: Attachment, tp: Proc, want: dict[str, str]) -> list[dict]:
+    """What `blocks` will do to the blocks in the file, as rows of Plan.changes: [] when
+    they are to be appended, or are as they should be."""
+    old = [o for o in stale(m, want) if o.ownership]
+    if m is None or not old:
+        return []
+    by = tp.procname if att.persist == "remote-schema-file" else "uqs"
+    path = probe_dir(tp.probe or {}, "schemafile")
+    rows, swapped = [], set()
+    for op in old:
+        label = f"this attachment's {'+uses ' * (op.op == 'schema_uses')}block"
+        tables = want[op.op].replace(",", ", ")
+        if tables and _same_file(op, att, tp):
+            action = f"{by} replaces {label} for {op.table.replace(',', ', ')} in {path} by one "
+            action += f"for {tables}, in one write"
+            swapped.add(op.op)
+        else:
+            tables = op.table.replace(",", ", ")
+            action = f"{by} removes {label} from {op.post.get('path', '')}, after the others are in"
+        rows.append((action, tables, op.op in swapped))
+    for kind, names in want.items():
+        if names and kind not in swapped and m.done(kind, "schema-file", names) is None:
+            label = f"a marked {'+uses ' * (kind == 'schema_uses')}block"
+            rows.insert(0, (f"{by} appends {label} to {path}", names.replace(",", ", "), True))
+    return [
+        {
+            "process": "schema file",
+            "action": action,
+            "table": tables,
+            "creates": writes,
+            "reversible_before": "remove the block (hash checked)" if writes else "n/a (a removal)",
+            "reversible_after": "retained (restart and replay need it)"
+            if writes
+            else "n/a (a removal)",
+            "needs_restart": False,
+        }
+        for action, tables, writes in rows
+    ]
 
 
 #: The blocker for a block a `--transient` replacement cannot take back (#2762).

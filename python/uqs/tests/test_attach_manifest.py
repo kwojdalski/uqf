@@ -277,7 +277,7 @@ def test_writing_adds_the_block_and_leaves_everything_else_byte_for_byte(att, sc
     record = persist.write(att, "tok123", SPECS, str(schema))
     text = schema.read_text()
     assert text.startswith(before) and block_text.outside(text, "pb-uat") == before
-    assert record.outside_sha == persist._sha(before) and not record.added_newline
+    assert record.outside_sha == persist.sha(before) and not record.added_newline
     assert schema.stat().st_mode & 0o777 == 0o640, "the file's permissions are kept"
 
 

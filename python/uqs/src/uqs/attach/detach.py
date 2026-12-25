@@ -40,7 +40,7 @@ from pathlib import Path
 from uqs.attach import backfill_owner, config, native, retain, sort_pending, sorting
 from uqs.attach.apply import Step
 from uqs.attach.config import Attachment, AttachmentError
-from uqs.attach.drift import Blocker, drift, forgotten_users, plant_ours
+from uqs.attach.drift import Blocker, drift, forgotten_users, not_gone, plant_ours
 from uqs.attach.evidence import EMPTY_LOG, Evidence, evidence
 from uqs.attach.facts import Host
 from uqs.attach.manifest import (
@@ -185,7 +185,8 @@ def detach(
         m = Manifest.load(att.name, state_dir)
         if m.state in ("rolled_back", "detached"):
             return DetachResult("already", retained=[f"{att.name} is already {m.state}"])
-        unused = forget - {o.process for o in m.operations if o.ownership == SHARED}
+        shared = {o.process for o in m.operations if o.ownership == SHARED and o.op in CONSUMER_OPS}
+        unused = forget - shared
         if unused:
             raise AttachmentError(
                 f"--forget-consumer {', '.join(sorted(unused))}: {att.name} is not a user of a "
@@ -255,9 +256,9 @@ def _reverse(
             + "; ".join(f.message for f in structural)
         )
     procs = {p.procname: p for p in obs.asked() if p.up}
-    if still := sorted(forget & (retain.listed(obs) or frozenset())):
+    if still := not_gone(m, obs, forget):
         # before any step, not as the rollback or the retain reaches that consumer (retain.leave)
-        return _refuse(m, result, [_still_listed(p) for p in still], previous, dry_run)
+        return _refuse(m, result, still, previous, dry_run)
     settled = unresolved(m, plant_ours(obs, m), procs, save=not dry_run)
     unknown = [Blocker(*found) for found in settled if found[0] not in forget]
     unknown += [Blocker(*found) for found in sort_pending.resolve_pending(m, save=not dry_run)]
@@ -300,15 +301,6 @@ def _reverse(
     result.interrupted = False  # _rollback reports its own failures, and sets its own state
     backups = config.directory(att.name, state_dir) / "backups"
     return _rollback(att, ipc, procs, m, result, ours, expect, obs, backups, forget, host)
-
-
-def _still_listed(process: str) -> Blocker:
-    return Blocker(
-        process,
-        f"--forget-consumer {process}: it is still in the stack's discovery, so it was not "
-        "removed for good - nothing was changed",
-        "start it and detach without --forget-consumer, or remove it from the stack first",
-    )
 
 
 def _refuse(

@@ -458,7 +458,7 @@ class FakeStack:
             new = cur + bytes.fromhex(req["bytes"])
             assert new.count(f"/ BEGIN uqs-attach {req['block']} ".encode()) == 1
         else:
-            new = cur[: req["start"]] + cur[req["end"] :]
+            new = cur[: req["start"]] + bytes.fromhex(req.get("bytes", "")) + cur[req["end"] :]
             new = new[:-1] if req["trim"] else new
         self.stack_files[path] = new
         status = "appended" if req["action"] == "append" else "cut"

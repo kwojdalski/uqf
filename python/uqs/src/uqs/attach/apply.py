@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from uqs.attach import config, live, manifest, plan, sorting
-from uqs.attach.apply_schema import block, recompute, unblock
+from uqs.attach.apply_schema import blocks, unblock
 from uqs.attach.config import Attachment, AttachmentError
 from uqs.attach.facts import Facts
 from uqs.attach.findings import Finding, blockers
@@ -360,12 +360,8 @@ def apply(
                 if (e := m.find("stp_register", tp.procname, s.name)) and e.ownership == SHARED
             ]  # fmt: skip
             if att.persist in config.DURABLE:
-                stale = recompute(m, ipc, att, tp, made, used)
-                result.steps += [Step(*s) for s in stale]
-            if att.persist in config.DURABLE and made:
-                result.steps.append(Step(*block(m, ipc, att, tp, made, deps)))
-            if att.persist in config.DURABLE and used:
-                result.steps.append(Step(*block(m, ipc, att, tp, used, deps, uses=True)))
+                persisted = blocks(m, ipc, att, tp, made, used, deps)
+                result.steps += [Step(*s) for s in persisted]
             # replaced as --transient: the blocks the plan said go (#2762), as found now
             unwanted = {(o.op, o.table) for o in planned.unblocks}
             for op in [o for o in m.operations if (o.op, o.table) in unwanted and o.status == DONE]:
