@@ -33,22 +33,46 @@
 .qetl.verify.behaviour_row:{[name;mode;producer;status;reason;evidence]
     ([] behaviour:enlist name; mode:enlist mode; producer:enlist producer; status:enlist status; reason:enlist reason; evidence:enlist evidence)}
 
+/ Delete the named tables from the root namespace; nothing at all for none.
+/ An empty list would make the functional delete drop the whole root namespace.
+/ @param names the tables to delete, a symbol list
+/ @return the names
+/ @private
+.qetl.verify.drop_tables:{[names]
+    if[count names; ![`.;();0b;names]];  / not a query: drops a check's own tables
+    names}
+
 / Run a function with UQF_STATUS_DIR pointing at a fresh directory, and remove it after.
+/ Not guarded: callers that must refuse a live process (in_sandbox) say so themselves.
 / @param f the function
 / @param args its arguments, a list
 / @return what f returned
 / @throws error when f does, after the environment is restored and the directory removed
-/ @eg .qetl.verify.in_sandbox[{[x] x+1};enlist 1]
-.qetl.verify.in_sandbox:{[f;args]
-    .qetl.verify.require_isolated[];
+/ @private
+.qetl.verify.in_scratch_dir:{[f;args]
     was_dir:getenv`UQF_STATUS_DIR;
+    / snapshots f records are stored in this directory only, so a later real run must not trust their ids.
+    / the name is built, not written: naming the snapshot module here would close a dependency cycle with it
+    vname:`$".qetl.snapshot.","verified";
+    ver:get vname;
     dir:first system"mktemp -d";
     setenv[`UQF_STATUS_DIR;dir];
     r:.[f;args;{[e] (`sandbox_failed;e)}];
     setenv[`UQF_STATUS_DIR;was_dir];
+    vname set ver;
     system"rm -rf ",.qetl.job.bounded.state.shell_word dir;
     if[(0h=type r) and `sandbox_failed~first r; 'last r];
     r}
+
+/ Run a function with UQF_STATUS_DIR pointing at a fresh directory, and remove it after.
+/ @param f the function
+/ @param args its arguments, a list
+/ @return what f returned
+/ @throws error when this is not a throwaway q, or when f throws, after the environment is restored and the directory removed
+/ @eg .qetl.verify.in_sandbox[{[x] x+1};enlist 1]
+.qetl.verify.in_sandbox:{[f;args]
+    .qetl.verify.require_isolated[];
+    .qetl.verify.in_scratch_dir[f;args]}
 
 / What the sandboxed recorder was handed, as (table; rows).
 .qetl.verify.sent:([] tbl:`symbol$(); n:`long$())

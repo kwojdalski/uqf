@@ -65,7 +65,7 @@ def type_changes(
         except subprocess.TimeoutExpired:
             # A refusal naming the check, not a traceback (#3398).
             raise UqsError(f"{TYPES_SCRIPT} did not finish within 600s") from None
-    lines = r.stdout.splitlines()
+    lines = r.stdout.split("\n")
     if DONE not in lines:
         said = (r.stderr or r.stdout).strip().splitlines()[-3:]
         raise UqsError(f"the HDB column type check did not finish: {' '.join(said)}")

@@ -108,6 +108,12 @@ def test_the_target_is_read_from_the_global_options_only(argv, expected):
         (["query", "--help"], False),
         (["job", "runs", "show", "abc"], False),
         (["config", "sources", "check"], False),
+        # alone it only reads; a word after it, or a group that does not run alone, still asks
+        (["config", "sources"], False),
+        (["config", "sources", "nosuch"], True),
+        (["config", "sources", "--nosuch"], True),
+        (["config"], True),
+        (["cron"], True),
         (["--runtime", "fx", "graph"], False),
         (["start", "--help"], False),
         (["start", "piggy1"], True),

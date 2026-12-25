@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import signal
 import sys
 from pathlib import Path
 
@@ -42,7 +43,7 @@ def _broker_start(a: argparse.Namespace) -> int:
     try:
         kclient.create_topics(b)
         roles = kclient.grant(b) if a.secure else {}
-    except Exception:
+    except BaseException:  # a Ctrl-C too: the directory is not printed yet
         bk.stop(b)
         raise
     print(f"directory   {b.directory}")
@@ -178,6 +179,9 @@ def main(argv: list[str] | None = None) -> int:
         c.add_argument("--identity", default=None, help="the SASL identity, for a --secure broker")
         c.set_defaults(fn=fn)
     a = p.parse_args(argv)
+    for s in (signal.SIGTERM, signal.SIGHUP):  # as Ctrl-C: a start stops the broker it launched
+        if signal.getsignal(s) is signal.SIG_DFL:
+            signal.signal(s, signal.default_int_handler)
     try:
         if a.fn is not _broker_stop:  # every other command talks to the broker
             kafka_extra.require("python -m uqs.external.kafka_example")

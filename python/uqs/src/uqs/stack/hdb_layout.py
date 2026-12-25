@@ -67,7 +67,7 @@ def _key(part: dict, segmented: bool) -> str:
 def parse(stdout: str, stderr: str, hdb_root: Path) -> Layout:
     """hdb/layout.q's report, as a Layout; a refusal for any problem it names,
     and for a run that did not finish."""
-    lines = stdout.splitlines()
+    lines = stdout.split("\n")
     found = [line for line in lines if line.startswith(PREFIX)]
     if DONE not in lines or not found:
         text = q_said(stderr or stdout)
@@ -121,7 +121,7 @@ def inspect(paths: UqsPaths, hdb_root: Path) -> Layout:
     except subprocess.TimeoutExpired:
         # A refusal naming the check, not a traceback (#3398).
         raise UqsError(f"{SCRIPT} did not finish within 600s") from None
-    if bad := next((ln for ln in r.stdout.splitlines() if "\ufffd" in ln), None):
+    if bad := next((ln for ln in r.stdout.split("\n") if "\ufffd" in ln), None):
         # errors="replace" keeps q's text readable, but a name it mangled names another path
         at = bad.index("\ufffd")
         near = bad[max(0, at - 60) : at + 60]

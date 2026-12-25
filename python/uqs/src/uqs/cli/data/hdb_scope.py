@@ -250,7 +250,7 @@ def show_plan(handle: Handle, doc: dict[str, Any]) -> None:
     op = doc.get("operation") or ""
     if op not in ("", "check", "fill"):
         undo = "undo of " if doc.get("mode") == "undo" else ""
-        console.print(f"operation  {undo}{op} {doc.get('argument', '')}")
+        console.print(f"operation  {undo}{op} {doc.get('argument', '')}", markup=False)
     held, lacking = doc.get("partitions_holding", []), doc.get("partitions_lacking", [])
     # a plan refused before alter.q looked at the partitions says nothing of them,
     # rather than "holding 0" (#3246)
@@ -280,9 +280,9 @@ def show_plan(handle: Handle, doc: dict[str, Any]) -> None:
         lossy = ", ".join(doc["lossy"])
         console.print(f"[yellow]lossy in {lossy}: once complete, --undo can only cast back[/]")
     if doc.get("journal"):
-        console.print(f"journal    {doc['journal']}")
+        console.print(f"journal    {doc['journal']}", markup=False)
     for w in handle.warnings:
-        console.print(f"[yellow]warning:   {w}[/]")
+        console.print(f"[yellow]warning:   {escape(w)}[/]")
 
 
 def confirm(handle: Handle, what: str, *, yes: bool, as_json: bool) -> None:
