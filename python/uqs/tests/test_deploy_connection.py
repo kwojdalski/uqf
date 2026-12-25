@@ -55,7 +55,8 @@ def _run(monkeypatch, command: str, argv: list[str]):
         return 0, {"ok": True}
 
     monkeypatch.setattr(getattr(deploy_server, module), module, fake)
-    monkeypatch.setattr(getattr(deploy_server, module), "render", lambda result: "rendered")
+    renders = {"rollback": "rollback_report"}.get(module, module)
+    monkeypatch.setattr(getattr(deploy_server, renders), "render", lambda result: "rendered")
     r = CliRunner().invoke(cli.app, ["deploy", command, *argv, *extra])
     return r, seen
 
@@ -162,7 +163,7 @@ def test_rollback_names_its_release_with_release(root, monkeypatch):
         "rollback",
         lambda cfg, remote, **kw: (0, to.append(kw["to"]) or {"ok": True}),
     )
-    monkeypatch.setattr(deploy_server.rollback, "render", lambda result: "rendered")
+    monkeypatch.setattr(deploy_server.rollback_report, "render", lambda result: "rendered")
     release = "20260101T000000Z-abc123456789"
     r = CliRunner().invoke(cli.app, ["deploy", "rollback", "prod-a", "--release", release, "--yes"])
     assert r.exit_code == 0, r.output

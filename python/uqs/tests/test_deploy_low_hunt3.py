@@ -29,7 +29,7 @@ from uqs.deploy import (
     lock,
     payload,
     portal_http,
-    rollback,
+    rollback_report,
     target_changes,
     targets,
 )
@@ -317,7 +317,8 @@ def test_deploy3_14_recording_a_rollback_keeps_the_reports_push_time(tmp_path):
     report.write_text("{}")
     os.utime(report, (1_000_000, 1_000_000))
     dep = Deployment(_cfg(str(tmp_path)), LocalBash())
-    rollback._record(dep, rid, {"status": "deployed"}, "20261002T000000Z-bbbbbbbbbbbb")
+    body = rollback_report.begun({"status": "deployed"}, "20261002T000000Z-bbbbbbbbbbbb")
+    assert rollback_report.write(dep, rid, body)
     assert json.loads(report.read_text())["rolled_back_from"].endswith("bbbb")
     assert int(report.stat().st_mtime) == 1_000_000
 

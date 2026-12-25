@@ -2,7 +2,8 @@
 for a stack on another (#1651) - by the tickerplant itself.
 
 persist.py composes every change to the file from the text it read: one
-append, or one cut. A `File` carries that change out, and nothing else:
+append, one cut, or one swap (a block replaced where it stands). A `File`
+carries that change out, and nothing else:
 
   * `LocalFile` is a path on this machine: read as bytes and replaced whole,
     keeping its mode, under the file's own lock and only while it still holds
@@ -56,6 +57,9 @@ class File(Protocol):
     def cut(
         self, before: str, span: tuple[int, int], trim: bool, block: str, token: str
     ) -> None: ...
+    def swap(
+        self, before: str, span: tuple[int, int], new: str, block: str, token: str
+    ) -> None: ...
 
 
 @dataclass
@@ -79,6 +83,9 @@ class LocalFile:
     def cut(self, before: str, span: tuple[int, int], trim: bool, block: str, token: str) -> None:
         rest = before[: span[0]] + before[span[1] :]
         self._replace(before, rest[:-1] if trim else rest)
+
+    def swap(self, before: str, span: tuple[int, int], new: str, block: str, token: str) -> None:
+        self._replace(before, before[: span[0]] + new + before[span[1] :])
 
     def _replace(self, before: str, text: str) -> None:
         """Replace the file with `text` - only while it still holds `before`, the
@@ -138,6 +145,13 @@ class RemoteFile:
         self._ask(
             {"action": "cut", "expect": _md5(before), "block": block, "token": token,
              "start": start, "end": end, "trim": trim}
+        )  # fmt: skip
+
+    def swap(self, before: str, span: tuple[int, int], new: str, block: str, token: str) -> None:
+        start, end = (len(before[:i].encode(*CODEC)) for i in span)
+        self._ask(
+            {"action": "cut", "expect": _md5(before), "block": block, "token": token,
+             "start": start, "end": end, "trim": False, "bytes": new.encode(*CODEC).hex()}
         )  # fmt: skip
 
 

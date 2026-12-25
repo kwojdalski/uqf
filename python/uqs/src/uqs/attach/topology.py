@@ -74,6 +74,11 @@ class Observation:
         found = [self.discovery, self.tickerplant, *self.consumers]
         return [p for p in found if p is not None]
 
+    def asked(self) -> list[Proc]:
+        """`procs` and the rdbs and wdbs the attachment does not manage (any more): a
+        consumer a `--replace --consumer` dropped still holds what was attached there."""
+        return [*self.procs(), *self.unmanaged, *self.unmanaged_down]
+
     def hdb_wdbs(self) -> list[Proc]:
         """The wdbs whose directories decide where the attachment's HDB is: every
         up wdb of the stack, its own consumers and those it does not manage (#2767).

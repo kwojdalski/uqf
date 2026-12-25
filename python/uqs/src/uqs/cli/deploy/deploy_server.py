@@ -23,7 +23,17 @@ from uqs.cli.deploy import deploy_connection as conn
 from uqs.cli.deploy import deploy_output as deploy_out
 from uqs.cli.deploy import deploy_policy as policy
 from uqs.cli.deploy.deploy import deploy_app
-from uqs.deploy import config, history, inspection, overrides, prune, rollback, status, verify
+from uqs.deploy import (
+    config,
+    history,
+    inspection,
+    overrides,
+    prune,
+    rollback,
+    rollback_report,
+    status,
+    verify,
+)
 from uqs.deploy.prune import RELEASE_ID
 from uqs.deploy.remote import Remote
 from uqs.paths import UqsError, repo_root
@@ -171,13 +181,15 @@ def rollback_cmd(
                 )
             except UqsError as exc:
                 raise config.DeployError("confirm", str(exc)) from None
-        code, result = rollback.rollback(cfg, remote, to=to, dry_run=dry_run)
-        if result.get("rollback") == "done":
-            history.record_rolled_back(repo_root(), cfg, result)
+        code, result = rollback.rollback(
+            cfg, remote, to=to, dry_run=dry_run,
+            told=lambda at: history.rollback_told(repo_root(), cfg, at),
+            on_done=lambda doc, told: history.record_rolled_back(repo_root(), cfg, doc, told),
+        )  # fmt: skip
     except config.DeployError as exc:
         deploy_out.failed("uqs deploy rollback", exc.stage, exc)
         return
-    deploy_out.show(result, rollback.render, as_json=as_json, dry_run=dry_run)
+    deploy_out.show(result, rollback_report.render, as_json=as_json, dry_run=dry_run)
     raise typer.Exit(code=code)
 
 

@@ -8,6 +8,7 @@ process table, with torq.sh replaced by a stub.
 
 from __future__ import annotations
 
+import base64
 import dataclasses
 import json
 import shlex
@@ -325,7 +326,8 @@ def test_a_remote_start_forwards_the_reason_intact():
     args = ["start", "rdb1", "--override", "q-version-check", "--reason", reason]
     assert target_confirm.changes_the_server(args)
     r = control.Remote("uat", "h", "/srv/uqf", remote_user="svc")
-    script = shlex.split(control.remote_command(r, args))[-1]  # what the account's bash runs
+    carried = shlex.split(control.remote_command(r, args))[-1]
+    script = base64.b64decode(carried.split()[3]).decode()  # what the account's bash runs
     run_uqs = script.split(f"{remedy.VIA_TARGET_ENV}=uat && ", 1)[1].split("; rc=$?", 1)[0]
     assert shlex.split(run_uqs) == [".venv/bin/uqs", *args]
 

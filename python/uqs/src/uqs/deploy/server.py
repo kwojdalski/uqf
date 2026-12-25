@@ -383,3 +383,9 @@ class Server:
             self.locker.release()
         except DeployError as exc:
             log.warning("could not release {}: {}", self.lock, redact(str(exc)))
+        except KeyboardInterrupt:
+            log.warning(
+                "{} may be left behind: removing it was interrupted - if `ssh {} ls {}` shows "
+                "it, remove it once no deployment runs", self.lock, self.cfg.ssh, self.lock,
+            )  # fmt: skip
+            raise

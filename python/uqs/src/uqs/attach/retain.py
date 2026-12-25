@@ -22,7 +22,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from uqs.attach import durability, persist, schema_files
+from uqs.attach import block_swap, durability, persist, schema_files
 from uqs.attach.apply import Step
 from uqs.attach.config import Attachment, AttachmentError
 from uqs.attach.manifest import (
@@ -75,7 +75,7 @@ def retain(
             result.retained.append(f"{op.op} {op.process}: {op.table}{until}")
             if not result.dry_run:
                 m.finish(op, RETAINED, note=KEPT_UNTIL_RESTART if dropped else KEPT)
-        elif op.ownership == SHARED and op.status == DONE and not result.dry_run:
+        elif op.ownership == SHARED and op.status in (DONE, PENDING) and not result.dry_run:
             if op.op == "schema_uses":
                 # no longer a user, so a restart must not make it one again
                 try:
@@ -105,7 +105,12 @@ def retain(
         # lists and refuse its own detach for good (AD2-1, #3177), and a +uses block
         # left behind would make it a user again (ATTACH2-2): stop here, so a retry
         # once the cause is fixed finishes it.
-        raise AttachmentError("; ".join(unleft))
+        blocks = any("+uses block" in u for u in unleft)
+        raise AttachmentError(
+            "; ".join(unleft)
+            + f". Once the block is as it was written, `uqs job attachment add {att.name} "
+            f"--no-start` records the file as it is now ({REOPENS}); then detach again" * blocks
+        )
     if not result.dry_run:
         m.set_state("detached", "; ".join(result.evidence.reasons + result.evidence.unknown))
     return result
@@ -159,17 +164,26 @@ def unblock(att: Attachment, m: Manifest, op: Op, ipc: Ipc, procs: dict[str, Pro
     if not resumed:
         op.note = REMOVING
         m.save()
-    if not (resumed and persist.is_gone(record, att, file)):
+    if not (resumed and persist.is_gone(record, att, m.token, file)):
         persist.remove(record, att, m.token, specs, file)
     m.finish(op, REVERTED, note="block removed")
     return Step(op.op, op.process, op.table, "removed", "block removed")
 
 
 def listed(obs: Observation | None) -> frozenset[str] | None:
-    """The processes the stack's discovery lists, up or not (None when not observed)."""
-    return None if obs is None else frozenset(p.procname for p in obs.procs())
+    """The processes the stack's discovery lists, up or not, managed by the attachment or
+    not (a `--replace --consumer` drops one that still runs). None when discovery was not
+    asked or did not answer: that says nothing of who is gone."""
+    if obs is None or not obs.discovery.up:
+        return None
+    return frozenset({s["procname"] for s in obs.services} | {p.procname for p in obs.procs()})
 
 
+#: What an `add --no-start` advised to a stopped detach also does.
+REOPENS = (
+    "it also opens the start gate again and puts the publisher's row back in the process "
+    "file, so start nothing before the detach"
+)
 FORGOTTEN = "consumer removed from the stack for good: its ledger was not edited"
 
 
@@ -212,5 +226,10 @@ def leave(
             "lists this attachment, and the table's creator cannot detach until it does. "
             "Start it, then detach again"
         )
-    ipc.call(proc.endpoint, "ledger_leave", {"table": op.table, "attachment": m.attachment})
+    ipc.call(
+        proc.endpoint,
+        "ledger_leave",
+        {"table": op.table, "attachment": m.attachment, "tokens": m.tokens}
+        | ({"uses": True} if block_swap.own_uses(m, op.table, ipc, procs) else {}),
+    )
     return False

@@ -332,9 +332,7 @@ class FakeStack:
             same = [list(c) for c in p["schemas"][t]] == cols
             mine = ledger is not None and ledger["token"] == req["token"]
             if same and ledger and not mine and req.get("join"):
-                users = ledger.setdefault("users", [])
-                if req["attachment"] not in users:
-                    users.append(req["attachment"])
+                self._join(ledger, req)
             return {
                 "status": "owned" if mine else "shared" if ledger else "existing",
                 "matches": same,
@@ -365,9 +363,7 @@ class FakeStack:
             return {"status": "refused", "detail": "the table exists with a different schema"}
         mine = ledger is not None and ledger["token"] == req["token"]
         if had and ledger and not mine and req.get("join"):
-            users = ledger.setdefault("users", [])
-            if req["attachment"] not in users:
-                users.append(req["attachment"])
+            self._join(ledger, req)
         if had and t in p["subscribed"]:
             return {
                 "status": "owned" if mine else "shared" if ledger else "existing",
@@ -458,7 +454,7 @@ class FakeStack:
             new = cur + bytes.fromhex(req["bytes"])
             assert new.count(f"/ BEGIN uqs-attach {req['block']} ".encode()) == 1
         else:
-            new = cur[: req["start"]] + cur[req["end"] :]
+            new = cur[: req["start"]] + bytes.fromhex(req.get("bytes", "")) + cur[req["end"] :]
             new = new[:-1] if req["trim"] else new
         self.stack_files[path] = new
         status = "appended" if req["action"] == "append" else "cut"
@@ -486,6 +482,20 @@ class FakeStack:
 
     # ------------------------------------------------ the operations that undo
 
+    @staticmethod
+    def _joined_by_others(ledger: dict[str, Any], name: str, tokens: list[str]) -> bool:
+        joined = [j.split(" ") for j in ledger.get("joined", [])]
+        return any(n == name and t not in tokens for n, t in joined)
+
+    @staticmethod
+    def _join(ledger: dict[str, Any], req: dict[str, Any]) -> None:
+        for key, new in (
+            ("users", req["attachment"]),
+            ("joined", f"{req['attachment']} {req['token']}"),
+        ):
+            if new not in ledger.setdefault(key, []):
+                ledger[key].append(new)
+
     def _owned_problems(self, p: dict[str, Any], req: dict[str, Any]) -> list[str]:
         t, ledger = req["table"], p["owned"].get(req["table"])
         out: list[str] = []
@@ -493,8 +503,13 @@ class FakeStack:
             out.append("no ownership record for the table")
         elif ledger is not None and ledger["token"] != req["token"]:
             out.append("the ownership record is another attachment's")
-        elif ledger is not None and ledger.get("users"):
-            out.append("used by attachment(s) " + ", ".join(ledger["users"]))
+        elif ledger is not None and (users := ledger.get("users", [])):
+            name = ledger["attachment"]
+            mine = req.get("own_user") and not self._joined_by_others(
+                ledger, name, req.get("tokens", [req["token"]])
+            )
+            if users := [u for u in users if u != name or not mine]:
+                out.append("used by attachment(s) " + ", ".join(users))
         if p.get("rows", {}).get(t, 0) > 0:
             out.append(f"the table holds {p['rows'][t]} row(s)")
         return out
@@ -570,8 +585,17 @@ class FakeStack:
         ledger = p["owned"].get(req["table"])
         if ledger is None:
             return {"status": "absent", "users": []}
-        users = ledger.get("users", [])
-        if req["attachment"] in users:
+        users, name = ledger.get("users", []), req["attachment"]
+        others = [
+            j for j in ledger.get("joined", []) if j not in [f"{name} {t}" for t in req["tokens"]]
+        ]
+        # what a restart read from +uses blocks, when it made this record
+        read = p.get("uses", {}).get(req["table"], []) if ledger["created"] == "persisted" else []
+        if req.get("uses") and name in read:
+            read.remove(name)
+        ledger["joined"] = others
+        others = name in read or self._joined_by_others(ledger, name, req["tokens"])
+        if name in users and not others:
             users.remove(req["attachment"])
         return {"status": "left", "users": users}
 

@@ -84,24 +84,57 @@ def ask(att: Attachment, ipc: Ipc) -> tuple[dict, str]:
     return tp.probe or {}, tp.endpoint.label
 
 
-def listed_user(probe: dict, table: str, name: str) -> bool:
+#: An ownership record's `created` when a restart read it from a block (persist.render).
+RESTORED = "persisted"
+
+
+def same_name(record: dict, name: str, tokens: list[str]) -> bool:
+    """Whether an attachment called `name` under a token NOT in `tokens` - another machine's,
+    or one whose manifest was lost - has joined the table of ownership `record`, which
+    lists its users by name alone."""
+    pairs = [j.split(" ") for j in record.get("joined", [])]
+    return any(n == name and t not in tokens for n, t in pairs)
+
+
+def joined(probe: dict, table: str, name: str, token: str) -> bool:
+    """Whether `table`'s ownership record holds this very attachment's join. A restart keeps
+    at most the name, from a `+uses` block."""
+    record = probe.get("owned", {}).get(table, {})
+    return name in record.get("users", []) and f"{name} {token}" in record.get("joined", [])
+
+
+def listed_user(probe: dict, table: str, name: str, token: str) -> bool:
     """Whether the tickerplant's `probe` lists attachment `name` among the users
     of `table`'s ownership record - what a SHARED table's use is, to the plant:
     its creator's removal refuses while the list names someone (stp_unregister.q).
-    Asked by verify, by apply (to join again), by this check and by detach."""
-    return name in probe.get("owned", {}).get(table, {}).get("users", [])
+    Asked by verify, by this check and by detach. A name only another machine's
+    attachment put there (`same_name`) is not this one's."""
+    record = probe.get("owned", {}).get(table, {})
+    if name not in record.get("users", []):
+        return False
+    return joined(probe, table, name, token) or not same_name(record, name, [token])
 
 
 def forgotten(att: Attachment, m: Manifest, probe: dict) -> list[str]:
     """The tables `att` SHARES (a done shared `stp_register`) whose ledger record
     in the tickerplant's `probe` no longer lists it among the users (#2764): a
     restart rebuilt the record from the creator's block, and only a `+uses` block
-    - which a --transient attachment does not write - would have put it back."""
+    - which a --transient attachment does not write - would have put it back. Its name on
+    such a record is another machine's attachment's, unless it has joined since."""
+
+    def uses(table: str) -> bool:
+        if joined(probe, table, att.name, m.token):
+            return True
+        restored = probe.get("owned", {}).get(table, {}).get("created") == RESTORED
+        if restored and att.persist not in config.DURABLE:
+            return False
+        return listed_user(probe, table, att.name, m.token)
+
     return [
         op.table
         for op in m.operations
         if op.op == "stp_register" and op.status == DONE and op.ownership == SHARED
-        and not listed_user(probe, op.table, att.name)
+        and not uses(op.table)
     ]  # fmt: skip
 
 
@@ -125,14 +158,14 @@ def lost(att: Attachment, gone: list[str], where: str) -> str:
 
 def forgot(att: Attachment, tables: list[str], where: str) -> str:
     """What a refusal says of `tables`, shared ones whose ledger record on `where`
-    no longer names this attachment among its users, and its remedy (#2764)."""
+    does not show this attachment among its users, and its remedy (#2764)."""
     one = len(tables) == 1
     return (
         f"{', '.join(tables)} {'is' if one else 'are'} still registered on {where} (stack "
         f"{att.stack.id} at {att.stack.host}), but {'its' if one else 'their'} ownership "
-        f"record no longer lists {att.name} among the users: the tickerplant restarted and "
-        f"forgot this attachment's use, so the creator's detach could remove "
-        f"{'it' if one else 'them'} under it, and verify fails. Re-apply with `uqs job "
+        f"record does not show that this {att.name} has joined: the tickerplant has restarted "
+        f"since, or an older uqs recorded it, so the creator's detach could remove "
+        f"{'it' if one else 'them'} under it. Re-apply with `uqs job "
         f"attachment add {att.name}` to join again."
     )
 

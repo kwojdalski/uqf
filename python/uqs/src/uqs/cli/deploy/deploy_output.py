@@ -47,8 +47,8 @@ PushJson = json_opt(
 )
 RollbackJson = json_opt(
     '{"ok", "dry_run", "rollback": "planned"|"done"|"failed", "from", "to", "stop", '
-    '"start": {profile, extra_processes}, "current", ...} - with "reason" and "restore" '
-    "when it failed"
+    '"start": {profile, extra_processes}, "moves", "current", "confirmed", ...} - with "reason" '
+    'and "restore" when it failed; "moves" false when it only finishes the last rollback'
 )
 PruneJson = json_opt(
     '{"ok", "dry_run", "prune": "planned"|"done"|"declined", "kept": [{release, why}], "removed", '
