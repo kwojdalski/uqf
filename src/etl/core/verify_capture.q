@@ -104,6 +104,9 @@
 / @private
 .qetl.verify.bounded_body:{[worker;windows]
     cfg:.qetl.job.bounded.def worker;
+    / what init does before the first window, so the publish guard sees what a real run's would: the
+    / pin and the guard's own writes land in the throwaway status directory this body runs in
+    .qetl.job.bounded.pin_config worker;
     got:.qetl.verify.bounded_window[worker;cfg;] each windows;
     ok:got[;0];
     `rows`failed!(.qetl.verify.joined got[where ok;1];got[where not ok;1])}
@@ -129,7 +132,11 @@
     opened:live and null had;
     .qetl.job.bounded.write_state[worker;`live;live];
     if[opened; .qetl.job.bounded.write_state[worker;`handle;.qetl.job.bounded.connect worker]];
-    res:.[.qetl.verify.bounded_body;(worker;windows);{[e] (`capture_failed;e)}];
+    / the tables the pin and the guard make in this process (the snapshot store) are the capture's own: drop them after.
+    / shortcut: a table that already existed keeps what the capture added to it; upgrade if capture ever runs in a live process
+    tabs:tables `.;
+    res:.[.qetl.verify.in_scratch_dir;(.qetl.verify.bounded_body;(worker;windows));{[e] (`capture_failed;e)}];
+    .qetl.verify.drop_tables (tables `.) except tabs;
     if[opened;
         ((.qetl.source.for_source cfg`source)`close) .qetl.job.bounded.read_state[worker;`handle];
         .qetl.job.bounded.write_state[worker;`handle;0Ni]];

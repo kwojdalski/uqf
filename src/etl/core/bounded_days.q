@@ -92,7 +92,7 @@
     live:where lo<hi;
     gaps:gaps_of'[lo live;hi live];
     covered:days[live] where 0=count each gaps;
-    @[`.qetl.job.bounded.days.seen;worker;:;enlist `planned`covered`days`starts!(days[live] except covered;covered;days live;lo live)];
+    @[`.qetl.job.bounded.days.seen;worker;:;enlist `planned`covered`days`starts!(days except covered;covered;days live;lo live)];
     if[count covered; .qetl.log.ch.info[`coverage;"days already covered at this source_version - skipped";
         (enlist[`worker]!enlist worker),enlist[`days]!enlist .qetl.job.bounded.days.words covered]];
     $[count live; raze gaps; ([] range_from:`timestamp$(); range_to:`timestamp$())]}
@@ -129,14 +129,17 @@
     if[count s`covered; out,:enlist "days already covered: ",.qetl.job.bounded.days.words s`covered];
     out}
 
-/ The status note of a run over named days that planned nothing: every day was covered.
+/ The status note of a run over named days that planned nothing: the days already covered, and any the plan's end clipped away.
 / @param worker the worker's name
-/ @return the sentence, or "" for a plain range
+/ @return the sentences, or "" for a plain range
 / @eg .qetl.job.bounded.days.idle_note `no_such_worker  ->  ""
 .qetl.job.bounded.days.idle_note:{[worker]
     if[not .qetl.job.bounded.days.given worker; :""];
-    s:$[worker in key .qetl.job.bounded.days.seen; first .qetl.job.bounded.days.seen worker; `covered!enlist `date$()];
-    $[count s`covered; "days already covered: ",.qetl.job.bounded.days.words s`covered; ""]}
+    s:$[worker in key .qetl.job.bounded.days.seen; first .qetl.job.bounded.days.seen worker; `planned`covered!(first .qetl.job.bounded.days.chosen worker;`date$())];
+    out:();
+    if[count s`covered; out,:enlist "days already covered: ",.qetl.job.bounded.days.words s`covered];
+    if[count s`planned; out,:enlist "days not completed: ",.qetl.job.bounded.days.words[s`planned]," - the same command finishes them"];
+    "; " sv out}
 
 / The run fact naming the days a run was given, for etl_run_meta: what a re-run command replays as --date.
 / @param worker the worker's name

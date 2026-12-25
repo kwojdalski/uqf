@@ -194,6 +194,8 @@ def facts(rel: str, text: str) -> FileFacts:
             fills |= set(declared_outputs(fields, name))
     for d in read_file_text(text, Path(rel)):
         jobs.append((d.name, d.procname))
+        # the declaration's own outputs: a normalizer names its table in `output`, not `outputs`
+        writes |= set(d.publishes)
     reactions = reaction_calls(text)
     watches = {r.dataset for r in reactions}
     defines |= {f"job:{r.name}" for r in reactions if not r.worker}

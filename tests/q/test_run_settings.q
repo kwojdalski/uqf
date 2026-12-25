@@ -115,3 +115,8 @@
     .qunit.assertEquals[.qetl.settings.require_declared["t";()!()];()!();"nothing declared"];
     .qunit.assertEquals[.qetl.settings.require_declared["t";(enlist `settings)!enlist ()!()];()!();"an empty dict, as a stored declaration reads back"];
     .qunit.assertEquals[.qetl.settings.require_declared["t";(enlist `settings)!enlist (::)];()!();"(::)"]};
+
+/ q's T takes an int: a larger number passed the range and then died with a bare 'domain naming no setting.
+.qt.qetl.settings.test_a_timeout_beyond_an_int_is_refused_by_name:{[]
+    .qunit.assertThrows[{.qetl.settings.require["t";x;0b]};(enlist `T)!enlist "3000000000";"t: T 3000000000 is not a whole number of seconds, 0 for none, at most 2147483647*";"too large for q"];
+    .qunit.assertEquals[.qetl.settings.value_problem[`T;"2147483647"];"";"the largest int is accepted"]};
