@@ -149,6 +149,34 @@
     .qunit.assertEquals[read1 each `$string[` sv p,`tags],/:("#";"##");h0;"read1 each `$string[` sv p,`tags],/:(\"#\";\"##\") is h0"];
     ::}
 
+/ Rows that share one copy of a string (one fill's id per horizon): -19! writes the hash file laid out anew, the
+/ values equal, and the raw bytes read as a corruption - the run stopped after its first partition.
+.qt.qtorq.compress.test_a_text_column_whose_rows_share_their_strings_compresses:{[t]
+    root:`$":",first system"mktemp -d";
+    ids:raze 5#'enlist each {"ord-",string x} each 3000?1000000000;
+    d:` sv root,(`$string .z.D-30),`fills`;
+    d set ([] fill_id:ids; move:count[ids]#1.5);
+    raw:read1 h:hsym `$(1_string root),"/",string[.z.D-30],"/fills/fill_id#";
+    r:.qtorq.compress.apply[root;.qt.qtorq.compress.conf[root;.qt.qtorq.compress.default_rows[]];365];
+    .qunit.assertEquals[asc r`column;`fill_id`move;"both columns are converted"];
+    .qunit.assertTrue[not raw~read1 h;"although the hash file's bytes are not what they were"];
+    .qunit.assertEquals[(get ` sv d,`fill_id)~ids;1b;"with every value"]}
+
+/ A hash file damaged after .cmp's own check is still refused, whether the column then reads other values or none.
+.qt.qtorq.compress.test_a_hash_file_with_other_values_is_refused:{[t]
+    `.qt.qtorq.compress.real_hash set .cmp.hashfilecheck;
+    msg:{[damage]
+        root:`$":",first system"mktemp -d";
+        d:` sv root,(`$string .z.D-30),`fills`;
+        d set ([] note:string til 30000);
+        `.cmp.hashfilecheck set {[damage;c;f;sf]
+            .qt.qtorq.compress.real_hash[c;f;sf];
+            if[`note=last ` vs f; h:hsym `$string[f],"#"; h 1: damage read1 h]}[damage];
+        .[{.qtorq.compress.apply[x;y;365]; ""};(root;.qt.qtorq.compress.conf[root;.qt.qtorq.compress.default_rows[]]);{x}]
+        } each ({@[x;count[x]-3;:;0x7a]};{10#x});
+    `.cmp.hashfilecheck set .qt.qtorq.compress.real_hash;
+    .qunit.assertTrue[all (msg like "qtorq.compress: 1 file(s) were not brought to their target state*") and msg like "*/fills/note*";"named: ",.Q.s1 msg]}
+
 .qt.qtorq.compress.test_applying_twice_changes_nothing:{[t]
     root:.qt.qtorq.compress.hdb[];
     conf:.qt.qtorq.compress.conf[root;.qt.qtorq.compress.default_rows[]];

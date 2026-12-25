@@ -90,11 +90,20 @@
     c:`$string[f],/:("#";"##");
     c where not ()~/:key each c}
 
-/ Private: an md5 of each hash file a column has, in companions' order: what apply_plan holds to
-/ check .cmp left them as they were. A digest, not the bytes: holding every hash file of a whole
-/ plan at once grew the heap with the HDB (GH2-14); one file is read at a time.
+/ The rows of a nested column digests reads at a time.
+.qtorq.compress.digest_rows:10000
+
+/ Private: an md5 of the values of each run of digest_rows rows of a nested column, and its row count: what
+/ apply_plan holds to check .cmp left the column as it was. Empty for a column with no hash files. Of the values,
+/ not the hash file's bytes: -19! lays that file out anew where rows shared one copy of a string, and the same
+/ values then read as a corruption. A few rows at a time, and a digest of each: neither a whole column nor
+/ a plan's worth of them is held (GH2-14). A column that cannot be read has the error for its digest, with a
+/ guid of its own, so it equals nothing.
 / @private
-.qtorq.compress.digests:{[f] {[c] md5 "c"$read1 c} each .qtorq.compress.companions f}
+.qtorq.compress.digests:{[f]
+    if[0=count .qtorq.compress.companions f; :()];
+    @[{[f] v:get f; n:.qtorq.compress.digest_rows; k:count v;
+        enlist[k],{[v;n;i] md5 "c"$-8!(i;n) sublist v}[v;n] each n*til ceiling k%n};f;{[e] (e;first 1?0Ng)}]}
 
 / Bring an HDB to the state TorQ's config asks for, with TorQ's own code, then check what
 / TorQ only logs. Files already in their target state are not touched. Nothing is
