@@ -296,6 +296,9 @@
 .qt.qetl.source.test_a_non_symbol_key_is_refused:{[t]
     .qunit.assertThrows[{.qetl.source.define[`t;x]};@[.qt.qetl.source.decl[];`row_key;:;"ts"];"*row_key must be a symbol*";"a key must name columns, not be a string"]};
 
+.qt.qetl.source.test_an_empty_key_is_refused_at_define:{[t]
+    .qunit.assertThrows[{.qetl.source.define[`t;x]};@[.qt.qetl.source.decl[];`row_key;:;`symbol$()];"*row_key must be a symbol*";"no column identifies no row"]};
+
 .qt.qetl.source.test_the_demo_source_declares_its_key:{[t]
     .qunit.assertEquals[.qetl.source.row_key `demo_deals;enlist `deal_id;"the natural key for a deal-shaped source"]};
 

@@ -344,7 +344,7 @@
 / @private
 .qetl.job.bounded.require_target_key:{[worker;decl]
     k:$[`target_key in key decl; decl`target_key; .qetl.source.row_key decl`source];
-    if[not 11h=abs type k;
+    if[not (11h=abs type k) and 0<count (),k;
         '"define: ",string[worker],"'s target_key must be a symbol or symbol vector naming output columns"];
     k:(),k;
     out:cols (.qetl.transform.require["define: ",string worker;decl`transform])`output;

@@ -360,7 +360,8 @@
     / correct one. 11h=abs accepts both a symbol atom (-11h) and a symbol
     / vector (11h), which is the point - a single-column key should not have
     / to be enlisted at the call site.
-    if[not 11h=abs type decl`row_key;
+    / an empty key identifies nothing: every keyed write would die with a bare 'rank
+    if[not (11h=abs type decl`row_key) and 0<count (),decl`row_key;
         '"define: ",string[source],"'s row_key must be a symbol or symbol vector naming the column(s) that identify a row uniquely"];
     key_cols:(),decl`row_key;
     key_absent:key_cols where not key_cols in decl`columns;
