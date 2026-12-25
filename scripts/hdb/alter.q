@@ -754,27 +754,32 @@ undo_step_of:{[st]
 / -rename is the same shape: dbmaint hard-links the old column to the new name and only then rewrites .d, so a kill between the
 / two leaves the new name beside the old, and an undo that reads .d alone calls the partition unchanged and leaves the link
 / for the rerun to meet as EEXIST. Only a file that IS the old column's own (the same inode) counts as ours.
+/ A kill AFTER .d is written and before dbmaint deletes the old column leaves the reverse: .d lists the new name and the old
+/ column's files remain, links of the new ones - the partition reads as the target, and an undo's rename back would meet them as EEXIST.
 / @param d the table directory
-/ @return the files of the added (or renamed-to) column in it, when .d does not list the column
+/ @return the files of the added (or renamed-to) column in it, when .d does not list the column; for a rename, the old column's when .d lists only the new
 stray_files:{[d]
     if[not has_d d; :`symbol$()];
     c:get in_dir[d;`.d];
-    if[op~`rename; :$[(target_col in c) and not new_value in c; rename_links d; `symbol$()]];
+    if[op~`rename; :$[(target_col in c) and not new_value in c; rename_links[d;new_value;target_col];
+        (new_value in c) and not target_col in c; rename_links[d;target_col;new_value]; `symbol$()]];
     if[not op~`addcol; :`symbol$()];
     if[target_col in c; :`symbol$()];
     f:target_col,`$string[target_col],/:("#";"##");
     f where {[d;f] present in_dir[d;f]}[d] each f}
 
-/ The files under the new name that are hard links of the old column's: the column, and its nested and symbol-domain companions.
+/ The files under one column name that are hard links of the other's: the column, and its nested and symbol-domain companions.
 / @param d the table directory
-rename_links:{[d]
-    new:new_value,`$string[new_value],/:("#";"##");
-    old:target_col,`$string[target_col],/:("#";"##");
+/ @param to the name whose files are returned
+/ @param from the name they link to
+rename_links:{[d;to;from]
+    new:to,`$string[to],/:("#";"##");
+    old:from,`$string[from],/:("#";"##");
     new where {[d;n;o] (present in_dir[d;n]) and (present in_dir[d;o]) and "0"~first first system "test ",shell_word[1_string in_dir[d;n]]," -ef ",shell_word[1_string in_dir[d;o]],"; echo $?"}[d]'[new;old]}
 strayed:$[(op in `addcol`rename) and (undoing or resumed);
     {[c] c where 0<count each stray_files each c} holding where (part_sym each holding) in journal_parts;
     `symbol$()];
-todo:$[undoing; holding where (mine and not states=`source) or holding in strayed; holding where not states=`target];
+todo:$[undoing; holding where (mine and not states=`source) or holding in strayed; holding where (not states=`target) or holding in strayed];
 todo_states:states holding?todo;
 skipped_done:$[undoing; (); holding where states=`target];
 steps:$[undoing; undo_step_of each todo_states; step_of each todo_states];
@@ -981,7 +986,7 @@ ensure_domain:{[dom]
 step:{[back;d]
     if[d in strayed;
         {[d;f] hdel in_dir[d;f]}[d] each stray_files d];
-    if[back and (state_of[target_shape;d])~`source; tick[]; :()];
+    if[$[back; `source; `target]~state_of[target_shape;d]; tick[]; :()];
     if[(not back) and (op~`addcol) and add_type="s"; ensure_domain dom_of d];
     alone[d;{[d;back;root] c:call_of[d;root;back]; dbmaint[c 0] . c 1}[d;back]];
     tick[];}
@@ -1010,6 +1015,17 @@ problems:{[]
             $[want~col_attr[d;target_col]; "";
               partition_of[d],": ",string[target_col],"'s attribute is `",string col_attr[d;target_col]]} each hold];
     bad where 0<count each bad}
+
+/ A kill while dbmaint rewrites a column (-cast, -map, -attr) leaves its run directory in <root>/dbmaint.staging$, and `uqs data sym
+/ compact` refuses a root that holds one. This run holds the root's write lock, so no uqf writer is live; what is cleared is the
+/ run directories named at or after the journal's creation (a run id is its start time), whose partitions are this run's.
+clear_staging:{[]
+    ck:`$(journal`created) except ".:";
+    areas:{` sv x,`$"dbmaint.staging$"} each distinct {first ` vs first ` vs x} each holding;
+    {[ck;a] ids:key a; ids:ids where ck<=ids;
+        {[a;i] system "rm -rf ",shell_path ` sv a,i}[a] each ids;
+        if[0=count key a; system "rmdir ",shell_path[a]," 2>/dev/null; true"]}[ck] each areas;}
+if[op in `cast`map`attr; clear_staging[]];
 
 found:problems[];
 note[`final_check;`clean`problems!(0=count found;found)];
