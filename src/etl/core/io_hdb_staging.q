@@ -231,7 +231,9 @@
 / staging, and a resent batch judged gone was then appended to the partition the write restored first.
 / .
 / A date found missing is judged again under the table's claim. A live writer's swap has ended by then, so what is
-/ still parked is a dead writer's: it is put back, and queued for the next finish, which that writer did not reach.
+/ still parked is a dead writer's: it is put back. Only a uqf swap or retire parks a table, so nothing a native
+/ writer has in place is touched. It is queued for the next finish only when its replacement was staged beside it -
+/ the dead writer was rewriting the partition, and its finish was owed - and it reads as unfinished.
 / A date whose replacement landed is not parked, and keeps it. A date all of whose rows are live takes no claim.
 / @return holds_hdb's booleans
 / @private
@@ -242,7 +244,10 @@
     .qetl.io.claimed[root;`$string[target],"/*";{[root;partition_column;target;batch]
         tc:$[.qetl.plant.time_column in cols batch; .qetl.plant.time_column; partition_column];
         ds:distinct .qetl.io.days_of[root;batch tc];
-        {[root;target;d] .qetl.io.restore_retired_day[root;target;d]; `.qetl.io.touched upsert (root;d;target)}[root;target] each ds where .qetl.io.parked[root;;target] each ds;
+        {[root;target;d]
+            rewriting:not ()~key hsym `$.qetl.io.staged[root;`new;d;target];
+            .qetl.io.restore_retired_day[root;target;d];
+            if[rewriting and not .qetl.io.is_finished[root;d;target]; `.qetl.io.touched upsert (root;d;target)]}[root;target] each ds where .qetl.io.parked[root;;target] each ds;
         .qetl.io.holds_hdb[root;partition_column;target;batch]};(root;partition_column;target;batch)]}
 
 / Private: restore_retired for every table under the staging area's `old`,
