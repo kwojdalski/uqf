@@ -125,7 +125,7 @@
     d:$[job in key .qetl.job.stream.jobs; .qetl.job.stream.def job; ()!()];
     $[$[count d; ((d`replay) and `carry in key d) or .qetl.job.stream.restores job; 0b];
         "Restart the job - its catch-up replays the days from the plant's logs";
-        "A restart does not bring them back (this job has no carry and no restore_from, so it replays no earlier day): run `uqs job gaps ",string[job],"`, which lists the days and the backfill that refills each, or says that none does"]}
+        "A restart does not bring them back (this job has no carry and no restore_from, so it replays no earlier day): run `uqs job gaps ",string[job]," --last 7d` (longer for an older day), which lists the days and the backfill that refills each, or says that none does"]}
 
 / job -> the plant days it was found unsubscribed at, so a later one is news and the same one is not said twice.
 .qetl.job.stream.unsubscribed_days:(`symbol$())!()

@@ -623,7 +623,7 @@
     a:$[count tw; `long$(.qetl.job.bounded.def first tw)`align; 0N];
     a:$[null a; `long$last (.qetl.job.stream.rolling.def name)`windows; a];
     hi:`timestamp$a*neg (neg `long$cf+.qetl.job.stream.rolling.history_span name) div a;
-    "refill it: `uqs job gaps ",string[name],"` lists the days and the backfill of its twin that refills each; its end must be ",
+    "refill it: `uqs job gaps ",string[name]," --last 7d` lists the days and the backfill of its twin that refills each; its end must be ",
         .qetl.job.stream.rolling.bound[hi]," or later, on the twin's grid"}
 
 / After a resubscription that found the plant rolled while the job was cut off (torq_pipeline.q, sub_check_roll): the buffer has a

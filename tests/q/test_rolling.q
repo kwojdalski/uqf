@@ -923,7 +923,7 @@
 .qt.qetl.job.stream.rolling.test_the_advised_refill_ends_where_the_longest_window_is_covered_again:{[t]
     c:.qetl.job.stream.rolling.refill_advice;
     a:c[`order_quality;2026.01.05D00:00];
-    .qunit.assertTrue[0<count ss[a;"uqs job gaps order_quality"];"the pointer"];
+    .qunit.assertTrue[0<count ss[a;"`uqs job gaps order_quality --last 7d`"];"the pointer"];
     .qunit.assertTrue[0<count ss[a;"2026-01-05T01:00:00 or later"];"the roll's own instant: the hour after it"];
     a:c[`order_quality;2026.01.05D00:10:23.500000000];
     .qunit.assertTrue[0<count ss[a;"2026-01-05T02:00:00 or later"];"a clock time, off the hour: put on the hour"];

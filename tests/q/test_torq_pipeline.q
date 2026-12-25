@@ -892,7 +892,7 @@
     .qunit.assertTrue[0<count ss[a;"Restart the job - its catch-up replays"];"a job with a carry: a restart"];
     a:.qt.qtorq.pipeline.advice_in_a_process_loading_only[`executions1;".qetl.job.stream.gap_advice`executions"];
     .qunit.assertTrue[0<count ss[a;"A restart does not bring them back"];"no carry: a restart is not the remedy"];
-    .qunit.assertTrue[0<count ss[a;"uqs job gaps executions"];"`uqs job gaps` lists the days and what refills them"];
+    .qunit.assertTrue[0<count ss[a;"`uqs job gaps executions --last 7d`"];"`uqs job gaps` lists the days and what refills them"];
     .qunit.assertTrue[0=count ss[a;"no bounded twin"];"and the job's twin is not said to be missing - it is not loaded in a stream process"]};
 
 / A job already gapped is still told of a LATER missed day, once, and its reason names it.
