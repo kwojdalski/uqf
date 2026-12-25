@@ -129,7 +129,7 @@ def test_the_gate_refuses_at_once_a_shared_table_that_forgot_this_use(world):
         native_gate.check("pb-uat", "6000", ipc=world, sleep=naps.append)
     said = " ".join(str(refused.value).split())
     assert f"is the publisher of attachment pb-uat, and {TABLE} is still registered on" in said
-    assert "no longer lists pb-uat among the users" in said
+    assert "does not show that this pb-uat has joined" in said
     assert said.endswith("to join again. Nothing was started.") and naps == []
 
 

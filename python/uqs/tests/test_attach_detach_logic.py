@@ -802,8 +802,8 @@ def test_a_transient_user_a_restart_forgot_is_refused_and_holds_the_creator_back
     said = " ".join(str(refused.value).split())
     assert f"is the publisher of attachment pb-b, and {TABLE} is still registered on stp1" in said
     assert (
-        "no longer lists pb-b among the users: the tickerplant restarted and forgot this "
-        "attachment's use" in said
+        "record does not show that this pb-b has joined: the tickerplant has restarted since, "
+        "or an older uqs recorded it" in said
     )
     assert "Re-apply with `uqs job attachment add pb-b` to join again. Nothing was started." in said
 

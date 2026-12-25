@@ -292,6 +292,12 @@ yours. Different names on each machine avoid the question. To rename one, remove
 it, add it under the new name, and after the tickerplant's next restart add it
 under that name again.
 
+After the upgrade, run `uqs job attachment add NAME` once for every
+`--transient` attachment that shares a table: one that last joined under the
+older uqs is refused at its next start until you do. Its publisher keeps running
+meanwhile. Do not go back to the older uqs afterwards: it cannot read a manifest
+that holds an attachment's earlier tokens.
+
 A refused detach changes nothing but the stopped publisher, names the manual
 action and cannot be overridden. It refuses while another attachment uses the
 table (read from the tickerplant's ownership record and the other attachments

@@ -158,14 +158,14 @@ def lost(att: Attachment, gone: list[str], where: str) -> str:
 
 def forgot(att: Attachment, tables: list[str], where: str) -> str:
     """What a refusal says of `tables`, shared ones whose ledger record on `where`
-    no longer names this attachment among its users, and its remedy (#2764)."""
+    does not show this attachment among its users, and its remedy (#2764)."""
     one = len(tables) == 1
     return (
         f"{', '.join(tables)} {'is' if one else 'are'} still registered on {where} (stack "
         f"{att.stack.id} at {att.stack.host}), but {'its' if one else 'their'} ownership "
-        f"record no longer lists {att.name} among the users: the tickerplant restarted and "
-        f"forgot this attachment's use, so the creator's detach could remove "
-        f"{'it' if one else 'them'} under it, and verify fails. Re-apply with `uqs job "
+        f"record does not show that this {att.name} has joined: the tickerplant has restarted "
+        f"since, or an older uqs recorded it, so the creator's detach could remove "
+        f"{'it' if one else 'them'} under it. Re-apply with `uqs job "
         f"attachment add {att.name}` to join again."
     )
 
