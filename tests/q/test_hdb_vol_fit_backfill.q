@@ -212,3 +212,10 @@
     .qunit.assertTrue[(last r) like "*lib/ml*";"naming what is missing"];
     .qunit.assertTrue[.qpipe.job.hdb_vol_fit_backfill.refuses_history "vol_garch_fit: the history does not move, there is nothing to fit";"a still history is a refusal"];
     .qunit.assertFalse[.qpipe.job.hdb_vol_fit_backfill.refuses_history "vol_garch_fit: param params must be finite numbers";"a bad param is not"]};
+
+/ `uqs job check` fits and pins a model in a throwaway directory: nothing may reach the real store, nor be trusted as stored there.
+.qt.qpipe.job.hdb_vol_fit_backfill.test_a_capture_stores_no_model_and_trusts_none:{[t]
+    before:(.qetl.snapshot.verified;.qetl.verify.tree hsym `$.qetl.job.bounded.state.lock_dir[]);
+    c:.qetl.verify.capture_bounded[`hdb_vol_fit_backfill;.qt.qpipe.job.hdb_vol_fit_backfill.day;.qt.qpipe.job.hdb_vol_fit_backfill.day+1D];
+    .qunit.assertEquals[c`failures;();"the guard passes"];
+    .qunit.assertEquals[(.qetl.snapshot.verified;.qetl.verify.tree hsym `$.qetl.job.bounded.state.lock_dir[]);before;"the trusted ids and the status directory are as they were"]};

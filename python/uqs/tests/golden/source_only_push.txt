@@ -419,8 +419,12 @@ python3 -c 'import os,sys; os.replace(sys.argv[1], sys.argv[2])' /opt/uqf/releas
 [activate]
 set -euo pipefail
 [ "$(cat /opt/uqf/deploy.lock/owner 2>/dev/null || true)" = <owner> ] || { echo "uqs-lock-lost: $(head -n 1 /opt/uqf/deploy.lock/owner 2>/dev/null || echo none)"; exit 75; }
+cat > /opt/uqf/releases/20261007T000000Z-0123456789ab/deploy-report.json.moving <<'DEPLOYREPORT'
+<report>
+DEPLOYREPORT
 ln -sfn releases/20261007T000000Z-0123456789ab /opt/uqf/.current.new
 python3 -c 'import os,sys; os.replace(sys.argv[1], sys.argv[2])' /opt/uqf/.current.new /opt/uqf/current
+python3 -c 'import os,sys; os.replace(sys.argv[1], sys.argv[2])' /opt/uqf/releases/20261007T000000Z-0123456789ab/deploy-report.json.moving /opt/uqf/releases/20261007T000000Z-0123456789ab/deploy-report.json
 
 =====
 [done]

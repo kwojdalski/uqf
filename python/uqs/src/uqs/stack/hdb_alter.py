@@ -101,7 +101,7 @@ def args(req: Request, *, apply: bool, schema_path: str | None = None) -> list[s
 def parse(result: subprocess.CompletedProcess[str], where: str) -> dict[str, Any]:
     """The script's JSON document, with its exit code as `exit_code` (#2228) - or a refusal
     saying what it printed instead."""
-    lines = [line for line in (result.stdout or "").splitlines() if line.startswith("{")]
+    lines = [line for line in (result.stdout or "").split("\n") if line.startswith("{")]
     if not lines:
         text = q_said((result.stderr or "") + (result.stdout or ""), keep=5)
         raise UqsError(

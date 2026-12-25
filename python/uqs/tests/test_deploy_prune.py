@@ -240,7 +240,7 @@ def test_prune_asks_with_what_would_go_and_removes_nothing_unless_told_yes(dest,
 def test_prune_removes_only_what_the_operator_confirmed(dest, monkeypatch):
     """The set is decided again after the answer, so a release that was in use
     when asked and has stopped since is not removed: it was never shown (#3179)."""
-    real = prune._listing
+    real = prune.listing
     seen = {"n": 0}
 
     def listing(dep):
@@ -251,7 +251,7 @@ def test_prune_removes_only_what_the_operator_confirmed(dest, monkeypatch):
                 r["in_use"] = r["in_use"] or r["release"] == R5
         return found
 
-    monkeypatch.setattr(prune, "_listing", listing)
+    monkeypatch.setattr(prune, "listing", listing)
     cfg = make_config(artifact="", ssh="uqf-server", dest=str(dest), profile="prune")
     asked: list[list[str]] = []
     code, result = prune.prune(

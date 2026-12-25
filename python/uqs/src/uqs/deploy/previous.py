@@ -43,6 +43,19 @@ def processes(dep: Server, previous: str) -> tuple[str, list[str], list[str], di
         ) from None
 
 
+def replaced(dep: Server, release: str) -> bool:
+    """Whether a report on the server names `release` as one it replaced or was rolled
+    back from: proof that it was `current` once (report.settled)."""
+    out = dep.run(
+        "inspect",
+        f"looking for a report that names release {release}",
+        f"grep -lF -e {q(f'"previous_release": "{release}"')} "
+        f"-e {q(f'"rolled_back_from": "{release}"')} "
+        f"{q(dep.releases)}/*/{REPORT} 2>/dev/null || true",
+    )
+    return bool(out.strip())
+
+
 def locked_state(dep: Server) -> dict[str, str]:
     """What the destination holds NOW, read under the lock.
 

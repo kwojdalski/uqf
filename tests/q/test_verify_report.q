@@ -97,3 +97,14 @@
     .qunit.assertEquals[count r`behaviours;0;"a reaction has no behaviour to exercise"];
     .qunit.assertEquals[(.qt.qetl.verify.report.status[r;`behaviour];first exec reason from r[`checks] where category=`behaviour);
         (`UNVERIFIED;"no producer whose behaviour can be exercised");"so nothing compared is not a PASS"]};
+
+/ The cleanup after a capture or a coverage trial deleted every root name when the worker made no table of its own: an empty
+/ list in a functional delete drops the whole namespace, and with it the "not a throwaway q" refusal.
+.qt.qetl.verify.report.test_a_run_that_makes_no_table_leaves_the_root_namespace_alone:{[t]
+    `positions set 1 2 3;
+    `helper set {[x] x+1};
+    `limit_usd set ([] a:1 2);
+    .qetl.verify.run[`demo_deals;()!();.qt.qetl.verify.report.from;.qt.qetl.verify.report.to;(::);1b];
+    kept:(positions~1 2 3;helper 1;limit_usd~([] a:1 2));
+    @[{![`.;();0b;`positions`helper`limit_usd]};::;{[e] ::}];
+    .qunit.assertEquals[kept;(1b;2;1b);"variables, functions and tables survive"]};

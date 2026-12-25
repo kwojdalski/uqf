@@ -14,6 +14,7 @@ name rather than run unbounded: every step fails there, and says why."""
 
 from __future__ import annotations
 
+import base64
 import json
 import re
 import shlex
@@ -35,12 +36,19 @@ KILL_AFTER = 10
 SLACK = 5
 
 
-#: How the operator finds a step still running on the server: every step's
-#: argv starts with this (#2979).
-STEP_PATTERN = f"timeout -k {KILL_AFTER} "
+#: How the operator finds a step still running on the server: every step's argv
+#: starts with `timeout -k 10 ` (#2979). The bracket keeps the pattern from
+#: matching the login shell ssh runs the check in, which holds these very words.
+STEP_PATTERN = f"timeout -k [{str(KILL_AFTER)[0]}]{str(KILL_AFTER)[1:]} "
 
 #: What a server without `timeout` says when ssh_argv's wrapper runs.
 NO_TIMEOUT = re.compile(r"timeout: (command )?not found|timeout: No such file")
+
+
+#: What to do after a step in doubt when a release is `current` to be looked at.
+SEE_STATUS = (
+    "`uqs deploy status` shows what runs, and what is down is started by hand or by the next push"
+)
 
 
 @dataclass(frozen=True)
@@ -68,18 +76,19 @@ class Doubt:
         return (
             f"{lock} is kept: the {self.stage} step {self.why}, and the server may still be "
             f"running it - it ends it by {_clock(self.ends_by)} at the latest. Check with "
-            f"`ssh {host} pgrep -af {q(STEP_PATTERN)}`; once that lists no step, remove the "
+            # quoted twice: ssh joins its words, and the server's shell splits them again
+            f'`ssh {host} "pgrep -af {q(STEP_PATTERN)}"`; once that lists no step, remove the '
             f"lock with `ssh {host} {rm} {q(lock)}` - or, once its holder's stale_after has "
             "passed, pass --override break-lock --reason REASON to the next push or rollback"
         )
 
-    def not_rolled_back(self) -> str:
-        """The report's rollback field, for a destructive step in doubt."""
+    def not_rolled_back(self, then: str = SEE_STATUS) -> str:
+        """The report's rollback field, for a destructive step in doubt; `then`
+        is what the operator does once it has ended."""
         return (
             f"not rolled back: the {self.stage} step {self.why} and may still be starting or "
             f"stopping processes on the server until {_clock(self.ends_by)}, so a rollback "
-            "would race it - once it has ended, `uqs deploy status` shows what runs, and what "
-            "is down is started by hand or by the next push"
+            f"would race it - once it has ended, {then}"
         )
 
 
@@ -253,6 +262,20 @@ class Remote:
 def q(value: str) -> str:
     """One shell word, whatever `value` holds."""
     return shlex.quote(value)
+
+
+def as_service_user(user: str, inner: str) -> str:
+    """The command a login shell runs to have bash run `inner` as `user`, in that
+    account's login environment, with stdin and a terminal left to `inner`.
+
+    `sudo -i` hands its command to the account's login shell with every character
+    escaped but letters, digits, `_`, `-` and `$`: that shell expands a `$name`, to
+    nothing, and drops a newline. So `inner` crosses it as base64, and the words
+    around it hold no `$`, no newline and nothing the escaping does not cover. A
+    server without `base64` runs nothing, and exits 127."""
+    text = base64.b64encode(inner.encode("utf-8", "surrogateescape")).decode("ascii")
+    run = f'eval "`printf %s {text} | base64 -d || echo exit 127`"'
+    return f"sudo -n -iu {q(user)} bash -c {q(run)}"
 
 
 def script(*lines: str) -> str:

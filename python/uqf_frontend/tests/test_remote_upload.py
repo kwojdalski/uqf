@@ -9,6 +9,7 @@ bootstrap and helper write into a temporary deployment.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import json
@@ -318,11 +319,6 @@ def test_a_service_account_is_reached_through_sudo(served, tmp_path, monkeypatch
     assert words[:5] == ["sudo", "-n", "-iu", "svc-uqf", "bash"]
 
 
-def test_the_bootstrap_is_one_line(served):
-    """`sudo -i` escapes a newline in its command into a line continuation."""
-    assert "\n" not in remote_files.BOOTSTRAP
-
-
 # ------------------------------------------------------------ overwrite
 
 
@@ -536,3 +532,33 @@ def test_an_overwrite_is_audited_as_one(served, tmp_path):
     )
     assert resp.status_code == 200
     assert row["detail"]["mode"] == "overwrite"
+
+
+def test_a_client_that_goes_away_mid_body_is_audited_as_failed_with_the_path(served, tmp_path):
+    runner = Recorder()
+    client = _client(runner, activity_db=tmp_path / "activity.sqlite3")
+    sent = [
+        {"type": "http.request", "body": SECRET, "more_body": True},
+        {"type": "http.disconnect"},
+    ]
+
+    async def receive():
+        return sent.pop(0) if len(sent) > 1 else sent[0]
+
+    async def send(_message):
+        pass
+
+    scope = {
+        "type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "PUT",
+        "scheme": "http", "path": "/services/box/files", "raw_path": b"/services/box/files",
+        "root_path": "", "client": ("127.0.0.1", 1), "server": ("localhost", 80),
+        "query_string": f"path=shared/config/x.csv&push_id={CANNED_PUSH}".encode(),
+        "headers": [(b"host", b"localhost"), (b"authorization", f"Bearer {TOKEN}".encode()),
+                    (b"content-length", b"1000")],
+    }  # fmt: skip
+    asyncio.run(client.app(scope, receive, send))  # raises when nothing handles the disconnect
+    (row,) = client.get("/activity", params={"source": "server"}).json()["events"]
+    assert row["outcome"] == "failed"
+    assert row["detail"]["path"] == "shared/config/x.csv"
+    assert row["detail"]["error"] == "UploadIncomplete"
+    assert runner.calls == []

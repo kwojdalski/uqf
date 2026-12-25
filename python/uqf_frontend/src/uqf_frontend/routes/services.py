@@ -11,6 +11,7 @@ from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, Query, Request
 from fastapi.concurrency import run_in_threadpool
+from starlette.requests import ClientDisconnect
 
 from uqf_frontend import (
     activity,
@@ -278,14 +279,20 @@ def install(app: FastAPI, *, settings: Settings, _tunnel_gate: Callable[[str], N
         declared = request.headers.get("content-length")
         if declared is not None and declared.isdigit() and int(declared) > limit:
             raise remote_files.UploadTooLarge(too_large)
+        audit.note(path=remote_helper.as_recorded(path))
         body = bytearray()
-        async for chunk in request.stream():
-            body += chunk
-            if len(body) > limit:
-                raise remote_files.UploadTooLarge(too_large)
+        try:
+            async for chunk in request.stream():
+                body += chunk
+                if len(body) > limit:
+                    raise remote_files.UploadTooLarge(too_large)
+        except ClientDisconnect:
+            audit.settle("failed")  # certain: no ssh was started
+            raise remote_files.UploadIncomplete(
+                "the client went away before the whole file arrived - nothing was sent"
+            ) from None
         data = bytes(body)
         audit.note(
-            path=remote_helper.as_recorded(path),
             size=len(data),
             sha256=hashlib.sha256(data).hexdigest(),
             mode="overwrite" if overwrite else "create",

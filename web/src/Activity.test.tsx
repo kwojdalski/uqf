@@ -4,11 +4,13 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import App from "./App";
 import type { BrowserEvent } from "./api/activity";
 import { ApiError } from "./api/client";
+import { ActivityView } from "./ActivityView";
 import {
   configureActivity,
   flushActivity,
@@ -420,4 +422,23 @@ it("shows why an export was refused, not only its status (WEB3-11)", async () =>
     delete (URL as { createObjectURL?: unknown }).createObjectURL;
     delete (URL as { revokeObjectURL?: unknown }).revokeObjectURL;
   }
+});
+
+it("drops the validation error when the filters are cleared or replaced", async () => {
+  mockApi();
+  render(<ActivityView />);
+  const table = await screen.findByLabelText("Activity history");
+  const refuse = () => {
+    fireEvent.change(screen.getByLabelText(/From/), {
+      target: { value: "yesterday" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
+    expect(screen.getByText(/ISO timestamp/)).toBeInTheDocument();
+  };
+  refuse();
+  fireEvent.click(within(table).getAllByTitle("Show only this operation")[0]);
+  expect(screen.queryByText(/ISO timestamp/)).toBeNull();
+  refuse();
+  fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+  expect(screen.queryByText(/ISO timestamp/)).toBeNull();
 });

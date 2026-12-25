@@ -839,3 +839,15 @@ def test_settle_logs_only_the_owed_entries_a_torn_append_did_not_log(declared):
         f.write(whole[:-10])
     target_changelog.settle(ROOT, new)
     assert [e["kind"] for e in _log(declared)][1:] == ["first", "second"]
+
+
+def test_a_limit_past_the_number_of_changes_shows_every_one(declared):
+    """`found[len(found) - limit:]` counted from the end once it went negative (hunt 1225)."""
+    for n in range(1, 4):
+        assert uqs("target", "set", "prod", f"connect_timeout={100 + n}").exit_code == 0
+
+    def shown(limit: int) -> list[int]:
+        r = uqs("target", "log", "--json", "--limit", str(limit))
+        return [c["number"] for c in json.loads(r.stdout)["changes"]]
+
+    assert [shown(n) for n in (2, 3, 4, 5, 9)] == [[3, 2]] + [[3, 2, 1]] * 4

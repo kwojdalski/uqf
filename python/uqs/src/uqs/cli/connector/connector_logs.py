@@ -45,14 +45,18 @@ LogsJson = json_opt(
     "--follow; time and level null on a line that names none, its message the whole line"
 )
 
+#: What stands between a line's level, or its time when it has none, and its message. A dash
+#: separates when it is glued to what is before it (`INFO-msg`) or stands alone: `INFO -5
+#: bps` keeps its minus.
+_SEP = r"\]?-?(?:[\s|:]|-+(?=\s|$))*"
 #: A connector's line, as Rust's tracing, Python's logging or loguru write one: a time,
 #: then - after a bracket, a bar or a dash - a level word, then the message. The word is
 #: a level only upper-case (`INFO`) or bracketed (`[info]`): a message that opens with a
 #: capitalized word (`Error connecting`) keeps it (#3247).
 _LINE = re.compile(
     r"\s*\[?(?P<time>\d{4}[.-]\d{2}[.-]\d{2}[DT ]\d{2}:\d{2}:\d{2}(?:[.,]\d+)?"
-    r"(?:Z|[+-]\d{2}:?\d{2})?)\]?[\s|:\-]*"
-    r"(?:(?P<open>\[)?(?P<level>[A-Za-z]+)\b\]?[\s|:\-]*)?(?P<message>.*)"
+    r"(?:Z|[+-]\d{2}:?\d{2})?)\]?"
+    r"(?:[\s|:\-]*(?P<open>\[)?(?P<level>[A-Za-z]+)\b" + _SEP + r")?(?P<message>.*)"
 )
 #: The level words a connector writes, as the five a TorQ line uses.
 _LEVELS = {**stack_logs.LEGACY_LEVEL, "WARN": "WARNING", "CRITICAL": "ERROR", "FATAL": "ERROR"}
@@ -76,7 +80,7 @@ def line_record(text: str) -> dict[str, Any]:
     given = m["level"] or ""
     word = given.upper() if given.isupper() or m["open"] else ""
     level = _LEVELS.get(word, word if word in stack_logs.LEVEL_CHOICES else None)
-    message = m["message"] if level else text[m.end("time") :].lstrip(" ]|:-")
+    message = m["message"] if level else re.sub(rf"^{_SEP}", "", text[m.end("time") :])
     return {"time": timestamp(m["time"]), "level": level, "message": message}
 
 

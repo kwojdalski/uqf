@@ -49,7 +49,7 @@ from uqs.deploy.adopt_survey import DEPLOY_ENV, IMPORT, SETENV, survey_script
 from uqs.deploy.control import Remote, Runner, refuse_unreached, utf8_lines
 from uqs.deploy.lock import record
 from uqs.deploy.lock_scripts import RELEASE
-from uqs.deploy.remote import diagnostic
+from uqs.deploy.remote import as_service_user, diagnostic
 from uqs.paths import UqsError
 
 #: A shell assignment in an environment file: `NAME=...` or `export NAME=...`.
@@ -121,7 +121,7 @@ class Survey:
 def _shell(r: Remote, inner: str) -> str:
     """`inner` as the target's account runs a step: its login shell."""
     if r.remote_user:
-        return f"sudo -n -iu {shlex.quote(r.remote_user)} bash -c {shlex.quote(inner)}"
+        return as_service_user(r.remote_user, inner)
     return f"bash -lc {shlex.quote(inner)}"
 
 

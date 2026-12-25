@@ -4,10 +4,12 @@ the local one."""
 
 from __future__ import annotations
 
+import re
 import textwrap
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -800,3 +802,13 @@ def test_a_re_point_during_the_open_is_caught_on_the_next_request(declared, targ
     assert _query(c, "prod-a").status_code == 200
     assert _query(c, "prod-a").status_code == 200
     assert len(targets.opened) == 2 and targets.opened[0].closed
+
+
+def test_the_browsers_fallback_probe_cadence_is_the_servers():
+    """What the header waits after a refusal before any answer named a cadence."""
+    text = (
+        Path(__file__).resolve().parents[3] / "web" / "src" / "WorkspaceSelector.tsx"
+    ).read_text()
+    match = re.search(r"export const PROBE_SECONDS = (\d+);", text)
+    assert match, "WorkspaceSelector.tsx no longer declares PROBE_SECONDS"
+    assert int(match.group(1)) == ops.POLL_SECONDS["workspace"]

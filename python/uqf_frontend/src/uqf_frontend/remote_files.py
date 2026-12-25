@@ -19,9 +19,9 @@ base64 of its JSON - a fixed alphabet - on ssh's stdin past the helper's
 source (an upload's in the one argument the helper takes), and the only
 other values in the remote command are the registry's dest and remote_user,
 each quoted with shlex.quote, through the same `sudo -n -iu USER bash -c`
-(or `bash -c`) wrapper `uqs --target` uses. ssh runs with BatchMode and
-ConnectTimeout, so a missing key or unknown host key fails
-instead of prompting (control.ssh_argv).
+(deploy.remote.as_service_user) or `bash -c` wrapper `uqs --target` uses.
+ssh runs with BatchMode and ConnectTimeout, so a missing key or unknown host
+key fails instead of prompting (control.ssh_argv).
 
 BOUNDS. A path is checked by the helper's own split_path before ssh is
 opened, and again on the server. The listing is capped (remote_helper's
@@ -96,8 +96,7 @@ UPLOAD_TIMEOUT = 120
 HISTORY_TIMEOUT = 120
 #: The fixed program an upload runs with `python -I -c`: read one decimal
 #: line N, then N bytes of the helper's source, run it, and hand it the rest
-#: of stdin - the file. One line, because `sudo -i` turns a newline in the
-#: command into a line continuation.
+#: of stdin - the file.
 BOOTSTRAP = (
     "import sys;i=sys.stdin.buffer;n=int(i.readline());"
     "g={'__name__':'uqf_remote_helper'};"
@@ -188,7 +187,8 @@ class UploadTooLarge(FrontendError):
 
 
 class UploadIncomplete(FrontendError):
-    """The bytes did not arrive whole; the helper published nothing."""
+    """The bytes did not arrive whole - at the helper, or from a client that
+    went away; nothing was published."""
 
     status_code = 502
 
@@ -334,6 +334,8 @@ def remote_command(
     dest and remote_user come from the registry; each is quoted. With
     `payload`, the interpreter runs BOOTSTRAP, so stdin can carry a file
     after the helper's source."""
+    from uqs.deploy.remote import as_service_user
+
     root = dest.rstrip("/") or "/"
     current = shlex.quote(f"{root.rstrip('/')}/current")
     program = f"-c {shlex.quote(BOOTSTRAP)}" if payload else "-"
@@ -346,7 +348,7 @@ def remote_command(
         f"exec {python} -I {program} {shlex.quote(encoded)}"
     )
     if remote_user:
-        return f"sudo -n -iu {shlex.quote(remote_user)} bash -c {shlex.quote(inner)}"
+        return as_service_user(remote_user, inner)
     return f"bash -c {shlex.quote(inner)}"
 
 

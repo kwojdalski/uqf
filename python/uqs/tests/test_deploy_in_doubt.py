@@ -64,7 +64,7 @@ def _push(tmp_path, remote) -> tuple[int | None, dict, BaseException | None]:
 
 def _says_how_to_free_the_lock(said: str, stage: str, why: str) -> None:
     assert f"/opt/uqf/deploy.lock is kept: the {stage} step {why}" in said
-    assert "ssh uqf-server pgrep -af 'timeout -k 10 '" in said, "how to see it end"
+    assert "ssh uqf-server \"pgrep -af 'timeout -k [1]0 '\"" in said, "how to see it end"
     assert "ssh uqf-server rm -r /opt/uqf/deploy.lock" in said, "how to remove the lock"
     assert "--override break-lock" in said
 

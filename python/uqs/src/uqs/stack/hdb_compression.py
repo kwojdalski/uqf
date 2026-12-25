@@ -107,7 +107,7 @@ def report(
 def parse(r: subprocess.CompletedProcess, where: str) -> dict[str, Any]:
     """The report the script printed, or its refusal (`error|<why>`) as an
     error; `where` says which machine, for a remote run."""
-    lines = r.stdout.splitlines()
+    lines = r.stdout.split("\n")
     errors = [ln[len(ERROR) :] for ln in lines if ln.startswith(ERROR)]
     if errors:
         raise UqsError(f"the compression report{where} refused: {errors[0]}")

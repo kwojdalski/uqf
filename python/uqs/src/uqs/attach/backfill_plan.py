@@ -95,7 +95,7 @@ def evaluate(
         )
     except subprocess.TimeoutExpired as exc:
         raise UqsError(f"the plan could not be evaluated: q ran past {exc.timeout:g}s") from None
-    lines = [line for line in result.stdout.splitlines() if line.startswith("{")]
+    lines = [line for line in result.stdout.split("\n") if line.startswith("{")]
     if not lines:
         raise UqsError(
             f"the plan could not be evaluated:\n{(result.stdout + result.stderr).strip()[-1500:]}"

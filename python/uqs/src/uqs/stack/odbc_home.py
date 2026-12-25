@@ -271,6 +271,8 @@ def install(home: Path, archive: Path, managed_qhome: Path, dry_run: bool = Fals
     the home's approved list, or its manifest disagrees with that list, with
     this machine's platform, or with its own files.
     """
+    # env.sh and the overlay's links name both, and are read from any directory
+    home, managed_qhome = home.absolute(), managed_qhome.absolute()
     if not dry_run:
         _settle(home)
     if not archive.is_file():
