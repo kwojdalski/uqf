@@ -41,7 +41,7 @@
 / them - the HDB writer below sorts and applies attributes there. A manager
 / without one needs nothing at the end, which is every in-memory one.
 / `stream` is a dictionary of functions that write one date a sym at a time and swap it in once (io_hdb_stream.q): the HDB writer's, for a rebuild.
-.qetl.io.optional:`write_keyed`finish`flush`recover`on_ready`eod_waiting`days_of`partition_column`holds`stream
+.qetl.io.optional:`write_keyed`finish`flush`recover`on_ready`eod_waiting`days_of`partition_column`holds`stream`held
 
 / `write_keyed` takes (target;batch;opts) and honours opts`on_conflict - what to
 / do when an incoming row's row_key is already in the target. See CONFLICTS.
@@ -70,6 +70,11 @@
 / is it still there (a remote receiver asks, #2845). The HDB manager carries all
 / three, and its `partition_column` (the column it partitions by when a batch has no `time`); a manager without them is taken as having nothing waiting, calendar days,
 / and rows always held.
+/ .
+/ `held` takes (target;batch;opts) and returns the rows the target holds in the window opts name (time_column, range_from, range_to,
+/ and partition_column and partition for a worker that shares the dataset), in the batch's columns: what a reaction is handed after a write
+/ that kept rows the batch did not carry (`ignore, `fill) or left the window holding more than the batch (`append). The memory and HDB
+/ managers carry it; one without it hands over the batch as the write folded it, as before.
 / .
 / Any other key is refused: a misspelt `flush` used to be dropped, and the
 / worker then ran with no flush and said nothing.
@@ -377,6 +382,34 @@
     if[`append=strategy; :batch];
     batch where $[`ignore=strategy; .qetl.io.first_seen; .qetl.io.last_seen] .qetl.io.fold_key[mgr;batch;row_key]}
 
+/ The rows a reaction is handed after a write: what the target holds for the window where the write kept rows of its own or
+/ added to them (`ignore, `fill, `append) and the manager can read it back (`held), else the batch as the write folded it (kept).
+/ `replace and `upsert leave the window as the fold, so they read nothing.
+/ @param mgr the io manager the batch was written through
+/ @param target the table written
+/ @param strategy one of `strategies`
+/ @param batch the rows
+/ @param opts the write's opts: row_key, and for held time_column, range_from and range_to
+/ @return the rows to hand to reactions
+/ @eg .qetl.io.handed[.qetl.io.memory;`ioh_eg;`upsert;([] id:1 1 2; v:1 2 3);enlist[`row_key]!enlist `id]  ->  ([] id:1 2; v:2 3)
+.qetl.io.handed:{[mgr;target;strategy;batch;opts]
+    $[(strategy in `ignore`fill`append) and `held in key mgr; (mgr`held)[target;batch;opts]; .qetl.io.kept[mgr;strategy;batch;opts`row_key]]}
+
+/ Private: the rows of a table inside a window, as the write's opts name it - a worker that shares the dataset with others owns its
+/ partition's rows only (as without_superseded).
+/ @private
+.qetl.io.in_window:{[t;opts]
+    w:((>=;opts`time_column;opts`range_from);(<;opts`time_column;opts`range_to));
+    if[(`partition_column in key opts) and not null opts`partition_column; w,:enlist (=;opts`partition_column;enlist opts`partition)];
+    .qetl.query.local[`storage;{[t;w] ?[t;w;0b;()]};(t;w)]}
+
+/ Private: the memory manager's held - its table's rows in the window, in the batch's columns.
+/ @private
+.qetl.io.held_memory:{[target;batch;opts]
+    if[not target in tables `.; :0#batch];
+    t:value target;
+    (cols[batch] inter cols t)#.qetl.io.in_window[t;opts]}
+
 / Private: how many rows of `batch` a keyed write put in the target - what
 / write_keyed returns, recorded as rows_published (#2870). Not count batch: a
 / key the batch repeats folds to one row, and under `ignore a key the target
@@ -426,7 +459,7 @@
 / type error in q, and the two forms look identical at a glance. Same trap
 / the shipped sources hit with row_key, and it fails loudly rather than
 / building a dictionary of the wrong shape.
-.qetl.io.memory:`write`write_keyed!(.qetl.io.write_memory;.qetl.io.write_memory_keyed)
+.qetl.io.memory:`write`write_keyed`held!(.qetl.io.write_memory;.qetl.io.write_memory_keyed;.qetl.io.held_memory)
 
 / Private: count the rows and write nothing.
 / @private

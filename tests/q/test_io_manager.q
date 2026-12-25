@@ -711,6 +711,22 @@
     p:.qt.qetl.io.part[root;2026.01.02;`iodeals];
     .qunit.assertEquals[(count p;asc p`notional);(2;9e6 9e6);"two deals on the 2nd, each restated, none doubled"]};
 
+/ what a reaction is handed after a write that kept rows of its own: the rows the target holds for the window, not the batch
+.qt.qetl.io.handed_after:{[m;target;b;s] o:.qt.qetl.io.hdb_opts s; .qetl.io.write_keyed[m;target;b;o]; .qetl.io.handed[m;target;s;b;o]}
+
+.qt.qetl.io.test_a_reaction_is_handed_what_the_target_holds_after_ignore_and_append:{[t]
+    d:.qt.qetl.io.deals[];
+    later:update notional:7e6 from d;
+    ms:(.qetl.io.hdb[.qt.qetl.io.hdb_dir[];`deal_time];.qetl.io.memory);
+    ts:`iohand_hdb`iohand_mem;
+    {[m;target;d;later]
+        .qt.qetl.io.handed_after[m;target;d;`upsert];
+        ig:.qt.qetl.io.handed_after[m;target;later;`ignore];
+        .qunit.assertEquals[(count ig;asc ig`notional);(3;exec asc notional from d);"ignore hands over the rows the dataset kept, not the batch's"];
+        ap:.qt.qetl.io.handed_after[m;target;later;`append];
+        .qunit.assertEquals[count ap;6;"append hands over the whole window the dataset holds"]}[;;d;later]'[ms;ts];
+    .qunit.assertEquals[.qetl.io.handed[.qetl.io.memory;`iohand_none;`upsert;([] id:1 1 2; v:1 2 3);enlist[`row_key]!enlist `id];([] id:1 2; v:2 3);"upsert is the fold, read from nowhere"]};
+
 / a batch with no time column is partitioned by the manager's partition_column, and the fold follows; so does a remote manager
 .qt.qetl.io.test_a_key_repeated_across_midnight_in_the_partition_column_is_kept_once_per_date:{[t]
     m:.qetl.io.hdb[.qt.qetl.io.hdb_dir[];`deal_time];
