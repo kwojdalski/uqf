@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import Any
 
 from uqs import state
-from uqs.attach import config
+from uqs.attach import config, journal_owner
 from uqs.attach.config import AttachmentError
 from uqs.liveness import local_pid_space
 from uqs.stack.backfill_status import OWNER_SUBDIR, active
@@ -52,9 +52,12 @@ def claim(
     root: Path | None = None,
     *,
     stop_file: Path | None = None,
+    journal: tuple[Path, datetime] | None = None,
 ) -> Path:
     """Record that process `pid` is running `worker` into `destination`; `stop_file` is what
-    asks it to stop between two batches, where a signal would land inside one."""
+    asks it to stop between two batches, where a signal would land inside one. `journal`, for
+    a receiver or an import: the state directory whose batch journal it works on, and when it
+    ends at the latest. Refused, recording nothing, while another works on it (journal_owner)."""
     path = owner_file(attachment, worker, root)
     record = {
         "pid": pid,
@@ -66,6 +69,8 @@ def claim(
         "started": datetime.now(UTC).isoformat(),
         **({"stop_file": str(stop_file)} if stop_file else {}),
     }
+    if journal is not None:
+        journal_owner.claim(journal[0], record, journal[1])
     state.write_atomic(path, json.dumps(record, sort_keys=True) + "\n")
     return path
 

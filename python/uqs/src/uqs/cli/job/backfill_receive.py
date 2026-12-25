@@ -305,7 +305,7 @@ def receiver_stop(
     An extractor then fails its next window without covering it. One still
     running after SIGTERM and its grace keeps its ownership, is named, and the
     exit is 1 - unless `--kill` SIGKILLs it."""
-    runs = backfill_receiver.stop_receivers(attach, dry_run=dry_run, kill=kill)
+    runs = backfill_receiver.stop_receivers(attach, dry_run=dry_run, kill=kill, paths=_paths())
     if not runs:
         try:  # none running is an empty result - but a name that is no attachment is refused
             config.load(attach)
