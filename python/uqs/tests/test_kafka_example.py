@@ -14,14 +14,19 @@ import io
 import json
 import os
 import socket
+import subprocess
+import sys
+import time
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from uqs.external.kafka_example import batch, broker, diagnose, verify
 from uqs.external.kafka_example.report import Fail, Report, wait_until
 from uqs.paths import UqsError
+from uqs.process_stop import pid_running
 
 #: Text read off a real Apache Kafka 4.3.1 broker by librdkafka 2.16.0 (see
 #: tests/q/test_kafka_diagnostics.q, which holds the same strings).
@@ -256,7 +261,6 @@ def test_waiting_for_a_child_that_exited_sees_it_gone_not_a_zombie() -> None:
     """A process this one started stays a zombie - and answers kill(pid, 0) - until it is
     reaped, so a wait that only signalled would sit out its whole deadline."""
     import signal
-    import subprocess
     import time
 
     from uqs.external.kafka_example.lifecycle_wait import wait_gone
@@ -344,3 +348,99 @@ def test_a_real_broker_delivers_the_batch_to_two_independent_groups(tmp_path: Pa
     finally:
         broker.stop(b)
     assert not b.directory.exists()
+
+
+# ------------------------------------------------------------ starting and stopping it
+
+
+@pytest.fixture
+def kafka_home(tmp_path: Path, monkeypatch) -> Path:
+    """A distribution whose two scripts are stubs: nothing here needs Java."""
+    home = tmp_path / "home" / "bin"
+    home.mkdir(parents=True)
+    (home / "kafka-storage.sh").write_text('#!/bin/sh\n[ "$1" = random-uuid ] && echo uuid\n:\n')
+    (home / "kafka-server-start.sh").write_text(
+        "#!/bin/sh\ntrap '' TERM\necho ready\nexec sleep 60\n"
+    )
+    for script in home.iterdir():
+        script.chmod(0o755)
+    monkeypatch.setattr(broker, "fetch_distribution", lambda cache: home.parent)
+    monkeypatch.setattr(broker.shutil, "which", lambda name: "/usr/bin/java")
+    monkeypatch.setattr("uqs.external.lifecycle.STOP_GRACE_SECONDS", 0.5)
+    (tmp_path / "base").mkdir()
+    return home
+
+
+def test_a_ctrl_c_while_starting_leaves_no_broker_and_no_directory(kafka_home, monkeypatch) -> None:
+    """Hunt 1225: the detached broker ran on, its directory never named."""
+    base = kafka_home.parents[1] / "base"
+    started: list[int] = []
+
+    def ctrl_c(_seconds: float) -> None:
+        [pid_file] = base.glob("*/broker.pid")
+        started.append(int(pid_file.read_text().split("\n")[0]))
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(broker, "time", SimpleNamespace(monotonic=time.monotonic, sleep=ctrl_c))
+    with pytest.raises(KeyboardInterrupt):
+        broker.start(cache=base, base=base)
+    assert started and not pid_running(started[0]) and not list(base.iterdir())
+
+
+def test_a_ctrl_c_while_creating_topics_stops_the_broker(tmp_path, monkeypatch) -> None:
+    from uqs.external.kafka_example import __main__ as command
+
+    b = broker.Broker(tmp_path, 1, "127.0.0.1", False)
+    stopped: list[broker.Broker] = []
+
+    def ctrl_c(_broker) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(command.kafka_extra, "require", lambda what: None)
+    monkeypatch.setattr(command.bk, "start", lambda **kw: b)
+    monkeypatch.setattr(command.bk, "stop", stopped.append)
+    monkeypatch.setattr(command.kclient, "create_topics", ctrl_c)
+    with pytest.raises(KeyboardInterrupt):
+        command.main(["broker", "start"])
+    assert stopped == [b]
+
+
+def test_a_broker_that_outlives_sigterm_is_killed_and_its_directory_removed(kafka_home) -> None:
+    """The SIGKILL `stop` promises was never reached: the SIGTERM's grace raised first."""
+    directory = kafka_home.parents[1] / "base" / "b"
+    directory.mkdir()
+    (directory / broker.MARKER).write_text("x")
+    b = broker.Broker(directory, 1, "127.0.0.1", False)
+    pid = b.process().start([str(kafka_home / "kafka-server-start.sh")], cwd=directory)
+    deadline = time.monotonic() + 10
+    while "ready" not in (directory / "broker.log").read_text():
+        assert time.monotonic() < deadline, "the stub never ignored SIGTERM"
+        time.sleep(0.02)
+    broker.stop(b)
+    assert not pid_running(pid) and not directory.exists()
+
+
+def test_a_java_too_old_is_a_refusal_naming_why(kafka_home) -> None:
+    (kafka_home / "kafka-storage.sh").write_text(
+        "#!/bin/sh\necho UnsupportedClassVersionError >&2; exit 1\n"
+    )
+    base = kafka_home.parents[1] / "base"
+    with pytest.raises(UqsError, match="random-uuid failed: UnsupportedClassVersionError"):
+        broker.start(cache=base, base=base)
+    assert not list(base.iterdir()), "nobody was told the directory"
+
+
+@pytest.mark.parametrize("sig", ["SIGTERM", "SIGHUP"])
+def test_a_command_ended_by_a_signal_unwinds_as_a_ctrl_c_does(sig) -> None:
+    """Either killed `broker start` on the spot, its detached broker left running."""
+    script = (
+        "import signal\n"
+        "from uqs.external.kafka_example import __main__ as command\n"
+        "def stop(a):\n"
+        f"    try: signal.raise_signal(signal.{sig})\n"
+        "    finally: print('unwound', flush=True)\n"
+        "command._broker_stop = stop\n"
+        "command.main(['broker', 'stop', '--dir', 'x'])\n"
+    )
+    done = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True)
+    assert done.stdout == "unwound\n" and "KeyboardInterrupt" in done.stderr

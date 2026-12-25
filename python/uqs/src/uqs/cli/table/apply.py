@@ -18,6 +18,7 @@ from typing import Annotated
 
 import typer
 from rich.markup import escape
+from rich.text import Text
 
 from uqs import remedy, state
 from uqs.cli.common import completion, safety
@@ -228,8 +229,10 @@ def _fill(paths) -> bool:
 def _report(done: live_schema.Result) -> None:
     console.print(f"{done.plan.table}: added in the running stack")
     for o in done.outcomes:
-        console.print(f"  {o.get('who')} (handle {o.get('handle')}): {o.get('outcome')}")
+        console.print(
+            f"  {o.get('who')} (handle {o.get('handle')}): {o.get('outcome')}", markup=False
+        )
     for r in done.readers:
-        console.print(f"  {r['process']}: {r['outcome']}")
+        console.print(f"  {r['process']}: {r['outcome']}", markup=False)
     for line in done.next_steps:
-        console.print(f"[dim]next:[/] {line}")
+        console.print("[dim]next:[/]", Text(line))

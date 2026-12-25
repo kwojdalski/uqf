@@ -76,7 +76,7 @@ def sort_findings(
         except subprocess.TimeoutExpired:
             # A refusal naming the check, not a traceback (#3398).
             raise UqsError(f"{SORT_SCRIPT} did not finish within 3600s") from None
-    lines = r.stdout.splitlines()
+    lines = r.stdout.split("\n")
     if DONE not in lines:
         said = (r.stderr or r.stdout).strip().splitlines()[-3:]
         raise UqsError(f"the HDB sort-order check did not finish: {' '.join(said)}")

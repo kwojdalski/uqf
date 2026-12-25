@@ -63,7 +63,7 @@ class PreviewFailed(UqsError):
 def trace_lines(output: str) -> list[tuple[str, str, str]]:
     """(level, id, message) for every .qetl.log line in the child's output."""
     out: list[tuple[str, str, str]] = []
-    for line in output.splitlines():
+    for line in output.split("\n"):
         if m := _LOG_LINE.match(line):
             out.append((m.group(1), m.group(2), m.group(3)))
     return out
@@ -170,7 +170,7 @@ def preview(
                 trace_lines(partial) if trace else [],
             ) from None
     traced = trace_lines(result.stdout) if trace else []
-    found = [line[len(_MARK) :] for line in result.stdout.splitlines() if line.startswith(_MARK)]
+    found = [line[len(_MARK) :] for line in result.stdout.split("\n") if line.startswith(_MARK)]
     if result.returncode != 0 or not found:
         raise PreviewFailed(
             f"the preview did not run:\n{(result.stdout + result.stderr).strip()[-1500:]}", traced

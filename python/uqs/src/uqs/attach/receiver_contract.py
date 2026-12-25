@@ -227,7 +227,7 @@ def export(paths: UqsPaths, worker: str) -> Contract:
         )  # fmt: skip
     except subprocess.TimeoutExpired as exc:
         raise UqsError(f"cannot derive {worker}'s contract: q ran past {exc.timeout:g}s") from None
-    lines = done.stdout.strip().splitlines()
+    lines = [ln for ln in done.stdout.split("\n") if ln.strip()]
     if done.returncode != 0 or not lines:
         said = (done.stderr.strip() or done.stdout.strip()).splitlines()
         why = said[-1] if said else "q said nothing"

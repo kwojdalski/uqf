@@ -15,8 +15,10 @@ import sys
 from pathlib import Path
 
 import pytest
+from typer.testing import CliRunner
 
 from uqs import state
+from uqs.cli import app
 from uqs.deploy import (
     control,
     history,
@@ -383,3 +385,11 @@ def test_two_servers_behind_one_host_on_different_ports_are_two(root):
     assert found is not None and found["dest"] == "/srv/b"
     other = history.latest(root, "localhost")  # port 22: neither
     assert other is None
+
+
+def test_a_history_limit_past_the_deployments_shows_every_one(root):
+    """It showed the newest limit-N of N, silently (hunt 1225)."""
+    for n in range(3):
+        history.record_adopted(root, f"t{n}", "deploy@prod", "/srv/uqf", None, RID)
+    r = CliRunner().invoke(app, ["deploy", "history", "--json", "--limit", "4"])
+    assert [d["target"] for d in json.loads(r.stdout)["deployments"]] == ["t2", "t1", "t0"]
