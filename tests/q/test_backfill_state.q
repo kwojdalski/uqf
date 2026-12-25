@@ -133,6 +133,22 @@
     system "command rm -rf ",d;
     .qunit.assertEquals[last out;"2026.10.25D00:30:00.000000000";"the first occurrence of the hour"]};
 
+/ Australia/Lord_Howe goes back HALF an hour (02:00 +11 to 01:30 +10:30): 01:40 is 14:40Z or 15:10Z. The later reading
+/ made a process started at 14:40Z "newer" than its own lock written at 14:45Z, so the lock read stale while it lived.
+.qt.qetl.job.bounded.state.test_a_half_hour_fall_back_reads_as_the_earlier_instant:{[t]
+    d:first system "mktemp -d";
+    (hsym `$d,"/ps") 0: ("#!/bin/sh";"echo \"Sun Apr  5 01:40:00 2026\"");
+    system "chmod +x ",d,"/ps";
+    (hsym `$d,"/t.q") 0: ("\\l src/etl/core/backfill_state.q";"-1 string .qetl.job.bounded.state.pid_started 1;";
+        "-1 string .qetl.job.bounded.state.held_by_newcomer `pid`started!(1;\"2026-04-04T14:45:00.000000000\");";"exit 0");
+    out:system "TZ=Australia/Lord_Howe PATH=",d,":$PATH ",(first .z.X)," ",d,"/t.q </dev/null 2>&1";
+    / a recycled pid, started well after the lock was written, is still found stale
+    (hsym `$d,"/ps") 0: ("#!/bin/sh";"echo \"Sun Apr  5 02:30:00 2026\"");
+    later:system "TZ=Australia/Lord_Howe PATH=",d,":$PATH ",(first .z.X)," ",d,"/t.q </dev/null 2>&1";
+    system "command rm -rf ",d;
+    .qunit.assertEquals[out;("2026.04.04D14:40:00.000000000";enlist "0");"the first occurrence, so the live holder is not a newcomer"];
+    .qunit.assertEquals[last later;enlist "1";"a process begun after the lock was written is"]};
+
 .qt.qetl.job.bounded.state.test_a_lock_from_another_host_is_never_broken:{[t]
     / A dead pid, but not ours to judge: pids are meaningless across hosts.
     .qt.qetl.job.bounded.state.plant_lock[`lock_otherhost;.qt.qetl.job.bounded.state.dead_pid;"some-other-host"];

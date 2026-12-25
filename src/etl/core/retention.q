@@ -24,7 +24,11 @@
 /      supersedes the claim (opts`supersede). The check is over the whole
 /      plan BEFORE the first removal, so a refusal removes nothing - and
 /      again per HDB item as it is reached, since a claim recorded while the
-/      run is going counts as much as one the plan saw (#2440).
+/      run is going counts as much as one the plan saw (#2440). Supersede
+/      withdraws the DECLARED DATASET's claims only: claims under the table's own
+/      name (another dataset declared) are never withdrawn - the ledger does not
+/      say which root they belong to - so with supersede the item is removed, they
+/      stay, and a warning names them; without it the run is refused.
 /   3. SUPERSEDE FIRST, REMOVE SECOND, per item. An interruption between the
 /      two leaves data that nothing claims - an under-claim, which only costs
 /      a redundant refill. The other order would leave a claim over nothing,
@@ -96,7 +100,10 @@
 / @param decl a dict. Always `kind` (one of kinds) and `horizon` (a timespan
 /   greater than zero - required, there is no default). By kind: hdb_partitions
 /   takes `root` (the HDB, a file symbol), `table` and `dataset` (the name its
-/   coverage is recorded under); ledger_rows takes `table` (etl_coverage,
+/   coverage is recorded under; claims under the table's own name count too), and
+/   optionally `no_coverage` (1b: the table has none, so a dataset no worker, plant
+/   table or claim names is not a misspelling - otherwise an applied run refuses
+/   one, and define only warns); ledger_rows takes `table` (etl_coverage,
 /   etl_runs or etl_reactions); uptime_sessions takes nothing more
 / @return the name
 / @throws error naming what is missing, unknown, or a second, different declaration under the name
@@ -108,7 +115,7 @@
     if[name in key .qetl.retention.decls;
         if[decl~first .qetl.retention.decls name; :name];
         '"retention: ",string[name]," is already declared with a different declaration - a name is declared once"];
-    .qetl.declared.refuse_unknown["retention: ",string name;"a retention";decl;`kind`horizon`root`table`dataset];
+    .qetl.declared.refuse_unknown["retention: ",string name;"a retention";decl;`kind`horizon`root`table`dataset`no_coverage];
     if[not (`kind in key decl) and `horizon in key decl;
         '"retention: ",string[name]," must name its `kind and its `horizon - there is no default horizon"];
     if[not decl[`kind] in .qetl.retention.kinds;
@@ -129,8 +136,29 @@
     if[decl[`kind]=`hdb_partitions;
         if[not $[-11h=type decl`root; ":"=first string decl`root; 0b];
             '"retention: ",string[name],": root must be a file symbol, e.g. `:/data/hdb"]];
+    / only a warning: a retention may be declared before its worker loads, or for a table that has no coverage by design
+    if[(decl[`kind]=`hdb_partitions) and not .qetl.retention.covered_name decl;
+        .[{.qetl.log.ch.warn[x;y;z]};(`storage;"retention: no worker, plant table or coverage claim is called the dataset - is its name right? An applied run refuses it unless `no_coverage is set";
+            `name`dataset!(name;decl`dataset));::]];
     `.qetl.retention.decls set .qetl.retention.decls,enlist[name]!enlist enlist decl;
     name}
+
+/ Private: whether a declaration's dataset can be told from a misspelling of one: it is the table's own name, the
+/ declaration says it has no coverage (`no_coverage), or known_dataset.
+/ @private
+.qetl.retention.covered_name:{[decl]
+    $[decl[`dataset]=decl`table; 1b; 1b~$[`no_coverage in key decl; decl`no_coverage; 0b]; 1b; .qetl.retention.known_dataset decl`dataset]}
+
+/ Private: whether a dataset can be told from a misspelling of one: a loaded bounded worker fills it, a plant table
+/ is named so, or the persisted ledger holds a claim under it. A misspelt one plans no claims, and an applied
+/ run would remove partitions the real dataset still claims.
+/ @private
+.qetl.retention.known_dataset:{[ds]
+    if[not -11h=type ds; :0b];
+    if[ds in .qetl.reaction.fillable[]; :1b];
+    if[ds in .qetl.plant.names[]; :1b];
+    .qetl.coverage.init_ledger[];
+    ds in exec dataset from $[()~key hsym `$.qetl.coverage.ledger_path[]; .qetl.coverage.ledger[]; .qetl.coverage.read_disk[]]}
 
 / The declared retentions' names.
 / @return a symbol list
@@ -218,7 +246,24 @@
         f:.qetl.retention.day_start[root;d];
         t:.qetl.retention.day_start[root;d+1];
         .qetl.retention.candidate[name;`hdb_partitions;tbl;`$string d;f;t;.qetl.retention.part_rows[root;d;tbl];
-            count .qetl.retention.claims_over[decl`dataset;f;t]]}[name;decl;root;tbl] each dts}
+            sum count each .qetl.retention.claims_over[;f;t] each .qetl.retention.names_of decl]}[name;decl;root;tbl] each dts}
+
+/ Private: say that claims under the table's own name were left standing over removed days.
+/ @private
+.qetl.retention.warn_kept_claims:{[name;decl;o]
+    .[{.qetl.log.ch.warn[x;y;z]};(`storage;"retention: removed days of the table that etl_coverage still claims under the table's own name - if those claims describe this very root, withdraw them, or a backfill will not refill these days";
+        `name`table`days`claims!(name;decl`table;o`item;sum {[t;r] count .qetl.retention.claims_over[t;r`range_from;r`range_to]}[decl`table] each o));::];}
+
+/ Private: the plan items that coverage claims under the table's own name where the declared dataset is another.
+/ @private
+.qetl.retention.other_claims:{[decl;p]
+    if[(decl[`kind]<>`hdb_partitions) or decl[`table]=decl`dataset; :()];
+    p where {[t;r] 0<count .qetl.retention.claims_over[t;r`range_from;r`range_to]}[decl`table] each p}
+
+/ Private: the names coverage may hold a declaration's data under: its dataset, and the table's own name - a wrong
+/ but real dataset must not hide the table's claims.
+/ @private
+.qetl.retention.names_of:{[decl] distinct decl[`dataset],decl`table}
 
 / Private: the ledger rows older than the cutoff, as one plan row.
 / @private
@@ -269,7 +314,9 @@
 / @param as_of the instant the horizon is measured back from
 / @param opts a dict, any keys optional: `apply (remove, rather than report)
 /   and `supersede (withdraw the coverage claims over what is removed, rather
-/   than refuse). Both default to false
+/   than refuse; claims under the table's own name, when the declared dataset is
+/   another, are NOT withdrawn - the item is removed, they stay, and a warning
+/   names them). Both default to false
 / @return the plan - the same table whether it was applied or not
 / @throws error, before removing anything, when an applied run would remove
 /   data coverage still claims and opts`supersede is not set
@@ -278,6 +325,18 @@
     p:.qetl.retention.plan[name;as_of];
     if[not .qetl.retention.flag[opts;`apply]; :p];
     decl:.qetl.retention.decl_of[name];
+    / an applied run that cannot tell its dataset from a misspelling removes nothing (the declaration may predate the worker or the ledger)
+    if[(decl[`kind]=`hdb_partitions) and not .qetl.retention.covered_name decl;
+        '"retention: ",string[name],": dataset ",string[decl`dataset]," is no dataset this process knows - refusing to remove partitions its claims cannot be checked for; set `no_coverage in the declaration if the table has none"];
+    / claims under the table's OWN name, when the declared dataset is another, are never withdrawn: the ledger does not say
+    / which root they belong to, and another root's table of that name must not lose them. Refused without supersede;
+    / with it the item goes, those claims stay, and the warning says so (supersede withdraws the dataset's claims only)
+    if[count o:.qetl.retention.other_claims[decl;p];
+        if[not .qetl.retention.flag[opts;`supersede];
+            '"retention: ",string[name]," would remove ",string[count o]," item(s) of ",string[decl`table],
+             " that etl_coverage claims under the table's own name ",string[decl`table],", not the declared dataset ",
+             string[decl`dataset]," - pass `supersede to remove them anyway, leaving those claims as they are"];
+        .qetl.retention.warn_kept_claims[name;decl;o]];
     if[(not .qetl.retention.flag[opts;`supersede]) and any p[`claims]>0;
         '"retention: ",string[name]," would remove ",string[sum 0<p`claims],
          " item(s) of ",string[decl`table]," that etl_coverage still claims for ",
@@ -381,6 +440,10 @@
 .qetl.retention.apply_hdb:{[id;decl;p;sup]
     {[id;decl;sup;r]
         cl:.qetl.retention.claims_over[decl`dataset;r`range_from;r`range_to];
+        / a claim under the table's own name that appeared since the plan was read: never withdrawn here (run says why)
+        if[(not sup) and count .qetl.retention.other_claims[decl;enlist r];
+            '"retention: ",string[r`name]," stopped before removing ",string[r`item]," of ",string[decl`table],
+             ": etl_coverage has claimed it under the table's own name since the plan was read"];
         if[(0<count cl) and not sup;
             '"retention: ",string[r`name]," stopped before removing ",string[r`item]," of ",string[decl`table],
              ": etl_coverage has claimed it for ",string[decl`dataset]," since the plan was read -",

@@ -41,6 +41,11 @@ def show_plan(doc: dict[str, Any]) -> None:
     )
     for s in doc["partitions"]:
         held = f", {s['held']} held by the policy" if s.get("held") else ""
+        held += (
+            f", {s['changed']} replaced by a writer meanwhile (run again)"
+            if s.get("changed")
+            else ""
+        )
         note = (
             "the table is not in this partition"
             if s["absent"]

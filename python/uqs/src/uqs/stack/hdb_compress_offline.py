@@ -45,6 +45,7 @@ SCRIPT = Path("hdb") / "compress_offline_main.q"
 #: The algorithms q's `set` writes, by number; `none` (decompressing) is the managed path's.
 ALGO_NUMBERS = {"qipc": 1, "gzip": 2, "snappy": 3}
 #: The states a column, a partition and a run end in. A run is only the first four.
+#: A column is `changed` - listed, never touched - when a writer kept replacing its table.
 #: A column is also `held` - listed, never touched - when the policy leaves it
 #: uncompressed, no policy row reaches it, or it is younger than its minimum age.
 RUN_STATES = ("completed", "stopped", "failed", "recovery-required")
@@ -305,7 +306,7 @@ def partitions(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         cols = g["columns"]
         g["state"] = worst(
             [{"converted": "completed", "skipped": "completed", "absent": "completed",
-              "held": "completed"}.get(
+              "held": "completed", "changed": "completed"}.get(
                 c["state"], c["state"]) for c in cols]
         )  # fmt: skip
         g["bytes_before"] = sum(c.get("bytes_before", 0) for c in cols)

@@ -142,6 +142,20 @@
     if[0=count key hsym `$datedir; .qetl.io.sh["rmdir";datedir]];
     1b}
 
+/ Private: does the table directory at `base` hold no rows in ANY column? .Q.chk's fill and what retention leaves do,
+/ and have no p# to judge by. A column file missing, or the first column empty beside a longer one, is a half-written
+/ partition, not an empty one.
+/ @param base the table's directory, a string without a trailing slash
+/ @return 1b when every column is there and empty; 0b when it has none, or has a row
+/ @eg .qetl.io.part_empty "/no/such/table"  ->  0b
+/ @private
+.qetl.io.part_empty:{[base]
+    if[()~key hsym `$base,"/.d"; :0b];
+    c:get hsym `$base,"/.d";
+    / the first column alone settles a partition with rows: no other column is opened, or mapped, for it
+    if[(0=count c) or 0<>{[base;x] $[()~key f:hsym `$base,"/",string x; -1; count get f]}[base] first c; :0b];
+    all 0={[base;x] $[()~key f:hsym `$base,"/",string x; -1; count get f]}[base] each 1_c}
+
 / Private: are these entries of a date all tables holding no rows? A stray
 / entry that is not a splayed table is not known to be empty.
 / @private

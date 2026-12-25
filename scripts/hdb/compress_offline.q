@@ -182,7 +182,46 @@
 
 .qcmpo.plan_day:{[c;d] raze .qcmpo.plan_table[c;d] each c`tables}
 
+/ The plan reads partitions no claim holds yet, so a writer's swap (two renames) can change a table under it. A plan is
+/ taken again while the table's directory changed meanwhile or reads missing; a table whose directory kept changing
+/ is listed as `changed`, never converted. Any error of a directory that held still is real and fails the run.
 .qcmpo.plan_table:{[c;d;tbl]
+    tdir:.qcmpo.tdir[c`root;d;tbl];
+    / a table that is simply not there is not stamped or retried: only a writer's retired copy in the staging area, or a
+    / date directory that cannot be listed (an error to report, not a table to wait for), says it may be changing
+    if[(()~key .qcmpo.hp tdir,"/.d") and (not ()~key .qcmpo.hp "/" sv -1_"/" vs tdir) and ()~key .qcmpo.hp .qcmpo.retired[c;d;tbl];
+        :.qcmpo.plan_once[c;d;tbl]];
+    n:0;
+    while[1b;
+        s0:.qcmpo.stamp tdir;
+        r:.[.qcmpo.plan_once;(c;d;tbl);{[e] e}];
+        if[()~r; :r];
+        e:10h=type r;
+        held:s0~.qcmpo.stamp tdir;
+        bad:$[e; 1b; any (r`state) in `missing`absent];
+        if[held and not bad; :r];
+        n+:1;
+        if[n>=$[e; 30; $[held and all (r`state) in `absent; 2; 30]];
+            / an error of a directory that held still is the real one - a date directory that cannot be entered, say
+            if[e and held; 'r];
+            :$[held and not e; r; .qcmpo.changed_rows[c;d;tbl;r]]];
+        system "sleep 0.01"]}
+
+/ Where a writer's swap puts the table's live copy while it swaps in the new one (io_hdb_staging.q's `old`).
+.qcmpo.retired:{[c;d;tbl] (1_string c`root),".staging/old/",(string d),"/",string tbl}
+
+/ The identity of a table's directory - its inode and mtime - or "" when it is not there: a swap changes it.
+.qcmpo.stamp:{[tdir] @[{first system "stat -c %i:%.9Y:%.9Z ",.qcmpo.sw[x]," 2>/dev/null || stat -f %i:%Fm:%Fc ",.qcmpo.sw[x]," 2>/dev/null"};tdir;{[e] ""}]}
+
+/ The plan rows of a table a writer kept changing: one `changed` row, or each of the plan's columns re-labelled.
+.qcmpo.changed_rows:{[c;d;tbl;r]
+    msg:"a writer replaced it while the plan was read - left unchanged; run again to compress it";
+    none:`files`bytes`nested`at_target!("";0;0b;0b);
+    cc:`algname`blk`lvl`held!("";0;0;msg);
+    $[10h=type r; enlist .qcmpo.plan_row[d;tbl;"";none;`changed;cc]; update state:`changed, why:(count r)#enlist msg from r]}
+
+/ One table's plan rows, read once.
+.qcmpo.plan_once:{[c;d;tbl]
     tdir:.qcmpo.tdir[c`root;d;tbl];
     none:`files`bytes`nested`at_target!("";0;0b;0b);
     if[()~key .qcmpo.hp tdir,"/.d"; :enlist .qcmpo.plan_row[d;tbl;"";none;`absent;`algname`blk`lvl`held!("";0;0;"")]];
@@ -363,7 +402,7 @@
     if[not first r;
         .qcmpo.halt:`failed; .qcmpo.reason:last r;
         .qcmpo.record each {[d;tbl;msg;col] .qcmpo.row[d;tbl;col;`failed;0;0;msg]}[d;tbl;last r] each colnames];
-    .qcmpo.record each .qcmpo.as_row each mine where mine[`state]=`held;}
+    .qcmpo.record each .qcmpo.as_row each mine where mine[`state] in `held`changed;}
 
 / The tiny write that proves a codec before anything is touched: gzip, qipc etc. may be absent from a q build.
 / Also whether this q lays a nested column out as KX does (c and c#): PeachQ before v0.94 wrote c alone, and is then refused.

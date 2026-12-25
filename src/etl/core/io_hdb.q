@@ -718,7 +718,7 @@
 / dies with it. finish_parts puts p# on sym, and xasc leaves s# on time for a
 / table without sym; write_hdb takes p# OFF when it appends. So a partition
 / with neither was written and never finished. One with neither column has
-/ nothing to judge by and reads as finished, as does one that does not exist.
+/ nothing to judge by and reads as finished, as does one that does not exist or holds no rows.
 / @private
 .qetl.io.is_finished:{[root;d;t] .qetl.io.is_finished_in[root;string .Q.par[root;d;t]]}
 
@@ -736,7 +736,7 @@
 / @private
 .qetl.io.is_finished_in:{[root;base]
     t:`$last "/" vs base;
-    if[()~key hsym `$base,"/.d"; :1b];
+    if[(()~key hsym `$base,"/.d") or .qetl.io.part_empty base; :1b];
     c:get hsym `$base,"/.d";
     / A declared rule is judged by its own attributes, or by its order where
     / it declares none it can keep: see attr_unkept.
