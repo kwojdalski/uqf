@@ -307,7 +307,10 @@ def test_a_transient_user_the_tickerplant_forgot_is_not_backfilled(world):
         plan_with(world, facts_of())
     text = " ".join(str(caught.value).split())
     assert text.startswith(f"attachment pb-uat cannot be backfilled: {DATASET} is still ")
-    assert "no longer lists pb-uat among the users: the tickerplant restarted and forgot" in text
+    assert (
+        "record does not show that this pb-uat has joined: the tickerplant has restarted since"
+        in text
+    )
     assert text.endswith("Re-apply with `uqs job attachment add pb-uat` to join again.")
     world.stack.named("stp1")["owned"][DATASET]["users"] = ["pb-uat"]  # joined again
     assert plan_with(world, facts_of())["writers"] == ["rdb1", "wdb1"]

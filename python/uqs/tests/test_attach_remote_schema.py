@@ -320,10 +320,10 @@ def test_detach_refuses_an_unknown_block_that_is_not_as_it_would_have_written_it
     assert blocker.reason == (
         f"the schema file block for {TABLE} has an unknown outcome and could not be "
         f"settled: {STACK_PATH} on stp1 holds a uqs-attach block for pb-uat that is not "
-        "the one this attachment writes: it carries another token, or was edited"
+        "as this attachment writes it: it was edited"
     )
     assert blocker.action == (
-        f"make {STACK_PATH} on stp1 readable, or edit the block out by hand; then run "
+        f"make {STACK_PATH} on stp1 readable, or restore the block as it was written; then run "
         "`uqs job attachment remove pb-uat` again"
     )
     assert fake.stack_files[STACK_PATH] == held and TABLE in fake.named("stp1")["schemas"]

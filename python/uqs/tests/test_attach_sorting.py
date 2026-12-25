@@ -326,6 +326,51 @@ def test_a_sort_process_on_a_second_host_is_asked_reloaded_and_verified_there(wo
     ]
 
 
+def test_detach_leaves_another_machines_file_of_the_same_path_alone(world):
+    """Readers were matched by path only: sort1 on hostb, holding the rule from its own
+    file, "did not reload" it away, and the rollback stayed partial on every retry. This
+    machine is matched by name whatever its case (q's .z.h is lower-case)."""
+    fake, make, state, csv = world
+    fake.named("sort1")["host"] = "hostb.example.com"
+    fake.named("rdb1")["host"] = "MyBox"
+    fake.refresh_discovery()
+    ipc, att = ListedHosts(fake), make()
+    here = Host(lambda h, p: False, ("localhost", "mybox"))
+    fake.named("sort1")["sortrows"] += [
+        {"tabname": TABLE, "att": "p", "col": "sym", "sort": True},
+        {"tabname": TABLE, "att": "", "col": "time", "sort": True},
+    ]
+    theirs = list(fake.named("sort1")["sortrows"])
+    apply_(att, ipc, state, facts=facts.Facts(host=here))
+    reload = ipc.asked.copy()
+    result = detaching.detach(att, ipc, Publisher(), host=here, state_dir=state)
+    assert result.outcome == "rolled_back" and csv.read_text() == ORIGINAL
+    assert live(fake, "rdb1") == live(fake, "wdb1") == []
+    asked = ipc.asked[len(reload) :]
+    assert sorted(p for p, _, op in asked if op == "sort_reload") == ["rdb1", "wdb1"]
+    assert fake.named("sort1")["sortrows"] == theirs
+
+
+def test_rows_already_in_place_do_not_set_the_hash_the_next_table_starts_from(world):
+    """The first table's rows went in, then a reload failed; sort.csv was edited to fix
+    it. The rows recorded the hash of THAT write, so the second table's was refused as
+    "changed since it was planned" on every re-run."""
+    fake, make, state, csv = world
+    att = make()
+    second = TableSpec("ledger_two", att.tables[0].columns, att.tables[0].sort)
+    att = dataclasses.replace(att, tables=(*att.tables, second))
+    config.save(att, state)
+    fake.named("wdb1")["reload_fails"] = "a bad row"
+    with pytest.raises(applying.ApplyFailed, match="a bad row"):
+        apply_(att, fake, state)
+    del fake.named("wdb1")["reload_fails"]
+    csv.write_text(csv.read_text() + "trade,p,sym,1\n")
+    for proc in ("rdb1", "wdb1", "sort1"):
+        fake._load_sort(fake.named(proc))
+    assert apply_(att, fake, state).state == "applied"
+    assert live(fake, "wdb1", "ledger_two") == [("p", "sym", True), ("", "time", True)]
+
+
 def test_a_sort_process_beside_the_tickerplant_on_another_host_leaves_the_local_file_local(world):
     """sort1 and stp1 on hostb, rdb1 and wdb1 here: only sort1's file is another machine's.
     Judged by the tickerplant's host, the local readers' file read as remote and was refused."""

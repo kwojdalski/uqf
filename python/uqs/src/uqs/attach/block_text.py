@@ -57,6 +57,14 @@ def locate(text: str, name: str) -> tuple[int, int] | None:
     return start, after
 
 
+def written_by(text: str, name: str, token: str) -> tuple[int, int] | None:
+    """`locate`, only for a block that names `token`: another machine's attachment of the
+    same name writes its own under the same marker, and that one is not ours."""
+    span = locate(text, name)
+    ours = span and bare(text[span[0] :].split("\n", 1)[0]) == begin_marker(name, token)
+    return span if ours else None
+
+
 def outside(text: str, name: str) -> str:
     span = locate(text, name)
     return text if span is None else text[: span[0]] + text[span[1] :]

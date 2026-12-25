@@ -10,7 +10,9 @@
 /     to `/ END uqs-attach <block>`, after a newline only when the file lacks a
 /     final one, for a block the file does not hold yet;
 /   * a cut removes exactly such a block, from the start of a line, plus at
-/     most the file's final newline.
+/     most the file's final newline;
+/   * a cut with "bytes" puts exactly one whole block of that name and token where the
+/     one it removes stood: a replacement, in one copy.
 / An append opens the file for appending, so the bytes already there are never
 / rewritten. A cut writes the old bytes to <file>.uqs-attach.bak and the new
 / ones to <file>.uqs-attach.tmp, then `cp`s the new ones over the file - which
@@ -21,7 +23,7 @@
 / .
 / @param req JSON {"action": "read"}
 /   | {"action": "append", "expect": md5, "block", "token", "bytes": hex}
-/   | {"action": "cut", "expect": md5, "block", "token", "start", "end", "trim"}
+/   | {"action": "cut", "expect": md5, "block", "token", "start", "end", "trim", "bytes"?: hex}
 /   - start and end are byte offsets, trim drops the final newline after the cut
 / @return JSON {"status": "read"|"appended"|"cut"|"absent"|"refused"|"failed",
 /   "path", "detail", "md5"} - read adds "bytes" (hex) and "writable": the file can be appended
@@ -60,7 +62,9 @@
  if[not (0<=s) and (s<e) and e<=count cur;:out[p;"refused";"the span is outside the file";()!()]];
  if[(s>0) and not "\n"~cur s-1;:out[p;"refused";"the span does not start a line";()!()]];
  if[not whole[begin;fin;s _ e#cur];:out[p;"refused";"the span is not exactly this block";()!()]];
- rest:(s#cur),e _ cur;
+ new:$[`bytes in key r;"c"$"X"$2 cut r`bytes;""];
+ if[(`bytes in key r) and not whole[begin;fin;new];:out[p;"refused";"not exactly one whole uqs-attach block";()!()]];
+ rest:(s#cur),new,e _ cur;
  if[r`trim;
   if[not "\n"~last rest;:out[p;"refused";"no final newline to take out";()!()]];
   rest:-1_rest];

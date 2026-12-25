@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from dataclasses import asdict
 
-from uqs.attach import persist, schema_files
+from uqs.attach import block_swap, persist, schema_files
 from uqs.attach.config import Attachment, AttachmentError
 from uqs.attach.manifest import (
     CREATED,
@@ -19,6 +19,7 @@ from uqs.attach.manifest import (
     EXISTING,
     FAILED,
     PENDING,
+    RETRY_FAILED,
     REVERTED,
     SHARED,
     Manifest,
@@ -48,6 +49,11 @@ def unresolved(
     the connection was lost after the process may have acted) by asking the stack
     whether the table exists and carries this attachment's token (#1447).
 
+    A retry of a step that was in place keeps the ownership it had (Manifest.begin):
+    the stack's answer replaces it, and without one it stands. A `failed` step is read
+    too, and settled only when the stack names this attachment on the table: an older
+    uqs left a step in place as `failed`, owned by nobody, when its retry was refused.
+
     Ours by token -> `created`, so the reversal removes it like any created table.
     Absent -> it never took effect. Present but not ours -> not ours to remove.
     What cannot be told (process unreachable) is a blocker naming the manual
@@ -55,9 +61,13 @@ def unresolved(
     process's to answer for: `unresolved_blocks` reads the file."""
     out: list[tuple[str, str, str]] = []
     for op in m.operations:
-        if op.status != PENDING or op.ownership or op.op not in INVERSE:
+        kept = op.ownership if op.ownership in (CREATED, SHARED) else ""
+        failed = op.status == FAILED
+        if op.status not in (PENDING, FAILED) or op.op not in INVERSE:
             continue
         proc = procs.get(op.process)
+        if proc is None and (kept or failed):
+            continue  # kept: drift, or retain's leave, refuses on it by name
         if proc is None:
             out.append(
                 (
@@ -74,6 +84,9 @@ def unresolved(
         present = bool(p.get("schemas", {}).get(op.table))
         ledger = p.get("owned", {}).get(op.table)
         tokened = ledger is not None and ledger.get("token") == m.token
+        user = ledger is not None and not tokened and m.attachment in ledger.get("users", [])
+        if not (tokened or user) if failed else (kept == CREATED and not user):
+            continue
         # a consumer copy carries no ledger: it is this call's only when the consumer did not
         # hold the table before it (apply's own rule, #1437) - a copy it held already stays
         # `existing`, and only the subscription the call added is ours (#3343)
@@ -102,10 +115,12 @@ def unresolved(
                     "subscribers_before": before,
                     "subscribers_after": before + int(live),
                 }
+        elif user:
+            op.ownership, op.note = SHARED, "outcome probed: joined as a user"
+        elif kept:
+            op.note = "outcome probed: as it was before the retry"
         elif not present:
             op.status, op.note = REVERTED, "outcome probed: it never took effect"
-        elif ledger is not None and m.attachment in ledger.get("users", []):
-            op.ownership, op.note = SHARED, "outcome probed: joined as a user"
         else:
             op.ownership, op.note = EXISTING, "outcome probed: pre-existing, not ours"
             if _subscribed_by(op, p):
@@ -114,7 +129,7 @@ def unresolved(
                 held = op.table in p.get("subtables", [])
                 subtables = held and not op.pre.get("subtables_before")
                 subscription(m, op, op.process, op.table, before, before + 1, subtables)
-        if op.ownership and op.status == PENDING:
+        if op.ownership and op.status in (PENDING, FAILED):
             op.status = DONE
     if save:
         m.save()
@@ -167,10 +182,13 @@ def unresolved_blocks(
 
     A `failed` write is read as well, and counted as made when its block is there:
     a write can fail after the bytes went in, and a manifest from before #2905
-    journalled a lost answer so. Otherwise it stays failed, and nothing is refused."""
+    journalled a lost answer so. Otherwise it stays failed, and nothing is refused.
+    A lost retry of a block that was in place (Manifest.begin keeps its ownership) has
+    its record refreshed; one the file does not show as written is drift's to refuse."""
+    block_swap.adopt(att, m, ipc, procs, save=save)
     out: list[tuple[str, str, str]] = []
     for op in m.operations:
-        if op.op not in BLOCKS or op.status not in (PENDING, FAILED) or op.ownership:
+        if op.op not in BLOCKS or op.status not in (PENDING, FAILED):
             continue
         uses = op.op == "schema_uses"
         path, by = str(op.pre.get("path", "")), str(op.pre.get("by", "uqs"))
@@ -179,14 +197,14 @@ def unresolved_blocks(
             where = path if by == "uqs" else schema_files.file_of(path, by, ipc, procs)
             record = persist.left(att, m.token, specs, where, uses)
         except (OSError, AttachmentError) as exc:
-            if op.status == PENDING:
+            if op.status == PENDING and not op.ownership:
                 label = path + ("" if by == "uqs" else f" on {by}")
                 out.append(
                     (
                         op.process,
                         f"the schema file block for {op.table} has an unknown outcome "
                         f"and could not be settled: {exc}",
-                        f"make {label} readable, or edit the block out by hand; then "
+                        f"make {label} readable, or restore the block as it was written; then "
                         f"run `uqs job attachment remove {att.name}` again",
                     )
                 )
@@ -194,7 +212,7 @@ def unresolved_blocks(
         if record is not None:
             op.status, op.ownership, op.post = DONE, SHARED if uses else CREATED, asdict(record)
             op.note = "outcome probed: the block is in the file under this attachment's token"
-        elif op.status == PENDING:
+        elif op.status == PENDING and not op.ownership:
             op.status, op.note = REVERTED, "outcome probed: it never took effect"
     if save:
         m.save()
@@ -207,10 +225,42 @@ def interrupted(att: Attachment, m: Manifest, why: str, dry_run: bool) -> str:
         return f"dry run could not finish: {why}"
     if m.state == "detaching":
         m.set_state("detaching", f"detach interrupted: {why}")
+    # a reason that already ends in what to do is not followed by other advice
+    then = (
+        "" if "detach again" in why else
+        f" Make the stack readable, then run `uqs job attachment remove {att.name}` again "
+        "(every step is safe to repeat)."
+    )  # fmt: skip
     return (
         f"detach stopped: {why}. {att.publisher.procname} is stopped and attachment {att.name} "
         "is not `verified`, so the publisher cannot be started again (the start gate stays "
-        f"closed). What was reversed so far is recorded in the manifest. Make the stack "
-        f"readable, then run `uqs job attachment remove {att.name}` again (every step is safe "
-        "to repeat)."
+        f"closed). What was reversed so far is recorded in the manifest.{then}"
+    )
+
+
+def refused_retries(m: Manifest) -> list[Op]:
+    """The steps in place whose retry was refused (Manifest.finish)."""
+    return [o for o in m.operations if o.note.startswith(RETRY_FAILED)]
+
+
+def apply_stopped(m: Manifest, exc: Exception) -> str:
+    """The message for an apply that stopped part way: what is done, unknown and failed."""
+    retried = refused_retries(m)
+    done = [
+        f"{o.op} {o.process} {o.table}"
+        for o in m.operations
+        if o.status == DONE and o not in retried
+    ]
+    pending = [f"{o.op} {o.process} {o.table}" for o in m.operations if o.status == PENDING]
+    failed = [
+        f"{o.op} {o.process} {o.table}: {o.note}"
+        for o in m.operations
+        if o.status == FAILED or o in retried
+    ]
+    return (
+        f"apply stopped: {exc}. The stack is partially changed (no cross-process atomicity is "
+        f"claimed). done: {done or 'nothing'}; outcome unknown: {pending or 'none'}; "
+        f"failed: {failed or 'none'}. Re-run `uqs job attachment add {m.attachment}` (it is "
+        f"idempotent and resolves unknown steps by asking the process), or "
+        f"`uqs job attachment remove {m.attachment}` to reverse."
     )

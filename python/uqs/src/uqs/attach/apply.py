@@ -24,13 +24,13 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from uqs.attach import config, live, manifest, plan, sorting
-from uqs.attach.apply_schema import block, unblock
+from uqs.attach import block_swap, config, live, manifest, plan, sorting
+from uqs.attach.apply_schema import blocks, unblock
 from uqs.attach.config import Attachment, AttachmentError
 from uqs.attach.facts import Facts
 from uqs.attach.findings import Finding, blockers
 from uqs.attach.manifest import CREATED, DONE, EXISTING, FAILED, SHARED, Manifest
-from uqs.attach.outcome import subscription
+from uqs.attach.outcome import apply_stopped, refused_retries, subscription
 from uqs.attach.remote import Ipc, IpcError
 from uqs.attach.schema import TableSpec
 from uqs.attach.topology import Proc, probe_dir
@@ -131,6 +131,7 @@ def _fresh(att: Attachment, state_dir: Path | None) -> Manifest:
         # (the old one must not match anything left behind), and the history stays.
         fresh = Manifest.new(att, path)
         fresh.history = [*m.history, *fresh.history]
+        fresh.earlier_tokens = m.tokens
         return fresh
     if set(m.tables) != {t.name for t in att.tables}:
         how = (
@@ -163,8 +164,12 @@ def _in_place(proc: Proc, spec: TableSpec, token: str, consumer: bool) -> bool:
 def _register(m: Manifest, ipc: Ipc, att: Attachment, tp: Proc, spec: TableSpec) -> Step:
     prior = m.done("stp_register", tp.procname, spec.name)
     if prior is not None and _in_place(tp, spec, m.token, False):
-        if prior.ownership == SHARED and not live.listed_user(tp.probe or {}, spec.name, att.name):
-            pass  # the plant forgot we use it (a restart without our +uses block): join again
+        if prior.ownership == SHARED and not live.joined(
+            tp.probe or {}, spec.name, att.name, m.token
+        ):
+            # the plant forgot we use it, or knows our name only (a restart): join again, so a
+            # detach under the same name on another machine sees that this one is another
+            pass
         elif prior.ownership != CREATED or _mine(tp, spec.name, m.token):
             return Step("stp_register", tp.procname, spec.name, "already")
     probe = tp.probe or {}
@@ -186,9 +191,11 @@ def _register(m: Manifest, ipc: Ipc, att: Attachment, tp: Proc, spec: TableSpec)
 
 
 def _interpret(
-    m: Manifest, op: manifest.Op, answer: dict, process: str, table: str, extra: dict | None = None
-) -> Step:
-    """Settle `op` from the process's answer; `extra` is journalled in the finish's write."""
+    m: Manifest, op: manifest.Op, answer: dict, process: str, table: str, extra: dict | None = None,
+    present: str = EXISTING,
+) -> Step:  # fmt: skip
+    """Settle `op` from the process's answer; `extra` is journalled in the finish's write.
+    `present` is whose a table already there with no record is."""
     extra = extra or {}
     status = answer.get("status")
     if status in ("owned", "shared") and not answer.get("matches", True):
@@ -207,10 +214,12 @@ def _interpret(
         )
         return Step(op.op, process, table, "shared", f"created by attachment {answer.get('owner')}")
     if status == "existing" and answer.get("matches", True):
-        m.finish(op, DONE, EXISTING, extra, "pre-existing; never removed")
+        note = "rebuilt from this attachment's table" * (present == CREATED)
+        m.finish(op, DONE, present, extra, note or "pre-existing; never removed")
         return Step(op.op, process, table, "adopted", "pre-existing, same shape")
     if status == "subscribed":
-        m.finish(op, DONE, EXISTING, extra, "pre-existing table; never removed")
+        note = "rebuilt from this attachment's table" * (present == CREATED)
+        m.finish(op, DONE, present, extra, note or "pre-existing table; never removed")
         return Step(op.op, process, table, "subscribed", "pre-existing table, subscription added")
     detail = answer.get("detail") or "the table exists with another shape"
     if left := answer.get("undo_failed"):
@@ -274,17 +283,13 @@ def _attach(m, ipc, att, c: Proc, spec: TableSpec, tp: Proc, depends: list[int])
     if rebuilt and was == CREATED and "subscribers_after" in was_post:
         # a restart rebuilt the copy we made: the one handle it holds is the one journalled
         counts = {k: was_post[k] for k in counts if k in was_post}
-    # one write with the finish: a kill between two saves left the count out
-    step = _interpret(m, op, answer, c.procname, spec.name, counts)
-    if op.ownership == EXISTING and rebuilt:
-        # The tickerplant's table is ours, and the consumer's copy did not exist before
-        # this attachment (the first attempt found it absent) or an earlier run already
-        # made it: a restart rebuilt it from our table. A copy the consumer held BEFORE
-        # the attachment is also answered `existing` and must stay so (#1437) - detach
-        # never removes pre-existing state.
-        op.ownership = CREATED
-        m.save()
-    return step
+    # The tickerplant's table is ours, and the consumer's copy did not exist before this
+    # attachment (the first attempt found it absent) or an earlier run already made it: a
+    # restart rebuilt it from our table. A copy the consumer held BEFORE the attachment is
+    # also answered `existing` and must stay so (#1437) - detach never removes pre-existing
+    # state. One write with the finish: a kill between two left the count or the owner out.
+    owner = CREATED if rebuilt else EXISTING
+    return _interpret(m, op, answer, c.procname, spec.name, counts, owner)
 
 
 def _subscribers(ipc: Ipc, tp: Proc, table: str) -> int:
@@ -359,33 +364,20 @@ def apply(
                 s for s in att.tables
                 if (e := m.find("stp_register", tp.procname, s.name)) and e.ownership == SHARED
             ]  # fmt: skip
-            if att.persist in config.DURABLE and made:
-                result.steps.append(Step(*block(m, ipc, att, tp, made, deps)))
-            if att.persist in config.DURABLE and used:
-                result.steps.append(Step(*block(m, ipc, att, tp, used, deps, uses=True)))
+            if att.persist in config.DURABLE:
+                persisted = blocks(m, ipc, att, tp, made, used, deps)
+                result.steps += [Step(*s) for s in persisted]
             # replaced as --transient: the blocks the plan said go (#2762), as found now
+            block_swap.adopt(att, m, ipc, {tp.procname: tp}, save=True)
             unwanted = {(o.op, o.table) for o in planned.unblocks}
             for op in [o for o in m.operations if (o.op, o.table) in unwanted and o.status == DONE]:
                 result.steps.append(Step(*unblock(m, ipc, att, tp, op)))
         except (IpcError, AttachmentError) as exc:
             m.set_state("partial", str(exc))
             result.state = "partial"
-            raise ApplyFailed(_failure(m, result, exc), result) from None
+            raise ApplyFailed(apply_stopped(m, exc), result) from None
+        for op in refused_retries(m):
+            op.note = ""  # converged since
         m.set_state("applied", f"{result.mutations()} change(s)")
         result.state = "applied"
         return result
-
-
-def _failure(m: Manifest, result: ApplyResult, exc: Exception) -> str:
-    done = [f"{o.op} {o.process} {o.table}" for o in m.operations if o.status == DONE]
-    pending = [
-        f"{o.op} {o.process} {o.table}" for o in m.operations if o.status == manifest.PENDING
-    ]
-    failed = [f"{o.op} {o.process} {o.table}: {o.note}" for o in m.operations if o.status == FAILED]
-    return (
-        f"apply stopped: {exc}. The stack is partially changed (no cross-process atomicity is "
-        f"claimed). done: {done or 'nothing'}; outcome unknown: {pending or 'none'}; "
-        f"failed: {failed or 'none'}. Re-run `uqs job attachment add {m.attachment}` (it is "
-        f"idempotent and resolves unknown steps by asking the process), or "
-        f"`uqs job attachment remove {m.attachment}` to reverse."
-    )

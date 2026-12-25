@@ -192,7 +192,8 @@ def carried(saved: Attachment, given: Given, root: Path, runtime: str = "") -> A
     The one rule `differences` and a plain re-run already follow: an option not
     given keeps its saved value, under `--replace` too - the stack and how it is
     reached (user, password variable, ssh), the persist mode, the job, the
-    native settings and the overrides. `--transient` is given only as itself and
+    native settings, the overrides and the `live_schema` opt-in. `--transient` is
+    given only as itself and
     `--schema-writer` only with a value, so a durable attachment stays durable,
     with the writer it had, unless one of them says otherwise. A replacement
     changes exactly the options it lists.
@@ -238,7 +239,7 @@ def carried(saved: Attachment, given: Given, root: Path, runtime: str = "") -> A
         pins = Storage()
     given_pins = {"tplogdir": given.tplogdir, "schema_file": given.schema_file}
     pins = replace(pins, **{k: v for k, v in given_pins.items() if v})
-    return replace(att, storage=pins, overrides=saved.overrides)
+    return replace(att, storage=pins, overrides=saved.overrides, live_schema=saved.live_schema)
 
 
 def _refuse_moving(saved: Attachment, att: Attachment, state_dir: Path | None) -> None:
