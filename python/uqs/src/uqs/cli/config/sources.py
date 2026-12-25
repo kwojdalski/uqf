@@ -10,8 +10,8 @@ from __future__ import annotations
 from typing import Annotated
 
 import typer
-from rich.markup import escape
 from rich.table import Table
+from rich.text import Text
 from typer.core import TyperGroup
 
 from uqs.cli.common.concepts import SourceArg
@@ -78,7 +78,7 @@ def sources_show(ctx: typer.Context) -> None:
             row["secret_env"],
             "; ".join(row["problems"]) or "-",
         )
-        table.add_row(*(escape(str(c)) for c in cells))  # the file's text, never markup
+        table.add_row(*(Text(str(c)) for c in cells))  # the file's text, never markup
     console.print(table)
 
 

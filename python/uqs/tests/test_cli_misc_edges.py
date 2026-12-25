@@ -177,6 +177,14 @@ def test_tail_lines_splits_on_newline_only(tmp_path):
         ("2026-12-01T10:00:00Z -5 bps slippage", None, "-5 bps slippage"),
         ("2026-12-01 10:00:00,123 - INFO - -5 bps", "INFO", "-5 bps"),
         ("[2026-12-01 10:00:00] - started", None, "started"),
+        ("2026-12-01T10:00:00Z -EURUSD fell", None, "-EURUSD fell"),
+        # Python logging's asctime-levelname-message, dashes glued on
+        ("2026-12-01 10:00:00,123-INFO-msg", "INFO", "msg"),
+        ("2026-12-01 10:00:00,123-[INFO]-x", "INFO", "x"),
+        ("2026-12-01T10:00:00Z -INFO- x", "INFO", "x"),
+        ("2026-12-01T10:00:00Z--INFO x", "INFO", "x"),
+        ("2026-12-01T10:00:00Z INFO -", "INFO", ""),
+        ("2026-12-01T10:00:00Z INFO ---", "INFO", ""),
     ],
 )
 def test_logs_json_keeps_a_messages_leading_minus(line, level, message):
@@ -186,11 +194,11 @@ def test_logs_json_keeps_a_messages_leading_minus(line, level, message):
 
 def test_what_a_generator_a_file_or_an_error_said_is_printed_not_read_as_markup(monkeypatch):
     """Each raised MarkupError at `[/var/x]`, and dropped `[red]` (hunt 1225)."""
-    said = "see [/var/x] [red]"
+    said = "see [/var/x] [red] C:\\"  # Rich's escape() doubles a last backslash
     refused = subprocess.CompletedProcess([], 1, "", said)
-    assert said in _printed(regenerate._report, ("derive.py",), refused)
+    assert said + "\n" in _printed(regenerate._report, ("derive.py",), refused)
     monkeypatch.setattr(sources.source_settings, "describe", lambda *_: (said, [{
         "source": "s", "transport": "odbc", "origin": said, "secret_env": "", "problems": [said],
     }]))  # fmt: skip
     shown = _printed(sources.sources_show, SimpleNamespace(invoked_subcommand=None))
-    assert shown.count(said) == 3
+    assert shown.count(said) == 3 and said + "\\" not in shown

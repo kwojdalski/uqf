@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Annotated, Any
 
 import typer
-from rich.markup import escape
+from rich.text import Text
 from typer._click.exceptions import ClickException
 
 from uqs import remedy
@@ -227,7 +227,7 @@ def add(
         if dry_run:
             if as_json:
                 return emit(doc)
-            console.print(escape(f"{name}: {e.cron} {e.tz} - uqs {e.run} (next {doc['next_run']})"))
+            console.print(Text(f"{name}: {e.cron} {e.tz} - uqs {e.run} (next {doc['next_run']})"))
             console.print(safety.dry_run_note())
             return
         with entries.locked():  # read again: another add may have saved since (#3253)
@@ -309,7 +309,7 @@ def install(dry_run: safety.DryRunOpt = False, as_json: InstallJson = False) -> 
               "findings": [vars(f) for f in orphans]})  # fmt: skip
         return
     for f in orphans:
-        console.print(f"[yellow]{escape(f.message)}[/]: {escape(f.line)}", highlight=False)
+        console.print(Text.assemble((f.message, "yellow"), f": {f.line}"))
     if not planned.changed:
         console.print("the crontab already holds these entries: nothing written")
         if dry_run:
@@ -397,4 +397,4 @@ def status(as_json: StatusJson = False) -> None:
         console.print(f"{r['entry']}: {r['state']} (last {when}, exit {code})", highlight=False)
     for f in found:
         said = f.message + (f"\n  {f.line}" if f.line else "")
-        console.print(f"[yellow]{f.kind}[/]: {escape(said)}", highlight=False)
+        console.print(Text.assemble((f.kind, "yellow"), f": {said}"))

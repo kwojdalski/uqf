@@ -18,6 +18,7 @@ from typing import Annotated
 
 import typer
 from rich.markup import escape
+from rich.text import Text
 
 from uqs import remedy, state
 from uqs.cli.common import completion, safety
@@ -234,4 +235,4 @@ def _report(done: live_schema.Result) -> None:
     for r in done.readers:
         console.print(f"  {r['process']}: {r['outcome']}", markup=False)
     for line in done.next_steps:
-        console.print(f"[dim]next:[/] {escape(line)}")
+        console.print("[dim]next:[/]", Text(line))

@@ -37,6 +37,9 @@ log = get_logger()
 OPERATION = "uqs data replay"
 #: Seconds between looks at whether tpreplay1 is still running.
 POLL_S = 1.0
+#: Seconds an interrupted launch is given for a tpreplay1 torq.sh had just forked to show
+#: as itself in `ps`.
+LAUNCHED_S = 0.5
 #: What TorQ's tickerlogreplay.q logs once every log is replayed and saved:
 #: a run that exits without it died before it finished (STACKB3-9, #3346).
 FINISHED = "replay complete"
@@ -61,11 +64,16 @@ def held(paths: UqsPaths, hdb_dir: Path) -> Iterator[list[int]]:
         hdb_migrate._write_lock(paths, q, env, "release", hdb_dir, holder=holder[0])
 
 
+#: What asks uqs to stop. `uqs` makes SIGTERM a KeyboardInterrupt (cli/entry.py); a SIGHUP
+#: still kills it, and before the hand-over that left a dead holder's hold under the replay.
+_STOPS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+
+
 class Interrupts:
-    """The Ctrl-Cs of one replay. The first ends the launch, which may be waiting for
-    another command on the stack; once `launching` is cleared, and after the first, one is
-    only noted: raised where it landed, it escaped between two statements and the hold was
-    released under a tpreplay1 still writing."""
+    """The Ctrl-Cs - and other _STOPS - of one replay. The first ends the launch, which may
+    be waiting for another command on the stack; once `launching` is cleared, and after the
+    first, one is only noted: raised where it landed, it escaped between two statements and
+    the hold was released under a tpreplay1 still writing."""
 
     def __init__(self) -> None:
         self.pressed = 0
@@ -79,20 +87,20 @@ class Interrupts:
 
 @contextlib.contextmanager
 def interrupts_held() -> Iterator[Interrupts]:
-    """Take SIGINT for the block, and raise one KeyboardInterrupt after it if any came. Off
-    the main thread, and where SIGINT is already ignored, Ctrl-C raises nothing here."""
+    """Take _STOPS for the block, and raise one KeyboardInterrupt after it if any came. One
+    that is ignored (nohup's SIGHUP) stays so, and off the main thread none is taken."""
     interrupts = Interrupts()
-    if (
-        threading.current_thread() is not threading.main_thread()
-        or signal.getsignal(signal.SIGINT) is signal.SIG_IGN
-    ):
-        yield interrupts
-        return
-    before = signal.signal(signal.SIGINT, interrupts)
+    before = {}
+    if threading.current_thread() is threading.main_thread():
+        before = {s: signal.getsignal(s) for s in _STOPS}
+    taken = {s: was for s, was in before.items() if was not in (signal.SIG_IGN, None)}
     try:
+        for s in taken:
+            signal.signal(s, interrupts)
         yield interrupts
     finally:
-        signal.signal(signal.SIGINT, before)
+        for s, was in taken.items():
+            signal.signal(s, was)
     if interrupts.pressed:
         raise KeyboardInterrupt
 
@@ -109,11 +117,11 @@ def run(
 
     A `procname` already up is refused (STACKB-15): torq.sh's `start` of a running
     process only echoes "already running" and exits 0, so the replay asked for was
-    reported done and never ran (#2862's class). A Ctrl-C from the launch until the
-    replay has gone does not release the hold (STACKB-4): torq.sh may have launched it
-    even when the interrupt ended torq.sh itself, so it is looked for and waited for like
-    any other, and the interrupt is raised once it has gone. Nor does a hand-over that
-    fails: the hold is then still this uqs's, and is kept until the replay has gone.
+    reported done and never ran (#2862's class). A Ctrl-C, a SIGTERM or a closed terminal
+    from the launch until the replay has gone does not release the hold (STACKB-4): torq.sh
+    may have launched it even when the interrupt ended torq.sh itself, so it is looked for
+    and waited for like any other, and the interrupt is raised once it has gone. Nor does a
+    hand-over that fails: the hold is then still this uqs's, and is kept until then.
 
     torq.sh's exit says only that it launched `procname`: a replay that died while
     loading (a bad schema file, an unreadable log, a q error) reported success. So
@@ -136,8 +144,8 @@ def run(
             try:
                 done = launch()
                 interrupts.launching = False
-            except KeyboardInterrupt:
-                pass  # raised again once the replay, if there is one, has gone
+            except KeyboardInterrupt:  # raised again once the replay, if there is one, has gone
+                time.sleep(LAUNCHED_S)
             if done is None or done.returncode == 0 or interrupts.pressed:
                 try:
                     hand_over(paths, hdb_dir, procname, base_port, holder, interrupts)
@@ -153,15 +161,18 @@ def run(
 
 
 def _pids(paths: UqsPaths, procname: str, base_port: int, interrupts: Interrupts) -> list[int]:
-    """`procname`'s pids. A terminal's Ctrl-C reaches the `ps` this runs too, whose failure
-    then says nothing of `procname`: look again."""
+    """`procname`'s pids. A terminal's Ctrl-C also ends the `ps` and `hostname` this runs, and
+    the answer - a failure, or no pids - then says nothing of `procname`: look again."""
     while True:
         before = interrupts.pressed
         try:
-            return alive.instances(paths, base_port).get(procname, [])
+            found = alive.instances(paths, base_port).get(procname, [])
         except UqsError:
             if interrupts.pressed == before:
                 raise
+        else:
+            if interrupts.pressed == before:
+                return found
 
 
 def hand_over(

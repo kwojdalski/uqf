@@ -177,15 +177,82 @@ def test_a_ctrl_c_while_processes_are_listed_keeps_the_hold(steps, monkeypatch, 
     assert "tpreplay1 is still writing the HDB" in log_text()
 
 
+@pytest.fixture
+def as_main():
+    """The handlers a real `uqs` runs with: cli/entry.py makes SIGTERM a KeyboardInterrupt."""
+    before = {s: signal.getsignal(s) for s in (signal.SIGTERM, signal.SIGHUP)}
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
+    yield
+    after = {s: signal.getsignal(s) for s in before}
+    signal.signal(signal.SIGTERM, before[signal.SIGTERM])
+    assert after == {**before, signal.SIGTERM: signal.default_int_handler}, "given back"
+
+
+@pytest.mark.parametrize("sig", [signal.SIGTERM, signal.SIGHUP])
+def test_a_sigterm_or_a_closed_terminal_during_the_wait_keeps_the_hold(
+    steps, monkeypatch, as_main, sig
+):
+    """Only SIGINT was held, and `uqs` raises KeyboardInterrupt for SIGTERM too: it released
+    the root under a tpreplay1 still writing."""
+    looks = iter([[4242], [4242], [4242], []])  # the first is the hand-over's
+    monkeypatch.setattr(alive, "instances", lambda *a: {"tpreplay1": next(looks)})
+    monkeypatch.setattr(replay_hold, "wait_until_gone", WAIT_UNTIL_GONE)
+
+    def nap(_seconds):
+        assert signal.getsignal(sig) is not signal.SIG_DFL, "it would kill this uqs"
+        steps.append(("nap",))
+        signal.raise_signal(sig)
+
+    monkeypatch.setattr(replay_hold.time, "sleep", nap)
+    with pytest.raises(KeyboardInterrupt):
+        replay.start(stack_paths.default_paths(), _plan())
+    assert [s[0] for s in steps] == ["acquire", "start", "handover", "nap", "nap", "release"]
+
+
+def test_a_nohup_sighup_stays_ignored():
+    before = signal.signal(signal.SIGHUP, signal.SIG_IGN)
+    try:
+        with replay_hold.interrupts_held() as interrupts:
+            signal.raise_signal(signal.SIGHUP)
+        assert interrupts.pressed == 0
+    finally:
+        signal.signal(signal.SIGHUP, before)
+
+
+def test_an_empty_listing_a_ctrl_c_cut_short_is_not_the_replays_end(steps, monkeypatch):
+    """With a process.csv host other than localhost the listing asks `hostname`; the Ctrl-C
+    that ends it drops the row, and the empty answer released the root."""
+    looks = iter(["up", "cut short", "up", "gone"])
+
+    def instances(paths, base_port):
+        look = next(looks)
+        steps.append((look,))
+        if look == "cut short":
+            signal.raise_signal(signal.SIGINT)
+        return {"tpreplay1": [4242]} if look == "up" else {}
+
+    monkeypatch.setattr(alive, "instances", instances)
+    monkeypatch.setattr(replay_hold, "wait_until_gone", WAIT_UNTIL_GONE)
+    monkeypatch.setattr(replay_hold, "POLL_S", 0)
+    with pytest.raises(KeyboardInterrupt):
+        replay.start(stack_paths.default_paths(), _plan())
+    assert [s[0] for s in steps] == [
+        "acquire", "start", "up", "handover", "cut short", "up", "gone", "release",
+    ]  # fmt: skip
+
+
 @pytest.mark.parametrize("where", ["launch returns", "listing", "handover"])
 def test_a_ctrl_c_between_the_launch_and_the_wait_keeps_the_hold(steps, monkeypatch, where):
     """Hunt 1225: only the launch and the wait took the interrupt, so one landing while
     the hold was handed over released the root under a tpreplay1 still writing."""
 
+    landed: list[str] = []
+
     def at(place, then):
         def step(*a, **kw):
             answer = then(*a, **kw)
-            if place == where:
+            if place == where and not landed:  # once: a cut-short listing is asked again
+                landed.append(place)
                 signal.raise_signal(signal.SIGINT)
             return answer
 

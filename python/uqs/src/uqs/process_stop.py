@@ -119,8 +119,9 @@ def process_start_mark(pid: int) -> object:
 
 
 def send_session(pid: int, sig: int) -> None:
-    """`stop_pids`'s `send` for a process started in its own session: a SIGKILL reaches the
-    whole of it. A launcher (`uv run`) passes SIGTERM on to its child but cannot pass on
+    """`stop_pids`'s `send` for a process started in its own session: a SIGKILL goes to the
+    process GROUP `pid` leads, so to every process in it - `stop_pids` alone signals only the
+    pids given. A launcher (`uv run`) passes SIGTERM on to its child but cannot pass on
     SIGKILL, so the child outlived it and a next start ran a second one beside it. A pid
     that leads no process group is signalled alone."""
     if sig == signal.SIGKILL and os.getpgid(pid) == pid:

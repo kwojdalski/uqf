@@ -217,8 +217,8 @@ def start(
     """Format and start a broker in a new scratch directory; return once it answers.
 
     Raises with the tail of the broker's own log when it does not come up within
-    `timeout`, and stops the half-started JVM first: a failed start leaves
-    nothing running.
+    `timeout`. A start that fails or is interrupted stops the half-started JVM and
+    removes the directory: it leaves nothing behind.
     """
     java = shutil.which("java")
     if java is None:
@@ -227,7 +227,7 @@ def start(
     directory = Path(tempfile.mkdtemp(prefix="uqf-kafka-example-", dir=base))
     try:
         return _start_in(directory, home, advertised_host, secure, decoy, port, timeout)
-    except KeyboardInterrupt:  # nobody was told the directory, so nobody could stop it
+    except BaseException:  # nobody was told the directory, so nobody could stop or remove it
         stop(Broker(directory, 0, advertised_host, secure))
         raise
 
@@ -311,11 +311,10 @@ def _start_in(
         if (directory / "broker.log").is_file()
         else ""
     )
-    stop(broker, remove=False)
     raise UqsError(f"the broker {why}; its log ends:\n{tail}")
 
 
-def stop(broker: Broker, *, remove: bool = True) -> None:
+def stop(broker: Broker) -> None:
     """Stop the broker this directory's pid file names, then remove the directory.
 
     SIGTERM to the recorded process only, after the identity check `DetachedProcess`
@@ -323,5 +322,5 @@ def stop(broker: Broker, *, remove: bool = True) -> None:
     directory is removed only when it carries the marker.
     """
     broker.process().stop(kill=True)
-    if remove and (broker.directory / MARKER).is_file():
+    if (broker.directory / MARKER).is_file():
         shutil.rmtree(broker.directory, ignore_errors=True)

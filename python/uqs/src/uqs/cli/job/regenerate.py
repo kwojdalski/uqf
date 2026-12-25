@@ -13,7 +13,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-from rich.markup import escape
+from rich.text import Text
 
 from uqs.cli.common.safety import dry_run_note
 from uqs.cli.common.shared import _die, console
@@ -104,9 +104,9 @@ def _report(derived: tuple[str, ...], regen: subprocess.CompletedProcess[str]) -
         console.print(f"[green]regenerated[/] via {' '.join(derived)}")
         return True
     console.print(
-        f"[red]could not regenerate[/] - run `{derived_command(derived)}` "
-        f"and fix what it reports:\n{escape(regen.stdout + regen.stderr)}"
+        f"[red]could not regenerate[/] - run `{derived_command(derived)}` and fix what it reports:"
     )
+    console.print(regen.stdout + regen.stderr, markup=False)
     return False
 
 
@@ -200,7 +200,7 @@ def write_plan(plan: ScaffoldPlan, repo_root: Path, *, dry_run: bool) -> None:
     except (UqsError, OSError) as exc:  # a write failure is one line, not a traceback (#3468)
         _die(UqsError(str(exc)) if isinstance(exc, OSError) else exc)
     for note in plan.notes:
-        console.print(f"  [yellow]next[/] {escape(note)}")
+        console.print("  [yellow]next[/]", Text(note))
     if not regenerated:
         _die(
             UqsError(

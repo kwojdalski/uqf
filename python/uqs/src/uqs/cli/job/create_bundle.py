@@ -10,7 +10,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-from rich.markup import escape
+from rich.text import Text
 
 from uqs.cli.common.safety import dry_run_note
 from uqs.cli.common.shared import _die, console
@@ -78,4 +78,4 @@ def write_bundle_plan(plan: ScaffoldPlan, bundle: Path, *, dry_run: bool) -> Non
         _die(exc)
     console.print(f"\n[green]scaffolded {len(written)} file(s) into {bundle}[/]")
     for note in plan.notes:
-        console.print(f"  [yellow]next[/] {escape(note)}")
+        console.print("  [yellow]next[/]", Text(note))

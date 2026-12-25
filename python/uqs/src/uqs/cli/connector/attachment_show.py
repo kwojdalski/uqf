@@ -5,6 +5,7 @@ state now. Split from attach.py, which holds the two commands that change a stac
 from __future__ import annotations
 
 from rich.markup import escape
+from rich.text import Text
 
 from uqs.attach import backfill_audit, config
 from uqs.cli.common.json_out import emit, json_opt
@@ -58,7 +59,7 @@ def show(name: NameArg, as_json: ShowJson = False) -> None:
         emit(doc)
         return
     for key, value in doc["state"].items():
-        console.print(f"[bold]{key}[/]: {escape(str(value))}", soft_wrap=True, highlight=False)
+        console.print(f"[bold]{key}[/]:", Text(str(value)), soft_wrap=True, highlight=False)
     console.print_json(data=doc["attachment"])
     if waivers:
         console.print(f"[bold]backfill overrides[/] ({record}):", highlight=False)

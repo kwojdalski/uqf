@@ -14,6 +14,8 @@ import io
 import json
 import os
 import socket
+import subprocess
+import sys
 import time
 from datetime import datetime
 from pathlib import Path
@@ -259,7 +261,6 @@ def test_waiting_for_a_child_that_exited_sees_it_gone_not_a_zombie() -> None:
     """A process this one started stays a zombie - and answers kill(pid, 0) - until it is
     reaped, so a wait that only signalled would sit out its whole deadline."""
     import signal
-    import subprocess
     import time
 
     from uqs.external.kafka_example.lifecycle_wait import wait_gone
@@ -426,3 +427,20 @@ def test_a_java_too_old_is_a_refusal_naming_why(kafka_home) -> None:
     base = kafka_home.parents[1] / "base"
     with pytest.raises(UqsError, match="random-uuid failed: UnsupportedClassVersionError"):
         broker.start(cache=base, base=base)
+    assert not list(base.iterdir()), "nobody was told the directory"
+
+
+@pytest.mark.parametrize("sig", ["SIGTERM", "SIGHUP"])
+def test_a_command_ended_by_a_signal_unwinds_as_a_ctrl_c_does(sig) -> None:
+    """Either killed `broker start` on the spot, its detached broker left running."""
+    script = (
+        "import signal\n"
+        "from uqs.external.kafka_example import __main__ as command\n"
+        "def stop(a):\n"
+        f"    try: signal.raise_signal(signal.{sig})\n"
+        "    finally: print('unwound', flush=True)\n"
+        "command._broker_stop = stop\n"
+        "command.main(['broker', 'stop', '--dir', 'x'])\n"
+    )
+    done = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True)
+    assert done.stdout == "unwound\n" and "KeyboardInterrupt" in done.stderr
