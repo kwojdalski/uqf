@@ -469,8 +469,8 @@
     ok:two and not (w`bid)>w`ask;
     (sum dur where ok)%len};
 
-/ The features whose value is a spread, null on a crossed book: their cover is lob_cover_uncrossed's.
-.qf.mkt.lob_spread_features:`spread_bps`sweep_spread_bps
+/ The features whose value is null on a crossed book (a spread, or a cost from a crossed book's mid): their cover is lob_cover_uncrossed's.
+.qf.mkt.lob_spread_features:`spread_bps`sweep_spread_bps`sweep_cost_bps
 
 / Is the window too thin for the feature: fewer books in force than its min_obs,
 / or less cover than its min_cover, or no bounds at all?
