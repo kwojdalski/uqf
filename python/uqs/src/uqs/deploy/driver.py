@@ -32,12 +32,13 @@ from uqs.deploy import (
 from uqs.deploy import previous as previous_release
 from uqs.deploy.artifact import Artifact, ReleaseError, release_runtime
 from uqs.deploy.config import Config, DeployError, load_artifact, redact
+from uqs.deploy.failed_push import rollback_failed_push
 from uqs.deploy.lock import LockLost
 from uqs.deploy.plan import no_keep, plan
 from uqs.deploy.prune import prune_after
 from uqs.deploy.remote import Transport
 from uqs.deploy.report import Report
-from uqs.deploy.rollback import read_current, rollback_failed_push
+from uqs.deploy.rollback import read_current
 from uqs.deploy.selection import select_jobs
 from uqs.deploy.stages import Deployment
 from uqs.logger import get_logger
@@ -273,12 +274,15 @@ def _run(
                 raise DeployError("soak", report.soak["reason"])
             report.checks["soak"] = "ok"
         # Recorded BEFORE activation, and fatal if it cannot be: the next
-        # upgrade reads this report to know what to stop.
-        report.status = "deployed"
-        report.stage = "done"
+        # upgrade reads this report to know what to stop. It says `deployed` only
+        # once `current` has moved: the step that moves it writes that (deploy2 #5).
+        report.stage = "activate"
         dep.write_report(release, report, required=True)
         activating = True
-        dep.activate(rid)
+        done = {"status": "deployed", "stage": "done", "activated_at": _now()}
+        dep.activate(rid, {**report.as_dict(), **done})
+        report.status, report.stage = "deployed", "done"
+        report.activated_at = done["activated_at"]
         # From here the push has succeeded: the new release is verified and
         # `current`. Nothing after this may roll it back (#2174).
         activated = True
@@ -304,6 +308,7 @@ def _run(
         if names == rid:  # the answer was lost, not the move: the verified release is current (W5)
             activated = True
             report.status, report.stage, report.error = "deployed", "done", ""
+            report.activated_at = _now()
             report.rollback = "not needed"
             log.warning("activation reported a failure but current names {}: kept", rid)
         elif names is None:
@@ -326,6 +331,7 @@ def _run(
         report.rollback = "rollback interrupted - the previous release may be down: check it"
         if activating and read_current(dep) == rid:  # Ctrl-C after the move landed
             report.status, report.stage, report.error = "deployed", "done", ""
+            report.activated_at = _now()
             report.rollback = "not needed"
             log.warning("interrupted, but current names {}: kept", rid)
             raise

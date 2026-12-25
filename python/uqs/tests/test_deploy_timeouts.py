@@ -79,7 +79,7 @@ def _record(monkeypatch) -> dict[str, config.Config]:
     monkeypatch.setattr(deploy_cli.driver, "deploy", fake("push"))
     monkeypatch.setattr(deploy_server.rollback, "rollback", fake("rollback"))
     monkeypatch.setattr(deploy_server.prune, "prune", fake("prune"))
-    monkeypatch.setattr(deploy_server.rollback, "render", lambda doc: "rolled back")
+    monkeypatch.setattr(deploy_server.rollback_report, "render", lambda doc: "rolled back")
     monkeypatch.setattr(deploy_server.prune, "render", lambda doc: "pruned")
     return seen
 
