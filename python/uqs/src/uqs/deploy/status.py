@@ -180,14 +180,14 @@ def _release(
     }
 
 
-def _last(dep: Deployment, newest: str, current: str | None) -> dict:
+def _last(dep: Deployment, newest: str, current: str | None, now: dict | None) -> dict:
     report = release_json(dep, newest, REPORT)
     if report is None:
         # a push that failed before it could write the report
         return {"release": newest, "report": False}
-    is_current = newest == current
-    was = not is_current and previous_release.replaced(dep, newest)
-    report = deploy_report.settled(report, current=is_current, replaced=was)
+    was = newest == current or previous_release.replaced(dep, newest)
+    never = not was and deploy_report.never_current(report, current, now)
+    report = deploy_report.settled(report, was_current=was, never=never)
     keys = ("status", "stage", "error", "rollback", "profile", "previous_release", "live")
     return {"release": newest, "report": True, **{k: report.get(k) for k in keys}}
 
@@ -272,7 +272,7 @@ def status(cfg: Config, remote: Transport, *, health: bool = True) -> dict:
         "current": _release(dep, current, kept, hash_files=True),
         "previous": _release(dep, previous, kept),
         "releases": {"kept": len(kept), "others": len(set(kept) - named), "names": kept},
-        "last_deployment": _last(dep, ids[-1], current) if ids else None,
+        "last_deployment": _last(dep, ids[-1], current, report) if ids else None,
         "health": (
             {"checked": False, "reason": "--no-health"}
             if not health

@@ -189,10 +189,29 @@ def record_adopted(
         log.warning("the adoption was not recorded in this machine's history: {}", exc)
 
 
-def record_rolled_back(root: Path, cfg: Config, result: dict) -> None:
+def rollback_told(root: Path, cfg: Config, at: str) -> bool | None:
+    """Whether the operator was given the outcome of the rollback of cfg's server with
+    the id `at` (rollback_report.py); None for one this machine did not record, or
+    cannot say: a broken history never stops a rollback."""
+    try:
+        entry = _rollback(read(root), cfg, at)
+    except (OSError, DeployError) as exc:
+        log.warning("this machine's deployment history could not be read: {}", exc)
+        return None
+    return None if entry is None else entry.get("told", True)
+
+
+def _rollback(entries: list[dict], cfg: Config, at: object) -> dict | None:
+    same = (e for e in reversed(entries) if at and e.get("rolled_back_at") == at)
+    return next((e for e in same if inspection.same_release(
+        e.get("ssh"), e.get("dest"), cfg.ssh, cfg.dest, exact_host=True)), None)  # fmt: skip
+
+
+def record_rolled_back(root: Path, cfg: Config, result: dict, told: bool = True) -> None:
     """`uqs deploy rollback`: the release it made current, as that server's
     latest installation, and the one it left (#3251) - so the server's
-    default, `uqs target list` and the history agree with `current`. Never
+    default, `uqs target list` and the history agree with `current`. One entry per
+    rollback, by its id: repeated to finish it, its operator is now `told`. Never
     fails the rollback, which has already happened."""
     try:
         entry = {
@@ -202,12 +221,14 @@ def record_rolled_back(root: Path, cfg: Config, result: dict) -> None:
             "ssh": cfg.ssh, "dest": cfg.dest, "remote_user": cfg.remote_user,
             "release": result.get("to"), "rolled_back_from": result.get("from"),
             "status": ROLLED_BACK, "stage": None,
+            "rolled_back_at": result.get("rolled_back_at"), "told": told,
         }  # fmt: skip
         with _updating(root) as entries:
-            # a rollback repeated after its answer was lost is the one already recorded
-            last = _last_at(entries, cfg.ssh, cfg.dest) or {}
-            if any(last.get(k) != entry[k] for k in ("status", "release", "rolled_back_from")):
+            seen = _rollback(entries, cfg, entry["rolled_back_at"])
+            if seen is None:
                 entries.append(entry)
+            else:  # replaced, not changed in place: _updating compares the entries
+                entries[entries.index(seen)] = {**seen, "told": told}
     except (OSError, DeployError) as exc:
         log.warning("the rollback was not recorded in this machine's history: {}", exc)
 

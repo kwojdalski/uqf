@@ -41,7 +41,8 @@ def _in_doubt(dep, doubt, release, previous) -> str:
         return doubt.not_rolled_back()
     names = [*dict.fromkeys([*(dep.members or []), *dep.selection.processes])]
     stop = left_running.stop_command(dep, release, names)
-    # the step may have been the move of `current`, landing after it was read back
+    # the step may have been the move of `current`, landing after it was read back: the
+    # command stops nothing then
     return doubt.not_rolled_back(
         "unless `uqs deploy status` shows the release as current, stop what it started, "
         f"then push again: {stop}"

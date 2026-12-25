@@ -87,22 +87,35 @@ def write_lines(release: str, body: dict, *between: str) -> list[str]:
     ]
 
 
-def settled(data: dict, *, current: bool, replaced: bool) -> dict:
+def settled(data: dict, *, was_current: bool, never: bool = False) -> dict:
     """A read report whose status agrees with `current` (deploy2 #5).
 
-    Unfinished at `activate`, and the release is or was `current`: the move landed,
+    Unfinished at `activate`, and the release is or `was_current`: the move landed,
     and the server stopped before the report, or the push could not read it back
-    and wrote `failed` - so it is deployed. `deployed` with
-    no `activated_at`, on a release that neither is `current` nor is named by
-    another report as one it replaced: an older uqs, which wrote the word before
-    the move, was killed there - so it is `running` at `activate`, as this one
-    leaves it."""
+    and wrote `failed` - so it is deployed. `deployed` of a release proven `never`
+    to have been current is `running` at `activate`, as a push killed there now
+    leaves it. With no proof either way, what the report says."""
     status, stage = data.get("status"), data.get("stage")
-    if status in ("running", "failed") and stage == "activate" and (current or replaced):
+    if status in ("running", "failed") and stage == "activate" and was_current:
         return {**data, "status": "deployed", "stage": "done", "error": ""}
-    if status == "deployed" and not (data.get("activated_at") or current or replaced):
+    if status == "deployed" and never:
         return {**data, "status": "running", "stage": "activate"}
     return data
+
+
+def never_current(data: dict, current: str | None, now: dict | None) -> bool:
+    """Whether the report `data` says `deployed` of a release that never was: an older
+    uqs wrote the word before the move, and could be killed there. Proven when it was
+    replacing the very release that is still `current`, whose report `now` records no
+    rollback to it since."""
+    if data.get("status") != "deployed" or data.get("activated_at") or not (current and now):
+        return False
+    if data.get("previous_release") != current:
+        return False
+    # seconds, as every uqs writes both: a rollback in the same one proves nothing
+    returned = str(now.get("rolled_back_at") or "")[:19]
+    replacing = str((data.get("downtime") or {}).get("stopped_at") or "")[:19]
+    return not now.get("rolled_back_from") or bool(returned and returned < replacing)
 
 
 #: The key the ssh destination had before #2123, in reports still on servers.

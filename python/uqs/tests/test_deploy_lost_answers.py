@@ -8,6 +8,7 @@ import re
 import subprocess
 from hashlib import sha256
 from pathlib import Path
+from typing import Any
 
 import pytest
 import test_deploy as T
@@ -16,7 +17,7 @@ import test_deploy_rollback as R
 from typer.testing import CliRunner
 
 from uqs import cli
-from uqs.deploy import history, left_running, rollback, site_edits, status
+from uqs.deploy import history, left_running, rollback, rollback_report, site_edits, status
 from uqs.deploy import report as deploy_report
 from uqs.deploy.artifact import MANIFEST
 from uqs.deploy.config import REPORT, DeployError, make_config
@@ -134,9 +135,9 @@ class AnswerLost(R.FakeRemote):
 
 def test_a_rollback_whose_connection_dropped_after_the_move_is_done(log_text):
     remote, told = AnswerLost(), []
-    code, doc = R._roll(remote, on_done=told.append)
+    code, doc = R._roll(remote, on_done=lambda *a: told.append(a))
     assert code == 0 and doc["rollback"] == "done" and doc["current"] == R.OLD
-    assert told == [doc], "the history is told"
+    assert told == [(doc, False), (doc, True)], "the history is told, and again as it returns"
     assert "/opt/uqf/deploy.lock is kept" in log_text()
     assert not remote.ran("rm -rf /opt/uqf/deploy.lock")
 
@@ -144,56 +145,215 @@ def test_a_rollback_whose_connection_dropped_after_the_move_is_done(log_text):
 def test_an_interrupted_rollback_that_moved_current_is_recorded(log_text):
     told = []
     with pytest.raises(KeyboardInterrupt):
-        R._roll(AnswerLost(exc=KeyboardInterrupt()), on_done=told.append)
-    assert [d["current"] for d in told] == [R.OLD]
+        R._roll(AnswerLost(exc=KeyboardInterrupt()), on_done=lambda *a: told.append(a))
+    assert [(doc["current"], given) for doc, given in told] == [(R.OLD, False)]
     assert "the rollback is done" in log_text()
 
 
-def _record_written(remote) -> dict:
-    """The last report a script wrote into the target's release."""
-    text = [s for _, s in remote.scripts if "<<'DEPLOYREPORT'" in s][-1]
-    return json.loads(text.split("<<'DEPLOYREPORT'\n")[1].split("\nDEPLOYREPORT")[0])
+#: A release's uqs over one shared process table, as real releases share theirs: a file
+#: per process, holding the release it runs from, or nothing. `stop` goes by name alone.
+STUB_UQS = """#!/bin/bash
+rel=$(basename "$(pwd -P)"); procs=../../procs
+case "$1 $2" in
+  "deploy check") if [ "$3" = --help ]; then echo "  --table NAME"; exit; fi
+    if [ "$(cat $procs/rdb1)" = "$rel" ]
+    then echo '{"passed": true, "processes": []}'; echo DEPLOY_VERIFY_OK
+    else echo '{"passed": false, "reason": "no answer from rdb1"}'
+      echo DEPLOY_VERIFY_FAILED; exit 1
+    fi;;
+  start*) echo "$rel" > $procs/rdb1;;
+  stop*) shift; for p in "$@"; do : > "$procs/$p"; done;;
+esac
+"""
 
 
-def test_the_same_rollback_again_never_rolls_forward():
-    """The move landed and could not be read back: the operator runs it again."""
-    lost, told = AnswerLost(reads=False), []
-    with pytest.raises(DeployError):
-        R._roll(lost, on_done=told.append)
-    assert told == []
-    left = _record_written(lost)
-    assert left[rollback.UNCONFIRMED] is True and left["previous_release"] == R.NEW
+class Faulty(Local):
+    """Local, with a fault at the first script holding each marker: `drop` runs it and
+    loses the answer, `fail` does not run it, `ctrl-c` runs it and interrupts."""
 
-    again = R._server(current=R.OLD)
-    again.rules[f"releases/{R.OLD}/deploy-report.json"] = R._done(json.dumps(left))
-    for to in (None, R.OLD):
-        code, doc = R._roll(again, to=to, on_done=told.append)
-        assert code == 0 and (doc["from"], doc["current"]) == (R.NEW, R.OLD)
-    assert len(told) == 2
-    assert not again.ran("uqs stop") and not again.ran("uqs start") and not again.ran("ln -sfn rel")
-    # said once, the next one is a new rollback, as documented
-    seen = _record_written(again)
-    assert rollback.UNCONFIRMED not in seen
-    again.rules[f"releases/{R.OLD}/deploy-report.json"] = R._done(json.dumps(seen))
-    assert R._roll(again)[1]["to"] == R.NEW
+    def __init__(self, **faults: str):
+        super().__init__()
+        marks = {"move": ".current.new", "unread": "readlink", "confirm": "DEPLOYREPORT"}
+        self.faults = [(marks[k], how, k) for k, how in faults.items()]
+        self.moved = False
+
+    def run(self, script, timeout, stage, as_login=False):
+        for f in self.faults:
+            mark, how, name = f
+            if mark in script and (name == "move" or self.moved):
+                self.faults.remove(f)
+                self.moved = self.moved or name == "move"
+                if how != "fail":
+                    super().run(script, timeout, stage)
+                if how == "ctrl-c":
+                    raise KeyboardInterrupt
+                return subprocess.CompletedProcess([], 1 if how == "fail" else 255, "", "lost")
+        self.moved = self.moved or ".current.new" in script
+        return super().run(script, timeout, stage)
 
 
-def test_a_repeated_rollback_is_one_line_of_history(tmp_path):
+class World:
+    """A server with OLD and NEW deployed, NEW current, and this machine's history."""
+
+    def __init__(self, dest: Path):
+        self.dest, self.root, self.rolls = dest, dest / "workstation", 0
+        self.root.mkdir()
+        for release, previous in ((R.OLD, None), (R.NEW, R.OLD)):
+            path = dest / "releases" / release
+            _write(path / REPORT, json.loads(R._report("fx", ["rdb1"], previous)))
+            _write(path / "deploy.env", "")
+            _write(path / ".venv/bin/uqs", STUB_UQS).chmod(0o755)
+        (dest / "current").symlink_to(f"releases/{R.NEW}")
+        self.rdb1 = _write(dest / "procs/rdb1", f"{R.NEW}\n")
+        self.cfg = make_config(artifact="", ssh="h", dest=str(dest), profile="rollback")
+
+    def roll(self, remote=None, to=None, history_too=True):
+        """As the command does; a kept lock is moved away, as its message says to."""
+        calls: dict[str, Any] = {
+            "told": lambda at: history.rollback_told(self.root, self.cfg, at),
+            "on_done": lambda d, told: history.record_rolled_back(self.root, self.cfg, d, told),
+        }
+        self.rolls += 1
+        try:
+            return rollback.rollback(
+                self.cfg, remote or Local(), to=to, **(calls if history_too else {})
+            )
+        finally:
+            lock = self.dest / "deploy.lock"
+            if lock.exists():
+                lock.rename(self.dest / f"old-lock-{self.rolls}")
+
+    def state(self) -> tuple[str, str]:
+        """(what `current` names, the release rdb1 runs from, "" when it is down)."""
+        return os.readlink(self.dest / "current").rpartition("/")[2], self.rdb1.read_text().strip()
+
+
+@pytest.fixture
+def world(tmp_path) -> World:
+    return World(tmp_path)
+
+
+#: How a rollback can end with the operator told it is done, and whether its report was.
+TOLD = [
+    ({}, True),
+    ({"move": "drop"}, True),
+    ({"confirm": "fail"}, False),
+    ({"confirm": "drop"}, False),
+    ({"move": "drop", "confirm": "fail"}, False),
+]
+
+
+@pytest.mark.parametrize(("faults", "confirmed"), TOLD, ids=str)
+def test_a_rollback_after_one_that_said_done_is_a_new_one(world, faults, confirmed):
+    """The next day OLD is down, and the operator rolls back: that is NEW, up."""
+    code, doc = world.roll(Faulty(**faults))
+    assert (code, doc["rollback"], world.state()) == (0, "done", (R.OLD, R.OLD))
+    assert doc["confirmed"] is confirmed
+    assert ("could not be marked" in rollback_report.render(doc)) is not confirmed
+    world.rdb1.write_text("")
+    code, doc = world.roll()
+    assert (code, doc["moves"], world.state()) == (0, True, (R.NEW, R.NEW))
+    assert [e["release"] for e in history.read(world.root)] == [R.OLD, R.NEW]
+
+
+@pytest.mark.parametrize("to", [None, R.OLD])
+@pytest.mark.parametrize(
+    "faults",
+    [{"move": "ctrl-c"}, {"confirm": "ctrl-c"}, {"move": "drop", "unread": "drop"}],
+    ids=str,
+)
+def test_the_same_rollback_after_one_that_told_nobody_never_rolls_forward(world, faults, to):
+    with pytest.raises((KeyboardInterrupt, DeployError)):
+        world.roll(Faulty(**faults))
+    assert world.state() == (R.OLD, R.OLD)
+    code, doc = world.roll(to=to)
+    assert (code, doc["moves"], doc["current"]) == (0, False, R.OLD)
+    assert world.state() == (R.OLD, R.OLD)
+    assert "nothing moved" in rollback_report.render(doc)
+    assert [(e["release"], e["told"]) for e in history.read(world.root)] == [(R.OLD, True)]
+    # and now that he was told, the next one is a new rollback
+    assert world.roll()[1]["moves"] and world.state() == (R.NEW, R.NEW)
+
+
+class Killed(BaseException):
+    """SIGKILL: nothing after it runs on this side."""
+
+
+def test_a_rollback_killed_before_it_said_anything_never_rolls_forward(world, monkeypatch):
+    """Even once its report was confirmed: this machine's history knows nobody was told."""
+    from uqs.deploy.lock import Lock
+
+    def killed(_self):
+        monkeypatch.setattr(history, "record_rolled_back", lambda *_a: None)
+        raise Killed
+
+    with monkeypatch.context() as m:
+        m.setattr(Lock, "release", killed)
+        with pytest.raises(Killed):
+            world.roll()
+    monkeypatch.undo()
+    assert world.state() == (R.OLD, R.OLD)
+    assert world.roll()[1]["moves"] is False and world.state() == (R.OLD, R.OLD)
+
+
+def test_a_finished_rollback_is_not_called_done_when_its_processes_are_down(world):
+    with pytest.raises(KeyboardInterrupt):
+        world.roll(Faulty(move="ctrl-c"))
+    world.rdb1.write_text("")
+    code, doc = world.roll()
+    assert (code, doc["ok"], doc["rollback"], world.state()) == (1, False, "failed", (R.OLD, ""))
+    said = rollback_report.render(doc)
+    assert "no answer from rdb1" in said
+    back = _command(r"--release (\S+)`", said)
+    assert world.roll(to=back)[0] == 0 and world.state() == (R.NEW, R.NEW)
+
+
+def test_a_marker_an_older_uqs_carried_along_says_nothing(world):
+    """It copies keys it does not know, and gives each rollback its own time."""
+    with pytest.raises(KeyboardInterrupt):
+        world.roll(Faulty(move="ctrl-c"), history_too=False)
+    path = world.dest / "releases" / R.OLD / REPORT
+    old = json.loads(path.read_text())
+    assert old[rollback_report.UNCONFIRMED] == old["rolled_back_at"]
+    _write(path, {**old, "rolled_back_at": "2026-12-25T03:00:00+00:00"})
+    assert world.roll(history_too=False)[1]["moves"]
+
+
+def test_a_dry_run_says_what_the_repeated_rollback_would_do(world):
+    with pytest.raises(KeyboardInterrupt):
+        world.roll(Faulty(move="ctrl-c"), history_too=False)
+    code, doc = rollback.rollback(world.cfg, Local(), dry_run=True)
+    assert (code, doc["rollback"], doc["moves"]) == (0, "planned", False)
+    assert "move nothing" in rollback_report.render(doc)
+
+
+def test_each_rollback_is_its_own_line_of_history(tmp_path):
+    """Another machine rolled forward in between: the same move again is a new one."""
     doc = {"to": R.OLD, "from": R.NEW}
-    for _ in range(2):
-        history.record_rolled_back(tmp_path, R._cfg(), doc)
-    assert [e["release"] for e in history.read(tmp_path)] == [R.OLD]
+    for at in ("2026-12-25T03:00:00.000+00:00", "2026-12-25T04:00:00.000+00:00"):
+        history.record_rolled_back(tmp_path, R._cfg(), {**doc, "rolled_back_at": at}, False)
+        history.record_rolled_back(tmp_path, R._cfg(), {**doc, "rolled_back_at": at}, True)
+        assert history.rollback_told(tmp_path, R._cfg(), at) is True
+    assert [e["rolled_back_at"][11:13] for e in history.read(tmp_path)] == ["03", "04"]
+
+
+def test_an_unreadable_history_does_not_stop_a_rollback(world):
+    history.history_path(world.root).write_text("not json")
+    assert world.roll()[0] == 0 and world.state() == (R.OLD, R.OLD)
+    assert world.roll()[0] == 0 and world.state() == (R.NEW, R.NEW)
 
 
 def test_the_command_records_a_rollback_whose_answer_was_lost(monkeypatch):
     seen = []
     monkeypatch.setattr("uqs.cli.deploy.deploy_server.Remote", lambda *a, **k: AnswerLost())
-    monkeypatch.setattr(history, "record_rolled_back", lambda _r, _c, doc: seen.append(doc["to"]))
+    monkeypatch.setattr(
+        history, "record_rolled_back", lambda _r, _c, doc, told: seen.append((doc["to"], told))
+    )
     result = CliRunner().invoke(
         cli.app, ["deploy", "rollback", "--ssh", "uqf-server", "--dest", "/opt/uqf", "--yes"]
     )
     assert result.exit_code == 0, result.output
-    assert seen == [R.OLD]
+    assert seen == [(R.OLD, False), (R.OLD, True)]
 
 
 # --------------------------------------- 5: `deployed` is said once `current` has moved
@@ -238,25 +398,35 @@ OLD_REPORT = {"status": "deployed", "stage": "done", "profile": "fx", "processes
 
 
 def test_status_does_not_take_an_older_report_s_word_for_a_move_that_never_came(tmp_path):
-    """Reports already on servers: `deployed` was written just before the move."""
-    _write(tmp_path / "releases" / R.OLD / REPORT, {**OLD_REPORT, "previous_release": None})
-    _write(tmp_path / "releases" / R.NEW / REPORT, {**OLD_REPORT, "previous_release": R.OLD})
-    last = status._last(_dep(tmp_path), R.NEW, R.OLD)
-    assert (last["status"], last["stage"]) == ("running", "activate")
-    assert status._last(_dep(tmp_path), R.NEW, R.NEW)["status"] == "deployed", "it is current"
-    # rolled back from since: the report of the release that replaced it names it
-    rolled = {**OLD_REPORT, "previous_release": R.NEW, "rolled_back_from": R.NEW}
-    _write(tmp_path / "releases" / R.OLD / REPORT, rolled)
-    assert status._last(_dep(tmp_path), R.NEW, R.OLD)["status"] == "deployed"
+    """Reports already on servers: `deployed` was written just before the move. NEW was
+    replacing the release that is still current, and nobody rolled back to it since."""
+    now = {**OLD_REPORT, "previous_release": None}
+    killed = {**OLD_REPORT, "previous_release": R.OLD,
+              "downtime": {"stopped_at": "2026-12-20T10:00:00+00:00"}}  # fmt: skip
+    _write(tmp_path / "releases" / R.NEW / REPORT, killed)
+
+    def last(now: dict, current: str = R.OLD) -> str:
+        _write(tmp_path / "releases" / R.OLD / REPORT, now)
+        return status._last(_dep(tmp_path), R.NEW, current, now)["status"]
+
+    assert last(now) == "running"
+    assert last(now, current=R.NEW) == "deployed", "it is current"
+    # an earlier rollback to the current release proves the same
+    before = {**now, "rolled_back_from": "x", "rolled_back_at": "2026-12-19T10:00:00+00:00"}
+    assert last(before) == "running"
+    # rolled back to since, from a release that replaced NEW: no proof, so the report's word
+    since = {**before, "rolled_back_at": "2026-12-21T10:00:00.123+00:00"}
+    assert last(since) == "deployed"
+    assert last({**since, "rolled_back_from": R.NEW}) == "deployed"
 
 
 @pytest.mark.parametrize("status", ["running", "failed"])
 def test_a_release_the_push_never_saw_move_is_deployed(status):
     moved = {"status": status, "stage": "activate"}
-    assert deploy_report.settled(moved, current=True, replaced=False)["status"] == "deployed"
-    assert deploy_report.settled(moved, current=False, replaced=False) == moved
+    assert deploy_report.settled(moved, was_current=True)["status"] == "deployed"
+    assert deploy_report.settled(moved, was_current=False) == moved
     starting = {"status": "running", "stage": ""}
-    assert deploy_report.settled(starting, current=True, replaced=False) == starting
+    assert deploy_report.settled(starting, was_current=True) == starting
 
 
 def test_a_release_that_never_became_current_is_not_rolled_back_to():
@@ -285,7 +455,8 @@ def test_a_first_push_that_lost_its_start_names_the_release_and_its_stop(tmp_pat
     path = f"/opt/uqf/releases/{report['release']}"
     assert said.startswith("not rolled back: the start step lost its ssh connection")
     names = " ".join(report["profile_processes"])
-    assert names and f"`(cd {path} && . ./deploy.env && .venv/bin/uqs stop {names})`" in said
+    assert names and f"`(cd {path} && if [ -L /opt/uqf/current ]; then " in said
+    assert f"else . ./deploy.env && .venv/bin/uqs stop {names}; fi)`" in said
     assert "unless `uqs deploy status` shows the release as current" in said
     assert "on uqf-server" in said and SEE_STATUS not in said
     assert said in log_text()
@@ -302,8 +473,27 @@ def test_a_refusal_for_ports_in_use_names_the_release_and_the_command_that_stops
     _write(tmp_path / "releases/adopted-x/keep", "")  # not a push's: no report, never named
     said = left_running.holding(_dep(tmp_path, R.NEW))
     assert f"Release {R.OLD}, left by an earlier push" in said and "adopted" not in said
-    subprocess.run(["bash", "-c", _command(r"`([^`]+)`", said)], check=True)
+    command = _command(r"`([^`]+)`", said)
+    subprocess.run(["bash", "-c", command], check=True)
     assert (left / "stopped").read_text() == "yes stop rdb1 piggy1\n"
+
+    # pasted again once a later push is current: its processes have the same names
+    (left / "stopped").write_text("")
+    (tmp_path / "current").symlink_to("releases/later")
+    done = subprocess.run(["bash", "-c", command], stdout=subprocess.PIPE, text=True, check=True)
+    assert (left / "stopped").read_text() == "" and "nothing stopped" in done.stdout
+
+
+def test_no_stop_is_printed_beside_a_running_release(world):
+    """OLD's report still says its first push was in doubt, long after NEW went current:
+    its `uqs stop` would take NEW's processes down."""
+    path = world.dest / "releases" / R.OLD / REPORT
+    for left in ({"status": "running"}, {"status": "failed", "rollback": "not rolled back: x"}):
+        _write(path, {**json.loads(path.read_text()), **left})
+        said = left_running.holding(_dep(world.dest, "R3"))
+        for command in re.findall(r"`([^`]+)`", said):
+            subprocess.run(["bash", "-c", command], check=True)
+        assert world.state() == (R.NEW, R.NEW) and said == ""
 
 
 def test_the_push_says_so_when_its_ports_are_taken(tmp_path, monkeypatch):

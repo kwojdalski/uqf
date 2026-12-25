@@ -201,8 +201,11 @@ moves, the earlier release's report records the one rolled back from as the
 release it replaced, so `status` shows it as previous, `prune` keeps it, and a
 second rollback returns to it. When the connection drops as `current` moves,
 `rollback` reads `current` back: a move that landed is reported as done and
-recorded in `uqs deploy history`. When `current` cannot be read, run the same
-command again: it says the rollback is done and changes nothing, or finishes it.
+recorded in `uqs deploy history`. When `current` cannot be read, or you
+interrupted the rollback, run the same command again. If the move had landed, it
+checks the release's processes, moves nothing, and says so. If they do not
+answer it fails, and names the command that goes back. Otherwise it does the
+rollback. Once a rollback told you it was done, the next one is a new rollback.
 If you interrupt a rollback, read its log: when it says the current release was
 not restored, neither release may be running, and the lock is kept as for a push
 (see [When a push fails](#when-a-push-fails)).
@@ -290,7 +293,8 @@ still be running it:
   `uqs deploy status` and start what is down, or push again. A first push has no
   `current` to go back to: its report names the release and the command that
   stops what it started. Run it before the next push, whose refusal for ports in
-  use names the same command.
+  use names the same command. The command stops nothing once `current` exists:
+  releases share their processes' names, ports and data directory.
 - Any other step, such as a transfer or the verify wait, is rolled back as
   usual, because the rollback does not touch what that step touches.
 - After an activation that was interrupted or timed out, `push` reads `current`
