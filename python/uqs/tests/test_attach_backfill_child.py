@@ -192,10 +192,13 @@ def test_an_interrupted_import_run_again_stores_what_one_import_would(
 
     journal = state_dir_of(world.paths, "pb-uat") / backfill_receiver.JOURNAL
     owned: list[int] = []
+    main = threading.get_ident()
 
     def wake(pid):
-        _until(lambda: list(journal.parent.glob("logs/*.stop")), "the request to stop")
-        os.kill(pid, signal.SIGCONT)
+        try:
+            _until(lambda: list(journal.parent.glob("logs/*.stop")), "the request to stop")
+        finally:
+            os.kill(pid, signal.SIGCONT)
 
     def interrupt():
         _until(lambda: backfill_owner.active("pb-uat"), "q in the owner record")
@@ -208,8 +211,10 @@ def test_an_interrupted_import_run_again_stores_what_one_import_would(
         if how == "uqs job receiver stop":
             owned.append(backfill_receiver.stop_receivers("pb-uat")[0]["outcome"] == "stopped")
             return
-        for _ in range(2):  # at once: the second lands while the first is being answered
-            os.kill(os.getpid(), signal.SIGINT)
+        # at once: the second lands while the first is being answered. To the main thread, as a
+        # terminal's reaches uqs, which has no other: this thread would not wake its wait for q
+        for _ in range(2):
+            signal.pthread_kill(main, signal.SIGINT)
         owned.append(len(backfill_owner.active("pb-uat")))
 
     stopper = threading.Thread(target=interrupt, daemon=True)
