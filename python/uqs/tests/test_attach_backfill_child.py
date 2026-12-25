@@ -193,8 +193,17 @@ def test_an_interrupted_import_run_again_stores_what_one_import_would(
     journal = state_dir_of(world.paths, "pb-uat") / backfill_receiver.JOURNAL
     owned: list[int] = []
 
+    def wake(pid):
+        _until(lambda: list(journal.parent.glob("logs/*.stop")), "the request to stop")
+        os.kill(pid, signal.SIGCONT)
+
     def interrupt():
+        _until(lambda: backfill_owner.active("pb-uat"), "q in the owner record")
+        [q] = backfill_owner.active("pb-uat")
         _until(journal.exists, "a batch in the journal")
+        # q holds still until it has been asked to stop, or a busy machine lets it finish first
+        os.kill(q["pid"], signal.SIGSTOP)
+        threading.Thread(target=wake, args=(q["pid"],), daemon=True).start()
         owned.append(len(backfill_owner.active("pb-uat")))
         if how == "uqs job receiver stop":
             owned.append(backfill_receiver.stop_receivers("pb-uat")[0]["outcome"] == "stopped")
