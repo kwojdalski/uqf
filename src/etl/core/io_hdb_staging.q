@@ -100,8 +100,8 @@
 /                                   write to the date is refused, and both copies are named for a person to put together
 / .
 / What is left: an append that begins or ends in the microseconds between the renames may find no table, and then makes
-/ one: the last case. An append IN PLACE of ours beside a native one (write_hdb) is not guarded: nothing is lost, but the two
-/ can lie in another order in one column than in the next.
+/ one: the last case. An append IN PLACE of ours beside a native one (write_hdb) is not guarded: the two
+/ can lie in another order in one column than in the next, or one overwrite the other in a column and leave it short.
 
 / Private: the swap's file work, one perl process so nothing of ours is between its steps. `stand DIR`: how a directory
 / stands - every file's name, size, inode and time, digested, for a wide table's list is longer than an argument may be -
@@ -726,11 +726,11 @@
 / Private: the columns' lengths, once nobody is appending: a native writer's append leaves them uneven while it runs, and
 / a trim then cut the rows it had written so far. Uneven lengths with no marker of ours are read again until a second passes
 / with no change to any file. Only counted: reading a nested column under an append crashes KDB-X (SIGSEGV).
-/ @throws error when they are uneven and still changing after half a minute
+/ @throws error when they are uneven and still changing after ten seconds
 / @private
 .qetl.io.still_lengths:{[root;d;t;base;c]
     now:{[base;c;ignored] {[base;c] @[{count get x};hsym `$base,"/",string c;{[e] 0N}]}[base] each c}[base;c];
-    n:now[]; until:.z.p+0D00:00:30;
+    n:now[]; until:.z.p+0D00:00:10;
     if[(1=count distinct n) or 0<count .qetl.io.append_intent[root;d;t]; :n];
     was:.qetl.io.stands[root;d;t];
     while[1b;
