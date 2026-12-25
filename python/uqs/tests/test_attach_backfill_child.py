@@ -60,6 +60,14 @@ entry.main()
 """
 
 
+@pytest.fixture(autouse=True)
+def _ctrl_c_is_heard():
+    """A run started in the background (a push hook's, say) inherits an ignored SIGINT."""
+    was = signal.signal(signal.SIGINT, signal.default_int_handler)
+    yield
+    signal.signal(signal.SIGINT, was)
+
+
 def _until(condition, what: str, seconds: float = 30) -> None:
     deadline = time.monotonic() + seconds
     while not condition():
@@ -201,11 +209,14 @@ def test_an_interrupted_import_run_again_stores_what_one_import_would(
             os.kill(pid, signal.SIGCONT)
 
     def interrupt():
-        _until(lambda: backfill_owner.active("pb-uat"), "q in the owner record")
-        [q] = backfill_owner.active("pb-uat")
-        _until(journal.exists, "a batch in the journal")
-        # q holds still until it has been asked to stop, or a busy machine lets it finish first
-        os.kill(q["pid"], signal.SIGSTOP)
+        found: list[dict] = []
+        _until(lambda: found.extend(backfill_owner.active("pb-uat")) or found, "q in its record")
+        q = found[0]
+        # q runs in short turns until its first batch is in, then holds still until it has been
+        # asked to stop: on a busy machine it would otherwise finish before this thread looks
+        while os.kill(q["pid"], signal.SIGSTOP) or not journal.exists():
+            os.kill(q["pid"], signal.SIGCONT)
+            time.sleep(0.02)
         threading.Thread(target=wake, args=(q["pid"],), daemon=True).start()
         owned.append(len(backfill_owner.active("pb-uat")))
         if how == "uqs job receiver stop":
