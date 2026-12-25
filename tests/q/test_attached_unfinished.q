@@ -144,7 +144,7 @@ system "l scripts/jobs/attached_unfinished.q";
 .qt.qetl.attached_unfinished.test_a_batch_in_chunks_is_noted_whole_before_its_last:{[t]
     root:last .qt.qetl.attached_unfinished.native[];
     .qdev.receiver.begin_note[root;`time];
-    chunk:{[i;t] (`.qetl.io.remote.submit_chunk;`target`batch_id`seq`of`rows!(`sdeals;`x;i;2;([] time:enlist t)))};
+    chunk:{[i;t] (`.qetl.io.remote.submit_chunk;`target`batch_id`opts`seq`of`rows!(`sdeals;`x;.qt.qetl.attached_unfinished.opts;i;2;([] time:enlist t)))};
     .qdev.receiver.before_batch chunk[0;2026.01.02D09:00:00.000000000];
     .qunit.assertEquals[count .qdev.receiver.unfinished;0;"a chunk that is only staged writes nothing"];
     .qdev.receiver.after_batch[];
@@ -152,3 +152,55 @@ system "l scripts/jobs/attached_unfinished.q";
     .qunit.assertEquals[exec dt from .qdev.receiver.unfinished;2026.01.02 2026.01.03;"both days are noted before the batch is written"];
     .qdev.receiver.after_batch[];
     .qunit.assertEquals[count .qdev.receiver.unfinished;0;"and neither once it proved refused"]};
+
+/ Spool one batch in place of what is there.
+.qt.qetl.attached_unfinished.spool:{[d;t;o] system "rm -f '",d,"'/*"; .qt.qetl.attached_unfinished.spool_more[d;t;o]}
+.qt.qetl.attached_unfinished.spool_more:{[d;t;o] .qetl.io.write_keyed[.qetl.io.remote.manager[.qetl.io.remote.spool.call d;`uat;`deals];`sdeals;t;.qt.qetl.attached_unfinished.opts,o]}
+
+/ A replace rewrites every day of its window to clear it, rows or not: such a day was neither sorted nor named.
+.qt.qetl.attached_unfinished.test_a_day_a_replace_only_cleared_is_finished_by_the_next_import:{[t]
+    x:.qt.qetl.attached_unfinished.native[]; d:x 0; root:x 1;
+    / the day the window ends in, sorted by sym as a finished one is, loses its rows before 03:30
+    p:` sv root,`2026.01.03`sdeals`; p set .Q.en[root] update `p#sym from ([] time:2026.01.03D00+0D05 0D03 0D06 0D04; sym:`a`a`b`b; notional:4#1f);
+    .qt.qetl.attached_unfinished.spool[d;.qt.qetl.attached_unfinished.batch 2;`on_conflict`range_to!(`replace;2026.01.03D03:30:00.000000000)];
+    .qunit.assertEquals[exec status from .qt.qetl.attached_unfinished.import_killed d;enlist `committed;"committed, and killed before its finish"];
+    .qunit.assertEquals[exec dt from .qdev.receiver.unfinished;2026.01.02 2026.01.03;"both days it wrote are noted"];
+    .qunit.assertEquals[(count get ` sv p,`sym;attr get ` sv p,`sym);(3;`);"the cleared one is unsorted"];
+    .qunit.assertEquals[.qt.qetl.attached_unfinished.import_whole d;(enlist `duplicate;());"the next import is a duplicate, and leaves nothing"];
+    .qunit.assertEquals[{[root;c] attr get ` sv root,c,`sdeals`sym}[root] each `2026.01.02`2026.01.03;`p`p;"both days are sorted"]};
+
+/ As many rows as before, and no attribute before or after: only the files tell that it was written.
+.qt.qetl.attached_unfinished.test_a_rewrite_of_as_many_rows_is_noted:{[t]
+    {[hook]
+        x:.qt.qetl.attached_unfinished.native[]; d:x 0; root:x 1;
+        (` sv root,`2026.01.02`sdeals`) set .Q.en[root] ([] time:2026.01.02D00+0D05 0D03 0D04; sym:`b`a`b; notional:3#1f);
+        .qt.qetl.attached_unfinished.spool[d;([] time:2026.01.02D00+0D05 0D02 0D01; sym:`b`a`b; notional:3#9f);`on_conflict`range_to!(`replace;2026.01.03D00:00:00.000000000)];
+        $[hook=`none; .qt.qetl.attached_unfinished.import_killed d; .qt.qetl.attached_unfinished.killed_at[d;hook;1b]];
+        r:.qt.qetl.attached_unfinished.import_whole d;
+        / noted, it is sorted; killed before that, it is named
+        .qunit.assertEquals[(r 0;$[hook=`none; attr get ` sv root,`2026.01.02`sdeals`sym; r 1]);(enlist `duplicate;$[hook=`none; `p; enlist "2026.01.02 sdeals"]);string hook]} each `none`on_taken;};
+
+/ Its days cannot be told, and the import ended there on every run: the batch is refused, as it is without a note.
+.qt.qetl.attached_unfinished.test_a_batch_whose_time_is_no_timestamp_is_refused_alone:{[t]
+    {[times]
+        x:.qt.qetl.attached_unfinished.native[]; d:x 0;
+        .qt.qetl.attached_unfinished.spool_more[d;([] time:times; sym:`a`b; notional:1 2f);enlist[`source_version]!enlist `v2];
+        .qunit.assertEquals[.qt.qetl.attached_unfinished.import_whole d;(`committed`committed`refused;());"the others are taken"]} each (`a`b;0D01 0D02;1 2);};
+
+/ The note of an earlier version has no `before.
+.qt.qetl.attached_unfinished.test_a_note_without_the_before_column_is_read:{[t]
+    x:.qt.qetl.attached_unfinished.native[]; d:x 0;
+    .qt.qetl.attached_unfinished.import_killed d;
+    f:hsym `$.qdev.receiver.note_file[];
+    f set `hdb_root`dt`tbl xkey delete before from 0!get f;
+    .qunit.assertEquals[.qt.qetl.attached_unfinished.import_whole d;(`duplicate`duplicate;());"and what it names is finished"]};
+
+/ Killed after a commit, then again when the next batch for the day was noted and not begun: the second note said the day
+/ stood as it did before it, which was true, and hid that the first had left it unsorted.
+.qt.qetl.attached_unfinished.test_a_second_kill_does_not_hide_what_the_first_left:{[t]
+    x:.qt.qetl.attached_unfinished.native[]; d:x 0;
+    .qt.qetl.attached_unfinished.killed_at[d;`on_taken;1b];
+    .qt.qetl.attached_unfinished.spool[d;.qt.qetl.attached_unfinished.batch 2;enlist[`source_version]!enlist `v2];
+    .qt.qetl.attached_unfinished.killed_at[d;`on_taking;0b];
+    .qdev.receiver.begin_note[x 1;`time];
+    .qunit.assertEquals[(.qdev.receiver.requeue[];.qdev.receiver.left_unsorted[]);(0;enlist "2026.01.02 sdeals");"the day is still named"]};
