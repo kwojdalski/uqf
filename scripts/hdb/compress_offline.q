@@ -182,18 +182,45 @@
 
 .qcmpo.plan_day:{[c;d] raze .qcmpo.plan_table[c;d] each c`tables}
 
+/ The plan reads partitions no claim holds yet, so a writer's swap (two renames) can change a table under it. A plan is
+/ taken again while the table's directory changed meanwhile or reads missing; a table whose directory kept changing
+/ is listed as `changed`, never converted. Any error of a directory that held still is real and fails the run.
 .qcmpo.plan_table:{[c;d;tbl]
+    tdir:.qcmpo.tdir[c`root;d;tbl];
+    n:0;
+    while[1b;
+        s0:.qcmpo.stamp tdir;
+        r:.[.qcmpo.plan_once;(c;d;tbl);{[e] e}];
+        e:10h=type r;
+        held:s0~.qcmpo.stamp tdir;
+        bad:$[e; 1b; any (r`state) in `missing`absent];
+        if[held and not bad; :r];
+        n+:1;
+        if[n>=$[e; 30; $[held and all (r`state) in `absent; 2; 30]];
+            / an error of a directory that held still, and was there, is the real one
+            if[e and held and 0<count s0; 'r];
+            :$[held and not e; r; .qcmpo.changed_rows[c;d;tbl;r]]];
+        system "sleep 0.01"]}
+
+/ The identity of a table's directory - its inode and mtime - or "" when it is not there: a swap changes it.
+.qcmpo.stamp:{[tdir] @[{first system "stat -c %i:%.9Y:%.9Z ",.qcmpo.sw[x]," 2>/dev/null || stat -f %i:%Fm:%Fc ",.qcmpo.sw[x]," 2>/dev/null"};tdir;{[e] ""}]}
+
+/ The plan rows of a table a writer kept changing: one `changed` row, or each of the plan's columns re-labelled.
+.qcmpo.changed_rows:{[c;d;tbl;r]
+    msg:"a writer replaced it while the plan was read - left unchanged; run again to compress it";
+    none:`files`bytes`nested`at_target!("";0;0b;0b);
+    cc:`algname`blk`lvl`held!("";0;0;msg);
+    $[10h=type r; enlist .qcmpo.plan_row[d;tbl;"";none;`changed;cc]; update state:`changed, why:(count r)#enlist msg from r]}
+
+/ One table's plan rows, read once.
+.qcmpo.plan_once:{[c;d;tbl]
     tdir:.qcmpo.tdir[c`root;d;tbl];
     none:`files`bytes`nested`at_target!("";0;0b;0b);
     if[()~key .qcmpo.hp tdir,"/.d"; :enlist .qcmpo.plan_row[d;tbl;"";none;`absent;`algname`blk`lvl`held!("";0;0;"")]];
     names:get .qcmpo.hp tdir,"/.d";
     raze {[c;d;tbl;tdir;col]
         cc:.qcmpo.codec[c;d;tbl;col];
-        / the plan reads partitions no claim holds yet, so a writer's swap can take a file from under it: that column is
-        / left alone and listed as held, never as converted - a rerun takes it
-        i:.[.qcmpo.info;(cc;tdir;col);{[e] e}];
-        if[10h=type i;
-            :enlist .qcmpo.plan_row[d;tbl;string col;`files`bytes`nested`at_target!("";0;0b;0b);`held;cc,enlist[`held]!enlist "a writer replaced it while the plan was read (",i,") - left unchanged; run again to compress it"]];
+        i:.qcmpo.info[cc;tdir;col];
         enlist .qcmpo.plan_row[d;tbl;string col;i;$[0=count i`files;`missing;count cc`held;`held;i`at_target;`skipped;`todo];cc]}[c;d;tbl;tdir] each names}
 
 / ------------------------------------------------------------------ the journal
@@ -365,7 +392,7 @@
     if[not first r;
         .qcmpo.halt:`failed; .qcmpo.reason:last r;
         .qcmpo.record each {[d;tbl;msg;col] .qcmpo.row[d;tbl;col;`failed;0;0;msg]}[d;tbl;last r] each colnames];
-    .qcmpo.record each .qcmpo.as_row each mine where mine[`state]=`held;}
+    .qcmpo.record each .qcmpo.as_row each mine where mine[`state] in `held`changed;}
 
 / The tiny write that proves a codec before anything is touched: gzip, qipc etc. may be absent from a q build.
 / Also whether this q lays a nested column out as KX does (c and c#): PeachQ before v0.94 wrote c alone, and is then refused.

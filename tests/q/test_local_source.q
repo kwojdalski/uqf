@@ -604,6 +604,16 @@
     s:`table`time`finished!(`trades;`time;1b);
     .qunit.assertEquals[count .qetl.source.local_read[r;s;2026.09.19D00:00;2026.09.20D00:00];0;"a finished read of the empty day returns no rows"]};
 
+/ A partition with rows is settled by its first column: a later column nobody asked about is not opened.
+.qt.qetl.source.local.test_a_partition_with_rows_is_not_read_beyond_its_first_column:{[t]
+    d:.qt.qetl.source.local.dir[];
+    b:d,"/2026.09.21/trades/"; system "mkdir -p ",b;
+    (hsym `$b,".d") set `time`sym`px;
+    (hsym `$b,"time") set enlist 2026.09.21D10:00;
+    (hsym `$b,"sym") set `p#`sym!enlist 0;
+    (hsym `$b,"px") 1: 0x0102;
+    .qunit.assertTrue[.qetl.io.is_finished_in[.qt.qetl.source.local.root;d,"/2026.09.21/trades"];"judged by its sym p#, the damaged px never opened"]};
+
 / #3499 B15: finished is judged on the partition the read found, not the one .Q.par computes from the root:
 / in a segmented HDB the two differ for one date in two, and with relative segments .Q.par found nothing.
 .qt.qetl.source.local.test_finished_is_judged_in_a_segmented_hdb_whichever_segment_holds_the_date:{[t]

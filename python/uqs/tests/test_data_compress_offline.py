@@ -302,25 +302,59 @@ def test_a_source_changed_while_its_copy_was_made_is_abandoned_untouched(
     assert entry["state"] == "failed"
 
 
-def test_a_column_a_writer_swaps_while_the_plan_reads_it_is_held_and_the_run_goes_on(
+def test_a_table_that_keeps_changing_under_the_plan_is_listed_changed_and_left_alone(
     q, hdb, tmp_path, monkeypatch
 ):
-    # the plan stats partitions no claim holds yet: one column's first read fails as a swap would
-    hooked(
-        monkeypatch,
-        tmp_path,
-        ".qcmpo.info0:.qcmpo.info; .qcmpo.seen:0b;"
-        " .qcmpo.info:{[c;tdir;col]"
-        ' if[(col=`px) and (tdir like "*2026.11.17*") and not .qcmpo.seen;'
-        ' .qcmpo.seen:1b; \'"os"]; .qcmpo.info0[c;tdir;col]};',
-    )
+    # a directory identity that never holds still: the plan lists the table as changed and goes on
+    hooked(monkeypatch, tmp_path, ".qcmpo.stamp:{[t] string .z.p};")
     res = engine.apply(_paths(tmp_path), req_for(hdb, tmp_path))
     assert res["state"] == "completed"
-    by = {(r["partition"], r["column"]): r for r in res["rows"]}
-    held = by[("2026.11.17", "px")]
-    assert held["state"] == "held" and "writer replaced it" in held["error"]
-    assert engine.totals(res["rows"])["columns"] == {"converted": 5, "held": 1}
-    assert algs(snapshot(q, hdb, tmp_path), "2026.11.17", "deal_a")["px"] == 0, "left as it was"
+    assert engine.totals(res["rows"])["columns"] == {"changed": 6}
+    assert all("writer replaced it" in r["error"] for r in res["rows"])
+    assert set(algs(snapshot(q, hdb, tmp_path), "2026.11.17", "deal_a").values()) == {0}
+
+
+def test_a_real_writer_swapping_the_table_never_fails_or_misreads_the_plan(q, hdb, tmp_path):
+    import shutil
+    import threading
+    import time
+
+    live = hdb / "2026.11.17" / "deal_a"
+    stage = tmp_path / "stg"
+    stage.mkdir()
+    shutil.copytree(live, stage / "a")
+    stop = threading.Event()
+
+    def swap() -> None:
+        # a writer's swap: live -> old, new -> live, then a new copy for the next one
+        while not stop.is_set():
+            live.rename(stage / "old")
+            time.sleep(0.004)
+            (stage / "a").rename(live)
+            shutil.copytree(stage / "old", stage / "a")
+            shutil.rmtree(stage / "old")
+            time.sleep(0.02)
+
+    t = threading.Thread(target=swap)
+    t.start()
+    try:
+        for _ in range(6):
+            doc = engine.plan(_paths(tmp_path), req_for(hdb, tmp_path))
+            mine = [r for r in doc["rows"] if r["partition"] == "2026.11.17"]
+            assert {r["state"] for r in mine} <= {"todo", "changed"}, mine
+    finally:
+        stop.set()
+        t.join()
+
+
+def test_a_column_that_cannot_be_read_still_fails_the_run(q, hdb, tmp_path):
+    victim = hdb / "2026.11.17" / "deal_a" / "px"
+    victim.chmod(0)
+    try:
+        with pytest.raises(UqsError):
+            engine.apply(_paths(tmp_path), req_for(hdb, tmp_path))
+    finally:
+        victim.chmod(0o644)
 
 
 def test_too_little_free_space_fails_the_column_before_anything_is_written(q, hdb, tmp_path):

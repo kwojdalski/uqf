@@ -285,6 +285,20 @@
     .qunit.assertEquals[.qt.qetl.io.claims.tries;2;"after one more try"];
     .qetl.io.claim_give e};
 
+/ A take that answers 1 (interrupted, or lost the rename) is tried again, as it always was.
+.qt.qetl.io.claims.test_a_take_answering_one_is_tried_again:{[t]
+    .qt.qetl.io.claims.clear[];
+    reg:.qetl.io.hdb_claims .qt.qetl.io.claims.root;
+    `.qt.qetl.io.claims.was_take set .qetl.job.bounded.state.try_take;
+    `.qt.qetl.io.claims.tries set 0;
+    `.qetl.job.bounded.state.try_take set {[path;pid]
+        .qt.qetl.io.claims.tries+:1;
+        $[1=.qt.qetl.io.claims.tries; 1; .qt.qetl.io.claims.was_take[path;pid]]};
+    e:@[.qetl.io.claim_record[reg;`$"trade/*";`write;"c";];.z.i;{[e] "failed: ",e}];
+    `.qetl.job.bounded.state.try_take set .qt.qetl.io.claims.was_take;
+    .qunit.assertEquals[(.qt.qetl.io.claims.tries;"failed: "~8#e);(2;0b);"recorded on the second take"];
+    .qetl.io.claim_give e};
+
 .qt.qetl.io.claims.test_a_register_that_cannot_be_written_is_reported_at_once:{[t]
     .qt.qetl.io.claims.clear[];
     r:.qt.qetl.io.claims.root;

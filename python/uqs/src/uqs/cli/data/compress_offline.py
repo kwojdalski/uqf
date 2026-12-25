@@ -217,6 +217,7 @@ def _selection(plan: dict[str, Any]) -> list[dict[str, Any]]:
                 "to_compress": len(todo),
                 "already_compressed": len([c for c in cols if c["state"] == "skipped"]),
                 "held": len([c for c in cols if c["state"] == "held"]),
+                "changed": len([c for c in cols if c["state"] == "changed"]),
                 "absent": any(c["state"] == "absent" for c in cols),
                 "bytes_to_compress": sum(c["bytes"] for c in todo),
             }
@@ -249,6 +250,7 @@ def plan_doc(req: engine.Request, root: Path, plan: dict[str, Any], mode: str) -
             "columns_to_compress": sum(s["to_compress"] for s in sel),
             "already_compressed": sum(s["already_compressed"] for s in sel),
             "held": sum(s["held"] for s in sel),
+            "changed": sum(s["changed"] for s in sel),
             "bytes_to_compress": sum(s["bytes_to_compress"] for s in sel),
         },
         "interrupted": stuck,

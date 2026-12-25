@@ -96,7 +96,10 @@
 / @param decl a dict. Always `kind` (one of kinds) and `horizon` (a timespan
 /   greater than zero - required, there is no default). By kind: hdb_partitions
 /   takes `root` (the HDB, a file symbol), `table` and `dataset` (the name its
-/   coverage is recorded under); ledger_rows takes `table` (etl_coverage,
+/   coverage is recorded under; claims under the table's own name count too), and
+/   optionally `no_coverage` (1b: the table has none, so a dataset no worker, plant
+/   table or claim names is not a misspelling - otherwise an applied run refuses
+/   one, and define only warns); ledger_rows takes `table` (etl_coverage,
 /   etl_runs or etl_reactions); uptime_sessions takes nothing more
 / @return the name
 / @throws error naming what is missing, unknown, or a second, different declaration under the name
@@ -108,7 +111,7 @@
     if[name in key .qetl.retention.decls;
         if[decl~first .qetl.retention.decls name; :name];
         '"retention: ",string[name]," is already declared with a different declaration - a name is declared once"];
-    .qetl.declared.refuse_unknown["retention: ",string name;"a retention";decl;`kind`horizon`root`table`dataset];
+    .qetl.declared.refuse_unknown["retention: ",string name;"a retention";decl;`kind`horizon`root`table`dataset`no_coverage];
     if[not (`kind in key decl) and `horizon in key decl;
         '"retention: ",string[name]," must name its `kind and its `horizon - there is no default horizon"];
     if[not decl[`kind] in .qetl.retention.kinds;
@@ -129,10 +132,18 @@
     if[decl[`kind]=`hdb_partitions;
         if[not $[-11h=type decl`root; ":"=first string decl`root; 0b];
             '"retention: ",string[name],": root must be a file symbol, e.g. `:/data/hdb"]];
-    if[(decl[`kind]=`hdb_partitions) and not .qetl.retention.known_dataset decl`dataset;
-        '"retention: ",string[name],": dataset ",string[decl`dataset]," is no dataset this process knows - a bounded worker fills none, no plant table is called that and etl_coverage holds no claim under it; check the spelling"];
+    / only a warning: a retention may be declared before its worker loads, or for a table that has no coverage by design
+    if[(decl[`kind]=`hdb_partitions) and not .qetl.retention.covered_name decl;
+        .[{.qetl.log.ch.warn[x;y;z]};(`storage;"retention: no worker, plant table or coverage claim is called the dataset - is its name right? An applied run refuses it unless `no_coverage is set";
+            `name`dataset!(name;decl`dataset));::]];
     `.qetl.retention.decls set .qetl.retention.decls,enlist[name]!enlist enlist decl;
     name}
+
+/ Private: whether a declaration's dataset can be told from a misspelling of one: it is the table's own name, the
+/ declaration says it has no coverage (`no_coverage), or known_dataset.
+/ @private
+.qetl.retention.covered_name:{[decl]
+    $[decl[`dataset]=decl`table; 1b; 1b~$[`no_coverage in key decl; decl`no_coverage; 0b]; 1b; .qetl.retention.known_dataset decl`dataset]}
 
 / Private: whether a dataset can be told from a misspelling of one: a loaded bounded worker fills it, a plant table
 / is named so, or the persisted ledger holds a claim under it. A misspelt one plans no claims, and an applied
@@ -231,7 +242,12 @@
         f:.qetl.retention.day_start[root;d];
         t:.qetl.retention.day_start[root;d+1];
         .qetl.retention.candidate[name;`hdb_partitions;tbl;`$string d;f;t;.qetl.retention.part_rows[root;d;tbl];
-            count .qetl.retention.claims_over[decl`dataset;f;t]]}[name;decl;root;tbl] each dts}
+            sum count each .qetl.retention.claims_over[;f;t] each .qetl.retention.names_of decl]}[name;decl;root;tbl] each dts}
+
+/ Private: the names coverage may hold a declaration's data under: its dataset, and the table's own name - a wrong
+/ but real dataset must not hide the table's claims.
+/ @private
+.qetl.retention.names_of:{[decl] distinct decl[`dataset],decl`table}
 
 / Private: the ledger rows older than the cutoff, as one plan row.
 / @private
@@ -292,8 +308,8 @@
     if[not .qetl.retention.flag[opts;`apply]; :p];
     decl:.qetl.retention.decl_of[name];
     / an applied run that cannot tell its dataset from a misspelling removes nothing (the declaration may predate the worker or the ledger)
-    if[(decl[`kind]=`hdb_partitions) and not .qetl.retention.known_dataset decl`dataset;
-        '"retention: ",string[name],": dataset ",string[decl`dataset]," is no dataset this process knows - refusing to remove partitions its claims cannot be checked for"];
+    if[(decl[`kind]=`hdb_partitions) and not .qetl.retention.covered_name decl;
+        '"retention: ",string[name],": dataset ",string[decl`dataset]," is no dataset this process knows - refusing to remove partitions its claims cannot be checked for; set `no_coverage in the declaration if the table has none"];
     if[(not .qetl.retention.flag[opts;`supersede]) and any p[`claims]>0;
         '"retention: ",string[name]," would remove ",string[sum 0<p`claims],
          " item(s) of ",string[decl`table]," that etl_coverage still claims for ",
@@ -360,17 +376,18 @@
 / @private
 .qetl.retention.apply_hdb:{[id;decl;p;sup]
     {[id;decl;sup;r]
-        cl:.qetl.retention.claims_over[decl`dataset;r`range_from;r`range_to];
-        if[(0<count cl) and not sup;
+        dd:{[decl;ds] decl,enlist[`dataset]!enlist ds}[decl] each .qetl.retention.names_of decl;
+        cls:{[r;d] .qetl.retention.claims_over[d`dataset;r`range_from;r`range_to]}[r] each dd;
+        if[(any 0<count each cls) and not sup;
             '"retention: ",string[r`name]," stopped before removing ",string[r`item]," of ",string[decl`table],
              ": etl_coverage has claimed it for ",string[decl`dataset]," since the plan was read -",
              " pass `supersede to withdraw the claims in the same run"];
-        n:$[count cl; .qetl.retention.withdraw[decl;r;cl]; 0];
+        n:sum {[r;d;cl] $[count cl; .qetl.retention.withdraw[d;r;cl]; 0]}[r]'[dd;cls];
         / under the root's write lock, as every writer is (#1083, #2302): unlocked, this could
         / remove a partition mid-write and share a writer's staging path for the swap
         .qetl.io.locked[decl`root;.qetl.io.retire;(decl`root;"D"$string r`item;r`target)];
-        late:.qetl.retention.claims_over[decl`dataset;r`range_from;r`range_to];
-        if[count late; n+:.qetl.retention.withdraw[decl;r;late]];
+        late:{[r;d] .qetl.retention.claims_over[d`dataset;r`range_from;r`range_to]}[r] each dd;
+        n+:sum {[r;d;cl] $[count cl; .qetl.retention.withdraw[d;r;cl]; 0]}[r]'[dd;late];
         .qetl.retention.record[id;enlist r;n]}[id;decl;sup] each p;
     }
 

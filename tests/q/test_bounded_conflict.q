@@ -65,10 +65,11 @@
     d:.qetl.job.bounded.conflict.declared["define: w";`target_key`fill_columns!(enlist `deal_id;`rate`rate`sym);.qt.qetl.job.bounded.conflict.out];
     .qunit.assertEquals[d`fill_columns;`rate`sym;"each column once"]};
 
-.qt.qetl.job.bounded.conflict.test_define_refuses_an_empty_target_key:{[t]
+.qt.qetl.job.bounded.conflict.test_define_refuses_an_empty_target_key_unless_the_policy_is_append:{[t]
     .qunit.assertThrows[{.qetl.job.bounded.define[`conflict_refused_backfill;.qt.qetl.job.bounded.conflict.decl enlist[`target_key]!enlist `symbol$()]};::;
-        "define: conflict_refused_backfill's target_key must be a symbol or symbol vector naming output columns";"an empty key matches no row"];
-    .qunit.assertFalse[`conflict_refused_backfill in .qetl.job.bounded.defined[];"and nothing was defined"]};
+        "define: conflict_refused_backfill's target_key is empty - name at least one output column, or declare on_conflict `append, which uses no key";"an empty key matches no row"];
+    .qunit.assertFalse[`conflict_refused_backfill in .qetl.job.bounded.defined[];"and nothing was defined"];
+    .qunit.assertEquals[.qetl.job.bounded.require_target_key[`conflict_refused_backfill;.qt.qetl.job.bounded.conflict.decl `target_key`on_conflict!(`symbol$();`append)];`symbol$();"an append worker needs no key"]};
 
 .qt.qetl.job.bounded.conflict.test_define_refuses_a_policy_fill_cannot_use:{[t]
     def:{[extra] .qetl.job.bounded.define[`conflict_refused_backfill;.qt.qetl.job.bounded.conflict.decl extra]};

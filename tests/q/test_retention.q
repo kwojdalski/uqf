@@ -582,21 +582,36 @@
     lines:.qt.support.captured_log[0b;{.qetl.retention.run[`rt_typo_table;.qt.qetl.retention.as_at;()!()]}];
     .qunit.assertTrue[any {x like "*no partition of the root holds the table*"} each lines[;2];"a warning names it"]};
 
-/ A misspelt dataset planned no claims, and an applied run removed partitions etl_coverage still claimed.
-.qt.qetl.retention.test_a_dataset_nothing_knows_is_refused_at_define:{[t]
+/ A misspelt dataset planned no claims, and an applied run removed partitions etl_coverage still claimed. A declaration
+/ may only WARN about one - it can precede its worker, or name a table with no coverage - but an applied run refuses.
+.qt.qetl.retention.test_a_dataset_nothing_knows_is_warned_at_define_and_refused_when_applied:{[t]
     root:.qt.qetl.retention.hdb[];
-    .qunit.assertThrows[{.qetl.retention.define[`rt_typo_ds;`kind`root`table`dataset`horizon!(`hdb_partitions;x;`rtdeals;`rtdeals_dea;30D)]};root;
-        "retention: rt_typo_ds: dataset rtdeals_dea is no dataset this process knows*";"a misspelling is refused, naming it"];
-    .qunit.assertTrue[not `rt_typo_ds in .qetl.retention.declared[];"and not declared"];
-    .qetl.coverage.stage_completion[`rtclaimed_only;`;.qt.qetl.retention.v;`timestamp$2026.01.02;`timestamp$2026.01.03;1];
-    .qetl.retention.define[`rt_by_claim;`kind`root`table`dataset`horizon!(`hdb_partitions;root;`rtdeals;`rtclaimed_only;30D)];
-    .qunit.assertTrue[`rt_by_claim in .qetl.retention.declared[];"a dataset the ledger holds a claim under is known"]};
+    bad:`kind`root`table`dataset`horizon!(`hdb_partitions;root;`rtdeals;`rtdeals_dea;30D);
+    `.qt.qetl.retention.bad set bad;
+    lines:.qt.support.captured_log[0b;{.qetl.retention.define[`rt_typo_ds;.qt.qetl.retention.bad]}];
+    .qunit.assertTrue[`rt_typo_ds in .qetl.retention.declared[];"declared all the same"];
+    .qunit.assertTrue[any {x like "*is its name right*"} each lines[;2];"with a warning"];
+    .qunit.assertThrows[{.qetl.retention.run[`rt_typo_ds;.qt.qetl.retention.as_at;enlist[`apply]!enlist 1b]};::;
+        "retention: rt_typo_ds: dataset rtdeals_dea is no dataset this process knows*";"the applied run refuses before removing"];
+    .qunit.assertEquals[.qt.qetl.retention.held[root];2026.01.02 2026.01.03 2026.02.20;"its partitions are untouched"];
+    .qetl.retention.define[`rt_nocov;bad,`dataset`no_coverage!(`rtdeals_dea;1b)];
+    .qetl.retention.run[`rt_nocov;.qt.qetl.retention.as_at;enlist[`apply]!enlist 1b];
+    .qunit.assertEquals[.qt.qetl.retention.held[root];enlist 2026.02.20;"declared as having no coverage, it removes"]};
 
-/ A declaration that predates its dataset's worker must not delete: the applied run cannot tell the claims.
-.qt.qetl.retention.test_an_applied_run_refuses_a_dataset_it_cannot_tell:{[t]
+/ A table with no coverage by design names itself, or a dataset the ledger once held and pruned.
+.qt.qetl.retention.test_a_dataset_named_as_the_table_or_claimed_in_the_ledger_is_applied:{[t]
     root:.qt.qetl.retention.hdb[];
-    .qt.qetl.retention.declare[`rt_late;root];
-    delete from `.qetl.job.bounded.worker_cfg where name in `rt_w1`rt_w2;
-    .qunit.assertThrows[{.qetl.retention.run[`rt_late;.qt.qetl.retention.as_at;enlist[`apply]!enlist 1b]};::;
-        "retention: rt_late: dataset rtdeals_ds is no dataset this process knows*";"refused before removing"];
-    .qunit.assertEquals[.qt.qetl.retention.held[root];2026.01.02 2026.01.03 2026.02.20;"its partitions are untouched"]};
+    .qetl.retention.define[`rt_same;`kind`root`table`dataset`horizon!(`hdb_partitions;root;`rtdeals;`rtdeals;30D)];
+    .qetl.retention.run[`rt_same;.qt.qetl.retention.as_at;enlist[`apply]!enlist 1b];
+    .qunit.assertEquals[.qt.qetl.retention.held[root];enlist 2026.02.20;"the table's own name needs no worker"]};
+
+/ A wrong but REAL dataset name hid the claims under the table's own name.
+.qt.qetl.retention.test_claims_under_the_tables_name_count_beside_a_wrong_dataset:{[t]
+    root:.qt.qetl.retention.hdb[];
+    .qetl.retention.define[`rt_wrong;`kind`root`table`dataset`horizon!(`hdb_partitions;root;`rtdeals;`rtother_ds;30D)];
+    .qetl.coverage.stage_completion[`rtdeals;`;.qt.qetl.retention.v;`timestamp$2026.01.03;`timestamp$2026.01.04;4];
+    .qunit.assertEquals[(.qetl.retention.plan[`rt_wrong;.qt.qetl.retention.as_at])`claims;0 1;"the plan counts the claim"];
+    .qunit.assertThrows[{.qetl.retention.run[`rt_wrong;.qt.qetl.retention.as_at;enlist[`apply]!enlist 1b]};::;
+        "retention: rt_wrong would remove 1 item(s) of rtdeals that etl_coverage still claims*";"and an applied run refuses"];
+    .qetl.retention.run[`rt_wrong;.qt.qetl.retention.as_at;`apply`supersede!11b];
+    .qunit.assertEquals[exec count i from .qetl.coverage.read_disk[] where dataset=`rtdeals, superseded_at=.qetl.coverage.still_current;0;"the claim is withdrawn with the day"]};

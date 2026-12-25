@@ -152,7 +152,9 @@
 .qetl.io.part_empty:{[base]
     if[()~key hsym `$base,"/.d"; :0b];
     c:get hsym `$base,"/.d";
-    (0<count c) and all 0={[base;x] $[()~key f:hsym `$base,"/",string x; -1; count get f]}[base] each c}
+    / the first column alone settles a partition with rows: no other column is opened, or mapped, for it
+    if[(0=count c) or 0<>{[base;x] $[()~key f:hsym `$base,"/",string x; -1; count get f]}[base] first c; :0b];
+    all 0={[base;x] $[()~key f:hsym `$base,"/",string x; -1; count get f]}[base] each 1_c}
 
 / Private: are these entries of a date all tables holding no rows? A stray
 / entry that is not a splayed table is not known to be empty.
