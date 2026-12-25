@@ -312,6 +312,10 @@ def _selects(rel: str, text: str, table: str) -> list[str]:
                 if m.start() < len(head) < m.end():
                     hits.append((m, _statement(lines, after, m.end() - len(head) - 1 + lead)))
         for m, stmt in hits:
+            for _ in range(
+                m.group(0).count("(")
+            ):  # `from (value`T) where`: past the table's own `)`
+                stmt = re.sub(r"^\s*\)", "", stmt)
             if table in params and m.group(0).split()[-1] == table:
                 continue  # the function's own argument of that name: a table in memory
             items = _where_items(stmt)
