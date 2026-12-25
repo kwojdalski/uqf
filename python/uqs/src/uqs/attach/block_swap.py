@@ -99,11 +99,12 @@ def adopt(att: Attachment, m: Manifest, ipc: Ipc, procs: dict[str, Proc], *, sav
         m.save()
 
 
-def intact(record: BlockRecord, att: Attachment, file: File) -> BlockRecord | None:
+def intact(record: BlockRecord, att: Attachment, token: str, file: File) -> BlockRecord | None:
     """`record` with the file outside the block as it is now, when the block itself is
-    still as it was written; None when it is gone. An edited one raises."""
+    still as it was written; None when it is gone, another token's being none of ours. An
+    edited one raises."""
     name, text = record.block or att.name, file.read()
-    span = None if text is None else block_text.locate(text, name)
+    span = None if text is None else block_text.written_by(text, name, token)
     if text is None or span is None:
         return None
     if sha(text[span[0] : span[1]]) != record.block_sha:
@@ -125,7 +126,7 @@ def swap(
         return None
     if half := block_text.unclosed(text):
         raise AttachmentError(f"{file.label} has a BEGIN marker for {half} and no END")
-    span = block_text.locate(text, name)
+    span = block_text.written_by(text, name, token)
     if span is None:
         return None
     if record := as_written(name, rendered, file, text, span):

@@ -53,13 +53,13 @@ def own_use(att: Attachment, obs: Observation, m: Manifest, ipc: Ipc) -> frozens
     path, process = block_swap.place(max(steps, key=lambda o: o.at))
     try:
         text = schema_files.file_of(path, process, ipc, {tp.procname: tp}).read()
-        span = block_text.locate(text or "", persist.uses_name(att.name))
+        name = persist.uses_name(att.name)
+        theirs = text is None or (
+            block_text.locate(text, name) and not block_text.written_by(text, name, m.token)
+        )
     except AttachmentError, OSError:
         return frozenset()
-    begin = block_text.begin_marker(persist.uses_name(att.name), m.token)
-    if text is None or (span and block_text.bare(text[span[0] :].split("\n")[0]) != begin):
-        return frozenset()
-    return frozenset(tables)
+    return frozenset() if theirs else frozenset(tables)
 
 
 def drift(

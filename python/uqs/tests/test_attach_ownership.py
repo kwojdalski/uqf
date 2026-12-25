@@ -542,6 +542,18 @@ def test_a_name_another_machines_uses_block_put_there_is_theirs(world, monkeypat
     assert "pb-a (of another machine)" in refused.blockers[0].reason
 
 
+def test_a_cut_another_machines_block_took_the_place_of_is_finished(world, monkeypatch):  # noqa: F811
+    """Killed after our +uses block was cut and before that was journalled; then M2 of the
+    same name wrote its own there. It was read as ours, edited, and every add refused."""
+    fake, make, state, schema, log = world
+    a = self_user(world, monkeypatch)
+    text = block_text.outside(schema.read_text(), "pb-a+uses")
+    schema.write_text(text + (theirs := persist.render_uses("pb-a", "0" * 24, (TABLE,))))
+    assert apply_(a, fake, state).state == "applied"
+    assert schema.read_text() == text + theirs
+    assert verify.verify(a, fake, state, ROOT).ok
+
+
 @pytest.mark.parametrize("uses", [False, True])
 def test_a_block_an_older_uqs_worded_differently_follows_the_files_own_edits(  # noqa: F811
     world,  # noqa: F811

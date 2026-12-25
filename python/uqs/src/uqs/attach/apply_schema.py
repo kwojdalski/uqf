@@ -62,7 +62,7 @@ def block(
         # judged by the hash of what was written, never by writing it again: an older uqs
         # worded the block another way. Only the rest of the file may have changed.
         try:
-            record = _intact(ipc, att, prior, {tp.procname: tp})
+            record = _intact(ipc, att, m.token, prior, {tp.procname: tp})
         except AttachmentError:
             record = None  # edited, or not readable: the write below says which
         if record is not None:
@@ -159,7 +159,7 @@ def blocks(
     for kind, ops in swaps.items():
         _swap(m, ipc, att, tp, ops, wanted[kind], check=True)
     for op in cuts:
-        _intact(ipc, att, op, procs)
+        _intact(ipc, att, m.token, op, procs)
     steps: list[tuple[str, ...]] = []
     for kind, ops in swaps.items():
         # said before the write, for block_swap.adopt to know a block the journal misses
@@ -171,7 +171,7 @@ def blocks(
         if specs and not any(s[0] == kind for s in steps):
             steps.append(block(m, ipc, att, tp, specs, deps, uses=kind == "schema_uses"))
     for op in cuts:
-        fresh = _intact(ipc, att, op, procs)
+        fresh = _intact(ipc, att, m.token, op, procs)
         if fresh is None:
             m.finish(op, REVERTED, note="the block was gone from the file")
             continue
@@ -180,11 +180,13 @@ def blocks(
     return steps
 
 
-def _intact(ipc: Ipc, att: Attachment, op: Op, procs: dict) -> persist.BlockRecord | None:
+def _intact(
+    ipc: Ipc, att: Attachment, token: str, op: Op, procs: dict
+) -> persist.BlockRecord | None:
     record = persist.BlockRecord(**op.post)
     try:
         file = schema_files.file_of(record.path, record.process, ipc, procs)
-        return block_swap.intact(record, att, file)
+        return block_swap.intact(record, att, token, file)
     except (OSError, AttachmentError) as exc:
         raise AttachmentError(f"the schema file {record.path}: {exc}") from None
 
