@@ -75,7 +75,10 @@
 
 \d .
 
-/ The worker: window = one aligned hour; the key replaces what the live job published.
+/ The worker: window = one aligned hour; the key upserts over what the live job published. Not `replace: an hour with no book of its own runs no
+/ transform, and a replace clears the window even for an empty result - the live job's rows for a quiet hour (its 1h windows keep running after the
+/ last book) would go and none be written, and the run would claim the hour covered. The cost, as in the live job's other twins: a row the
+/ re-derivation no longer makes is NOT cleared by a rerun; `uqs job backfill --on-conflict replace` clears the window for one run, when that is wanted.
 .qetl.transform.define[`hdb_lob_measure;`inputs`output`fn`examples!(
     `market_data`books_before!(2#enlist .qetl.plant.columns[`market_data;.qpipe.source.hdb_lob_book.columns]);
     .qetl.plant.shape `lob_measure;
@@ -90,4 +93,4 @@
      .qpipe.job.hdb_lob_measure_backfill.quality_check;.qpipe.job.hdb_lob_measure_backfill.facts;
      `hdb_lob_measure_backfill1;
      "bounded: re-derives the order-book features of the books from the HDB's market_data with the statistic lob_measure1 applies live";
-     `sym`venue`window`as_of`measure`variant`agg;`as_of;.qpipe.job.hdb_lob_measure_backfill.width;`replace;`lob_measure)];
+     `sym`venue`window`as_of`measure`variant`agg;`as_of;.qpipe.job.hdb_lob_measure_backfill.width;`upsert;`lob_measure)];
