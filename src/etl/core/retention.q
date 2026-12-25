@@ -129,8 +129,21 @@
     if[decl[`kind]=`hdb_partitions;
         if[not $[-11h=type decl`root; ":"=first string decl`root; 0b];
             '"retention: ",string[name],": root must be a file symbol, e.g. `:/data/hdb"]];
+    if[(decl[`kind]=`hdb_partitions) and not .qetl.retention.known_dataset decl`dataset;
+        '"retention: ",string[name],": dataset ",string[decl`dataset]," is no dataset this process knows - a bounded worker fills none, no plant table is called that and etl_coverage holds no claim under it; check the spelling"];
     `.qetl.retention.decls set .qetl.retention.decls,enlist[name]!enlist enlist decl;
     name}
+
+/ Private: whether a dataset can be told from a misspelling of one: a loaded bounded worker fills it, a plant table
+/ is named so, or the persisted ledger holds a claim under it. A misspelt one plans no claims, and an applied
+/ run would remove partitions the real dataset still claims.
+/ @private
+.qetl.retention.known_dataset:{[ds]
+    if[not -11h=type ds; :0b];
+    if[ds in .qetl.reaction.fillable[]; :1b];
+    if[ds in .qetl.plant.names[]; :1b];
+    .qetl.coverage.init_ledger[];
+    ds in exec dataset from $[()~key hsym `$.qetl.coverage.ledger_path[]; .qetl.coverage.ledger[]; .qetl.coverage.read_disk[]]}
 
 / The declared retentions' names.
 / @return a symbol list
@@ -278,6 +291,9 @@
     p:.qetl.retention.plan[name;as_of];
     if[not .qetl.retention.flag[opts;`apply]; :p];
     decl:.qetl.retention.decl_of[name];
+    / an applied run that cannot tell its dataset from a misspelling removes nothing (the declaration may predate the worker or the ledger)
+    if[(decl[`kind]=`hdb_partitions) and not .qetl.retention.known_dataset decl`dataset;
+        '"retention: ",string[name],": dataset ",string[decl`dataset]," is no dataset this process knows - refusing to remove partitions its claims cannot be checked for"];
     if[(not .qetl.retention.flag[opts;`supersede]) and any p[`claims]>0;
         '"retention: ",string[name]," would remove ",string[sum 0<p`claims],
          " item(s) of ",string[decl`table]," that etl_coverage still claims for ",

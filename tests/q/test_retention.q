@@ -22,9 +22,12 @@
     delete etl_retention from `.;
     delete etl_stream_uptime from `.;
     `.qetl.uptime.mine set 0#0Ng;
+    / the datasets these declarations name are ones a bounded worker fills: define refuses one nothing knows
+    `.qetl.job.bounded.worker_cfg upsert ([name:`rt_w1`rt_w2] dataset:`rtdeals_ds`rtother_ds);
     }
 
 .qt.qetl.retention.tearDown_fresh:{[]
+    delete from `.qetl.job.bounded.worker_cfg where name in `rt_w1`rt_w2;
     setenv[`UQF_STATUS_DIR;"build/test-status"];
     delete etl_retention from `.;
     delete etl_stream_uptime from `.;
@@ -578,3 +581,22 @@
     .qetl.retention.define[`rt_typo_table;`kind`root`table`dataset`horizon!(`hdb_partitions;root;`rtdealz;`rtdeals_ds;30D)];
     lines:.qt.support.captured_log[0b;{.qetl.retention.run[`rt_typo_table;.qt.qetl.retention.as_at;()!()]}];
     .qunit.assertTrue[any {x like "*no partition of the root holds the table*"} each lines[;2];"a warning names it"]};
+
+/ A misspelt dataset planned no claims, and an applied run removed partitions etl_coverage still claimed.
+.qt.qetl.retention.test_a_dataset_nothing_knows_is_refused_at_define:{[t]
+    root:.qt.qetl.retention.hdb[];
+    .qunit.assertThrows[{.qetl.retention.define[`rt_typo_ds;`kind`root`table`dataset`horizon!(`hdb_partitions;x;`rtdeals;`rtdeals_dea;30D)]};root;
+        "retention: rt_typo_ds: dataset rtdeals_dea is no dataset this process knows*";"a misspelling is refused, naming it"];
+    .qunit.assertTrue[not `rt_typo_ds in .qetl.retention.declared[];"and not declared"];
+    .qetl.coverage.stage_completion[`rtclaimed_only;`;.qt.qetl.retention.v;`timestamp$2026.01.02;`timestamp$2026.01.03;1];
+    .qetl.retention.define[`rt_by_claim;`kind`root`table`dataset`horizon!(`hdb_partitions;root;`rtdeals;`rtclaimed_only;30D)];
+    .qunit.assertTrue[`rt_by_claim in .qetl.retention.declared[];"a dataset the ledger holds a claim under is known"]};
+
+/ A declaration that predates its dataset's worker must not delete: the applied run cannot tell the claims.
+.qt.qetl.retention.test_an_applied_run_refuses_a_dataset_it_cannot_tell:{[t]
+    root:.qt.qetl.retention.hdb[];
+    .qt.qetl.retention.declare[`rt_late;root];
+    delete from `.qetl.job.bounded.worker_cfg where name in `rt_w1`rt_w2;
+    .qunit.assertThrows[{.qetl.retention.run[`rt_late;.qt.qetl.retention.as_at;enlist[`apply]!enlist 1b]};::;
+        "retention: rt_late: dataset rtdeals_ds is no dataset this process knows*";"refused before removing"];
+    .qunit.assertEquals[.qt.qetl.retention.held[root];2026.01.02 2026.01.03 2026.02.20;"its partitions are untouched"]};
