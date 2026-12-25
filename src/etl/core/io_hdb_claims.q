@@ -142,8 +142,8 @@
 / waiting (pending) - leaving out the scratch names try_take and a breaker make beside them.
 / @private
 .qetl.io.register_entries:{[reg;kind]
-    if[()~key hsym `$reg; :()];
-    n:key hsym `$reg;
+    / its last claim's give removes the register: gone, nobody holds one
+    if[()~n:.qetl.job.bounded.state.listed reg; :()];
     n:n where {[kind;n] p:"." vs string n; (3=count p) and (enlist kind)~first p}[kind] each n;
     {[reg;n] reg,"/",string n}[reg] each n}
 
@@ -292,14 +292,11 @@
 / @private
 .qetl.io.claim_record:{[reg;res;mode;kind;pid]
     e:reg,"/",kind,".",string[pid],".",string "j"$.z.p;
-    / twice: the last claim's give may remove the register between the make and the take (claim_give). try_take
-    / THROWS when its owner write fails, so the first try is protected; its error stands unless the register is gone.
-    r:.[{[reg;e;pid] .qetl.job.bounded.state.ensure_dir reg; .qetl.job.bounded.state.try_take[e;pid]};(reg;e;pid);{[e] e}];
-    if[(10h=type r) and not ()~key hsym `$reg; 'r];
-    if[$[10h=type r; 1b; 0<>r];
-        .qetl.job.bounded.state.ensure_dir reg;
-        r:.qetl.job.bounded.state.try_take[e;pid]];
-    if[0<>r; '"hdb claim: could not record a claim at ",e];
+    / again: the last claim's give may remove the register between the make and the take (claim_give), and another claimant
+    / bring it back before this looks. An error that is not that stands after ten tries.
+    i:0;
+    while[not 0~r:.[{[reg;e;pid] .qetl.job.bounded.state.ensure_dir reg; .qetl.job.bounded.state.try_take[e;pid]};(reg;e;pid);{[e] e}];
+        if[10<=i+:1; '$[10h=type r; r; "hdb claim: could not record a claim at ",e]]];
     if[`read=mode; (hsym `$e,"/mode") 0: enlist "read"];
     (hsym `$e,"/resources") 0: string (),res;
     e}

@@ -1,28 +1,21 @@
-/ io_hdb_staging.q - the HDB writer's staging area: the stage-and-swap that
-/ puts a partition in whole or not at all, retire, and the repairs a killed
-/ write needs (sweep, restore, quarantine, trim).
+/ io_hdb_staging.q - the HDB writer's staging area: the stage-and-swap that puts a partition in whole or not at all, retire,
+/ and the repairs a killed write needs (sweep, restore, quarantine, trim).
 / .
-/ Split out of io_hdb.q (#3260), unchanged in namespace, when io_hdb.q reached
-/ its line budget: io_hdb.q decides WHAT a write puts in a partition, this file
-/ HOW a partition directory is replaced on disk without a reader or a kill ever
-/ seeing it half-done. Loaded straight after io_hdb.q (src/etl/init.q); every
-/ name here is called at run time, so the order between the two is free.
+/ io_hdb.q decides WHAT a write puts in a partition, this file HOW a partition directory is replaced on disk without a reader
+/ or a kill ever seeing it half-done (#3260). Every name here is called at run time, so the two load in either order.
 
 \d .
 / ------------------------------------------------------------ STAGING
 / .
-/ A sibling of the HDB root, so every rename is within one filesystem and so
-/ the HDB, which loads every directory under its root, never sees a staged or
-/ retired table. `new/<date>/<table>` holds what is about to be swapped in,
-/ `old/<date>/<table>` what was just swapped out. Both are empty between
-/ writes; whatever a killed run left there is put right by sweep_staging.
+/ A sibling of the HDB root, so every rename is within one filesystem and so the HDB, which loads every directory under
+/ its root, never sees a staged or retired table. `new/<date>/<table>` holds what is about to be swapped in,
+/ `old/<date>/<table>` what was just swapped out. Both are empty between writes; whatever a killed run left there is put
+/ right by sweep_staging.
 / .
-/ The swap is two renames, not one: rename(2) cannot replace a non-empty
-/ directory, and the call that exchanges two (renameat2) is Linux-only. So a
-/ reader can, for an instant, find the table absent from that date - never
-/ half-written - and a kill between the two renames leaves the old copy in
-/ `old`, which the next recover restores, or the next write, flush, finish
-/ or retire of that table, whichever comes first (restore_retired, #2496).
+/ The swap is two renames, not one: rename(2) cannot replace a non-empty directory, and the call that exchanges two
+/ (renameat2) is Linux-only. So a reader can, for an instant, find the table absent from that date - never half-written -
+/ and a kill between the two leaves the old copy in `old`, which the next recover, write, flush, finish or retire of that
+/ table restores, whichever comes first (restore_retired, #2496).
 
 / Private: the staging area for `root`, as a path string - beside its lock, so
 / there is one however the root is spelled (#3151).
@@ -39,8 +32,7 @@
 / @private
 .qetl.io.part_path:{[root;d;t] 1_string .Q.par[root;d;t]}
 
-/ Private: a path as one shell word (#2187). An HDB root may hold a space, and
-/ an unquoted path split into several words made rm -rf delete a sibling.
+/ Private: a path as one shell word (#2187): a root may hold a space, and an unquoted path made rm -rf delete a sibling.
 / @private
 .qetl.io.sh:{[cmd;paths]
     paths:$[10h=type paths; enlist paths; paths];
@@ -66,9 +58,8 @@
     .qetl.io.step`staged;
     p}
 
-/ Private: stage a COPY of the live partition, for finish to sort and attribute
-/ there (#2184). The copy is of the files as they are, so enumerations,
-/ attributes and compression carry over.
+/ Private: stage a COPY of the live partition, for finish to sort and attribute there (#2184). The copy is of the files as
+/ they are, so enumerations, attributes and compression carry over.
 / @return the staged path
 / @private
 .qetl.io.stage_copy:{[root;d;t]
@@ -173,6 +164,11 @@
 .qetl.io.settle:{[root;d;t]
     p:.qetl.io.swap_paths[root;d;t];
     if[()~key hsym `$p 2; :0b];
+    / the date was removed since: an emptied table goes with it, and rows go back into a date of their own - the next finish
+    / fills in the tables it lacks
+    if[()~key hsym `$dd:(neg 1+count string t)_p 0;
+        if[0~@[{count get hsym `$x,"/",string first get hsym `$x,"/.d"};p 2;{[e] 1}]; .qetl.io.discard p; :0b];
+        .qetl.io.sh["mkdir -p";dd]];
     r:.qetl.io.swap_step (enlist "settle"),p;
     if[r~"undecided"; .qetl.io.refuse_undecided[root;d;t]];
     if[r~"late";
@@ -367,15 +363,20 @@
 .qetl.io.all_empty:{[root;d;ts]
     all {[root;d;x] (not ()~key hsym `$.qetl.io.part_path[root;d;x],"/.d") and 0=.qetl.io.part_rows[root;d;x]}[root;d] each ts}
 
-/ Private: take one date's table out of the HDB: renamed into `old`, then out of it to be deleted - half deleted under `old`,
-/ it was put back as the partition.
+/ Private: delete a retired copy (p: swap_paths), out of `old` first: half deleted there, it was put back as the partition.
+/ @private
+.qetl.io.discard:{[p]
+    .qetl.io.sh["rm -rf";p 1]; .qetl.io.sh["mkdir -p";"/" sv -1_"/" vs p 1];
+    .qetl.io.sh["mv";p 2 1]; .qetl.io.sh["rm -rf";p 1];}
+
+/ Private: take one date's table out of the HDB: renamed into `old`, then deleted.
 / @private
 .qetl.io.drop_table:{[root;d;t]
     .qetl.io.refuse_compressing[root;d;t];
     .qetl.io.append_end[root;d;t];
     p:.qetl.io.swap_paths[root;d;t];
-    .qetl.io.sh["rm -rf";p 1]; .qetl.io.sh["mkdir -p";(.qetl.io.staging[root]),/:("/old/";"/new/"),\:string d];
-    .qetl.io.sh["mv";p 0 2]; .qetl.io.sh["mv";p 2 1]; .qetl.io.sh["rm -rf";p 1];}
+    .qetl.io.sh["mkdir -p";(.qetl.io.staging[root]),"/old/",string d];
+    .qetl.io.sh["mv";p 0 2]; .qetl.io.discard p;}
 
 / Private: put right what a run killed mid-write left in the staging area,
 / for one table.

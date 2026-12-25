@@ -111,8 +111,11 @@
         / the replay: other rows in the partition's place
         p:hsym `$.qetl.io.part_path[root;2026.01.02;`rdeals],"/"; p set update time:time+0D03 from select from get p;
         cl:([] dataset:enlist `rdeals; range_from:enlist o`range_from; range_to:enlist o`range_to; touched:enlist enlist 2026.01.02);
-        .qunit.assertEquals[.qetl.io.remote.replaced[journal;cl;2026.01.02;0b];1;"it is counted"];
+        .qunit.assertEquals[count .qetl.io.remote.replaced[journal;cl;2026.01.02;0b];1;"it is counted"];
         .qunit.assertEquals[.qetl.io.remote.accept[req;`]`status;`duplicate;"counting changes nothing"];
+        marked:.qetl.io.remote.replaced[journal;cl;2026.01.02;1b];
+        .qetl.io.remote.put_back[journal;marked`batch_id];
+        .qunit.assertEquals[.qetl.io.remote.accept[req;`]`status;`duplicate;"put back: the rows were not deleted after all"];
         .qetl.io.remote.replaced[journal;cl;2026.01.02;1b];
         .qetl.io.remote.open hsym `$journal; / as the next receiver does
         .qunit.assertEquals[.qetl.io.remote.accept[req;`]`status;`committed;string[how],": written again"];

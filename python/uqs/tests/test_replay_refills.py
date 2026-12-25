@@ -16,7 +16,7 @@ import pytest
 
 from uqs.interpreter import q_interpreter
 from uqs.paths import default_paths, repo_root
-from uqs.stack import replay, replay_refills, replay_tables, runs
+from uqs.stack import replay, replay_claims, replay_refills, replay_tables, runs
 
 ROOT = repo_root()
 DAY = "2026.09.13"
@@ -84,7 +84,7 @@ class Site:
         )
         claims = tuple(replay_tables._claims(self.paths, plan))
         said = replay_refills.refills(self.paths, claims, day)
-        replay_tables.withdraw(self.paths, dataclasses.replace(plan, claims=claims))
+        replay_claims.withdraw(self.paths, dataclasses.replace(plan, claims=claims))
         shutil.rmtree(self.hdb / day)
         return said
 
@@ -208,3 +208,23 @@ def test_a_run_whose_strategy_cannot_be_told_is_taken_to_have_appended(tmp_path,
     assert replay_refills.refills(paths, [one], DAY)[1] == ()  # the replayed day alone: safe
     facts.append({"label": "on_conflict", "text": "replace"})
     assert replay_refills.refills(paths, [one, two], DAY)[1] == ()
+
+
+def test_a_run_that_refused_rows_already_there_is_not_repeated_over_the_days_that_have_them(
+    tmp_path, monkeypatch
+):
+    """`fail` over two days was to be repeated as it ran: a receiver answers that batch as written,
+    and a direct write is refused for the day still there."""
+    run = {"worker": "w", "range_from": "2026-09-12", "range_to": "2026-09-15",
+           "source_version": "v1"}  # fmt: skip
+    how = [{"label": "on_conflict", "text": "fail"}]
+    monkeypatch.setattr(runs, "show", lambda *a, **k: ([run], how))
+    monkeypatch.setattr(replay_refills, "_declared", lambda paths, worker: ("upsert", True))
+    claim = {"table": "t", "partition": "", "run_id": "1", **run, "ledger": str(tmp_path)}
+    two = {**claim, "touched": ["2026-09-13", "2026-09-14"]}
+    commands, (said,) = replay_refills.refills(default_paths(), [two], DAY)
+    assert commands == () and "refuses a row that is already there" in said
+    assert "--on-conflict upsert" in said.split("Refill it with: ")[1]
+    one = {**claim, "touched": ["2026-09-13"]}
+    (command,), by_hand = replay_refills.refills(default_paths(), [one], DAY)
+    assert "--on-conflict fail" in command and by_hand == ()

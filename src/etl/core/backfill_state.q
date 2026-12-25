@@ -1,7 +1,5 @@
-/ backfill_state.q - a bounded worker's state on disk (.qetl.job.bounded.state):
-/ its single-instance lock and who holds it, the shared ledger lock, durable
-/ state files and the checkpoint. The contract a bounded worker implements is
-/ bounded_contract.q's, in the same namespace.
+/ backfill_state.q - a bounded worker's state on disk (.qetl.job.bounded.state): its single-instance lock and who holds it,
+/ the shared ledger lock, durable state files and the checkpoint. The contract a worker implements is bounded_contract.q's.
 
 \d .
 
@@ -16,20 +14,22 @@
 
 .qetl.job.bounded.state.lock_path:{[worker] (.qetl.job.bounded.state.lock_dir[]),"/",string[worker],".lock"}
 
-/ A path as ONE shell word, whatever it holds. Unquoted, a lock beside an HDB
-/ root under "runtime with space" - the directory uqs's own migration tests
-/ use - split `mkdir` into three: it made junk directories, failed, and the
-/ failure read as "held" until the wait ran out (#1168).
+/ A path as ONE shell word, whatever it holds. Unquoted, a lock under a path with a space split `mkdir` into three: it
+/ made junk directories, failed, and the failure read as "held" until the wait ran out (#1168).
 / @param path a filesystem path
 / @return it single-quoted for sh, any single quote in it escaped
 / @eg .qetl.job.bounded.state.shell_word "/a b/c.lock"  ->  "'/a b/c.lock'"
 .qetl.job.bounded.state.shell_word:{[path] "'",ssr[path;"'";"'\\''"],"'"}
 
+/ Private: `key` of a directory that another process may remove: () once it is gone, which PeachQ's `key` throws 'io over as
+/ it goes. One that is there and cannot be read is an error, never "nothing in it".
+/ @private
+.qetl.job.bounded.state.listed:{[dir] w:.z.p+0D00:00:01; while[10h=type r:@[{key hsym `$x};dir;{[e] e}]; if[.z.p>w; '"cannot list ",dir," (",r,")"]]; r}
+
 / mkdir -p, unless `key` finds the directory: each `system` forks this process (#2729).
-/ @param dir a directory, as a string
-/ @return dir
+/ @return dir, a directory as a string
 / @eg .qetl.job.bounded.state.ensure_dir "/tmp/uqf_ensure_dir_eg"  ->  "/tmp/uqf_ensure_dir_eg"
-.qetl.job.bounded.state.ensure_dir:{[dir] if[()~key hsym `$dir; system"mkdir -p ",.qetl.job.bounded.state.shell_word dir]; dir}
+.qetl.job.bounded.state.ensure_dir:{[dir] if[()~.qetl.job.bounded.state.listed dir; system"mkdir -p ",.qetl.job.bounded.state.shell_word dir]; dir}
 
 / Private: take one lock directory, atomically WITH its owner record - 0 when
 / this call made the lock, 1 when it exists already (or another took it first).

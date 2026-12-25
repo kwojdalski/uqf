@@ -36,10 +36,11 @@ def _refill(
     runtime's own HDB.
 
     A claim is withdrawn whole, and only the replayed day was deleted. Repeating a run that
-    upserted or replaced is the refill, over its whole range. One that appended - or whose
-    strategy cannot be told - is repeated claim by claim: a window of its range that nothing
-    covers may still hold its rows, and would be appended again. Not even that for a claim that
-    wrote another day than `day`, whose rows are still there."""
+    upserted or replaced is the refill, over its whole range. One that appended or, under `fail`,
+    refuses a row already there - or whose strategy cannot be told - is repeated claim by claim:
+    a window of its range that nothing covers may still hold its rows, and would be appended
+    again. Not even that for a claim that wrote another day than `day`, whose rows are still
+    there."""
     claim, ledger = claims[0], Path(claims[0]["ledger"])
     attach = attachment_of(ledger)
     ran, facts = (
@@ -47,18 +48,18 @@ def _refill(
     )
     writer = writer_of(ledger, ran[0]) if ran and attach else None
 
-    def told(commands: list[str], by_hand: list[str]) -> tuple[list[str], list[str]]:
-        """A receiver whose journal is not here (`uqs data replay` withdraws the batches of one
-        that is) answers its own batch sent again as written, and writes nothing."""
-        if not writer or writer.get("forced") or (ledger / JOURNAL).exists():
-            return commands, by_hand
-        return [], by_hand + [
-            f"the receiver {writer['writer']} counts the rows of {_what(claims)} as written, in a "
-            f"journal that is not here ({ledger / JOURNAL}), so a refill would write nothing. On "
-            "its machine stop it and take those batches out of its journal "
-            f"(.qetl.io.remote.forget), start it, then run: {command}"
-            for command in commands
-        ]
+    #: A receiver whose journal is not here answers its own batch sent again as written, and
+    #: writes nothing (`uqs data replay` withdraws the batches of one that is).
+    elsewhere = None
+    if writer and not writer.get("forced") and not (ledger / JOURNAL).exists():
+        elsewhere = str(writer["writer"])
+
+    def refill(command: str, over: list[dict[str, Any]]) -> None:
+        """`command` puts back the rows of `over`, once a receiver elsewhere has forgotten them."""
+        if elsewhere:
+            by_hand.append(_forget_first(elsewhere, ledger, over, command))
+        else:
+            commands.append(command)
 
     if ran:
         run = ran[0]
@@ -74,9 +75,14 @@ def _refill(
         ]
         run = {**claim, "worker": workers[0]} if len(workers) == 1 else {}
         strategy, may_upsert = None, False
-    if strategy not in (None, "append"):
-        command = rerun.rerun_command(run, attach, writer, facts)
-        return told([command], []) if command else ([], [f"backfill {_what(claims)}"])
+    commands: list[str] = []
+    by_hand: list[str] = []
+    if strategy not in (None, "append", "fail"):
+        if command := rerun.rerun_command(run, attach, writer, facts):
+            refill(command, claims)
+        else:
+            by_hand.append(f"backfill {_what(claims)}")
+        return commands, by_hand
 
     def repeat(over: list[dict[str, Any]], how: list[dict[str, Any]]) -> str | None:
         """The run repeated over the windows of `over` alone, recorded `how`."""
@@ -86,12 +92,12 @@ def _refill(
             {**run, "range_from": start, "range_to": end}, attach, writer, kept
         )
 
-    commands, by_hand, unsafe = [], [], []
+    unsafe = []
     for c in claims:
         if [str(d).replace("-", ".")[:10] for d in c["touched"]] != [day]:
             unsafe.append(c)
         elif command := repeat([c], facts):
-            commands.append(command)
+            refill(command, [c])
         else:
             by_hand.append(f"backfill {_what([c])}")
     if unsafe:
@@ -100,7 +106,28 @@ def _refill(
         by_hand.append(
             _by_hand(unsafe, strategy, day, repeat(unsafe, upsert) if may_upsert else None)
         )
-    return told(commands, by_hand)
+    return commands, by_hand
+
+
+def _forget_first(writer: str, ledger: Path, over: list[dict[str, Any]], command: str) -> str:
+    """What to do on the machine of a receiver whose journal still counts `over` as written: a
+    batch's id is known to that journal alone, so it is asked for by its window."""
+    windows = "|".join(
+        "((range_from<{1})&(range_to>{0}))".format(
+            *(str(c[k]).replace("-", ".").replace("T", "D") for k in ("range_from", "range_to"))
+        )
+        for c in over
+    )
+    return (
+        f"the receiver {writer} counts the rows of {_what(over)} as written, in a journal that is "
+        f"not here ({ledger / JOURNAL}), so a refill would write nothing. On its machine stop it, "
+        "and in q, started in its uqf checkout, with STATUS its status directory, run: "
+        'system "l src/init.q"; system "l src/etl/init.q"; '
+        f'.qetl.io.remote.open hsym `$"STATUS/{STATE_SUBDIR}/{ledger.name}/{JOURNAL}"; '
+        ".qetl.io.remote.forget each exec batch_id from .qetl.io.remote.journal where "
+        f'target=`$"{over[0]["table"]}", state=`committed, {windows}; exit 0 - then start the '
+        f"receiver again, and here run: {command}"
+    )
 
 
 def _declared(paths: UqsPaths, worker: str) -> tuple[str | None, bool]:
@@ -138,14 +165,15 @@ def _by_hand(
     """What to do for claims whose run must not simply be repeated: `upsert`, the command that
     writes each row once, where there is one."""
     how = "appended" if strategy else "may have appended (how it wrote cannot be told)"
-    table = claims[0]["table"]
+    twice = f"so {claims[0]['table']} would hold its rows on {{}} twice"
+    if strategy == "fail":
+        how, twice = "refuses a row that is already there", "and its rows on {} are"
     told = {str(d).replace("-", ".")[:10] for c in claims for d in c["touched"]} - {day}
     days = ", ".join(sorted(told))
     if not all(c["touched"] for c in claims):
         days = "the days around the replayed one"
     refuse = (
-        f"do not repeat the backfill of {_what(claims)} as it ran: it {how}, so {table} would "
-        f"hold its rows on {days} twice"
+        f"do not repeat the backfill of {_what(claims)} as it ran: it {how}, {twice.format(days)}"
     )
     if upsert:
         return f"{refuse}. Refill it with: {upsert}"

@@ -49,6 +49,8 @@ class ReplayPlan:
     refills: tuple[str, ...] = ()
     #: What to do for the claims no command puts back safely (replay_tables.refills).
     by_hand: tuple[str, ...] = ()
+    #: Both again, each with the table it is for: a table the replay did not delete needs none.
+    told: tuple[tuple[str, str], ...] = ()
 
     def flags(self) -> list[str]:
         """tpreplay1's switches. TorQ's own default, every table of the schema, only for a day

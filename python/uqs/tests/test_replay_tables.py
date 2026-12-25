@@ -25,6 +25,7 @@ from uqs.stack import (
     attach_state,
     hdb_settle,
     replay,
+    replay_claims,
     replay_hold,
     replay_refills,
     replay_tables,
@@ -78,6 +79,7 @@ system "l scripts/processes/uqs_replay_clean.q";
 {[o;k] (`$k) set $[k like "*tablelist"; `$o `$k; `$first o `$k]}[opts] each string key opts;
 fail:getenv `UQS_FAIL; n:0;
 if[fail~"delete"; .t.d:.os.deldir; .os.deldir:{[x] n+:1; if[n>1; '"injected"]; .t.d x}];
+if[fail~"rm"; .os.uqs_deldir:{'"injected"}];
 if[fail~"save"; .gc.run:{'"injected"}];
 if[fail~"sort"; .sort.sorttab:{[x] '"injected"}];
 @[system;"l lib/torq/code/processes/tickerlogreplay.q";{-1 "DIED ",x; exit 9}];
@@ -447,7 +449,7 @@ def test_a_claim_is_withdrawn_whole_whatever_calendar_filed_its_rows(attached, m
     attached.pin()
     plan = _settle(attached, "quote", replace_backfilled=["quote"])
     assert "[2026-12-01T17:00:00.000000000, 2026-12-02T17:00:00.000000000)" in plan.by_hand[0]
-    replay_tables.withdraw(attached.paths, plan)
+    replay_claims.withdraw(attached.paths, plan)
     gaps = runs.query(
         attached.paths,
         f".qetl.coverage.gaps[{start};{end};.qetl.coverage.claims[`quote;`;`v1;.z.p]]",
@@ -467,7 +469,21 @@ def test_an_attached_claims_refill_names_its_attachment(attached, monkeypatch):
              "ledger": str(attached.state), "touched": ["2026-12-02"]}  # fmt: skip
     writer_of = lambda ledger, r: {"writer": "wr1"}  # noqa: E731
     _, (said,) = replay_refills.refills(attached.paths, [claim], DAY, writer_of)
-    assert "its machine stop it and take those batches out" in said and "then run: uqs" in said
+    command = said.split("here run: ")[1]
+    assert command.startswith("uqs job backfill demo_deals_backfill") and "--writer wr1" in command
+    # and that, as it is printed, on the receiver's machine
+    there = attached.tmp / "there"
+    day_batch = "put[`day_append;`demo_deals;`append;2026.12.02D00;2026.12.03D00];\n"
+    other = "put[`next_day;`demo_deals;`append;2026.12.03D00;2026.12.04D00];\n"
+    script = attached.tmp / "there.q"
+    state = there / "attached" / attached.state.name
+    state.mkdir(parents=True)
+    script.write_text(JOURNAL_Q + day_batch + other + "exit 0")
+    _q(script, UQF_STATUS_DIR=str(state))
+    lines = said.split("STATUS its status directory, run: ")[1].split(" - then start")[0]
+    script.write_text(lines.replace("STATUS", str(there)))
+    _q(script)
+    assert _batches(SimpleNamespace(paths=attached.paths, state=state)) == {"next_day": "committed"}
     forced = lambda ledger, r: {"writer": "wr1", "forced": True}  # noqa: E731
     (said,), _ = replay_refills.refills(attached.paths, [claim], DAY, forced)
     attached.state.mkdir(parents=True)
@@ -553,7 +569,9 @@ def test_only_a_table_whose_rows_were_deleted_loses_its_coverage(started, log_te
             day.start(plan, launch)
     rows = runs.query(day.paths, LEFT_Q, directory=day.status, attach=False)
     assert {r["dataset"] for r in rows} == left
-    assert ("was withdrawn - " in log_text()) == (left != {"quote", "trade"})
+    # what to refill is said for the tables that need it alone
+    said = [x for x in log_text().split("\n") if "was withdrawn - " in x]
+    assert {t for t in ("quote", "trade") if any(t in x for x in said)} == {"quote", "trade"} - left
     if left:  # and it is asked for again, not taken for replayed
         assert {c["table"] for c in _settle(day, *left, replace_backfilled=left).claims} == left
 
@@ -562,9 +580,19 @@ JOURNAL_Q = r"""
 system "l src/init.q"; .qetl.load.only:`symbol$(); system "l src/etl/init.q";
 .qetl.io.remote.open hsym `$.qetl.job.bounded.state.lock_dir[],"/remote_journal";
 b:([] id:1 2);
-put:{[b;id;how;from;to] .qetl.io.remote.record[id;`attachment`dataset`target`opts!(`desk;`quote;
-  `quote;`on_conflict`range_from`range_to`source_version!(how;from;to;`v1));`committed;2]}[b];
+put:{[b;id;t;how;from;to] .qetl.io.remote.record[id;`attachment`dataset`target`opts!(`desk;t;
+  t;`on_conflict`range_from`range_to`source_version!(how;from;to;`v1));`committed;2]}[b];
 """
+
+
+def _batches(day) -> dict[str, str]:
+    rows = runs.query(
+        day.paths,
+        "select batch_id, state from get hsym "
+        '`$.qetl.job.bounded.state.lock_dir[],"/remote_journal"',
+        directory=day.state, attach=False,
+    )  # fmt: skip
+    return {r["batch_id"]: r["state"] for r in rows}
 
 
 def test_a_receivers_batches_are_withdrawn_with_the_claims(attached, monkeypatch):
@@ -574,10 +602,10 @@ def test_a_receivers_batches_are_withdrawn_with_the_claims(attached, monkeypatch
         "enlist 2026.12.02", "2026.12.02 2026.12.03"
     )
     day_batches = """
-put[`day_append;`append;2026.12.02D00;2026.12.03D00];
-put[`day_upsert;`upsert;2026.12.02D06;2026.12.02D12];
-put[`next_day;`append;2026.12.05D00;2026.12.06D00];
-put[`two_append;`append;2026.12.02D00;2026.12.04D00];
+put[`day_append;`quote;`append;2026.12.02D00;2026.12.03D00];
+put[`day_upsert;`quote;`upsert;2026.12.02D06;2026.12.02D12];
+put[`next_day;`quote;`append;2026.12.05D00;2026.12.06D00];
+put[`two_append;`quote;`append;2026.12.02D00;2026.12.04D00];
 """
     _claimed(attached, attached.state, THE_DAY + "\n" + two + "\n" + JOURNAL_Q + day_batches)
     attached.pin()
@@ -585,17 +613,11 @@ put[`two_append;`append;2026.12.02D00;2026.12.04D00];
     owner = attached.state / "remote_journal.owner.json"
     owner.write_text(json.dumps({"pid": os.getpid(), "host": socket.gethostname()}))
     with pytest.raises(UqsError, match="a receiver or an import .pid .*receiver stop --attachm"):
-        replay_tables.withdraw(attached.paths, plan)
+        replay_claims.withdraw(attached.paths, plan)
     owner.unlink()
-    replay_tables.withdraw(attached.paths, plan)
-    rows = runs.query(
-        attached.paths,
-        "select batch_id, state from get hsym "
-        '`$.qetl.job.bounded.state.lock_dir[],"/remote_journal"',
-        directory=attached.state, attach=False,
-    )  # fmt: skip
+    replay_claims.withdraw(attached.paths, plan)
     # one batch with rows in the next day too is left: written again under append, those double
-    assert {r["batch_id"]: r["state"] for r in rows} == {
+    assert _batches(attached) == {
         "day_append": "superseded", "day_upsert": "superseded",
         "next_day": "committed", "two_append": "committed",
     }  # fmt: skip
@@ -619,3 +641,73 @@ def test_an_unfinished_compression_is_set_aside_with_the_partition_it_was_of(day
     (kept,) = (staging / "quarantine" / DAY).iterdir()
     found = {str(f.relative_to(kept)) for f in kept.rglob("*") if f.is_file()}
     assert found == {"backup/bid", "journal.json", "marker"}
+
+
+@pytest.mark.parametrize("dies", ["refused", "delete"])
+def test_a_receivers_batches_are_put_back_with_the_claims(started, attached, dies):
+    """Refused, the replay left them marked as gone: the same spool imported again was appended
+    beside its own rows."""
+    day = attached
+    trade = THE_DAY.replace("`quote", "`trade")
+    batches = "".join(
+        f"\nput[`{t}_day;`{t};`append;2026.12.02D00;2026.12.03D00];" for t in ("quote", "trade")
+    )
+    _claimed(day, day.state, THE_DAY + "\n" + trade + "\n" + JOURNAL_Q + batches)
+    day.pin()
+    plan = _settle(day, replace_backfilled=["quote", "trade"])
+
+    def launch() -> str:
+        if dies == "refused":
+            raise UqsError("the launcher is not executable")
+        return _tpreplay1(day, plan.flags(), UQS_FAIL=dies)
+
+    with pytest.raises(UqsError):
+        day.start(plan, launch)
+    quote = "superseded" if dies == "delete" else "committed"
+    assert _batches(day) == {"quote_day": quote, "trade_day": "committed"}
+
+
+@pytest.mark.parametrize("window", ["2026.12.05", DAY], ids=["another day", "the same window"])
+def test_coverage_another_run_withdrew_meanwhile_stays_withdrawn(started, window, log_text):
+    """Coverage is filed under the ledger's lock, not the root's: what a run of another version
+    withdrew of the table while the replay had the root was claimed again."""
+    day = started
+    stage = ".qetl.coverage.stage_written[`quote;`;`{};{}D00;1D+{}D00;30;enlist {}];\n"
+    old = stage.format("v1", DAY, DAY, DAY) + stage.format("v1", *["2026.12.05"] * 3)
+    _claimed(day, day.status, old)
+    plan = _settle(day, "quote", replace_backfilled=["quote"])
+
+    def launch() -> str:
+        gone = f".qetl.coverage.supersede[`quote;`;`v1;{window}D00;1D+{window}D00];\n"
+        _claimed(day, day.status, gone + stage.format("v2", window, window, window))
+        raise UqsError("the launcher is not executable")
+
+    with pytest.raises(UqsError):
+        day.start(plan, launch)
+    now = (
+        "0!select range_from,source_version from .qetl.coverage.read_disk[] where superseded_at=0Wp"
+    )
+    rows = runs.query(day.paths, now, directory=day.status, attach=False)
+    left = {(str(r["range_from"])[:10].replace("-", "."), r["source_version"]) for r in rows}
+    # over the replayed window itself, the newer run may have overwritten the rows
+    assert left == {(DAY, "v2" if window == DAY else "v1"),
+                    ("2026.12.05", "v1" if window == DAY else "v2")}  # fmt: skip
+    assert ("was withdrawn - " in log_text()) == (window == DAY)
+
+
+def test_a_delete_that_is_refused_leaves_the_compression_where_its_recovery_looks(day):
+    """Its originals were in quarantine by then, and the live partition short of a column."""
+    staging, scratch = day.hdb.parent / f"{day.hdb.name}.staging", day.tmp / "scratch"
+    entry, backup = scratch / "journal" / "quote.bid.json", scratch / "backup" / DAY / "quote"
+    for folder in (entry.parent, backup, staging / "compress"):
+        folder.mkdir(parents=True)
+    (day.hdb / DAY / "quote" / "bid").rename(backup / "bid")
+    entry.write_text('{"state":"installing"}')
+    marker = staging / "compress" / f"{DAY}.quote"
+    marker.write_text(f"{entry}\n")
+    assert "injected" in _tpreplay1(day, _settle(day).flags(), UQS_FAIL="rm")
+    assert marker.exists() and entry.exists() and (backup / "bid").exists()
+    shutil.rmtree(day.hdb / DAY / "quote")  # killed between the delete and the moves
+    said = _tpreplay1(day, _settle(day).flags())
+    assert "replay complete" in said and not marker.exists() and not backup.exists()
+    assert (_count(day, "quote"), _count(day, "trade")) == (9, 6)

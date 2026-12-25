@@ -33,4 +33,8 @@ def settle_staging(paths: UqsPaths, q: Path, env: dict[str, str], hdb: Path) -> 
     for line in filter(None, done.stderr.split("\n")):
         log.warning("{}", line)
     if (n := said[-1].split("|", 1)[1]) != "0":
-        log.warning("put back {} table(s) a killed write left in {}.staging", n, hdb)
+        log.warning(
+            "put back {} table(s) a killed write left in {}.staging. A date it had to make again "
+            "for one lacks the other tables until `uqs data check --apply`, or the next backfill",
+            n, hdb,
+        )  # fmt: skip

@@ -48,14 +48,13 @@ from __future__ import annotations
 
 import subprocess
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from pathlib import Path
 
 from uqs import remedy
 from uqs.interpreter import q_interpreter
 from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths, UqsUsageError
-from uqs.stack import alive, hdb_alter, hdb_settle, replay_hold, replay_tables, runtime
+from uqs.stack import alive, hdb_alter, hdb_settle, replay_claims, replay_hold, runtime
 from uqs.stack.alive import _command_lines
 from uqs.stack.env import with_interpreter
 from uqs.stack.replay_fence import Env, replayable_days, require_handed_over
@@ -323,22 +322,18 @@ def start(
     log.debug(
         "replaying {} into {} under stackid {}", replay.log_dir, replay.hdb_dir, replay.base_port
     )
-    before: dict[str, tuple[int, int] | None] = {}
-    since = datetime.now(UTC)
-    said: list[str] = []
+    done = replay_claims.Withdrawal()
 
     def launch() -> subprocess.CompletedProcess[str]:
         hdb_settle.settle_staging(paths, q, env, replay.hdb_dir)
         if replay.claims:
-            before.update(replay_tables.stamps(replay))
-            said.extend([f"refill: {c}" for c in replay.refills] + list(replay.by_hand))
             log.warning(
                 "withdrawing the coverage of {} for {} while it is replayed. If this uqs is "
-                "killed, look whether its backfilled rows are still there before refilling "
-                "them: a backfill that appends would store them twice",
-                ", ".join(before), replay.day,
+                "killed, look whether its backfilled rows are still there before refilling them "
+                "or importing their spool again: one that appends would store them twice",
+                ", ".join(dict.fromkeys(c["table"] for c in replay.claims)), replay.day,
             )  # fmt: skip
-        replay_tables.withdraw(paths, replay)
+        replay_claims.withdraw(paths, replay, done)
         return runtime.run_torq_sh(
             paths,
             ["start", REPLAY_PROCNAME, "-extras", *flags],
@@ -347,18 +342,19 @@ def start(
         )
 
     def settled() -> None:
-        """Claim again what was withdrawn over rows the replay never deleted."""
-        if not before or REPLAY_PROCNAME in alive.running(paths, replay.base_port):
+        """Undo the withdrawal over rows the replay never deleted."""
+        if not done.claims or REPLAY_PROCNAME in alive.running(paths, replay.base_port):
             return
         try:
-            whole = replay_tables.put_back(paths, replay, before, since)
+            replay_claims.put_back(paths, replay, done)
         except UqsError as exc:
-            said.insert(0, f"it could not be put back over rows that are still there ({exc}): "
-                        "look whether they are before you refill any")  # fmt: skip
+            log.warning(
+                "the coverage of rows the replay did not delete could not be put back ({}): "
+                "look whether they are still there before you refill any", exc,
+            )  # fmt: skip
             return
-        if whole:
-            said.clear()
-            log.info("the replay deleted nothing, and the coverage it had withdrawn is back")
+        if not done.claims:
+            log.info("the replay deleted no backfilled row, and their coverage is back")
 
     try:
         # tpreplay1 writes the live HDB with none of uqf's locks (#3106): hold the root for it.
@@ -372,7 +368,8 @@ def start(
             after=settled,
         )
     finally:  # however it ended: the claims are gone, so the rows are to be backfilled again
-        for text in said:
+        gone = {c["table"] for c in done.claims}
+        for text in (x for table, x in replay.told if table in gone):
             log.warning("coverage of replaced backfilled rows was withdrawn - {}", text)
 
 

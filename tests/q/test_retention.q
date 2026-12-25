@@ -178,6 +178,27 @@
     .qunit.assertEquals[.qt.qetl.retention.held[root];2026.01.02 2026.01.03 2026.02.20;
         "recovery restores it: an interrupted removal under-removes, never loses data"]};
 
+/ A date removed while a stopped retire had one of its tables under `old`: the copy had no directory to go back to, and every
+/ write of the table, every finish of the root, every replay and migration was refused for good.
+.qt.qetl.retention.test_a_retired_copy_whose_date_is_gone_is_settled:{[t]
+    {[segmented]
+        root:.qt.qetl.retention.hdb[]; home:1_string root;
+        if[segmented;
+            seg:home,".seg"; .qetl.io.sh["mkdir -p";seg];
+            {[home;seg;d] .qetl.io.sh["mv";(home,"/",string d;seg)]}[home;seg] each .qt.qetl.retention.dates root;
+            (hsym `$home,"/par.txt") 0: enlist seg];
+        / one copy with rows, one that a retire had emptied beside a table with some
+        {[root;d;emptied]
+            p:.qetl.io.part_path[root;d;`rtdeals];
+            if[emptied; .qetl.io.stage[root;d;`rtdeals;0#get hsym `$p,"/"]; .qetl.io.swap[root;d;`rtdeals;"any"]];
+            .qetl.io.sh["mkdir -p";.qetl.io.staging[root],"/old/",string d];
+            .qetl.io.sh["mv";(p;.qetl.io.staged[root;`old;d;`rtdeals])];
+            .qetl.io.sh["rm -rf";(neg count "/rtdeals")_p]}[root]'[2026.01.02 2026.01.03;01b];
+        .qunit.assertEquals[.qetl.io.restore_every_retired root;1;"the one with rows is put back"];
+        .qunit.assertEquals[0<.qetl.io.part_rows[root;2026.01.02;`rtdeals];1b;"and holds them"];
+        .qunit.assertEquals[()~key hsym `$(neg count "/rtdeals")_.qetl.io.part_path[root;2026.01.03;`rtdeals];1b;"an empty one brings no date back"];
+        .qunit.assertEquals[count each key each hsym `$.qetl.io.staging[root],/:("/old/2026.01.02";"/old/2026.01.03";"/new/2026.01.03");0 0 0;"nothing is left in staging"]} each 01b;};
+
 / Stopped while the retired copy was being deleted, it left half of it under `old`, which was put back as the partition.
 .qt.qetl.retention.test_a_removal_stopped_half_way_through_the_delete_does_not_come_back:{[t]
     root:.qt.qetl.retention.hdb[];

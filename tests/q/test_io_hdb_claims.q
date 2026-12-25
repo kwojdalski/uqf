@@ -436,3 +436,20 @@
         "a same-host holder in another pid space is not live here"];
     .qunit.assertEquals[.qt.qetl.io.claims.in_space["boot-b/pid:[2]";.qetl.io.owner_state;o];"live";
         "the same one in this pid space is live"]};
+
+/ The register goes with its last claim, and PeachQ's `key` of a directory on its way out throws 'io: a claim was refused at
+/ once with that one word, where it should have been taken.
+.qt.qetl.io.claims.test_a_register_that_comes_and_goes_refuses_no_claim:{[t]
+    root:`$":",(first system"mktemp -d"),"/hdb"; reg:.qetl.io.hdb_claims root; w:.qetl.job.bounded.state.shell_word reg;
+    system "(end=$(($(date +%s)+4)); while [ $(date +%s) -lt $end ]; do for i in 1 2 3 4 5 6 7 8 9; do mkdir -p ",w,"; rmdir ",w,"; done; done) >/dev/null 2>&1 &";
+    until:.z.p+0D00:00:03;
+    r:(); while[.z.p<until; r,:enlist @[{[root;u] .qetl.io.claimed[root;`$"tk/2026.01.02";{"taken"};enlist 0]}[root];0;{[e] e}]];
+    .qunit.assertEquals[distinct r;enlist "taken";"every claim is taken"]};
+
+/ One that is there and cannot be read may hold a claim: it is not read as none.
+.qt.qetl.io.claims.test_a_register_that_cannot_be_read_is_refused:{[t]
+    root:`$":",(first system"mktemp -d"),"/hdb"; reg:.qetl.io.hdb_claims root; w:.qetl.job.bounded.state.shell_word reg;
+    system "mkdir -p ",w,"; chmod 000 ",w;
+    r:@[.qetl.io.register_entries[;"c"];reg;{[e] e}];
+    system "chmod 755 ",w;
+    .qunit.assertEquals[r like "cannot list *";1b;"refused, naming it"]};

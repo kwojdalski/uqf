@@ -24,7 +24,9 @@ if[not `uqs_deldir in key `.os; .os.uqs_deldir:.os.deldir];
             ((scratch,"/backup/",d,"/",t;"backup");(j;"journal.json");(mark;"marker"));
         .lg.o[`replay;"set aside an unfinished compression of the day: ",kept]];
     system "rm -rf ",q "/" sv (s;"new";d;t);}
-.os.deldir:{[dir] .os.uqs_aside dir; if[not ()~key hsym `$.os.pth dir; .os.uqs_deldir dir]};
+/ After the delete, not before: one that is refused leaves the partition, and a compression's originals are then still where
+/ its recovery looks for them. A replay killed between the two is run again, and finds them here again.
+.os.deldir:{[dir] if[not ()~key hsym `$.os.pth dir; .os.uqs_deldir dir]; .os.uqs_aside dir};
 
 / A partition short of a table fails every query of that table over a range that includes the day. TorQ's own replay of the whole
 / log wrote every schema table, empty where the log had none; one given a table list writes the listed ones. So the schema's
