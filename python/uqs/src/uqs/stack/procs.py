@@ -89,8 +89,7 @@ VENDORED_STARTWITHALL_OVERLAY = {"monitor1": "1", "feed1": "0"}
 #:
 #: hdb1 also loads the mapped readers, after the query road they log through (#2288); wdb1, sort1,
 #: sortworker1/2 load uqs_row_ids.q after the plant and its pointer writer (#3000); tpreplay1 BEFORE
-#: tickerlogreplay.q, which replays, sorts and exits as it loads, and with uqs_replay_clean.q: its
-#: delete of a table the day lacks is no error. wdb1, sort1 then the HDB fence.
+#: tickerlogreplay.q, which replays as it loads (+ uqs_replay_clean.q). wdb1, sort1: then the fence.
 #:
 #: reporter1, housekeeping1 - uqs_reporter_config.q / housekeeping.LOAD_BEFORE (#2150) BEFORE
 #: reporter.q / housekeeping.q, each reading `.rp.inputcsv` / `.hk.inputcsv` once as it loads,

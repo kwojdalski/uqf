@@ -123,8 +123,8 @@ def replay(
         typer.Option(
             "--replace-backfilled",
             metavar="TABLE",
-            help="Replace this table's day though a backfill published rows into it: they are "
-            "deleted, their coverage is withdrawn, and the refill command is printed; repeatable",
+            help="Accept losing the rows a backfill published for the day into TABLE: their "
+            "coverage is withdrawn and the refill command is printed; repeatable",
             autocompletion=completion.plant_table,
         ),
     ] = None,
