@@ -577,8 +577,11 @@ def test_the_engine_loads_the_coordinators_modules_as_lock_q_does():
 
     q = (ROOT / "scripts" / "hdb" / "compress_offline.q").read_text()
     loaded = [ln.removeprefix("\\l ") for ln in q.splitlines() if ln.startswith("\\l ")]
-    # and the managed run's policy reader, for each column's codec and age (#3374)
-    assert loaded == [*LOCK_MODULES, "scripts/processes/torq_compress_survey.q"]
+    # and the managed run's policy reader, for each column's codec and age (#3374), and what
+    # tells it uqs wants it to stop
+    assert loaded == [
+        *LOCK_MODULES, "scripts/processes/torq_compress_survey.q", "scripts/hdb/stop_signal.q"
+    ]  # fmt: skip
 
 
 # ------------------------------------------------------------------------ the command

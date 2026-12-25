@@ -14,7 +14,6 @@
 
 / Why uqs wants this q to stop, "" while it does not. Always "" for a q uqs did not start.
 / @return a string
-/ @eg .qstop.reason[]  ->  ""
 .qstop.reason:{[]
     f:getenv`UQF_STOP_FILE;
     if[0=count f; :""];
