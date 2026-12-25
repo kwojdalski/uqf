@@ -46,6 +46,13 @@ def test_a_file_holding_nan_a_table_array_a_bare_bracket_line_or_spaced_names_is
     assert tomllib.loads(toml_blocks.remove(text, ("arr_owner",)))["jobs"][1]["name"] == "j2"
 
 
+def test_a_header_s_comment_does_not_hold_the_line_s_crlf():
+    """`uqs target rename` wrote the comment back with its CR, then the line end: CR CR LF."""
+    for header in (toml_blocks.HEADER.match("[a] # hi\r\n"),
+                   toml_blocks.ARRAY_HEADER.match("[[a]] # hi\r\n")):  # fmt: skip
+        assert header is not None and header.group(2) == "# hi"
+
+
 def test_removing_from_a_file_with_an_unclosed_string_is_refused():
     text = '[a]\nrun = "x"\n\n[b]\nnote = """\nnever closed\n[c]\nrun = "z"\n'
     with pytest.raises(UqsError, match="unclosed"):

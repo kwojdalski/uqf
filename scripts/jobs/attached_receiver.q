@@ -43,12 +43,16 @@
 if[not all `contract`attachment in key opts:.Q.opt .z.x;
     -1 "attached_receiver: -contract and -attachment are required";
     exit 2];
+/ -await_claim (uqs.attach.backfill_child): do nothing until the launcher says its owner record names this process;
+/ a launcher that died before that closes stdin instead
+if[`await_claim in key opts; if[not "go\n"~@[read0;0;""]; -1 "attached_receiver: the launcher ended before it recorded this run"; exit 2]];
 
 \l src/init.q
 / no declarations at all: the contract says what the batches are
 .qetl.load.only:`symbol$()
 \l src/etl/init.q
 \l scripts/jobs/attached_lib.q
+\l scripts/jobs/attached_unfinished.q
 
 \d .
 
@@ -106,19 +110,33 @@ if[`max_staged_rows in key o;
 / IMPORT MODE (#3548): with -spool DIR this is not served at all. The spool an extractor shipped here
 / (src/etl/core/io_remote_spool.q) is replayed through the grant just made - the same admission, journal and
 / writer a connection reaches - as the first of -writers; the grant is then finished, which asks the readers.
-/ One line, IMPORT {json}, names the committed, duplicate, unreloaded and refused batch ids; the exit is 1 when
-/ any batch was refused, 3 when committed ones are not yet queryable, else 0.
+/ One line, IMPORT {json}, names the committed, duplicate, unreloaded and refused batch ids, and the partitions an
+/ import that did not finish left unsorted, and that are not as it is known to have left them (left_unsorted); the exit is 1 when
+/ any batch was refused, 3 when the readers did not reload, else 0. A spool of no batch only asks the readers: how
+/ a shipped backfill asks again about rows an earlier import committed.
+/ -stop_file PATH is looked for between two messages: found, or on an interrupt, the replay ends there, what it
+/ committed is finished, no IMPORT line is printed and the exit is a stopped run's (.qetl.job.bounded.stop.code).
+/ Another import of the spool does the rest.
 if[`spool in key o;
     if[`dry_run in key o;
         ids:.qetl.io.remote.spool.batches first o`spool;
         held:ids inter exec batch_id from .qetl.io.remote.journal where state=`committed;
         -1 "IMPORT ",.j.j `dry_run`batches`held!(1b;string ids;string held);
         exit 0];
-    t:.qetl.io.remote.spool.replay[first o`spool;first `$"," vs first o`writers];
+    if[`stop_file in key o; .qetl.io.remote.spool.stop_file:first o`stop_file];
+    .qdev.receiver.begin_note[root;col];
+    t:.[.qetl.io.remote.spool.replay;(first o`spool;first `$"," vs first o`writers);{[e] e}];
+    .qdev.receiver.requeue[];
     f:.[.qetl.io.remote.finish;(`$first o`attachment;contract`dataset);{[e] `finished`reload`error!(0;`failed;e)}];
-    rep:.qetl.io.remote.spool.report[t;f`reload];
+    / what it committed is finished whatever ended the replay
+    if[(10h=type t) and not t~"stop"; -1 "attached_receiver: import ended before the spool's end: ",t; exit 1];
+    left:.qdev.receiver.left_unsorted[];
+    if[any "stop"~/:(t;f`error);
+        if[`stop_file in key o; @[hdel;hsym `$first o`stop_file;{[e] (::)}]];
+        -1 "attached_receiver: import stopped before the spool's end"; exit .qetl.job.bounded.stop.code];
+    rep:.qetl.io.remote.spool.report[t;f`reload],enlist[`left_unsorted]!enlist left;
     -1 "IMPORT ",.j.j rep;
-    exit $[count rep`refused; 1; count rep`unreloaded; 3; 0]];
+    exit $[count rep`refused; 1; (`failed=f`reload) or 0<count rep`unreloaded; 3; 0]];
 if[not system"p"; -1 "attached_receiver: start it with -p PORT - the extractor connects to it"; exit 2];
 
 .qdev.receiver.gate[]

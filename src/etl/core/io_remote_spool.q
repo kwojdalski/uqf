@@ -55,16 +55,29 @@
 .qetl.io.remote.spool.batches:{[dir]
     distinct {((-9!get hsym `$x,"/",string y) 1)`batch_id}[dir] each .qetl.io.remote.spool.files dir}
 
-/ Private: take one spooled message as `user`, noting what became of its batch in `acc`.
+/ The file that asks a replay to stop, a path as a string; "" for none. Looked for between two messages, never
+/ inside one, so a batch is committed or untouched (bounded_stop.q gives the reason a signal cannot do this).
+.qetl.io.remote.spool.stop_file:""
+
+/ Private: take one spooled message as `user`, noting what became of its batch in `acc`. A replay asked to stop
+/ throws "stop", as an interrupt (SIGINT) does; neither is a refusal of the batch in hand.
 / @private
 .qetl.io.remote.spool.step:{[dir;user;acc;f]
+    if[count s:.qetl.io.remote.spool.stop_file; if[not ()~key hsym `$s; '"stop"]];
     m:-9!get hsym `$dir,"/",string f;
     id:(m 1)`batch_id;
     / a refused batch's later chunks are not staged
     if[id in key acc; if[`refused~first acc id; :acc]];
     take:{[m;user] $[(first m)~`.qetl.io.remote.submit; .qetl.io.remote.accept[m 1;user]; .qetl.io.remote.accept_chunk[m 1;user]]};
-    a:@[take[m];user;{[e] `status`rows`error!(`refused;0;e)}];
+    .qetl.io.remote.spool.on_taking m;
+    a:@[take[m];user;{[e] if[e~"stop"; 'e]; `status`rows`error!(`refused;0;e)}];
+    .qetl.io.remote.spool.on_taken[];
     acc,enlist[id]!enlist (a`status;$[`rows in key a; a`rows; 0];$[`error in key a; a`error; ""])}
+
+/ Called with each message a replay is about to take, and after it: the receiver's, which note the partitions a batch
+/ writes (scripts/jobs/attached_unfinished.q). What they throw ends the replay. These do nothing.
+.qetl.io.remote.spool.on_taking:{[m] (::)}
+.qetl.io.remote.spool.on_taken:{[x] (::)}
 
 / Replay a spool through the receiver's entry points as `user`, and say what became of each batch.
 / .
@@ -73,9 +86,11 @@
 / against its batch and does not stop the others.
 / @param dir the spool directory, as a string
 / @param user the writer the batches are admitted as
+/ @throws "stop" when it was asked to stop (stop_file) or interrupted, with the batches before that committed
 / @return a table batch_id, status (`committed, `duplicate or `refused), rows and error
 .qetl.io.remote.spool.replay:{[dir;user]
-    acc:.qetl.io.remote.spool.step[dir;user]/[(`symbol$())!(); .qetl.io.remote.spool.files dir];
+    if[0=count fs:.qetl.io.remote.spool.files dir; :([] batch_id:`symbol$(); status:`symbol$(); rows:`long$(); error:())];
+    acc:.qetl.io.remote.spool.step[dir;user]/[(`symbol$())!(); fs];
     v:value acc;
     / a chunked batch still `staged when the spool ends is missing chunks
     short:{[s] s=`staged} each v[;0];
@@ -88,16 +103,17 @@
 / @param t the table replay returned
 / @param reload what finishing the receiver's grant said of the readers: `reloaded, `failed or `none
 / @return dict committed (every batch the destination now holds), duplicate (those it held already),
-/   unreloaded (committed ones its readers do not show), refused (each batch_id and error)
+/   unreloaded (committed ones its readers do not show), refused (each batch_id and error), reload (as given)
 / @eg count .qetl.io.remote.spool.report[([] batch_id:enlist `a; status:enlist `duplicate; rows:enlist 1; error:enlist "");`reloaded]`duplicate  ->  1
 .qetl.io.remote.spool.report:{[t;reload]
     ok:exec string batch_id from t where status in `committed`duplicate;
     r:select batch_id:string batch_id, error from t where status=`refused;
-    `committed`duplicate`unreloaded`refused!(
+    `committed`duplicate`unreloaded`refused`reload!(
         ok;
         exec string batch_id from t where status=`duplicate;
         $[reload=`reloaded; (); ok];
-        flip `batch_id`error!(r`batch_id;r`error))}
+        flip `batch_id`error!(r`batch_id;r`error);
+        reload)}
 
 / The partitions a shipped batch's rows were filed under, as its coverage claim names them: the destination's roll
 / calendar's days (#2549), which a UTC date is not for a stack that rolls off midnight.

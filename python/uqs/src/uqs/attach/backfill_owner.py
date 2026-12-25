@@ -45,9 +45,16 @@ def owner_file(attachment: str, worker: str, root: Path | None = None) -> Path:
 
 
 def claim(
-    attachment: str, worker: str, pid: int, destination: str, root: Path | None = None
+    attachment: str,
+    worker: str,
+    pid: int,
+    destination: str,
+    root: Path | None = None,
+    *,
+    stop_file: Path | None = None,
 ) -> Path:
-    """Record that process `pid` is running `worker` into `destination`."""
+    """Record that process `pid` is running `worker` into `destination`; `stop_file` is what
+    asks it to stop between two batches, where a signal would land inside one."""
     path = owner_file(attachment, worker, root)
     record = {
         "pid": pid,
@@ -57,6 +64,7 @@ def claim(
         "attachment": attachment,
         "destination": destination,
         "started": datetime.now(UTC).isoformat(),
+        **({"stop_file": str(stop_file)} if stop_file else {}),
     }
     state.write_atomic(path, json.dumps(record, sort_keys=True) + "\n")
     return path

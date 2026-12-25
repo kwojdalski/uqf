@@ -69,12 +69,13 @@ def urllib_send(
 ) -> Reply:
     request = urllib.request.Request(url, data=body, headers=headers, method=method)
     try:
-        with _OPENER.open(request, timeout=timeout) as answer:  # noqa: S310 - the operator's --api
-            return Reply(answer.status, answer.read())
-    except urllib.error.HTTPError as exc:
-        if 300 <= exc.code < 400:
-            return _redirect_reply(exc)
-        return Reply(exc.code, exc.read())
+        try:
+            with _OPENER.open(request, timeout=timeout) as answer:  # noqa: S310 - operator's --api
+                return Reply(answer.status, answer.read())
+        except urllib.error.HTTPError as exc:
+            if 300 <= exc.code < 400:
+                return _redirect_reply(exc)
+            return Reply(exc.code, exc.read())  # cut mid-body, it is Lost like any other answer
     except (urllib.error.URLError, OSError) as exc:  # TimeoutError and ConnectionError too
         raise Lost(str(getattr(exc, "reason", exc))) from None
     except http.client.HTTPException as exc:  # IncompleteRead, BadStatusLine: dropped mid-answer

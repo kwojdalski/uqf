@@ -22,9 +22,11 @@ from uqs.paths import UqsError
 Key = tuple[str, ...]
 
 # A quoted key part may hold `]` and `#`; the key ends at the first `]` outside quotes.
-HEADER = re.compile(r"""^\s*\[(?!\[)\s*((?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\]#"'])+?)\s*\]\s*(#.*)?$""")
+HEADER = re.compile(
+    r"""^\s*\[(?!\[)\s*((?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\]#"'])+?)\s*\]\s*(#[^\r\n]*)?\s*$"""
+)
 ARRAY_HEADER = re.compile(
-    r"""^\s*\[\[\s*((?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\]#"'])+?)\s*\]\]\s*(#.*)?$"""
+    r"""^\s*\[\[\s*((?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\]#"'])+?)\s*\]\]\s*(#[^\r\n]*)?\s*$"""
 )
 _COMMENT = re.compile(r"^\s*#")
 
