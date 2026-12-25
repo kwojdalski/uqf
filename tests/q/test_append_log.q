@@ -219,3 +219,15 @@
     .qunit.assertEquals[count (.qetl.alog.scan tp)`bad;0;"the next append moved the unreadable record aside"];
     .qunit.assertTrue[not ()~key hsym `$tp,".damaged.0";"and kept it"];
     .qetl.run.release[]};
+
+/ A crash in the very first append, or the first after a fold, leaves a tail with no readable record: rewritten as (), it
+/ hid every later record behind bytes that were no record, each moved aside by the next append.
+.qt.qetl.alog.test_a_tail_whose_only_record_is_torn_does_not_hide_the_later_ones:{[t]
+    {[harm]
+        .qetl.alog.clear .qt.qetl.alog.p;
+        .qetl.alog.append[.qt.qetl.alog.p;.qt.qetl.alog.row 1];
+        f:hsym `$.qt.qetl.alog.p; f 1: harm read1 f;
+        .qetl.alog.append[.qt.qetl.alog.p;] each .qt.qetl.alog.row each 2 3 4;
+        s:.qetl.alog.scan .qt.qetl.alog.p;
+        .qunit.assertEquals[(count s`records;s`torn;count s`bad);(3;0b;0);"every record after the crash is there"]
+        } each ({-5 _ x};{2#x};{@[x;4+til -4+count x;:;0xff]})};

@@ -96,7 +96,8 @@
         c:.qetl.alog.parse x;
         .qetl.alog.keep[path;x;s];
         tmp:path,".tmp";
-        (hsym `$tmp) 1: raze {[x;o;l] x o+til 4+l}[x]'[(c`starts) where c`ok;(c`lens) where c`ok];
+        / bytes even when no record can be read: the () raze gives then is written as a serialized list, which hides all that follows
+        (hsym `$tmp) 1: (0#0x00),raze {[x;o;l] x o+til 4+l}[x]'[(c`starts) where c`ok;(c`lens) where c`ok];
         system "mv -f ",(.qetl.alog.shell_word tmp)," ",.qetl.alog.shell_word path];
     body:-8!t;
     h:hopen hsym `$path;
