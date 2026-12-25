@@ -1,0 +1,93 @@
+/ test_attached_unfinished.q - a re-import of a spool over a real HDB: which partitions are its own to finish
+/ (scripts/jobs/attached_unfinished.q). Load qunit.q and support.q first.
+
+system "l scripts/jobs/attached_lib.q";
+system "l scripts/jobs/attached_unfinished.q";
+
+.qt.qetl.attached_unfinished.opts:`on_conflict`row_key`time_column`range_from`range_to`source_version!
+    (`append;`sym`time;`time;2026.01.02D00:00:00.000000000;2026.01.06D00:00:00.000000000;`v1)
+
+.qt.qetl.attached_unfinished.batch:{[n] ([] time:2026.01.02D09:00:00.000000000+1000000000*til n; sym:n#`EURUSD; notional:n#1e6)}
+
+/ the journal and the hook are the process's: a later suite's replay notes nothing
+.qt.qetl.attached_unfinished.tearDown_release:{[]
+    `.qetl.io.remote.spool.on_taken set {[x] (::)};
+    .qetl.io.remote.open `;
+    `.qetl.io.touched set 0#.qetl.io.touched;}
+
+/ An HDB holding native days beside an empty journal, and the spool of one batch: its window spans every day, its rows
+/ fall on 01.02 alone, and a second window has no row at all.
+.qt.qetl.attached_unfinished.native:{[]
+    d:"/tmp/uqf_test_attached_unfinished_",string .z.i;
+    `.qetl.io.remote.grants set (enlist `)!enlist (::);
+    system "rm -rf '",d,"'"; system "mkdir -p '",d,"'";
+    `.qetl.io.touched set 0#.qetl.io.touched;
+    system "rm -rf '",d,"_hdb'* '",d,"_journal'*"; system "mkdir -p '",d,"_hdb'";
+    root:hsym `$d,"_hdb";
+    {[root;day] (` sv root,(`$string day),`sdeals`) set .Q.en[root] update `s#time from
+        ([] time:(`timestamp$day)+0D01*til 6; sym:`b`a`b`a`b`a; notional:6#1f)}[root] each 2026.01.02+til 4;
+    / 01.03 is the stack's own, sorted by time; 01.04 lacks a column file; 01.05 is one a native writer is filling
+    hdel ` sv root,`2026.01.04`sdeals`notional;
+    f:` sv root,`2026.01.05`sdeals`notional; f set 4#get f;
+    .qetl.io.remote.open hsym `$d,"_journal";
+    .qetl.io.remote.serve[`uat;`deals;`mgr`target`schema`max_rows`users!(.qetl.io.hdb_scoped[root;`time;`max_date`deadline`destination!(2026.02.01;.z.p+1D;`d)];`sdeals;
+        ([] time:`timestamp$(); sym:`symbol$(); notional:`float$());100;enlist `w)];
+    o:.qt.qetl.attached_unfinished.opts;
+    mgr:.qetl.io.remote.manager[.qetl.io.remote.spool.call d;`uat;`deals];
+    .qetl.io.write_keyed[mgr;`sdeals;.qt.qetl.attached_unfinished.batch 3;o];
+    .qetl.io.write_keyed[mgr;`sdeals;0#.qt.qetl.attached_unfinished.batch 1;@[o;`range_from`range_to;:;2026.01.03D00 2026.01.04D00]];
+    (d;root)}
+
+/ Every file of a day's table: its name and bytes.
+.qt.qetl.attached_unfinished.bytes:{[root;day] p:` sv root,(`$string day),`sdeals; f!read1 each ` sv/: p,/:f:asc key p}
+
+/ An import whose finish never came: its process, and the to-do list in it, are gone.
+.qt.qetl.attached_unfinished.import_killed:{[d] .qdev.receiver.begin_note[]; r:.qetl.io.remote.spool.replay[d;`w]; `.qetl.io.touched set 0#.qetl.io.touched; r}
+
+/ An import to its end, as attached_receiver.q runs it: the statuses, and what it left alone.
+.qt.qetl.attached_unfinished.import_whole:{[d]
+    .qdev.receiver.begin_note[];
+    r:.qetl.io.remote.spool.replay[d;`w];
+    .qdev.receiver.requeue[];
+    .qetl.io.remote.finish[`uat;`deals];
+    (exec status from r;.qdev.receiver.left_unsorted[])}
+
+.qt.qetl.attached_unfinished.test_importing_again_touches_no_native_partition:{[t]
+    x:.qt.qetl.attached_unfinished.native[]; d:x 0; root:x 1;
+    days:2026.01.03 2026.01.04 2026.01.05;
+    before:.qt.qetl.attached_unfinished.bytes[root] each days;
+    .qunit.assertEquals[.qt.qetl.attached_unfinished.import_whole d;(`committed`committed;());"the first import"];
+    .qunit.assertEquals[.qt.qetl.attached_unfinished.bytes[root] each days;before;"writes only the day its rows fall on"];
+    / the stack writes to the shared day afterwards
+    (` sv root,`2026.01.02`sdeals`) upsert .Q.en[root] ([] time:enlist 2026.01.02D01:30; sym:enlist `a; notional:enlist 5f);
+    shared:.qt.qetl.attached_unfinished.bytes[root;2026.01.02];
+    .qunit.assertEquals[.qt.qetl.attached_unfinished.import_whole d;(`duplicate`duplicate;());"the second is all duplicates"];
+    .qunit.assertEquals[.qt.qetl.attached_unfinished.bytes[root] each days;before;"a day sorted its own way, one lacking a column and one being filled are byte for byte the same"];
+    .qunit.assertEquals[.qt.qetl.attached_unfinished.bytes[root;2026.01.02];shared;"and so is the shared day, which our import had finished"]};
+
+.qt.qetl.attached_unfinished.test_what_a_killed_import_left_unsorted_is_finished_by_the_next:{[t]
+    x:.qt.qetl.attached_unfinished.native[]; d:x 0; root:x 1;
+    others:.qt.qetl.attached_unfinished.bytes[root] each 2026.01.03 2026.01.04 2026.01.05;
+    .qt.qetl.attached_unfinished.import_killed d;
+    .qunit.assertEquals[exec dt from .qdev.receiver.unfinished;enlist 2026.01.02;"the note names the day it wrote"];
+    .qunit.assertEquals[.qt.qetl.attached_unfinished.import_whole d;(`duplicate`duplicate;());"every batch is a duplicate"];
+    .qunit.assertEquals[attr get ` sv root,`2026.01.02`sdeals`sym;`p;"and its partition is sorted now"];
+    .qunit.assertEquals[count get ` sv root,`2026.01.02`sdeals`sym;9;"with every row, ours and the stack's"];
+    .qunit.assertEquals[count .qdev.receiver.unfinished;0;"nothing is owed"];
+    .qunit.assertEquals[.qt.qetl.attached_unfinished.bytes[root] each 2026.01.03 2026.01.04 2026.01.05;others;"no other day was touched"]};
+
+/ the same, but something else wrote to the day before the next import: whose rows are unsorted cannot be told
+.qt.qetl.attached_unfinished.test_a_partition_changed_since_the_kill_is_left_alone_and_named:{[t]
+    {[change;what]
+        x:.qt.qetl.attached_unfinished.native[]; d:x 0; root:x 1;
+        .qt.qetl.attached_unfinished.import_killed d;
+        change root;
+        before:.qt.qetl.attached_unfinished.bytes[root;2026.01.02];
+        / a duplicate, or - PeachQ cannot count a table with uneven columns - refused; never written again
+        do[2; r:.qt.qetl.attached_unfinished.import_whole d;
+            .qunit.assertEquals[(`committed in r 0;r 1);(0b;enlist "2026.01.02 sdeals");what,": named by every import until it is finished"]];
+        .qunit.assertEquals[.qt.qetl.attached_unfinished.bytes[root;2026.01.02];before;what,": not repaired, trimmed, quarantined or sorted"]}'[
+        ({[root] (` sv root,`2026.01.02`sdeals`) upsert .Q.en[root] ([] time:enlist 2026.01.02D01:30; sym:enlist `a; notional:enlist 5f)};
+         {[root] f:` sv root,`2026.01.02`sdeals`notional; f set 4#get f};
+         {[root] hdel ` sv root,`2026.01.02`sdeals`notional});
+        ("a native append";"uneven columns";"a missing column")];};

@@ -15,6 +15,7 @@ from typing import Any
 
 from uqs import state
 from uqs.attach.backfill import Destination
+from uqs.liveness import pid_alive
 
 #: The coverage ledger's file in a state directory (.qetl.coverage.ledger_path).
 LEDGER = "etl_coverage"
@@ -42,6 +43,15 @@ def write(run_dir: Path, **fields: Any) -> dict[str, Any]:
     now = {**read(run_dir), **fields}
     state.write_atomic(run_dir / STAGE_FILE, json.dumps(now, sort_keys=True))
     return now
+
+
+def drop_abandoned(state_dir: Path) -> None:
+    """Remove the runs whose uqs was killed before the extractor kept a message: they hold nothing
+    to ship, and no later run would look at them again."""
+    for run_dir in (state_dir / "ship").glob("*"):
+        pid = read(run_dir).get("pid")
+        if pid and not pid_alive(pid) and not any((run_dir / "spool").glob("*.msg")):
+            shutil.rmtree(run_dir, ignore_errors=True)
 
 
 def read(run_dir: Path) -> dict[str, Any]:

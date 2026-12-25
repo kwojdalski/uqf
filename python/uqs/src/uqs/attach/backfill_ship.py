@@ -41,11 +41,13 @@ from uqs.attach import (
 from uqs.attach.backfill import state_dir_of
 from uqs.interpreter import q_interpreter
 from uqs.paths import UqsError, UqsPaths
-from uqs.stack import run_modes
+from uqs.stack import run_modes, runs
 
 COVER = Path("scripts") / "jobs" / "attached_ship_cover.q"
 #: Where a shipped spool waits on the stack's machine, under its uqf root.
 REMOTE_SPOOLS = "state/ship"
+#: The one line COVER prints, then its JSON.
+COVERED_LINE = "COVERED "
 SSH = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=30"]
 Runner = Callable[..., subprocess.CompletedProcess]
 
@@ -124,14 +126,17 @@ def cover(
     attachment: str,
     worker: str,
     owed: str | None = None,
-) -> list[str]:
+    asked: datetime | None = None,
+) -> tuple[list[str], bool]:
     """File coverage here for the batches the import committed, and only those, holding the
     attachment as `worker`'s run while q writes the ledger. `owed` names a dataset whose
-    coverage earlier runs filed and could not release: it is, once the readers have reloaded."""
+    coverage earlier runs filed and could not release: it is, once the readers have reloaded.
+    `asked` is when the import began: a claim filed since is not one its readers were asked for.
+    Returns the ids, and whether such a claim is still held back."""
     committed = list(report.get("committed", []))
     unreloaded = readers_owe(report)
     if not committed and (unreloaded or owed is None):
-        return []
+        return [], False
     q = q_interpreter(os.environ)
     if q is None:
         raise UqsError("no q interpreter - set $QCMD, or put q on PATH; coverage is filed by q")
@@ -143,6 +148,8 @@ def cover(
         argv += ["-unreloaded"]
     if owed is not None:
         argv += ["-owed", owed]
+    if asked is not None:
+        argv += ["-asked", runs.to_q_timestamp(asked)]
     if report.get("calendar"):  # the destination stack's roll calendar: claims name its partitions
         argv += ["-calendar", report["calendar"]]
     destination = state_dir.name.rpartition("-")[2]
@@ -159,7 +166,8 @@ def cover(
         said = out.read().decode(errors="replace")
     if code != 0:
         raise UqsError(f"coverage not filed (batches are committed): {said}")
-    return committed
+    line = next(x for x in reversed(said.split("\n")) if x.startswith(COVERED_LINE))
+    return committed, json.loads(line[len(COVERED_LINE) :])["held"] > 0
 
 
 def readers_owe(report: dict[str, Any]) -> bool:
@@ -197,6 +205,8 @@ def ship(
     # dry-run) writes nothing: it only says what is waiting
     waiting = ship_state.pending(state_dir, worker, writer)
     rehearsal = mode in run_modes.REHEARSAL_MODES
+    if not rehearsal:
+        ship_state.drop_abandoned(state_dir)
     resumed = (
         []
         if rehearsal
@@ -208,7 +218,7 @@ def ship(
     spool.mkdir(parents=True)
     # marked before the extractor runs, so a spool from an interrupted extract is still shipped
     ship_state.write(
-        run_dir, worker=worker, writer=writer, stage="extracting",
+        run_dir, worker=worker, writer=writer, stage="extracting", pid=os.getpid(),
         remote_spool=f"{to.root}/{REMOTE_SPOOLS}/{attachment}/{run_id}",
     )  # fmt: skip
     try:
@@ -274,12 +284,14 @@ def deliver(
         copy(to, spool, remote_spool, runner)
         info = ship_state.write(run_dir, stage="copied")
     if info["stage"] == "copied":
+        asked = datetime.now(UTC).isoformat()
         imported = run_import(to, contract, attachment, remote_spool, runner)
-        info = ship_state.write(run_dir, stage="imported", report=imported)
+        info = ship_state.write(run_dir, stage="imported", report=imported, asked=asked)
     imported = info["report"]
-    filed = cover(
-        paths, state_dir, spool, imported, attachment=attachment, worker=info["worker"], owed=owed
-    )
+    filed, held = cover(
+        paths, state_dir, spool, imported, attachment=attachment, worker=info["worker"], owed=owed,
+        asked=datetime.fromisoformat(info["asked"]) if "asked" in info else None,
+    )  # fmt: skip
     ship_state.write(run_dir, stage="covered")
     out: dict[str, Any] = {"import": imported, "covered": filed, "extract_code": extract_code}
     if imported.get("refused"):
@@ -289,4 +301,4 @@ def deliver(
                capture_output=True, text=True, errors="replace", check=False)  # fmt: skip
         shutil.rmtree(run_dir, ignore_errors=True)
         out["kept"] = False
-    return out, 1 if imported.get("refused") else 3 if readers_owe(imported) else 0
+    return out, 1 if imported.get("refused") else 3 if readers_owe(imported) or held else 0

@@ -70,18 +70,12 @@
     if[id in key acc; if[`refused~first acc id; :acc]];
     take:{[m;user] $[(first m)~`.qetl.io.remote.submit; .qetl.io.remote.accept[m 1;user]; .qetl.io.remote.accept_chunk[m 1;user]]};
     a:@[take[m];user;{[e] if[e~"stop"; 'e]; `status`rows`error!(`refused;0;e)}];
+    .qetl.io.remote.spool.on_taken[];
     acc,enlist[id]!enlist (a`status;$[`rows in key a; a`rows; 0];$[`error in key a; a`error; ""])}
 
-/ Private: queue for the next finish the partitions these batches wrote and nobody finished: an import killed
-/ after it committed them left its to-do list behind, and a duplicate writes nothing that would queue them.
-/ @param ids batch ids the journal holds
-/ @return how many partitions were queued
-/ @private
-.qetl.io.remote.spool.requeue:{[ids]
-    j:select attachment, dataset, range_from, range_to from .qetl.io.remote.journal where batch_id in ids;
-    0+/{[j;k]
-        w:.qetl.coverage.compose select range_from, range_to from j where attachment=k`attachment, dataset=k`dataset;
-        0+/.qetl.io.remote.recover[k`attachment;k`dataset]'[w`range_from;w`range_to]}[j] each distinct select attachment, dataset from j}
+/ Called after each message a replay takes: the receiver's, which notes the partitions it wrote
+/ (scripts/jobs/attached_unfinished.q). The generic null does nothing.
+.qetl.io.remote.spool.on_taken:{[x] (::)}
 
 / Replay a spool through the receiver's entry points as `user`, and say what became of each batch.
 / .
@@ -96,7 +90,6 @@
     if[0=count fs:.qetl.io.remote.spool.files dir; :([] batch_id:`symbol$(); status:`symbol$(); rows:`long$(); error:())];
     acc:.qetl.io.remote.spool.step[dir;user]/[(`symbol$())!(); fs];
     v:value acc;
-    .qetl.io.remote.spool.requeue key[acc] where `duplicate=v[;0];
     / a chunked batch still `staged when the spool ends is missing chunks
     short:{[s] s=`staged} each v[;0];
     ([] batch_id:key acc;

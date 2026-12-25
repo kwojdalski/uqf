@@ -12,6 +12,7 @@ import os
 import shlex
 import shutil
 import subprocess
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -497,6 +498,7 @@ def test_an_imported_spool_of_any_length_is_covered_without_its_ids_on_the_comma
 
     def start(argv, *, claim, **_kw):
         seen["argv"], seen["ids"] = argv, (run / "committed.ids").read_text().split()
+        _kw["out"].write(b'COVERED {"filed":[],"already":[],"held":0}\n')
         done = subprocess.Popen(["true"])
         claim(done.pid)
         seen["owner"] = [r["worker"] for r in backfill_owner.active("a1")]
@@ -516,3 +518,82 @@ def test_an_imported_spool_of_any_length_is_covered_without_its_ids_on_the_comma
     assert "-unreloaded" in seen["argv"] and code == 3
     assert [c.split()[0] for c in ssh] == ["rm"], "it was not imported again"
     assert not run.exists() and not backfill_owner.active("a1")
+
+
+def _q(state: Path, body: str) -> list[str]:
+    script = state.parent / "body.q"
+    script.write_text(
+        "\\l src/init.q\n.qetl.load.only:`symbol$()\n\\l src/etl/init.q\n" + body + "\nexit 0;\n"
+    )
+    done = subprocess.run(
+        [str(q_interpreter(os.environ)), str(script)], cwd=UQF_ROOT, stdin=subprocess.DEVNULL,
+        env={**os.environ, "UQF_STATUS_DIR": str(state)}, capture_output=True, text=True,
+        timeout=120, check=False,
+    )  # fmt: skip
+    return [ln[4:] for ln in done.stdout.splitlines() if ln.startswith("OUT ")]
+
+
+def test_a_report_covered_late_releases_no_claim_filed_since_its_import(tmp_path, monkeypatch):
+    """v1's import reloaded its readers, but its coverage was filed only later: by then v2 was
+    filed, whose readers failed, and v1's report released it."""
+    monkeypatch.setenv(config.ATTACH_DIR_ENV, str(tmp_path / "attachments"))
+    state = tmp_path / "a1-dest"
+    state.mkdir()
+
+    def spool(name: str, version: str, hour: int) -> tuple[Path, str]:
+        where = tmp_path / name / "spool"
+        where.mkdir(parents=True)
+        (found,) = _q(
+            state,
+            "o:`on_conflict`row_key`time_column`range_from`range_to`partition_column`partition"
+            f"`source_version!(`append;`sym`time;`time;2026.01.02D0{hour}:00;"
+            f"2026.01.02D0{hour + 1}:00;`;`;`{version});\n"
+            f"b:([] time:enlist 2026.01.02D0{hour}:30; sym:enlist `X; notional:enlist 1f);\n"
+            f'k:.qetl.io.remote.manager[.qetl.io.remote.spool.call["{where}"];`uat;`deals];\n'
+            ".qetl.io.write_keyed[k;`deals;b;o];\n"
+            f'-1 "OUT ",string first .qetl.io.remote.spool.batches "{where}";',
+        )
+        return where, found
+
+    def cover(where, batch, asked, **report):
+        return backfill_ship.cover(
+            paths_for_root(UQF_ROOT), state, where, {"committed": [batch], **report},
+            attachment="a1", worker="w", asked=asked,
+        )  # fmt: skip
+
+    def owed() -> str:
+        (line,) = _q(
+            state,
+            ".qetl.coverage.attach[];\n"
+            '-1 "OUT ",raze string .qetl.coverage.outstanding[`deals;`] each `v1`v2;',
+        )
+        return line
+
+    one, two, three = spool("r1", "v1", 1), spool("r2", "v2", 1), spool("r3", "v2", 2)
+    early = datetime.now(UTC)
+    assert cover(*two, early, unreloaded=[two[1]])[1] is False and owed() == "01"
+    assert cover(*one, early)[1] is True, "v2 is reported still held"
+    assert owed() == "01", "v1's report releases its own claim, not the later one"
+    assert cover(*three, early)[1] is True and owed() == "01", "nor in the key it files into"
+    # an import begun after every claim asks its readers for all of them
+    asked = datetime.now(UTC)
+    ids = backfill_ship.cover(
+        paths_for_root(UQF_ROOT), state, one[0], {"committed": [], "reload": "reloaded"},
+        attachment="a1", worker="w", owed="deals", asked=asked,
+    )  # fmt: skip
+    assert ids == ([], False) and owed() == "00"
+
+
+def test_a_ship_killed_before_its_first_message_leaves_no_run_behind(tmp_path):
+    done = subprocess.Popen(["true"])
+    done.wait()
+    dead = tmp_path / "ship" / "dead"
+    (dead / "spool").mkdir(parents=True)
+    ship_state.write(dead, worker="w", writer="h:/r", stage="extracting", pid=done.pid)
+    starting = tmp_path / "ship" / "starting"
+    (starting / "spool").mkdir(parents=True)
+    ship_state.write(starting, worker="w", writer="h:/r", stage="extracting", pid=os.getpid())
+    kept = _kept_run(tmp_path, "kept", worker="w", writer="h:/r", stage="spooled", pid=done.pid)
+    ship_state.drop_abandoned(tmp_path)
+    assert not dead.exists(), "it holds nothing to ship"
+    assert starting.is_dir() and kept.is_dir(), "a live run's, and one with messages, stay"

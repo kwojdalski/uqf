@@ -35,6 +35,11 @@ def shipped(attachment, worker, version, bound_from, bound_to, *, as_json, **how
         text += ", but the readers had not shown earlier rows: asked again, " + (
             "and they still do not" if code == 3 else "and they do now"
         )
+    if left := got.get("left_unsorted"):
+        text += (
+            ". An import killed earlier left these unsorted, and something else has written to "
+            f"them since, so they were left alone: {', '.join(left)}"
+        )
     if report.get("pending"):  # a rehearsal delivers none of what an earlier run left
         text += f" ({len(report['pending'])} earlier spool(s) wait for a real run)"
     _report(report, as_json, text)

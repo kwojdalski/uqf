@@ -61,6 +61,9 @@ scripts/jobs/attached_lib.q	.qdev.calendar.adopt	test_attached_forced.q,test_io_
 scripts/jobs/attached_lib.q	.qdev.calendar.day	test_attached_forced.q,test_io_hdb_scoped.q
 scripts/jobs/attached_lib.q	.qetl.io.calendar_adopter	test_attached_forced.q,test_io_hdb_scoped.q
 scripts/jobs/attached_lib.q	.qetl.io.native_day_fn	test_attached_forced.q,test_io_hdb_scoped.q
+scripts/jobs/attached_unfinished.q	.qdev.receiver.begin_note	test_attached_unfinished.q
+scripts/jobs/attached_unfinished.q	.qdev.receiver.left_unsorted	test_attached_unfinished.q
+scripts/jobs/attached_unfinished.q	.qdev.receiver.requeue	test_attached_unfinished.q
 scripts/processes/torq_compress.q	.qtorq.compress.apply	test_torq_compress.q
 scripts/processes/torq_compress.q	.qtorq.compress.apply_plan	test_torq_compress.q,test_torq_compress_survey.q
 scripts/processes/torq_compress.q	.qtorq.compress.companions	test_torq_compress.q,test_torq_compress_survey.q
@@ -692,6 +695,7 @@ src/etl/core/io_remote_chunks.q	.qetl.io.remote.staged_rows	test_io_remote.q
 src/etl/core/io_remote_chunks.q	.qetl.io.remote.submit_chunk	test_io_remote.q
 src/etl/core/io_remote_spool.q	.qetl.io.remote.spool.batches	test_io_remote_spool.q
 src/etl/core/io_remote_spool.q	.qetl.io.remote.spool.call	test_io_remote_spool.q
+src/etl/core/io_remote_spool.q	.qetl.io.remote.spool.on_taken	test_io_remote_spool.q
 src/etl/core/io_remote_spool.q	.qetl.io.remote.spool.replay	test_io_remote_spool.q
 src/etl/core/io_remote_spool.q	.qetl.io.remote.spool.report	test_io_remote_spool.q
 src/etl/core/io_remote_spool.q	.qetl.io.remote.spool.touched	test_io_remote_spool.q

@@ -121,20 +121,6 @@
     .qunit.assertEquals[n;0;"before the batch, not inside it"];
     .qunit.assertEquals[exec status from r;enlist `committed;"with no request it is taken"]};
 
-/ an import killed before it finished its partitions: the next one's batches are all duplicates, and write nothing
-.qt.qetl.io.remote.spool.test_a_duplicate_s_partitions_are_queued_for_the_finish:{[t]
-    d:.qt.qetl.io.remote.spool.reset[];
-    .qt.qetl.io.remote.spool.write[d;.qt.qetl.io.remote.spool.batch 3];
-    .qt.qetl.io.remote.spool.queued:();
-    mgr:.qetl.io.memory,enlist[`recover]!enlist {[t;f;e] .qt.qetl.io.remote.spool.queued,:enlist (t;f;e); 1};
-    k:.qetl.io.remote.grant_key[`uat;`deals];
-    .qetl.io.remote.grants[k]:@[.qetl.io.remote.grants k;`mgr;:;mgr];
-    .qetl.io.remote.spool.replay[d;`w];
-    .qunit.assertEquals[count .qt.qetl.io.remote.spool.queued;0;"a batch just written is the writer's own to queue"];
-    .qetl.io.remote.spool.replay[d;`w];
-    .qunit.assertEquals[.qt.qetl.io.remote.spool.queued;enlist (`sdeals;2026.01.02D00:00:00.000000000;2026.01.03D00:00:00.000000000);"the duplicate's window is looked at"];
-    .qunit.assertEquals[.qetl.io.remote.spool.requeue `symbol$();0;"no duplicate, nothing to queue"]};
-
 / an import of no batch only asks the readers, so what they answered is all it can report
 .qt.qetl.io.remote.spool.test_an_empty_spool_reports_what_the_readers_answered:{[t]
     d:.qt.qetl.io.remote.spool.reset[];
