@@ -258,6 +258,7 @@ export interface Correlation {
  * can be blocked outright. */
 const WRITE_TOKEN_KEY = "uqf.writeToken";
 let heldToken = "";
+const tokenListeners = new Set<() => void>();
 export const writeToken = {
   get(): string {
     try {
@@ -276,6 +277,12 @@ export const writeToken = {
     } catch {
       /* storage blocked: heldToken carries it */
     }
+    for (const listener of tokenListeners) listener();
+  },
+  /** Be told when the token changes; returns the unsubscriber. */
+  subscribe(listener: () => void): () => void {
+    tokenListeners.add(listener);
+    return () => tokenListeners.delete(listener);
   },
 };
 
