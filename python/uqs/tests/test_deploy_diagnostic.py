@@ -27,8 +27,9 @@ NOISE = (
 DEPLOY = Path(control.__file__).parent
 #: build.py, payload.py, kafka.py and torq_runtime.py run local commands (uv,
 #: git, pip, ldd), not remote ones; kafka.py's server-side check is read by
-#: stages.py through _checked.
-LOCAL = {"remote.py", "build.py", "payload.py", "kafka.py", "torq_runtime.py", "python_runtime.py"}
+#: stages.py through _checked. secrets_env.py is a program that writes its own.
+LOCAL = {"remote.py", "build.py", "payload.py", "kafka.py", "torq_runtime.py", "python_runtime.py",
+         "secrets_env.py"}  # fmt: skip
 
 
 def _refused() -> subprocess.CompletedProcess:
