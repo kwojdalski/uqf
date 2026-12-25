@@ -45,6 +45,12 @@ def claim(state_dir: Path, record: dict[str, Any], until: datetime) -> None:
 def refuse_while_held(state_dir: Path, *, then: str, but: int | None = None) -> None:
     """Raise while a receiver or an import works on the journal; `but`: the one claiming it now."""
     held = journal_owner(state_dir)
+    if held is not None and held["unreadable"]:
+        raise AttachmentError(
+            f"{held['file']} is unreadable, so a receiver or an import may be working on "
+            f"{state_dir / JOURNAL}: remove it once that run is gone, then {then}. "
+            "Nothing was changed."
+        )
     if held is not None and (but is None or held.get("pid") != but):
         raise AttachmentError(
             f"another receiver or import is working on {state_dir / JOURNAL}: "
@@ -76,10 +82,14 @@ def refuse_while_any(paths: UqsPaths, attachment: str, *, then: str) -> None:
 
 
 def release(state_dir: Path, pid: int) -> None:
-    """Drop the record while it still names `pid`."""
+    """Drop the record while it still names `pid`. Never raises: a record left naming a gone pid
+    is no owner, and the caller has a finished run to report."""
     path = state_dir / JOURNAL_OWNER
     if not path.exists():
         return
-    with contextlib.suppress(OSError, ValueError, AttributeError), state.locked(path):
+    with (
+        contextlib.suppress(state.StateBusy, OSError, ValueError, AttributeError),
+        state.locked(path),
+    ):
         if json.loads(path.read_text()).get("pid") == pid:
             path.unlink()

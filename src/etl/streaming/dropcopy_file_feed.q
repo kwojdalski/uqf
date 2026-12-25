@@ -160,13 +160,14 @@
 / The complete lines in what was read, and the part of a line still being written.
 / @param held the unfinished line held from the last poll
 / @param fresh the bytes read since, as text
-/ @return dict of `lines` (each non-empty, the carriage return that ends it removed) and `pending` (what follows the last newline)
+/ @return dict of `lines` (each non-empty, the carriage returns at its ends removed) and `pending` (what follows the last newline)
 / @eg .qpipe.job.dropcopy_file_feed.split["ab";"c\nd\ne"]`lines  ->  ("abc";enlist "d")
 .qpipe.job.dropcopy_file_feed.split:{[held;fresh]
     parts:"\n" vs held,fresh;
     done:-1_parts;
-    / only the one that ends the line: any other is the message's own, and its BodyLength and CheckSum count it
-    done:{$["\r"=last x; -1_x; x]} each done;
+    / CRs at an end of the line are its terminator (CR LF, CR CR LF, LF CR); one inside is the message's own, and its
+    / BodyLength and CheckSum count it
+    done:{$[count i:where not x="\r"; (first i)_(1+last i)#x; ""]} each done;
     `lines`pending!(done where 0<count each done;last parts)}
 
 / The kafka_message rows of lines.

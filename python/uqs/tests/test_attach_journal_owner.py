@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from uqs import state as state_files
 from uqs.attach import backfill_owner, journal_owner
 from uqs.attach.config import AttachmentError
 from uqs.liveness import local_pid_space
@@ -55,8 +56,19 @@ def test_one_that_is_gone_owns_nothing(tmp_path, state, monkeypatch):
         path.write_text(json.dumps({**record, "host": "db7.example", "until": until.isoformat()}))
         assert (backfill_status.journal_owner(state) is not None) is owned
     path.write_text("{")  # unreadable: not provably gone, and named
-    with pytest.raises(AttachmentError, match="remote_journal.owner.json"):
+    with pytest.raises(AttachmentError, match="owner.json is unreadable.*remove it once that run"):
         journal_owner.refuse_while_held(state, then="import again")
+
+
+def test_a_release_that_cannot_take_the_lock_does_not_raise(tmp_path, state, monkeypatch):
+    """A finished import's report was lost when another uqs held the record's lock past the wait."""
+    _claim(tmp_path, state, "one", os.getpid())
+
+    def busy(*a, **k):
+        raise state_files.StateBusy("held")
+
+    monkeypatch.setattr(journal_owner.state, "locked", busy)
+    journal_owner.release(state, os.getpid())
 
 
 def test_a_receiver_of_an_older_uqs_is_known_by_its_start_line(state, monkeypatch):
