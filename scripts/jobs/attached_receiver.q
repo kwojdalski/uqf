@@ -129,7 +129,7 @@ if[`spool in key o;
         -1 "attached_receiver: import stopped before the spool's end"; exit .qetl.job.bounded.stop.code];
     rep:.qetl.io.remote.spool.report[t;f`reload];
     -1 "IMPORT ",.j.j rep;
-    exit $[count rep`refused; 1; `failed=f`reload; 3; 0]];
+    exit $[count rep`refused; 1; (`failed=f`reload) or 0<count rep`unreloaded; 3; 0]];
 if[not system"p"; -1 "attached_receiver: start it with -p PORT - the extractor connects to it"; exit 2];
 
 .qdev.receiver.gate[]
