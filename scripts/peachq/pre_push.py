@@ -205,7 +205,11 @@ def run(base: str) -> int:
             r, output = None, f"timed out after {timeout_for(files)}s"
         repro = f"  reproduce: QCMD={q} {q} tests/run_tests.q -q -files {joined}"
         if not failures.exists():
-            tail = "\n".join(output.strip().splitlines()[-25:])
+            lines = output.strip().splitlines()
+            # q prints an uncaught error as 'text, above a trace that may be longer than the tail
+            at = [i for i, line in enumerate(lines) if line.startswith("'")]
+            tail = "\n".join([*lines[at[-1] : at[-1] + 3], "..."] if at else []) + "\n"
+            tail += "\n".join(lines[-25:])
             print(
                 f"peachq-push: the suite did not finish loading on PeachQ:\n{tail}\n{repro}",
                 file=sys.stderr,
