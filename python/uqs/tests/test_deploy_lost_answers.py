@@ -286,6 +286,7 @@ def test_a_first_push_that_lost_its_start_names_the_release_and_its_stop(tmp_pat
     assert said.startswith("not rolled back: the start step lost its ssh connection")
     names = " ".join(report["profile_processes"])
     assert names and f"`(cd {path} && . ./deploy.env && .venv/bin/uqs stop {names})`" in said
+    assert "unless `uqs deploy status` shows the release as current" in said
     assert "on uqf-server" in said and SEE_STATUS not in said
     assert said in log_text()
 
