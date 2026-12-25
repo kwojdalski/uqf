@@ -147,3 +147,19 @@ system "l scripts/jobs/attached_lib.q";
     .qunit.assertTrue[0<count typed ss "uqs data migrate --table pb --attachment pb-uat --date DATE --cast COLUMN";"the cast is named, for this attachment"];
     .qunit.assertFalse[0<count typed ss fill;"data check is not offered for a type"];
     .qunit.assertEquals[gone;"fill the older partitions with ",fill;"a missing column is data check's"]};
+
+
+/ A fixed-offset roll zone has one row; it began at 1970.01.01 and the walk starts a week before the earliest time asked, so a time before 1970.01.08
+/ found a null adjustment, a null roll, and `while[b>=0Np]` looped for ever. Run in a q of its own under `timeout`, so a regression ends the test, not the suite.
+.qt.qetl.attached_readers.calendar_in_a_child:{[lines]
+    d:first system "mktemp -d";
+    (hsym `$d,"/t.q") 0: ("\\l src/init.q";"\\l src/etl/init.q";"\\l scripts/jobs/attached_lib.q"),lines,enlist "exit 0";
+    out:system "exec timeout -k 5 40 ",(first .z.X)," ",d,"/t.q -q </dev/null 2>&1";
+    system "command rm -rf ",d;
+    $[10h=type out; out; last out]}
+
+.qt.qetl.attached_readers.test_a_time_before_1970_has_rolls_under_a_fixed_offset_and_is_refused_by_name_under_a_zone:{[t]
+    r:.qt.qetl.attached_readers.calendar_in_a_child enlist "-1 .Q.s1 count .qdev.calendar.adopt[79200000000000;0;`;6]; -1 .Q.s1 first .qdev.calendar.rolls[1970.01.01D0;1970.01.03D0];";
+    .qunit.assertTrue[r like "*1969.12.25D22:00:00*";"a fixed offset answers for 1970.01.01 and before: ",r];
+    r:.qt.qetl.attached_readers.calendar_in_a_child enlist ".qdev.calendar.adopt[61200000000000;0;`$\"America/New_York\";6]; -1 @[{.qdev.calendar.rolls[1900.01.01D0;1900.01.03D0]};::;{\"ERR \",x}];";
+    .qunit.assertTrue[r like "ERR calendar: the roll zone has no adjustment that early*";"a zone's table begins later: refused, not looped on: ",r]};
