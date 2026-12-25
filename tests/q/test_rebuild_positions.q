@@ -391,3 +391,50 @@
     .qunit.assertEquals[(.qt.qpipe.job.rebuild_positions.ran)`windows_completed;5;"every window completes: its rows are written"];
     .qunit.assertEquals[count hit;5;"and each window's refusal is logged"];
     .qunit.assertEquals[distinct {x[3]`error} each hit;enlist "queue full";"naming why"]};
+
+/ The rows a reaction is handed are read when it runs, after the write and the coverage: a read that fails leaves the reaction owed and
+/ the window's rows stored once - the rerun does the same read and completes it, where a failure inside the publish failed the window and
+/ an append rerun doubled its rows.
+.qt.qpipe.job.rebuild_positions.fail_first_read:{[mgr]
+    `.qt.qpipe.job.rebuild_positions.reads set 0;
+    mgr,enlist[`held]!enlist {[t;b;o] `.qt.qpipe.job.rebuild_positions.reads set 1+.qt.qpipe.job.rebuild_positions.reads;
+        if[1=.qt.qpipe.job.rebuild_positions.reads; '"No such file or directory"]; (.qetl.io.memory`held)[t;b;o]}}
+
+.qt.qpipe.job.rebuild_positions.test_a_failed_read_leaves_the_reaction_owed_and_the_rows_stored_once:{[t]
+    .qetl.cfg.set_override[`on_conflict;"append"];
+    saved:.qetl.io.default;
+    .qetl.io.default:.qt.qpipe.job.rebuild_positions.fail_first_read .qetl.io.memory;
+    r1:@[.qt.qpipe.job.rebuild_positions.run_worker;`rpfail;{x}];
+    owed:.qetl.job.bounded.owed_reactions `demo_deals_backfill;
+    n1:count demo_deals;
+    @[.qt.qpipe.job.rebuild_positions.run_worker;`rpfail;{x}];
+    .qetl.io.default:saved; .qetl.cfg.reset[];
+    .qunit.assertEquals[(n1;count demo_deals);(5;5);"the rows are stored once, whatever the rerun does"];
+    .qunit.assertTrue[r1[`state] in `partial`completed;"the window was published"];
+    .qunit.assertEquals[(count owed)>0;1b;"and the reaction is owed"];
+    .qunit.assertEquals[.qt.qpipe.job.rebuild_positions.positions[];.qt.qpipe.job.rebuild_positions.expected;"the rerun fills it in from what the dataset holds"]};
+
+.qt.qpipe.job.rebuild_positions.test_a_failed_read_under_the_hdb_leaves_the_rows_once:{[t]
+    system "rm -rf build/test_hdb_rebuild_readfail";
+    .qetl.cfg.set_override[`on_conflict;"append"];
+    saved:.qetl.io.default;
+    h:.qetl.io.hdb[`:build/test_hdb_rebuild_readfail;`deal_time];
+    .qetl.io.default:.qt.qpipe.job.rebuild_positions.fail_first_read h;
+    / the injected held reads through the HDB manager's own, not memory's
+    .qetl.io.default[`held]:{[h;t;b;o] `.qt.qpipe.job.rebuild_positions.reads set 1+.qt.qpipe.job.rebuild_positions.reads;
+        if[1=.qt.qpipe.job.rebuild_positions.reads; '"No such file or directory"]; (h`held)[t;b;o]}[h];
+    @[.qt.qpipe.job.rebuild_positions.run_worker;`rphfail;{x}];
+    owed:.qetl.job.bounded.owed_reactions `demo_deals_backfill;
+    @[.qt.qpipe.job.rebuild_positions.run_worker;`rphfail;{x}];
+    .qetl.io.default:saved; .qetl.cfg.reset[];
+    col:{[c;tb] raze {[c;tb;dt] get hsym `$"build/test_hdb_rebuild_readfail/",string[dt],"/",string[tb],"/",string c}[c;tb] each 2026.09.11+til 5};
+    .qunit.assertEquals[(count col[`deal_id;`demo_deals];(count owed)>0;col[`deals;`deal_positions]);(5;1b;5#1j);"five deals stored once, the reaction owed and then filled"]};
+
+.qt.qpipe.job.rebuild_positions.test_a_dataset_without_a_reaction_is_not_read:{[t]
+    .qetl.reaction.reset[];
+    `.qt.qpipe.job.rebuild_positions.reads set 0;
+    saved:.qetl.io.default;
+    .qetl.io.default:.qetl.io.memory,enlist[`held]!enlist {[t;b;o] `.qt.qpipe.job.rebuild_positions.reads set 1+.qt.qpipe.job.rebuild_positions.reads; b};
+    r:@[.qt.qpipe.job.rebuild_positions.run_worker;`rpnone;{x}];
+    .qetl.io.default:saved;
+    .qunit.assertEquals[(r`windows_completed;.qt.qpipe.job.rebuild_positions.reads);(5;0);"no reaction, no read"]};

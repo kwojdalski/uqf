@@ -797,6 +797,22 @@
     msg:(enlist 2026.11.06D10:00:00;enlist `a;enlist 1 2f;enlist "xy");
     .qunit.assertEquals[cols .qtorq.name_columns[enlist c;0;msg] 1;`time`sym`ladder`note;"and a message with a list in the nested column fits it"]};
 
+/ Two adds in one log period: the plant recorded (old; old+A+B), and the messages logged between the adds (old+A) fit neither - the markers
+/ must put old+A between them, in the order the plant made the changes.
+.qt.qtorq.pipeline.test_two_markers_in_one_log_period_name_the_message_between_them:{[t]
+    was:(.qtorq.sub_cands;.qtorq.sub_sch_at);
+    old:([] time:`timestamp$(); sym:`symbol$());
+    `.qtorq.sub_cands set (enlist `pos)!enlist (old;old,'([] a:`float$(); b:`long$()));
+    `.qtorq.sub_sch_at set (enlist `pos)!enlist 0;
+    .qtorq.job_uqf_schema[`pos;enlist `a;enlist "f"];
+    .qtorq.job_uqf_schema[`pos;enlist `b;enlist "j"];
+    .qtorq.job_uqf_schema[`pos;enlist `b;enlist "j"];
+    cs:.qtorq.sub_cands`pos;
+    r:.[.qtorq.name_columns;(cs;0;(enlist 2026.11.06D10:00:00;enlist `a;enlist 1f));{x}];
+    `.qtorq.sub_cands set was 0; `.qtorq.sub_sch_at set was 1;
+    .qunit.assertEquals[cols each cs;(`time`sym;`time`sym`a;`time`sym`a`b);"the middle shape is tried before the last, once"];
+    .qunit.assertEquals[cols r 1;`time`sym`a;"the message logged between the adds is named"]};
+
 / A single-row publish logged in atom form (the plant logs (enlist time; atoms...)) is named, as the flip of a replayed log names it.
 .qt.qtorq.pipeline.test_a_row_logged_as_atoms_is_named_by_the_type_of_each_value:{[t]
     c:([] time:`timestamp$(); sym:`symbol$(); px:`float$());

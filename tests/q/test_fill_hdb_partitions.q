@@ -284,6 +284,24 @@
     .qunit.assertEquals[count bids;3;"one entry per row"];
     .qunit.assertEquals[count each bids;0 0 0;"each entry an empty list - not a null, not a missing row"]};
 
+/ A nested column the tree declares an element type for (.qetl.plant.nested) is filled with empty lists of THAT type, as the plant pads a live add:
+/ an empty general list per old row read as another type beside the new dates' float lists. One it declares none for stays as it was.
+.qt.qproc.fillhdb.test_a_declared_nested_column_is_filled_with_empty_lists_of_its_element_type:{[t]
+    root:.qt.qproc.fillhdb.scratch[];
+    t0:2026.01.01D00:00:00.000000000;
+    .qt.qproc.fillhdb.put[root;2026.01.01;`crypto_book;([] time:2#t0; sym:`a`b)];
+    .qt.qproc.fillhdb.put[root;2026.01.02;`crypto_book;([] time:2#t0+1D; sym:`a`b; ask_sizes:(1 2f;3 4 5f))];
+    r:.qt.qproc.fillhdb.run[root;"crypto_book:([] time:`timestamp$(); sym:`symbol$(); ask_sizes:())\n"];
+    .qunit.assertEquals[r 1;0;"clean"];
+    old:get ` sv .qt.qproc.fillhdb.dir[root;2026.01.01;`crypto_book],`ask_sizes;
+    new:get ` sv .qt.qproc.fillhdb.dir[root;2026.01.02;`crypto_book],`ask_sizes;
+    .qunit.assertEquals[type each old;9 9h;"each old row an empty float list"];
+    .qunit.assertEquals[type each old,new;9 9 9 9h;"and the dates read together as one column of float lists"];
+    r2:.qt.qproc.fillhdb.run[root;"crypto_book:([] time:`timestamp$(); sym:`symbol$(); ask_sizes:(); undeclared:())\n"];
+    .qunit.assertEquals[r2 1;0;"clean again"];
+    und:get ` sv .qt.qproc.fillhdb.dir[root;2026.01.01;`crypto_book],`undeclared;
+    .qunit.assertEquals[count each und;0 0;"a nested column with no declared element type keeps empty general lists"]};
+
 / #3189: a string id (#3010) a partition predates is filled with empty strings, one per row - not
 / empty general lists, which `like` and every string function refuse.
 .qt.qproc.fillhdb.test_a_missing_string_id_is_filled_with_empty_strings:{[t]

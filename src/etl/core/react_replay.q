@@ -74,6 +74,35 @@
     " window(s) (",(", " sv string distinct owed`name),
     ") - a dataset derived from this one is stale; the next run re-fires them first"}
 
+/ Private: what a reaction to this window is handed: the rows the dataset holds for it (.qetl.io.handed), read now - when the reaction
+/ runs, after the write's claim is released and the coverage recorded, and the same way for the first announcement and a replay, so the
+/ two agree. A dataset no reaction is registered for reads nothing: the batch as the write folded it goes along, unused.
+/ @param worker the worker's name
+/ @param w the window
+/ @param batch the batch as the write folded it (.qetl.io.kept)
+/ @return the rows
+/ @throws error when the target cannot be read
+/ @private
+.qetl.job.bounded.reaction_rows:{[worker;w;batch]
+    cfg:.qetl.job.bounded.def worker;
+    if[0=count .qetl.reaction.for_dataset cfg`dataset; :batch];
+    .qetl.io.handed[.qetl.io.for_cfg cfg;cfg`dataset;.qetl.job.bounded.runtime.write_strategy[worker;w];batch;
+        `row_key`time_column`range_from`range_to`partition_column`partition`reach!(cfg`target_key;cfg`window_column;w`range_from;w`range_to;cfg`partition_column;cfg`partition;.qetl.io.output_reach cfg)]}
+
+/ Private: announce a window's publication to the dataset's reactions, with what the target holds for it. A failed read is logged and
+/ leaves the reaction owed - no outcome, so the next run's replay does the same - and the window as published as it was.
+/ @param worker the worker's name
+/ @param w the window
+/ @param batch the batch as the write folded it
+/ @return ()
+/ @private
+.qetl.job.bounded.announce:{[worker;w;batch]
+    cfg:.qetl.job.bounded.def worker;
+    @[{[worker;cfg;w;batch;unused] .qetl.reaction.notify_published_for[cfg`dataset;cfg`partition;(.qetl.job.bounded.spec worker)`source_version;w`range_from;w`range_to;
+          .qetl.job.bounded.reaction_rows[worker;w;batch];.qetl.io.for_cfg cfg]}[worker;cfg;w;batch];::;
+      {[worker;w;e] .qetl.log.ch.err[`lifecycle;"reactions to this window not queued";(enlist[`worker]!enlist worker),`range_from`range_to`error!(w`range_from;w`range_to;e)]}[worker;w]];
+    ()}
+
 / Private: announce one covered window's publication again, from a fresh
 / fetch. The rows are read again, so they pass the gates a published window
 / passes - every stage before publish: fetch, readiness, transform and the
@@ -91,11 +120,8 @@
             (enlist[`worker]!enlist worker),(`range_from`range_to!(w`range_from;w`range_to)),f`fields];
         :0];
     / the rows the write kept, as the first announcement carried them (#2879), not the transform's unfolded output: a corrected
-    / key would count twice (#3537 ETL-3)
-    kept:.qetl.io.kept[.qetl.io.for_cfg cfg;.qetl.job.bounded.runtime.write_strategy[worker;w];s`batch;cfg`target_key];
-    @[{[a] .qetl.reaction.notify_published_for . a};
-      (cfg`dataset;cfg`partition;(.qetl.job.bounded.spec worker)`source_version;w`range_from;w`range_to;kept;.qetl.io.for_cfg cfg);
-      {[e] (::)}];
+    / key would count twice (#3537 ETL-3); what the target holds is read in announce
+    .qetl.job.bounded.announce[worker;w;.qetl.io.kept[.qetl.io.for_cfg cfg;.qetl.job.bounded.runtime.write_strategy[worker;w];s`batch;cfg`target_key]];
     1}
 
 \d .

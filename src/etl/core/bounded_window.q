@@ -107,13 +107,10 @@
     / A refusal to queue is logged, not thrown (it was swallowed whole, #3166 ARCH-7): the rows are written, and
     / failing the window now would re-run a published one. react.q always loads with this file (src/etl/init.q).
     if[.qetl.job.bounded.runtime.allows`notify_reactions;
-        / The rows written - last_batch, which publish folds as the write did
-        / (#2879) - and the IO manager go with it: a reaction reads what was
-        / published, and writes its own output where this worker wrote - no
-        / root table to read back under .qetl.io.hdb (#541).
-        @[{[a] .qetl.reaction.notify_published_for . a};
-          (cfg`dataset;cfg`partition;(.qetl.job.bounded.spec worker)`source_version;w`range_from;w`range_to;.qetl.job.bounded.read_state[worker;`last_batch];.qetl.io.for_cfg cfg);
-          {[worker;w;e] .qetl.log.ch.err[`lifecycle;"reactions to this window not queued";(enlist[`worker]!enlist worker),`range_from`range_to`error!(w`range_from;w`range_to;e)]}[worker;w]]];
+        / What the target holds for the window - read by announce, from last_batch (the write's fold, #2879)
+        / - and the IO manager go with it: a reaction reads what was published, and writes its own output
+        / where this worker wrote - no root table to read back under .qetl.io.hdb (#541).
+        .qetl.job.bounded.announce[worker;w;.qetl.job.bounded.read_state[worker;`last_batch]]];
     .qetl.job.bounded.write_state[worker;`progress;
         @[@[@[@[.qetl.job.bounded.read_state[worker;`progress];`windows_completed;+;1];`rows_published;+;r`rows_published];`rows_fetched;+;s`fetched];
           `cursor;.qetl.job.bounded.advanced_to[worker];.qetl.window_order.cursor[w`range_from;w`range_to]]];

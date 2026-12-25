@@ -203,9 +203,10 @@
         (0,-1_sums count each x) _ dec r;
         dec each x]}
 
-/ Private: the rows of a mapped window column in [a;b): by binary search when it is s#, else one pass.
+/ Private: the rows of a mapped window column in [a;b): by binary search when it is s#, else one pass. The bounds are finite timestamps on
+/ a timestamp column: `within (a;b-1)` takes b-1 as the last instant, so a null bound or a date bound would lose the last day.
 / @private
-.qetl.source.local_within:{[t;a;b] $[`s=attr t; i+til (t binr b)-i:t binr a; where (t>=a)&t<b]}
+.qetl.source.local_within:{[t;a;b] $[`s=attr t; i+til (t binr b)-i:t binr a; (type t) in 5 6 7 12 14 16h; where t within (a;b-1); where (t>=a)&t<b]}
 
 / Private: the positions of `syms` in the domain file the enumerated column `v` names - those it holds.
 / @private
@@ -264,7 +265,7 @@
     want:$[count s`columns; s[`columns] except `date; cs];
     absent:(distinct (s`columns),(s`time),s`sym_column) except cs,``date;
     if[count absent;
-        '"local: ",string[s`table]," in ",(1_base)," has no column(s) ",", " sv string absent];
+        '"local: ",string[s`table]," in ",(1_base)," has no column(s) ",(", " sv string absent),"; `uqs data check --apply` adds a declared column to the partitions that lack it"];
     / `date is virtual, so a date-only request maps the first physical column to count the rows (#2318)
     need:distinct ((want,s`time),s`sym_column) except `;
     need:$[count need; need; 1#cs];
@@ -275,7 +276,21 @@
         idx:idx where $[(type v) within 20 76h; ("j"$v) in .qetl.source.local_positions[root;s`sym_column;v;s`syms]; v in s`syms]];
     if[not null s`limit; idx:(s`limit) sublist idx];
     if[0=count want; :([] date:(count idx)#part`date)];
-    `date xcols update date:part`date from flip want!.qetl.source.local_take[root;;;idx]'[want;m want]}
+    / not a qSQL update: a column named like a local (`part`, say) would be read in the local's place ('type)
+    `date xcols flip (enlist[`date]!enlist (count idx)#part`date),want!.qetl.source.local_take[root;;;idx]'[want;m want]}
+
+/ Private: local_window for one partition of a read. A date outside the window proper (one only date_skew reaches) that lacks a column the
+/ read names is skipped when it holds no row of the window: its other rows are not this read's. A date that does hold rows of the window,
+/ the window proper, and any other refusal stand - a neighbor that cannot be read is an error, not an empty one.
+/ @param span the window's own dates, as partition_span gives them
+/ @private
+.qetl.source.local_neighbor:{[root;s;range_from;range_to;span;part]
+    if[(null s`time) or part[`date] within (first span;last span); :.qetl.source.local_window[root;s;range_from;range_to;part]];
+    .[.qetl.source.local_window;(root;s;range_from;range_to;part);{[root;s;a;b;part;e]
+        if[not e like "*has no column(s)*"; 'e];
+        / only the window column asked for: if that is what is missing, or the date holds rows of the window, the refusal stands
+        if[count .qetl.source.local_window[root;@[s;`columns`limit;:;(enlist s`time;0N)];a;b;part]; 'e];
+        ()}[root;s;range_from;range_to;part]]}
 
 / Private: run f . args holding a read claim on `table/date` for each of `dates` (CLAIMED), with the
 / domain cache started afresh. A root whose claims cannot be recorded beside it is refused by name.
@@ -323,8 +338,8 @@
     k:"j"$s`date_skew;
     span:.qetl.io.partition_span[range_from;range_to]; / the stack's calendar, not UTC midnight (#3550)
     ps:.qetl.source.local_parts[root;(first span)-k;k+last span];
-    parts:.qetl.source.local_claimed[root;s`table;ps`date;{[root;s;a;b;ps] .qetl.source.local_window[root;s;a;b] each ps};
-        (root;s;range_from;range_to;ps)];
+    parts:.qetl.source.local_claimed[root;s`table;ps`date;{[root;s;a;b;span;ps] .qetl.source.local_neighbor[root;s;a;b;span] each ps};
+        (root;s;range_from;range_to;span;ps)];
     keep:where 0<count each parts;
     if[0=count keep;
         / an empty partition's shape is still what the read would have returned
@@ -479,3 +494,24 @@
     "/ `h` is the HDB directory, read from its files with no process in between.\n/ Send the query with .qetl.source.local[h;{[read;from_ts;to_ts] ...};range_from;range_to]:\n/ read[`table`columns`time!(`table;`col1`col2;`time);from_ts;to_ts] returns the\n/ rows of [from_ts;to_ts) on the `time` column, only those columns, symbols decoded\n/ against the HDB's own sym file: mapped, so only those rows are copied, and read\n/ under a read claim on each partition. Add syms (and sym_column) to keep only\n/ those symbols' rows. read[`table;from_ts;to_ts] alone returns whole partitions.")];
 
 \d .
+
+/ Private: the rows an HDB root holds in a window, in the batch's columns (the manager's `held`, io_manager.q): the local transport's read
+/ (.qetl.source.local_read) - claimed for reading, so a writer's swap is never seen half done; a table a killed write parked refused, not read
+/ as empty; mapped, only the window's rows taken out and decoded - over the dates the window's rows can be filed under, out to opts`reach
+/ (the worker's output_reach), cut on the window column, or on `time` where the batch holds none. Nothing is written.
+/ @private
+.qetl.io.held_hdb:{[root;target;batch;opts]
+    tc:$[opts[`time_column] in cols batch; opts`time_column; `time];
+    k:"j"$ceiling (`long$$[`reach in key opts; opts`reach; 0D])%`long$1D;
+    s:`table`columns`time`date_skew!(target;cols batch;tc;k);
+    / a worker that shares the dataset reads its own partition's rows only (the write's confinement)
+    if[(`partition_column in key opts) and not null opts`partition_column; s:@[s;`syms`sym_column;:;(enlist opts`partition;opts`partition_column)]];
+    r:.[.qetl.source.local_read;(root;s;opts`range_from;opts`range_to);{[root;target;b;opts;k;e]
+        if[not e like "local: no partition of*"; 'e];
+        / no date holds the table: empty - unless a killed write parked it, which is not having none
+        d0:.qetl.io.days_of[root;opts`range_from];
+        ds:(d0-k)+til 1+(2*k)+.qetl.io.days_of[root;opts[`range_to]-1]-d0;
+        if[any .qetl.io.parked[root;;target] each ds; '"local: ",string[target]," is only in ",.qetl.io.staging[root],"/old - a killed write left it there"];
+        0#b}[root;target;batch;opts;k]];
+    (cols batch)#r}
+.qetl.io.readers[`held]:.qetl.io.held_hdb

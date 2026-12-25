@@ -269,6 +269,7 @@ qetl.io,finish,function,1,mgr
 qetl.io,flush,function,2,mgr upto
 qetl.io,folded,function,4,mgr target batch row_key
 qetl.io,for_cfg,function,1,cfg
+qetl.io,handed,function,5,mgr target strategy batch opts
 qetl.io,handed_over,function,2,root dates
 qetl.io,hdb,function,2,root partition_column
 qetl.io,hdb_claims,function,1,root

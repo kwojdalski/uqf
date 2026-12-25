@@ -368,6 +368,35 @@ def test_an_operator_override_is_not_silently_replaced(bundle: Path, repo: Path)
     assert not (repo / STREAM_DIR / "piggy_spread.q").exists()
 
 
+def test_a_host_row_set_over_an_installed_bundle_row_survives_a_reinstall_and_removal(
+    bundle: Path, repo: Path
+) -> None:
+    """`uqs config set` over a field an installed bundle sets is the operator's choice, and
+    wins when the stack starts: the reinstall is idempotent, leaves no `pending` entry behind
+    (deploy build refuses one), and neither it nor an upgrade dropping the row touches it."""
+    from uqs.stack import overrides as o
+
+    _install(bundle, repo)
+    host = repo / "python/uqs/process_overrides.csv"
+    host.write_text("procname,field,value\npiggy_spread1,startwithall,1\n")
+    _install(bundle, repo)
+    assert "pending" not in bundles.read_ledger(repo)["piggybank"]
+    assert o.read_file(host)["piggy_spread1"] == {"startwithall": "1"}
+    (bundle / "process_overrides.csv").write_text("procname,field,value\n")
+    _install(bundle, repo)
+    assert o.read_file(host)["piggy_spread1"] == {"startwithall": "1"}
+
+
+def test_a_refused_override_leaves_the_ledger_as_it_was(bundle: Path, repo: Path) -> None:
+    """The refusal of another bundle's row comes before the install's ledger claim: a `pending`
+    entry from it told deploy build the tree was half-installed and its advice was refused too."""
+    (repo / OVERRIDES_FILE).write_text("procname,field,value\npiggy_spread1,startwithall,1\n")
+    before = bundles.read_ledger(repo)
+    with pytest.raises(BundleError, match="already '1'"):
+        _install(bundle, repo)
+    assert bundles.read_ledger(repo) == before
+
+
 def test_upgrade_migrates_legacy_rows_when_bundle_file_exists(bundle: Path, repo: Path) -> None:
     _install(bundle, repo)
     old = (repo / OVERRIDES_FILE).read_text()
