@@ -13,7 +13,7 @@ Read with `crontab -l`, written with `crontab -`; every line outside the block i
 written back as read. cron has no trailing comments, so the `uqs-cron:` annotation
 above each schedule line (shell-quoted `key=value` words) names the entry, the
 schedules file, the checkout and a hash of the entry as installed. The command
-carries `UQS_CRON_ENTRY=<name>` and CARRIED, after the `cd` so the uqs process and
+carries `UQS_CRON_ENTRY=<name>` and crontab_env.CARRIED, after the `cd` so the uqs process and
 what it starts inherit them. Paths are absolute: cron's environment is minimal.
 
 The block's own hash is of what was installed; a block whose lines no longer
@@ -43,23 +43,23 @@ import re
 import shlex
 import subprocess
 import tempfile
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
+from types import MappingProxyType
 
 from uqs.cron import schedule
-from uqs.cron.crontab_text import BEGIN, CRON_TZ, END, CrontabError, printable, split
+from uqs.cron.crontab_env import ENTRY_ENV, Shell, on_line
+from uqs.cron.crontab_text import BEGIN, CRON_TZ, END, CrontabError, in_words, printable, split
 from uqs.cron.entries import Entry
 
 #: The crontab program, as argv. Replaced by tests: never this machine's real one there.
 COMMAND: Sequence[str] = ("crontab",)
 BLOCK_SHA = "# uqs-cron-block: sha="
 ANNOTATION = "# uqs-cron: "
-ENTRY_ENV = "UQS_CRON_ENTRY"
 _CALLS_RUN = re.compile(r"\bcron\s+run\b")
-_DAYS = "Sun Mon Tue Wed Thu Fri Sat".split()
 
 
 def entry_sha(e: Entry) -> str:
@@ -69,27 +69,6 @@ def entry_sha(e: Entry) -> str:
 
 def _lines_sha(lines: Sequence[str]) -> str:
     return hashlib.sha256("\n".join(lines).encode()).hexdigest()[:12]
-
-
-def in_words(e: Entry) -> str:
-    """The schedule said plainly where it is simple - `06:10, Mon-Fri, UTC` - else the fields."""
-    m, h, dom, mon, dow = e.cron.split()
-    if not (m.isdigit() and h.isdigit()):
-        return f"{e.cron}, {e.tz}"
-    days = []
-    if "/" in dow:  # a step's digits are a count, not days (#3181)
-        days.append(f"weekdays {dow}")
-    elif dow != "*":
-        dow = re.sub(r"\b(\d)-\1\b", r"\1", dow)  # 0-0 is one day, not `Sun-Sun`
-        days.append(re.sub(r"\d", lambda d: _DAYS[int(d.group()) % 7], dow))
-    if dom != "*":
-        # cron runs a line restricting both a day of month and of week on either, not both -
-        # but a field that starts with `*` (`*/2`) makes it both
-        both = " and " if dom.startswith("*") or dow.startswith("*") else " or "
-        days = [both.join([*days, f"day {dom}"])]
-    if mon != "*":
-        days.append(f"month {mon}")
-    return ", ".join([f"{int(h):02d}:{int(m):02d}", *(days or ["every day"]), e.tz])
 
 
 @dataclass(frozen=True)
@@ -103,16 +82,13 @@ class Context:
     log_dir: Path
     host_tz: str | None
     now: datetime
-    #: CARRIED as set at install: cron runs a line with a bare environment (runtimes#11).
-    env: tuple[tuple[str, str], ...] = ()
+    #: What this shell has to carry onto a line (crontab_env.py).
+    shell: Shell = Shell()
 
 
-#: What located the entries and the stack, carried onto each line from `install`'s environment.
-CARRIED = ("UQS_DATA_ROOT", "UQS_ATTACH_DIR", "TORQHOME", "TORQAPPHOME", "QCMD", "QHOME")
-
-
-def entry_lines(e: Entry, ctx: Context) -> list[str]:
-    """One entry's annotation, its comments and its schedule line."""
+def entry_lines(e: Entry, ctx: Context, installed: str = "") -> list[str]:
+    """One entry's annotation, its comments and its schedule line - with what the line
+    `installed` for it carries, where this shell has nothing to say (crontab_env.py)."""
     fields = schedule.line_schedule(e.parsed, e.tz, ctx.host_tz, ctx.now)
     tag = {
         "entry": e.name,
@@ -124,7 +100,7 @@ def entry_lines(e: Entry, ctx: Context) -> list[str]:
     }
     annotation = ANNOTATION + " ".join(f"{k}={shlex.quote(v)}" for k, v in tag.items())
     uqs = shlex.join([ctx.uqs] if isinstance(ctx.uqs, str) else ctx.uqs)
-    env = "".join(f"{k}={shlex.quote(v)} " for k, v in ctx.env)
+    env = "".join(f"{k}={shlex.quote(v)} " for k, v in ctx.shell.onto(on_line(installed)))
     command = (
         f"cd {shlex.quote(str(ctx.repo))} && {ENTRY_ENV}={e.name} {env}{uqs} cron run {e.name}"
     )
@@ -146,12 +122,15 @@ def entry_lines(e: Entry, ctx: Context) -> list[str]:
 
 
 def render(
-    entries: dict[str, Entry], ctx: Context, kept: Sequence[Sequence[str]] = ()
+    entries: dict[str, Entry],
+    ctx: Context,
+    kept: Sequence[Sequence[str]] = (),
+    installed: Mapping[str, str] = MappingProxyType({}),
 ) -> list[str]:
     """The whole block for `entries` and the `kept` entries' lines (another schedules
     file's), in annotation order, markers and hash included; none for neither. A line break
     inside a line would make what follows it a live crontab line: refused (#3181)."""
-    groups = [*kept, *(entry_lines(e, ctx) for e in entries.values())]
+    groups = [*kept, *(entry_lines(e, ctx, installed.get(n, "")) for n, e in entries.items())]
     body = [line for g in sorted(groups, key=lambda g: g[0]) for line in g]
     for line in body:
         if any(ord(c) < 0x20 or ord(c) == 0x7F for c in line):
@@ -224,7 +203,7 @@ def edited(block: Sequence[str]) -> bool:
 
 @dataclass(frozen=True)
 class Finding:
-    kind: str  # unknown | stale | missing | orphan | zone | edited | dead
+    kind: str  # unknown | stale | environment | missing | orphan | zone | edited | dead
     entry: str
     line: str
     message: str
@@ -265,11 +244,16 @@ def _findings(text: str, entries: dict[str, Entry], ctx: Context | None = None) 
                                    f"{a.entry}'s line fires on `{' '.join(a.line.split()[:5])}` "
                                    f"but this host's zone ({host or 'unknown'}) needs "
                                    f"`{wanted}`: `uqs cron install` writes it again"))  # fmt: skip
-            elif ctx is not None and a.line != entry_lines(e, ctx)[-1]:  # a carried variable
+            elif ctx is not None and (said := ctx.shell.differs(on_line(a.line))):
+                out.append(Finding("environment", a.entry, a.line,
+                                   f"{a.entry} runs with another environment than this shell's: "
+                                   f"{'; '.join(said)}. `uqs cron install` writes this "
+                                   "shell's"))  # fmt: skip
+            elif ctx is not None and a.line != entry_lines(e, ctx, a.line)[-1]:
                 out.append(Finding("stale", a.entry, a.line,
-                                   f"{a.entry}'s line is not what install writes now - its "
-                                   "environment, uqs or checkout changed: `uqs cron install` "
-                                   "writes it again"))  # fmt: skip
+                                   f"{a.entry}'s line is not what install writes now - its uqs "
+                                   "or checkout changed: `uqs cron install` writes it "
+                                   "again"))  # fmt: skip
         out += [
             Finding(
                 "dead",
@@ -392,7 +376,9 @@ def plan(current: str, entries: dict[str, Entry], ctx: Context) -> Install:
             "block (from its `>>> uqs cron` line to its `<<< uqs cron` line) with "
             "`crontab -e` and run `uqs cron install` again"
         )
-    block = render(entries, ctx, foreign(parts.block, ctx) if parts.block else ())
+    old = parts.block or ()
+    installed = {a.entry: a.line for a in annotations_of(old) if _ours(a.fields, ctx)}
+    block = render(entries, ctx, foreign(old, ctx) if old else (), installed)
     lines = [*parts.before, *block, *parts.after]
     after = "\n".join(lines) + "\n" if lines else ""
     if parts.block is None and not block:

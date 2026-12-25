@@ -365,8 +365,8 @@ def set_process_configs(
     until changed again, keyed by its row's own procname (override_files.row_key). All are
     checked - each against the state with every one applied, so host=X port=P is judged as
     a whole, in every runtime that applies it - before any is written. `dry_run`: none is."""
-    # the rows being replaced are not checked: a refused row must not block its own repair
-    with override_files.repairing((procname, field) for field, _ in settings):
+    # a refused row must block neither its own repair nor another's: `settings` are judged
+    with override_files.repairing():
         _set_process_configs(paths, procname, settings, dry_run)
 
 

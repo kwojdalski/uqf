@@ -94,7 +94,9 @@ records it `published`: a helper killed in between leaves `pending`, and
 `restore` writes a push's `before/` files back - deleting the files it
 created, regular files only, never following a link (#1953's rules) - as a
 push of its own, so a restore can itself be restored. A file changed since
-the push is a conflict: the restore is refused and nothing written. The
+the push is a conflict: the restore is refused and nothing written. A push
+that was never closed is restored once PUSH_IDLE_SECONDS have passed since its
+last file, and closed by that (_refuse_running). The
 history root's `.lock` (WRITE_LOCK) makes that check hold at the write: an
 upload holds it for its one publishing step, and a restore for its check
 and every write after it, so a push that lands between a restore's first
@@ -222,6 +224,10 @@ DEFAULT_KEEP = 50
 #: leaves it, so another operator's push_open cannot cut it off half-way
 #: (E01). Past it the push is abandoned and is pruned like any other.
 OPEN_PUSH_SECONDS = 3600
+#: How long after its last file an open push is taken to be still being made: a restore of
+#: it waits. A file takes at most the API's 120 s, and the browser and `uqs target config
+#: push` send the next at once.
+PUSH_IDLE_SECONDS = 300
 DEFAULT_KEEP_DAYS = 90
 MAX_KEEP = 10000
 MAX_KEEP_DAYS = 3650
@@ -834,6 +840,14 @@ def upload(request, stream):
 
 def _utc_now():
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def _epoch(stamp):
+    """_utc_now's text as epoch seconds, or None for anything else."""
+    try:
+        return calendar.timegm(time.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ"))
+    except TypeError, ValueError:
+        return None
 
 
 def _push_id(value):
@@ -1687,6 +1701,27 @@ def _remove_dirs(root, dirs):
             os.close(dfd)
 
 
+def _refuse_running(source, now=None):
+    """Refuse a restore of push `source` while it is open and sent a file lately. One
+    never closed - its browser or uqs was killed, or the close was lost - can be undone
+    once it is idle. That is a courtesy to a push still being made, not what keeps the
+    two apart: the restore closes it, under the lock every upload of it takes, so a push
+    that wakes up later is refused rather than written over what was restored."""
+    if source.get("closed"):
+        return
+    times = [source.get("created"), *(e.get("at") for e in source["files"])]
+    last = max((t for t in map(_epoch, times) if t is not None), default=None)
+    now = time.time() if now is None else now
+    if last is None or not 0 <= now - last < PUSH_IDLE_SECONDS:
+        return  # never `not yet` for ever, whatever a clock said
+    left = int(PUSH_IDLE_SECONDS - (now - last)) + 1
+    raise Refusal(
+        "refused",
+        f"push {source['push_id']} is still open: it was sent a file, or opened, less than "
+        f"{PUSH_IDLE_SECONDS // 60} minutes ago - if it was interrupted, restore it in {left} s",
+    )
+
+
 def _restore_steps(plan, source_id):
     """The write and delete steps of a restore `plan`, or Refusal: `conflict`
     when any file changed since push `source_id`, `refused` when none needs
@@ -1739,8 +1774,7 @@ def restore(request):
             os.close(_push_dir(root, source_id))
             source = _read_manifest(spfd)
             # Planned or restored alike: a plan the UI offers must be one it can run.
-            if not source.get("closed"):
-                raise Refusal("refused", f"push {source_id} is still open - close it first")
+            _refuse_running(source)
             plan = _plan(root, source)
             answer = {"protocol": PROTOCOL, "ok": True, "restores": source_id,
                       "dry_run": dry_run, "plan": plan, "push_id": None, "results": [],
@@ -1770,6 +1804,9 @@ def restore(request):
                         except Refusal:
                             _drop_push(root, push_id)
                             raise
+                        if not source.get("closed"):  # before a file is written back
+                            source["closed"] = _utc_now()
+                            _write_manifest(spfd, source)
                         manifest = _read_manifest(npfd)
                         by_path = {
                             e["path"]: e for e in source["files"] if e.get("state") != "failed"

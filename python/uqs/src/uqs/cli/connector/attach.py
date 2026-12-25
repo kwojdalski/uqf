@@ -142,7 +142,7 @@ def attach(
     refused = attach_launch.refusal(
         start=start, follow=follow, level=level, stop_on_exit=stop_on_exit, trace=trace,
         as_json=as_json, dry_run=dry_run,
-    )  # fmt: skip
+    ) or o.unasked_clear(ssh, replace)  # fmt: skip
     if refused is not None:
         out.fail(refused, code=shared.EXIT_USAGE)
     began = time.monotonic()

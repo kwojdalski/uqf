@@ -28,14 +28,14 @@ from uqs.stack import logs
 MAX_QUEUED_LINES = 10_000
 
 
-def _pump(stream: Any, out_queue: Any, done: threading.Event, procname: str = "-") -> None:
-    """Move `stream`'s lines into `out_queue`, each with the process it is of, waiting
+def _pump(stream: Any, out_queue: Any, done: threading.Event, stem: str = "-") -> None:
+    """Move `stream`'s lines into `out_queue`, each with its file's name, waiting
     while it is full - until `done`, so a pump blocked on a full queue still ends with
     the command."""
     for line in stream:
         while True:
             try:
-                out_queue.put((procname, line), timeout=0.2)
+                out_queue.put((stem, line), timeout=0.2)
                 break
             except queue.Full:
                 if done.is_set():
@@ -169,10 +169,8 @@ def follow_files(
         # lines end at "\n" only: text=True would also break them at a bare "\r" (#3404)
         assert tail.stdout is not None  # PIPE
         lines = io.TextIOWrapper(tail.stdout, encoding="utf-8", errors="replace", newline="\n")
-        # the process the file is of, for a line that carries none (q's error, its caret)
-        procname = path.stem.split("_", 1)[-1]
         threading.Thread(
-            target=_pump, args=(lines, line_queue, done, procname), daemon=True
+            target=_pump, args=(lines, line_queue, done, path.stem), daemon=True
         ).start()
         threading.Thread(target=_await_ready, args=(tail.stderr, ready), daemon=True).start()
         return ready
@@ -196,18 +194,23 @@ def follow_files(
 
     try:
         for rec in history() if history is not None else []:
-            if logs._on_channels(rec, channels):
-                logs.emit(log, rec, min_level)
+            logs.emit(log, rec, min_level)  # `history` chose the channels
         if before is not None:
             before()
         if awaited:
             threading.Thread(target=await_new, args=(list(awaited),), daemon=True).start()
+        shown: dict[str, bool] = {}  # by file, whether its last record is on the channels
         while True:
-            procname, line = line_queue.get()
+            stem, line = line_queue.get()
             rec = parse(line)
             if rec is not None and rec.get("unleveled") and rec["procname"] == "-":
-                rec["procname"] = procname
-            if rec is not None and logs._on_channels(rec, channels):
+                # the process the file is of: q's error and its caret carry none
+                rec["procname"] = stem.split("_", 1)[-1]
+            if rec is None:
+                continue
+            if not rec.get("unleveled"):  # one of those goes with the record before it
+                shown[stem] = logs._on_channels(rec, channels)
+            if shown.get(stem, True):
                 logs.emit(log, rec, min_level)
     except KeyboardInterrupt:
         pass

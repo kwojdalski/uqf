@@ -441,3 +441,44 @@ def test_a_log_that_appears_after_following_began_is_followed(paths, monkeypatch
     threading.Thread(target=start_hdb1, daemon=True).start()
     log_follow.follow_logs(paths, "rdb1 hdb1")
     assert shown[-1] == "hdb1 started"
+
+
+def _crashes(paths) -> list[Path]:
+    """rdb1 logs on etl, then errors; hdb1 logs on other at that instant; zdb1 only crashed."""
+    files = {
+        "err_rdb1.log": _line(1, "rdb1", "ERROR", "etl", "mine") + "\n'type\n",
+        "out_hdb1.log": _line(1, "hdb1", "ERROR", "other", "theirs") + "\n",
+        "err_zdb1.log": "'rank\n",
+    }
+    for name, text in files.items():
+        (paths.log_dir / name).write_text(text)
+    return [paths.log_dir / name for name in files]
+
+
+def test_a_crash_line_is_on_its_own_process_s_channel(paths):
+    """It followed whichever process logged last before it, once all were merged."""
+    files = _crashes(paths)
+    assert _messages(logs._recent_records(files, 20, None, ("etl",))) == ["mine", "'type", "'rank"]
+    assert _messages(logs._recent_records(files, 20, None, ("other",))) == ["theirs", "'rank"]
+
+
+def test_a_followed_crash_line_is_on_its_own_file_s_channel(paths, monkeypatch, stop_follow):
+    """`logs -f --channel` hid every line with no channel of its own."""
+    files = _crashes(paths)
+    for f in files:
+        f.write_text("")
+    shown = stop_follow(monkeypatch, 3)
+
+    def crash():
+        rdb1, hdb1, zdb1 = files
+        for f, text in (
+            (rdb1, _line(2, "rdb1", "ERROR", "etl", "mine")),
+            (hdb1, _line(2, "hdb1", "ERROR", "other", "theirs") + "\n'hidden"),
+            (rdb1, "'type"),
+            (zdb1, "'rank"),
+        ):
+            with f.open("a") as out:
+                out.write(text + "\n")
+
+    log_follow.follow_files(files, None, before=crash, channels=("etl",))
+    assert sorted(shown) == ["'rank", "'type", "mine"]

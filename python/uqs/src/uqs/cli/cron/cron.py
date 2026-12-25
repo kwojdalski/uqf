@@ -28,12 +28,11 @@ from uqs.cli.common import safety
 from uqs.cli.common.json_out import emit, json_opt
 from uqs.cli.common.shared import _die, app, console
 from uqs.cli.common.target_confirm import root_command, subcommands
-from uqs.cron import check, crontab, entries, runs, schedule
+from uqs.cron import check, crontab, crontab_env, entries, runs, schedule
 from uqs.cron.entries import Entry
 from uqs.model.jobs import job_rows
 from uqs.paths import UqsError, repo_root, runtime_from_env
 from uqs.runtimes import RUNTIMES
-from uqs.stack import envfiles
 
 cron_app = typer.Typer(
     no_args_is_help=True,
@@ -142,8 +141,8 @@ def _uqs() -> list[str]:
 
 def _context(now: datetime) -> crontab.Context:
     return crontab.Context(repo=repo_root(), uqs=_uqs(), schedules=entries.path(),
-                           log_dir=entries.directory(), host_tz=schedule.host_zone(), now=now,
-                           env=envfiles.set_outside_files(crontab.CARRIED))  # fmt: skip
+                           log_dir=entries.directory(), host_tz=schedule.host_zone(),
+                           now=now, shell=crontab_env.shell())  # fmt: skip
 
 
 def _load(only: str | None = None) -> dict[str, Entry]:
@@ -290,7 +289,8 @@ def install(dry_run: safety.DryRunOpt = False, as_json: InstallJson = False) -> 
     written back as it was. An unchanged block writes nothing. A block edited
     by hand is refused, with the edit shown, and so is a crontab that changed
     while this ran. Another checkout's lines are kept unless that checkout is
-    gone. `--dry-run` prints the diff."""
+    gone. A variable the line carries and this shell lacks is kept: set it to
+    nothing to take it off. `--dry-run` prints the diff."""
     current = _load()
     try:
         with crontab.locked():
@@ -376,9 +376,9 @@ def status(as_json: StatusJson = False) -> None:
 
     An entry is running, ok, failing, overdue or never run. A line in the block is
     reported when no entry owns it (unknown), its entry changed since it was
-    installed (stale) or its checkout is gone (dead); an entry not in the block
-    is missing; a line outside the block that calls `uqs cron run` is an orphan,
-    which uqs never changes."""
+    installed (stale), its variables are not this shell's (environment) or its
+    checkout is gone (dead); an entry not in the block is missing; a line outside it
+    that calls `uqs cron run` is an orphan, which uqs never changes."""
     current = _load()
     now = datetime.now(UTC)
     rows = [runs.status(e, now) for e in current.values()]

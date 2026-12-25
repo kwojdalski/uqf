@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -390,7 +391,7 @@ def test_secrets_env_is_read_as_data_never_run_as_shell(tmp_path):
     "line, why",
     [("not an assignment", "line 2: not a NAME=VALUE line"),
      ('A="unclosed', "line 2: the quote that opens A's value is not closed"),
-     ("A='x' trailing", "line 2: the quote that opens A's value")],
+     ("A='x' trailing", "line 2: text follows A's value")],
 )  # fmt: skip
 def test_a_secrets_line_that_is_not_name_value_is_refused_by_number(tmp_path, line, why):
     done = _read_secrets(tmp_path, f"OK=1\n{line}\n", "OK")
@@ -510,3 +511,45 @@ def test_the_verify_command_picks_the_release_spelling_under_pipefail(
     assert r.returncode == 0, r.stderr
     assert r.stdout.startswith("RAN "), r.stdout[:200]
     assert ran in r.stdout
+
+
+def test_secrets_env_is_read_with_the_shell_s_quoting(tmp_path):
+    """While the file was sourced, `\\$` was the way to write a `$`; read with the backslash
+    kept, every process started on a wrong password, and nothing said so. bash is the judge:
+    each line means here what it means there."""
+    values = [
+        r'"p\$x"', r"p\$x", r"a\ b", r'"C:\\x"', r'"C:\x"', r'"a\"b"', r'"b\`c"', r"'it'\''s'",
+        r"'a\$b'", r"""x"y z"'w'""", r"a\#b", r'"quoted" # dropped', r"\~/x", r"x\;y", "'\u017c'",
+    ]  # fmt: skip
+    names = [f"V{i}" for i in range(len(values))]
+    text = "".join(f"{n}={v}\n" for n, v in zip(names, values, strict=True))
+    done = _read_secrets(tmp_path, text, *names)
+    assert done.returncode == 0, done.stderr
+    shown = " ".join(f'"${n}"' for n in names)
+    script = f'. "{tmp_path}/secrets.env"; printf "%s|" {shown}'
+    shell = subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=True)
+    assert done.stdout == shell.stdout
+
+
+@pytest.mark.parametrize(
+    "line",
+    [r"A=$'S3\tcret'", "A=~/S3cret", "A=/a:~:S3cret", "A=S3cret B=2", "export A=S3cret B=2",
+     "A=S3cret; B=2", "A=S3cret;", r'A="S3cret\"', "A=S3cret\\", 'A="S3"cret x', "A=S3'cret"],
+)  # fmt: skip
+def test_a_secrets_line_the_shell_read_otherwise_is_refused_by_number(tmp_path, line):
+    done = _read_secrets(tmp_path, f"OK=1\n{line}\n", "OK")
+    assert done.returncode != 0 and "secrets.env line 2: " in done.stderr, done.stderr
+    assert "cret" not in done.stderr.split("line 2: ")[1], "no value shown"
+
+
+@pytest.mark.parametrize("locale", ["C", "en_US.ISO8859-1", "en_US.UTF-8"])
+def test_a_secret_s_bytes_reach_the_processes_in_any_locale(tmp_path, monkeypatch, locale):
+    """python3 wrote them in the locale's encoding, or died on them."""
+    from uqs.deploy.secrets_env import SECRETS_PY
+
+    value = b"p\xc3\xa0\xe9\xa0z"  # UTF-8, then bytes that are not
+    (tmp_path / "s").write_bytes(b"A=" + value + b"\n")
+    script = 'o=$(python3 -c "$1" "$2") && eval "$o" && printf %s "$A"'
+    done = subprocess.run(["bash", "-c", script, "_", SECRETS_PY, str(tmp_path / "s")],
+                          capture_output=True, env={**os.environ, "LC_ALL": locale})  # fmt: skip
+    assert (done.returncode, done.stdout) == (0, value), done.stderr

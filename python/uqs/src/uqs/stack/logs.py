@@ -366,22 +366,22 @@ def _mtime_stamp(f: Path) -> str:
 def _recent_records(
     files: list[Path], lines: int, min_level: str | None, channels: tuple[str, ...] = ()
 ) -> list[dict[str, str]]:
-    """The last *lines* lines of each file, merged by timestamp; a line that is
-    not a record is kept beside the one before it (sort is stable)."""
-    records = [rec for f in files for rec in _file_records(f, lines)]
-    records.sort(key=lambda r: r["time"])
+    """The last *lines* lines of each file, merged by timestamp; a line that is not a
+    record is kept beside the one before it in its own file (sort is stable), and shown
+    when that one is on the channels - q's own error is its process's - or is not there."""
     shown: list[dict[str, str]] = []
-    on_channel = True  # whether the record before is on the chosen channels
-    for r in records:
-        if not r.get("unleveled"):  # q's own error and caret go with the record before it
-            on_channel = _on_channels(r, channels)
-        if on_channel and (
-            r.get("unleveled")
-            or min_level is None
-            or _passes_level(_LOGURU_LEVEL.get(r["loglevel"], "INFO"), min_level)
-        ):
-            shown.append(r)
-    return shown
+    for f in files:
+        on_channel = True
+        for r in _file_records(f, lines):
+            if not r.get("unleveled"):
+                on_channel = _on_channels(r, channels)
+            if on_channel and (
+                r.get("unleveled")
+                or min_level is None
+                or _passes_level(_LOGURU_LEVEL.get(r["loglevel"], "INFO"), min_level)
+            ):
+                shown.append(r)
+    return sorted(shown, key=lambda r: r["time"])
 
 
 def print_recent_logs(

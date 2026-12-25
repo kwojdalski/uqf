@@ -24,8 +24,8 @@ def unset_process_config(
     Refused, naming them, when a field has no override to remove - and, for
     a field an installed bundle sets, saying so (#3173)."""
     fields = list(dict.fromkeys(fields))
-    # the rows being taken out are not checked: a refused row must not block its own removal
-    with override_files.repairing((procname, f) for f in fields):
+    # a refused row must block neither its own removal nor another's
+    with override_files.repairing():
         _unset(paths, procname, fields, dry_run)
     log.info("unset {}.{}", procname, ",".join(fields))
 

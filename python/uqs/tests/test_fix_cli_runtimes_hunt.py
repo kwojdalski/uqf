@@ -110,11 +110,12 @@ def test_a_crontab_line_carries_what_located_its_entry():
     from pathlib import Path
 
     from uqs.cron import crontab, entries
+    from uqs.cron.crontab_env import Shell
 
     e = entries.entry("c1", "0 * * * *", "job run fx_feed --once")
     env = (("UQS_DATA_ROOT", "/srv/my data"),)
     ctx = crontab.Context(Path("/r"), "/r/uqs", Path("/d/cron.toml"), Path("/d"), "UTC",
-                          datetime(2026, 12, 1, tzinfo=UTC), env)  # fmt: skip
+                          datetime(2026, 12, 1, tzinfo=UTC), Shell(dict(env)))  # fmt: skip
     words = shlex.split(crontab.entry_lines(e, ctx)[-1].split(None, 5)[5])
     assert words[3:6] == ["UQS_CRON_ENTRY=c1", "UQS_DATA_ROOT=/srv/my data", "/r/uqs"]
 
@@ -212,13 +213,15 @@ def test_status_flags_a_line_whose_carried_value_changed():
     from pathlib import Path
 
     from uqs.cron import crontab, entries
+    from uqs.cron.crontab_env import Shell
 
     e = entries.entry("c1", "0 * * * *", "job run fx_feed --once")
     when = datetime(2026, 12, 1, tzinfo=UTC)
     then = crontab.Context(Path("/r"), "/r/uqs", Path("/d/cron.toml"), Path("/d"), "UTC",
-                           when, (("UQS_DATA_ROOT", "/a"),))  # fmt: skip
+                           when, Shell({"UQS_DATA_ROOT": "/a"}))  # fmt: skip
     text = crontab.plan("", {"c1": e}, then).after
     assert crontab.findings(text, {"c1": e}, then) == []
-    now = replace(then, env=(("UQS_DATA_ROOT", "/b"),))
+    now = replace(then, shell=Shell({"UQS_DATA_ROOT": "/b"}))
     [found] = crontab.findings(text, {"c1": e}, now)
-    assert found.kind == "stale" and "environment, uqs or checkout changed" in found.message
+    assert found.kind == "environment"
+    assert "UQS_DATA_ROOT is /b here and /a on the line" in found.message

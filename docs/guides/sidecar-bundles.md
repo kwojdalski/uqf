@@ -275,13 +275,14 @@ Credentials never enter an artifact. On the server, put them in
 - `scripts/torqconfig/sources.csv`: what each source connects to, naming the
   variable that holds any secret (`uqs config sources`);
 - `secrets.env`: the `NAME=VALUE` lines for those variables. `deploy.env` reads
-  it as data, never as shell: blank lines and `#` comments are skipped, an
-  `export ` prefix and one pair of quotes around a value are taken off, and so
-  is a ` # comment` after an unquoted value; `$` and backticks are kept as
-  written. A deployment refuses a line that is not `NAME=VALUE`, by number, and
-  the file if others can read it. A bundle's connector presents the tickerplant
-  credential every connector shares: `UQF_TP_CREDENTIAL` here replaces the
-  starter pack's demo login ([connector
+  it as data and runs nothing in it: blank lines and `#` comments are skipped,
+  and an `export ` prefix is taken off. Quotes and backslashes mean what they
+  mean in a shell, so `"p\$x"`, `p\$x` and `'p$x'` are all `p$x`; `$` and
+  backticks are otherwise kept as written, never expanded. Single quotes keep
+  any other character as it is. A deployment refuses a line it cannot read this
+  way, by number, and the file if others can read it. A bundle's connector
+  presents the tickerplant credential every connector shares:
+  `UQF_TP_CREDENTIAL` here replaces the starter pack's demo login ([connector
   configuration](../reference/environment.md#connector-configuration)).
 
 ODBC sources also need a driver set up: see [ODBC](odbc.md).
