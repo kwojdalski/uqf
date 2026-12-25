@@ -7,7 +7,9 @@ stack is started."""
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import os
+import signal
 import sys
 import time
 from typing import Any
@@ -239,3 +241,58 @@ def test_a_limit_that_is_no_number_of_seconds_is_refused(hung, monkeypatch, valu
         f"$UQS_MCP_TIMEOUT_SECONDS: {value!r} is not a number of seconds above zero"
     )
     assert not hung, "a child was started under a limit that is none"
+
+
+def _alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+@pytest.mark.parametrize("how", ["cancelled", "timeout"])
+def test_stopping_a_call_leaves_the_stack_processes_the_child_started_and_stops_its_helpers(
+    tmp_path, monkeypatch, how
+):
+    """torq.sh starts a stack's q processes in the child's process group. A cancelled
+    `uqs_job_backfill` or `uqs_start` must not take them down ("Ctrl-C stops waiting, not the run"),
+    while a helper the child started (an ssh, a q probe) is still stopped."""
+    stack_cmd = "import time; time.sleep(60)"
+    stack_ident = ["-stackid", "6050", "-proctype", "q", "-procname", "demo_backfill"]
+    script = (
+        "import subprocess, sys, time\n"
+        f"helper = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+        f"stack = subprocess.Popen([sys.executable, '-c', {stack_cmd!r}, *{stack_ident!r}])\n"
+        f"open({str(tmp_path / 'pids')!r}, 'w').write(f'{{helper.pid}} {{stack.pid}}')\n"
+        "time.sleep(60)\n"
+    )
+    monkeypatch.setattr(mcp_child, "child_argv", lambda _argv: [sys.executable, "-c", script])
+    monkeypatch.setattr(mcp_child, "GRACE", 2.0)
+    if how == "timeout":
+        monkeypatch.setenv(mcp_child.TIMEOUT_ENV, "2")
+
+    async def go() -> None:
+        task = asyncio.ensure_future(mcp_child.run_child(["job", "backfill", "w", "--wait"]))
+        for _ in range(100):
+            if (tmp_path / "pids").exists() and (tmp_path / "pids").read_text().count(" "):
+                break
+            await asyncio.sleep(0.1)
+        if how == "cancelled":
+            await asyncio.sleep(0.5)
+            task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError, UqsError:
+            pass
+
+    asyncio.run(go())
+    helper, stack = (int(x) for x in (tmp_path / "pids").read_text().split())
+    try:
+        time.sleep(0.3)
+        assert not _alive(helper), "the helper outlived the call"
+        assert _alive(stack), "the stack process was stopped with the call"
+    finally:
+        for pid in (helper, stack):
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(pid, signal.SIGKILL)
