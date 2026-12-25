@@ -917,3 +917,14 @@
     .qt.support.captured_log[0b] {[nm;t0;x] .qt.qetl.job.stream.rolling.ns[nm;`evaluate] t0}[nm;t0];
     .qunit.assertEquals[distinct (.qt.qetl.job.stream.rolling.published[])`k;enlist `a;"the good key is published, the bad one left out"];
     .qunit.assertEquals[.qt.qetl.job.stream.rolling.ns[nm;`last_as_of];t0;"and the point is done"]};
+
+/ The refill a roll's hole advises reaches covered_from + lookback + the longest window, on the twin's grid: the windows withheld
+/ are those whose as_of is before it, and a twin aligned to 1h refuses a bound off the hour.
+.qt.qetl.job.stream.rolling.test_the_advised_refill_ends_where_the_longest_window_is_covered_again_on_the_twins_grid:{[t]
+    c:.qetl.job.stream.rolling.refill_command;
+    .qunit.assertEquals[c[`order_quality;`hdb_order_quality_backfill;2026.01.04D22:00;2026.01.04D09:00;2026.01.05D00:00];
+        "refill it with: uqs job backfill hdb_order_quality_backfill --from 2026-01-04T22:00:00 --to 2026-01-05T01:00:00";
+        "the roll's own instant: the hour after it"];
+    .qunit.assertEquals[c[`order_quality;`hdb_order_quality_backfill;0Np;2026.01.04D09:30:15;2026.01.05D00:10:23.500000000];
+        "refill it with: uqs job backfill hdb_order_quality_backfill --from 2026-01-04T09:00:00 --to 2026-01-05T02:00:00";
+        "a clock time, off the hour: both bounds are put on the 1h grid, and the start falls back to where the buffer began"]};
