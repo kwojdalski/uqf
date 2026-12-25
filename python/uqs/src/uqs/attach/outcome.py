@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from dataclasses import asdict
 
-from uqs.attach import persist, schema_files
+from uqs.attach import block_swap, persist, schema_files
 from uqs.attach.config import Attachment, AttachmentError
 from uqs.attach.manifest import (
     CREATED,
@@ -185,6 +185,7 @@ def unresolved_blocks(
     journalled a lost answer so. Otherwise it stays failed, and nothing is refused.
     A lost retry of a block that was in place (Manifest.begin keeps its ownership) has
     its record refreshed; one the file does not show as written is drift's to refuse."""
+    block_swap.adopt(att, m, ipc, procs, save=save)
     out: list[tuple[str, str, str]] = []
     for op in m.operations:
         if op.op not in BLOCKS or op.status not in (PENDING, FAILED):
@@ -203,7 +204,7 @@ def unresolved_blocks(
                         op.process,
                         f"the schema file block for {op.table} has an unknown outcome "
                         f"and could not be settled: {exc}",
-                        f"make {label} readable, or edit the block out by hand; then "
+                        f"make {label} readable, or restore the block as it was written; then "
                         f"run `uqs job attachment remove {att.name}` again",
                     )
                 )

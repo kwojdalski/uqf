@@ -147,6 +147,44 @@ def test_a_refused_retry_leaves_the_table_ours_and_removable(q_binary, tmp_path)
     assert held is False
 
 
+def test_a_creator_listed_among_its_own_users_can_still_detach(q_binary, tmp_path):
+    """A restart that reads our +uses block before apply took it out lists us as a user of
+    our own table. Another attachment there still holds the detach back."""
+    (tmp_path / "detach.q").write_text(source("consumer_detach") + "\n")
+    users = ".uqfattach.owned[`L]:.j.j (.j.k .uqfattach.owned`L),enlist[`users]!enlist "
+    refused, removed = run_q(
+        q_binary,
+        tmp_path,
+        "delete from `.sub.SUBSCRIPTIONS where procname=`stp2;"
+        f"attach {req()};"
+        f'detach:value "\\n" sv read0 hsym `$"{tmp_path}/detach.q";'
+        f'{users}("pb-uat";"pb-c");out detach {req(dry_run=False)};'
+        f'{users}enlist "pb-uat";out detach {req(dry_run=False)};',
+    )
+    assert json.loads(refused) == {"status": "refused", "problems": ["used by attachment(s) pb-c"]}
+    assert json.loads(removed) == {"status": "removed", "problems": []}
+
+
+def test_the_plants_own_check_ignores_the_creator_among_the_users(q_binary, tmp_path):
+    """stp_unregister.q, as consumer_detach.q: only another attachment holds it back."""
+    (tmp_path / "unregister.q").write_text(source("stp_unregister") + "\n")
+    owned = '.uqfattach.owned:enlist[`L]!enlist .j.j `token`attachment`users!("tok";"pb-uat";'
+    ask = qstr({"table": "L", "token": "tok", "empty_size": 8, "expect_subscribers": 0,
+                "dry_run": True})  # fmt: skip
+    refused, allowed = run_q(
+        q_binary,
+        tmp_path,
+        f"{LEDGER};currlog:([tbl:`$()]logname:`$();handle:`int$());"
+        ".stplg.msgcount:enlist[`L]!enlist 0;.stpps.subrequestall:enlist[`L]!enlist ();"
+        f'.stplg.kdbtplog:hsym `$"{tmp_path}/none";'
+        f'unregister:value "\\n" sv read0 hsym `$"{tmp_path}/unregister.q";'
+        f'{owned}("pb-uat";"pb-c"));out unregister {ask};'
+        f'{owned}enlist "pb-uat");out unregister {ask};',
+    )
+    assert json.loads(refused) == {"status": "refused", "problems": ["used by attachment(s) pb-c"]}
+    assert json.loads(allowed) == {"status": "dry_run", "problems": []}
+
+
 def test_a_held_table_without_a_subscription_is_answered_subscribed(q_binary, tmp_path):
     """#1459: rdb1 holds L (one row) but no live subscription for it. Attaching
     subscribes it and says so - not `existing` - and reports it added L to

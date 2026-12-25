@@ -8,7 +8,7 @@ import dataclasses
 from typing import Any
 
 import pytest
-from attach_support import FaultIpc
+from attach_support import FaultIpc, probe
 from test_attach_detach_logic import (  # noqa: F401 - the attach world
     ROOT,
     TABLE,
@@ -22,7 +22,7 @@ from test_attach_detach_logic import (  # noqa: F401 - the attach world
 from uqs.attach import block_text, config, facts, plan, resolution, schema_files, verify
 from uqs.attach.config import AttachmentError
 from uqs.attach.manifest import CREATED, DONE, FAILED, PENDING, SHARED, Manifest, Op
-from uqs.attach.remote import IpcError
+from uqs.attach.remote import Endpoint, IpcError
 from uqs.attach.schema import TableSpec
 
 SECOND = "ledger_two"
@@ -124,6 +124,29 @@ def test_a_lost_retry_that_created_the_shared_table_is_settled_as_created(world)
         apply_(b, FaultIpc(fake, [("stp_register", 0, "after")]), state)
     assert detach_(b, fake, state).outcome == "rolled_back"
     assert TABLE not in fake.named("stp1")["tables"]
+
+
+def test_a_kill_after_the_answer_keeps_our_rebuilt_copy_ours(world, monkeypatch):  # noqa: F811
+    """`existing` was saved first and `created` after it: killed in between, the consumer's
+    handle was nobody's, and stp_unregister refused it as a stranger's for good."""
+    fake, make, state, schema, log = world
+    a = make("pb-a")
+    apply_(a, fake, state)
+    for c in ("rdb1", "wdb1"):  # restarted: the copy is rebuilt from the plant, unrecorded
+        fake.named(c)["owned"].clear()
+    real = Manifest.finish
+
+    def finish(m, op, *args, **kw):
+        real(m, op, *args, **kw)
+        if op.op == "consumer_attach":
+            raise KeyboardInterrupt
+
+    with monkeypatch.context() as mp:
+        mp.setattr(Manifest, "finish", finish)
+        with pytest.raises(KeyboardInterrupt):
+            apply_(a, fake, state)
+    assert rdb1_op("pb-a", state).ownership == CREATED
+    assert detach_(a, fake, state).outcome == "rolled_back"
 
 
 # --------------------------------------------- a table that becomes ours
@@ -314,6 +337,143 @@ def test_a_replacement_whose_answer_is_lost_keeps_the_published_table(world, whe
     assert verify.verify(b, fake, state, ROOT).ok
 
 
+def of_tables(att, state, *names: str):
+    att = dataclasses.replace(
+        att, tables=tuple(TableSpec(n, att.tables[0].columns, ()) for n in names)
+    )
+    config.save(att, state)
+    return att
+
+
+class SwapStops:
+    """The run ends right after the schema file's swap: killed, or its answer lost; or
+    killed at the manifest save that follows."""
+
+    def __init__(self, monkeypatch, fake, how: str):
+        self.fake, self.how, self.swapped = fake, how, False
+        real = {c: c.swap for c in (schema_files.LocalFile, schema_files.RemoteFile)}
+        real_save = Manifest.save
+
+        def swap(file, *a):
+            real[type(file)](file, *a)
+            self.swapped = True
+            if how == "write":
+                raise KeyboardInterrupt
+            if how == "lost":
+                raise IpcError(Endpoint("stp1", "h", 1), "schema_file", "did not answer")
+
+        def save(m):
+            if self.swapped:
+                raise KeyboardInterrupt
+            real_save(m)
+
+        for c in real:
+            monkeypatch.setattr(c, "swap", swap)
+        if how == "save":
+            monkeypatch.setattr(Manifest, "save", save)
+
+
+@pytest.mark.parametrize("published", [False, True])
+@pytest.mark.parametrize("uses", [False, True])
+@pytest.mark.parametrize("how", ["write", "save", "lost"])
+def test_remove_after_an_interrupted_swap_knows_its_own_block(
+    world,  # noqa: F811
+    monkeypatch,
+    how,
+    uses,
+    published,
+):
+    """The manifest listed the old block, so the new one read as edited: remove refused,
+    and following its advice (cut the block out) made it refuse for good."""
+    fake, make, state, schema, log = world
+    lost = how == "lost"
+    if lost:
+        fake.remote_schema("/far/database.q", schema.read_text())
+
+    def text() -> str:
+        return fake.stack_files["/far/database.q"].decode() if lost else schema.read_text()
+
+    def attach(name: str, durable: bool, *tables: str):
+        kind = {"schema_writer": "tickerplant"} if durable and lost else {}
+        att = make(name, runtime_only=not durable, **kind)
+        if lost:
+            pins = dataclasses.replace(att.storage, schema_file="")
+            att = dataclasses.replace(att, storage=pins)
+        att = of_tables(att, state, *tables)
+        apply_(att, fake, state)
+        return att
+
+    # pb-b holds a +uses block for both, or a block for SECOND: a restart hands it TABLE
+    if uses:
+        attach("pb-a", True, SECOND)
+    attach("pb-t", False, TABLE)
+    others = text()
+    b = attach("pb-b", True, TABLE, SECOND)
+    drop(fake, TABLE)
+    if published:
+        fake.publish(SECOND)
+    with monkeypatch.context() as mp:
+        stops = SwapStops(mp, fake, how)
+        with pytest.raises(AttachmentError if lost else KeyboardInterrupt):
+            apply_(b, fake, state)
+        assert stops.swapped
+    result = detach_(b, fake, state)
+    if published:
+        assert result.outcome == "detached"
+        if not uses:
+            assert not result.restart_loss, "its block defines both tables"
+        return
+    assert (result.outcome, result.blockers) == ("rolled_back", [])
+    assert text() == others
+
+
+def test_an_edited_block_after_an_interrupted_swap_is_still_refused(world, monkeypatch):  # noqa: F811
+    fake, make, state, schema, log = world
+    a, b = make("pb-a", runtime_only=True), two_tables(make("pb-b"), state)
+    apply_(a, fake, state)
+    apply_(b, fake, state)
+    drop(fake, TABLE)
+    with monkeypatch.context() as mp:
+        SwapStops(mp, fake, "write")
+        with pytest.raises(KeyboardInterrupt):
+            apply_(b, fake, state)
+    written = schema.read_text()
+    schema.write_text(written.replace(f"{SECOND}:(", f"{SECOND} :("))
+    refused = detach_(b, fake, state)
+    assert refused.outcome == "refused" and "was edited" in refused.blockers[0].reason
+    with pytest.raises(AttachmentError, match="was edited.*[Rr]estore it as it was written"):
+        apply_(b, fake, state)
+    # the advice works: the whole block out, add, remove
+    schema.write_text(block_text.outside(schema.read_text(), "pb-b"))
+    assert apply_(b, fake, state).state == "applied"
+    assert detach_(b, fake, state).outcome == "rolled_back"
+
+
+def test_ownership_that_changes_again_after_a_killed_swap_converges(world, monkeypatch):  # noqa: F811
+    """Every add failed, telling the operator to take a published table's block out."""
+    fake, make, state, schema, log = world
+    third = "ledger_three"
+    a = of_tables(make("pb-a", runtime_only=True), state, TABLE)
+    b = of_tables(make("pb-b", runtime_only=True), state, third)
+    c = of_tables(make("pb-c"), state, TABLE, SECOND, third)
+    for att in (a, b, c):
+        apply_(att, fake, state)
+    drop(fake, TABLE)
+    drop(fake, third)
+    apply_(b, fake, state)
+    fake.publish(SECOND)
+    with monkeypatch.context() as mp:
+        SwapStops(mp, fake, "write")
+        with pytest.raises(KeyboardInterrupt):
+            apply_(c, fake, state)
+    drop(fake, third)
+    assert apply_(c, fake, state).state == "applied"
+    text = schema.read_text()
+    assert {block_text.defined_by(text, t) for t in (TABLE, SECOND, third)} == {"pb-c"}
+    assert block_text.locate(text, "pb-c+uses") is None
+    assert verify.verify(c, fake, state, ROOT).ok
+
+
 # --------------------------------------------- consumers that left
 
 
@@ -372,6 +532,25 @@ def test_a_consumer_removed_for_good_can_be_forgotten(world, published):  # noqa
     assert done.outcome == ("detached" if published else "rolled_back")
     assert ("rdb1", "forgotten") in [(s.process, s.outcome) for s in done.steps]
     assert fake.named("wdb1")["owned"][TABLE]["users"] == []
+
+
+def test_a_chained_tickerplant_accounts_for_its_subscription(world):  # noqa: F811
+    """sctp1 takes every table from stp1, so with one --forget-consumer was always refused."""
+    fake, make, state, schema, log = world
+    a, b = make("pb-a"), make("pb-b", runtime_only=True)
+    apply_(a, fake, state)
+    apply_(b, fake, state)
+    sid = str(fake.stack_id)
+    kind = "segmentedchainedtickerplant"
+    fake.add(probe("sctp1", kind, fake.stack_id + 9, sid, tables=[TABLE], published=[TABLE]))
+    del fake.procs[fake.named("rdb1")["port"]]
+    fake.refresh_discovery()
+    fake.named("stp1")["subscribers"][TABLE] = 3  # wdb1, sctp1, and rdb1 which still runs
+    refused = detach_(b, fake, state, forget=frozenset({"rdb1"}))
+    assert refused.outcome == "refused"
+    assert "3 subscriber(s), and 2 are accounted for (wdb1, sctp1)" in refused.blockers[0].reason
+    fake.named("stp1")["subscribers"][TABLE] = 2
+    assert detach_(b, fake, state, forget=frozenset({"rdb1"})).outcome == "rolled_back"
 
 
 def test_only_a_consumer_can_be_forgotten(world):  # noqa: F811

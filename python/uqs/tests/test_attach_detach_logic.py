@@ -1227,7 +1227,7 @@ def test_a_schema_file_changed_outside_the_block_refuses_the_reversal(world):
 
     result = refused(world, outside)
     assert "changed outside the block" in reasons(result)
-    assert "edit the block out by hand" in reasons(result)
+    assert "add pb-uat --no-start`" in reasons(result)
 
 
 def test_a_consumer_that_cannot_be_reached_refuses_the_reversal_naming_it(world):

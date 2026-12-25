@@ -1,17 +1,98 @@
 """Replacing an attachment's schema-file block where it stands (persist.py writes the
 first one and takes the last one out). A cut and then an append would leave, in between,
 a file that defines none of the block's tables: a tickerplant restart then drops them,
-published or not. So the new block goes in with the old one out, in one write."""
+published or not. So the new block goes in with the old one out, in one write. Stopped
+between that write and the manifest's, the file holds a block the manifest does not
+list: `adopt` recognizes it by its content, for apply, the plan and detach alike."""
 
 from __future__ import annotations
 
-from dataclasses import replace
+import re
+from dataclasses import asdict, replace
+from pathlib import Path
 
-from uqs.attach import block_text
+from uqs.attach import block_text, schema_files
 from uqs.attach.config import Attachment, AttachmentError
-from uqs.attach.persist import BlockRecord, as_written, has_separator, rendering, sha
+from uqs.attach.manifest import CREATED, DONE, RETAINED, REVERTED, SHARED, Manifest, Op, now
+from uqs.attach.persist import (
+    BlockRecord,
+    as_written,
+    has_separator,
+    rendering,
+    sha,
+    uses_name,
+)
+from uqs.attach.remote import Ipc
 from uqs.attach.schema import TableSpec
 from uqs.attach.schema_files import File
+from uqs.attach.topology import Proc
+
+#: How a block names a table it lists: a definition's ownership record, a `+uses` entry.
+_LISTED = {
+    "schema_block": re.compile(r"^\.uqfattach\.owned\[`([^\]]+)\]:", re.M),
+    "schema_uses": re.compile(r"^\.uqfattach\.uses\[`([^\]]+)\]:", re.M),
+}
+
+
+def _place(op: Op) -> tuple[str, str]:
+    """(path, process) of the file `op`'s block is in, or was to go into."""
+    by = str(op.pre.get("by", "uqs"))
+    path = str(op.post.get("path") or op.pre.get("path", ""))
+    process = str(op.post.get("process", "")) if op.post else "" if by == "uqs" else by
+    return (path if process or not path else str(Path(path).resolve())), process
+
+
+def adopt(att: Attachment, m: Manifest, ipc: Ipc, procs: dict[str, Proc], *, save: bool) -> None:
+    """Make the manifest list the blocks the schema file holds, where a write landed and
+    its journal did not: a kill or a lost answer after a swap.
+
+    The block under this attachment's name is read for the tables it lists and rendered
+    for them with this attachment's token. Byte for byte the same, it is ours: its step is
+    recorded done, and any other step of that kind in that file is over. Any other block
+    is left for the caller to refuse as edited, and a file that cannot be read likewise."""
+    changed = False
+    for kind, listed in _LISTED.items():
+        uses = kind == "schema_uses"
+        name = uses_name(att.name) if uses else att.name
+        ops = [o for o in m.operations if o.op == kind and o.status != REVERTED]
+        for path in dict.fromkeys(_place(o)[0] for o in ops):
+            here = [o for o in ops if _place(o)[0] == path]
+            process = _place(max(here, key=lambda o: o.at))[1]
+            try:
+                file = schema_files.file_of(path, process, ipc, procs)
+                text = file.read()
+                span = None if text is None else block_text.locate(text, name)
+            except AttachmentError, OSError:
+                continue
+            if text is None or span is None:
+                continue
+            found = text[span[0] : span[1]]
+            ours = next(
+                (o for o in here if o.status in (DONE, RETAINED) and o.ownership
+                 and o.post.get("block_sha") == sha(found)), None,
+            )  # fmt: skip
+            if ours is None:
+                tables = listed.findall(found)
+                specs = tuple(s for s in att.tables if s.name in tables)
+                _, rendered = rendering(att, m.token, specs, uses)
+                record = as_written(name, rendered, file, text, span) if specs else None
+                if record is None:
+                    continue
+                table = ",".join(s.name for s in specs)
+                ours = m.find(kind, "schema-file", table)
+                if ours is None:
+                    ours = Op(len(m.operations) + 1, kind, "schema-file", table)
+                    m.operations.append(ours)
+                ours.status, ours.ownership = DONE, SHARED if uses else CREATED
+                ours.pre, ours.post = {"path": path, "by": process or "uqs"}, asdict(record)
+                ours.at, ours.note = now(), "found in the schema file as this attachment writes it"
+                changed = True
+            for op in here:
+                if op is not ours:
+                    op.status, op.note = REVERTED, f"the file holds the block for {ours.table}"
+                    changed = True
+    if changed and save:
+        m.save()
 
 
 def intact(record: BlockRecord, att: Attachment, file: File) -> BlockRecord | None:
@@ -49,8 +130,8 @@ def swap(
     was = next((r for r in old if r.block_sha == sha(found)), None)
     if was is None:
         raise AttachmentError(
-            f"the block for {name} in {file.label} was edited: restore it as it was written, "
-            "or edit it out by hand"
+            f"the block for {name} in {file.label} was edited: restore it as it was "
+            "written, then apply again"
         )
     separated = has_separator(block_text.split_lines(found)) or was.added_newline
     block = rendered(separated)

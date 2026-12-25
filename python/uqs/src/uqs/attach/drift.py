@@ -105,6 +105,8 @@ def not_gone(m: Manifest, obs: Observation, forget: frozenset[str]) -> list[Bloc
             known = [
                 p.procname for p in obs.asked() if table in (p.probe or {}).get("subscribed", [])
             ]
+            # a chained tickerplant that holds the table takes it from this one
+            known += [p.procname for p in obs.chained if table in (p.probe or {}).get("tables", [])]
             if (found := int(handles.get(table, 0))) > len(known):
                 out.append(
                     Blocker(
@@ -132,11 +134,19 @@ def _block(att: Attachment, m: Manifest, op: Op, ipc: Ipc, procs: dict[str, Proc
     except AttachmentError as exc:  # the tickerplant that holds it cannot be asked
         problems = [str(exc)]
     where = record.path + (f" on {record.process}" if record.process else "")
+    again = (
+        f"run `uqs job attachment add {att.name} --no-start`, which records {where} as it is "
+        "now, then detach again"
+    )
     return [
         Blocker(
             "schema file",
             p,
-            f"restore {where} to its recorded state, or edit the block out by hand",
+            # nothing is published here (after publication detach keeps the block), so taking
+            # an edited one out is safe; add writes it back and records the file as it is
+            f"restore the block in {where} as it was written, or take all of it out; then {again}"
+            if "was edited" in p
+            else again,
         )
         for p in problems
     ]
@@ -163,14 +173,17 @@ def _table_state(att: Attachment, m: Manifest, op: Op, proc: Proc, ours: set[str
             Blocker(
                 proc.procname,
                 f"{t} carries no ownership record of this attachment",
-                "ownership cannot be established; leave it",
+                "ownership cannot be established; leave it. If a restart dropped the table and "
+                f"another attachment made it since, `uqs job attachment add {att.name} --no-start` "
+                "records that, then detach again",
             )  # fmt: skip
         )
-    elif ledger is not None and ledger.get("users"):
+    # never its own user: a restart that read a +uses block not yet taken out says so
+    elif ledger is not None and (users := [u for u in ledger.get("users", []) if u != att.name]):
         out.append(
             Blocker(
                 proc.procname,
-                f"{t} is used by attachment(s) {', '.join(ledger['users'])}",
+                f"{t} is used by attachment(s) {', '.join(users)}",
                 "detach those first, or keep the table",
             )  # fmt: skip
         )

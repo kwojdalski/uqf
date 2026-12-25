@@ -22,7 +22,7 @@ from __future__ import annotations
 from dataclasses import asdict
 from pathlib import Path
 
-from uqs.attach import block_swap, config, live, persist, schema_files
+from uqs.attach import block_swap, config, persist, schema_files
 from uqs.attach.config import Attachment, AttachmentError
 from uqs.attach.evidence import evidence
 from uqs.attach.facts import Host
@@ -142,6 +142,7 @@ def blocks(
     wanted = {"schema_block": made, "schema_uses": used}
     want = {kind: ",".join(s.name for s in specs) for kind, specs in wanted.items()}
     procs = {tp.procname: tp}
+    block_swap.adopt(att, m, ipc, procs, save=True)
     old = stale(m, want)
     if any(not o.ownership for o in old):
         found = unresolved_blocks(att, m, ipc, procs, save=True)
@@ -158,11 +159,6 @@ def blocks(
         _swap(m, ipc, att, tp, ops, wanted[kind], check=True)
     for op in cuts:
         _intact(ipc, att, op, procs)
-    for table in {t for o in old if o.op == "schema_uses" for t in o.table.split(",")}:
-        # a restart that read the old +uses block made it a user of its own table
-        mine = table in want["schema_block"].split(",")
-        if mine and live.listed_user(tp.probe or {}, table, att.name):
-            ipc.call(tp.endpoint, "ledger_leave", {"table": table, "attachment": att.name})
     steps: list[tuple[str, ...]] = []
     for kind, ops in swaps.items():
         steps += _swap(m, ipc, att, tp, ops, wanted[kind])

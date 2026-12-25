@@ -105,7 +105,12 @@ def retain(
         # lists and refuse its own detach for good (AD2-1, #3177), and a +uses block
         # left behind would make it a user again (ATTACH2-2): stop here, so a retry
         # once the cause is fixed finishes it.
-        raise AttachmentError("; ".join(unleft))
+        blocks = any("+uses block" in u for u in unleft)
+        raise AttachmentError(
+            "; ".join(unleft)
+            + f". Once the block is as it was written, `uqs job attachment add {att.name} "
+            "--no-start` records the file as it is now; then detach again" * blocks
+        )
     if not result.dry_run:
         m.set_state("detached", "; ".join(result.evidence.reasons + result.evidence.unknown))
     return result

@@ -493,8 +493,8 @@ class FakeStack:
             out.append("no ownership record for the table")
         elif ledger is not None and ledger["token"] != req["token"]:
             out.append("the ownership record is another attachment's")
-        elif ledger is not None and ledger.get("users"):
-            out.append("used by attachment(s) " + ", ".join(ledger["users"]))
+        elif users := [u for u in (ledger or {}).get("users", []) if u != ledger["attachment"]]:
+            out.append("used by attachment(s) " + ", ".join(users))
         if p.get("rows", {}).get(t, 0) > 0:
             out.append(f"the table holds {p['rows'][t]} row(s)")
         return out

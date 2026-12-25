@@ -24,7 +24,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from uqs.attach import config, live, manifest, plan, sorting
+from uqs.attach import block_swap, config, live, manifest, plan, sorting
 from uqs.attach.apply_schema import blocks, unblock
 from uqs.attach.config import Attachment, AttachmentError
 from uqs.attach.facts import Facts
@@ -186,9 +186,11 @@ def _register(m: Manifest, ipc: Ipc, att: Attachment, tp: Proc, spec: TableSpec)
 
 
 def _interpret(
-    m: Manifest, op: manifest.Op, answer: dict, process: str, table: str, extra: dict | None = None
-) -> Step:
-    """Settle `op` from the process's answer; `extra` is journalled in the finish's write."""
+    m: Manifest, op: manifest.Op, answer: dict, process: str, table: str, extra: dict | None = None,
+    present: str = EXISTING,
+) -> Step:  # fmt: skip
+    """Settle `op` from the process's answer; `extra` is journalled in the finish's write.
+    `present` is whose a table already there with no record is."""
     extra = extra or {}
     status = answer.get("status")
     if status in ("owned", "shared") and not answer.get("matches", True):
@@ -207,10 +209,12 @@ def _interpret(
         )
         return Step(op.op, process, table, "shared", f"created by attachment {answer.get('owner')}")
     if status == "existing" and answer.get("matches", True):
-        m.finish(op, DONE, EXISTING, extra, "pre-existing; never removed")
+        note = "rebuilt from this attachment's table" * (present == CREATED)
+        m.finish(op, DONE, present, extra, note or "pre-existing; never removed")
         return Step(op.op, process, table, "adopted", "pre-existing, same shape")
     if status == "subscribed":
-        m.finish(op, DONE, EXISTING, extra, "pre-existing table; never removed")
+        note = "rebuilt from this attachment's table" * (present == CREATED)
+        m.finish(op, DONE, present, extra, note or "pre-existing table; never removed")
         return Step(op.op, process, table, "subscribed", "pre-existing table, subscription added")
     detail = answer.get("detail") or "the table exists with another shape"
     if left := answer.get("undo_failed"):
@@ -274,17 +278,13 @@ def _attach(m, ipc, att, c: Proc, spec: TableSpec, tp: Proc, depends: list[int])
     if rebuilt and was == CREATED and "subscribers_after" in was_post:
         # a restart rebuilt the copy we made: the one handle it holds is the one journalled
         counts = {k: was_post[k] for k in counts if k in was_post}
-    # one write with the finish: a kill between two saves left the count out
-    step = _interpret(m, op, answer, c.procname, spec.name, counts)
-    if op.ownership == EXISTING and rebuilt:
-        # The tickerplant's table is ours, and the consumer's copy did not exist before
-        # this attachment (the first attempt found it absent) or an earlier run already
-        # made it: a restart rebuilt it from our table. A copy the consumer held BEFORE
-        # the attachment is also answered `existing` and must stay so (#1437) - detach
-        # never removes pre-existing state.
-        op.ownership = CREATED
-        m.save()
-    return step
+    # The tickerplant's table is ours, and the consumer's copy did not exist before this
+    # attachment (the first attempt found it absent) or an earlier run already made it: a
+    # restart rebuilt it from our table. A copy the consumer held BEFORE the attachment is
+    # also answered `existing` and must stay so (#1437) - detach never removes pre-existing
+    # state. One write with the finish: a kill between two left the count or the owner out.
+    owner = CREATED if rebuilt else EXISTING
+    return _interpret(m, op, answer, c.procname, spec.name, counts, owner)
 
 
 def _subscribers(ipc: Ipc, tp: Proc, table: str) -> int:
@@ -363,6 +363,7 @@ def apply(
                 persisted = blocks(m, ipc, att, tp, made, used, deps)
                 result.steps += [Step(*s) for s in persisted]
             # replaced as --transient: the blocks the plan said go (#2762), as found now
+            block_swap.adopt(att, m, ipc, {tp.procname: tp}, save=True)
             unwanted = {(o.op, o.table) for o in planned.unblocks}
             for op in [o for o in m.operations if (o.op, o.table) in unwanted and o.status == DONE]:
                 result.steps.append(Step(*unblock(m, ipc, att, tp, op)))

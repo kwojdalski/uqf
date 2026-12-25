@@ -45,7 +45,9 @@
  if[gone;:.j.j `status`problems!("absent";())];
  problems:();
  problems,:$[t in key own;$[tok~own[t]`token;();enlist "the ownership record is another attachment's"];enlist "no ownership record for the table"];
- problems,:$[t in key own;$[`users in key own t;$[count own[t]`users;enlist "used by attachment(s) ",", " sv own[t]`users;()];()];()];
+ / the creator is never its own user: a restart that reads a +uses block it has not taken out yet says so
+ us:$[t in key own;$[`users in key own t;((),own[t]`users) except enlist own[t]`attachment;()];()];
+ problems,:$[count us;enlist "used by attachment(s) ",", " sv us;()];
  problems,:$[t in tables[];$[count value t;enlist "the table holds buffered rows";()];()];
  problems,:$[0<0^g[`.stplg.msgcount;()!()] t;enlist "messages were published to it";()];
  problems,:raze {[esz;f] $[esz=@[hcount;f;-1];();enlist "log ",(string f)," is not the empty header"]}[esz]each logs;

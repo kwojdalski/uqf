@@ -14,6 +14,7 @@ from pathlib import Path
 
 from uqs.attach import (
     apply_schema,
+    block_swap,
     durability,
     native,
     overrides,
@@ -356,6 +357,9 @@ def build(att: Attachment, ipc: Ipc, root: Path, facts: preflight.Facts | None =
     # a durable attachment replaced as --transient: its blocks go, unless published (#2762)
     held = facts.token and Manifest.exists(att.name, facts.state_dir)
     m = Manifest.load(att.name, facts.state_dir) if held else None
+    if m is not None:
+        # as apply will find them, in this copy only: the plan writes nothing
+        block_swap.adopt(att, m, ipc, {p.procname: p for p in obs.procs()}, save=False)
     unblocks = apply_schema.unwanted(m, att)
     if refused := apply_schema.after_publication(att, unblocks, obs, ipc, facts.host):
         found, unblocks = found + refused, []

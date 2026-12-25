@@ -229,9 +229,10 @@ def _write(name: str, token: str, rendered: Callable[[bool], str], file: File) -
         record = as_written(name, rendered, file, text, span)
         if record is None:
             raise AttachmentError(
-                f"{file.label} already holds a different uqs-attach block for {name}; "
-                "remove it by hand or with `uqs job attachment remove`, then run "
-                "`uqs job attachment add` again"
+                f"{file.label} already holds a different uqs-attach block for {name}: it was "
+                "edited, or another attachment of that name wrote it (its token differs). "
+                "Restore it as it was written, then run `uqs job attachment add` again; if it "
+                "is another's, attach under another name"
             )
         return record
     _, others = block_text.blocks(text)
