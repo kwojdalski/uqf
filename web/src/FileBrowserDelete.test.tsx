@@ -108,7 +108,11 @@ it("keeps the listing a delete fetched when an older one lands after it", async 
   fireEvent.click(await screen.findByRole("button", { name: /shared/ }));
   await waitFor(() => expect(reads).toHaveLength(1));
   reads[0](at(["old.csv", "keep.csv"]));
-  fireEvent.click(await screen.findByLabelText("Select old.csv"));
+  const box = await screen.findByLabelText("Select old.csv");
+  // the table clears its selection in an effect after a new listing: let it run first
+  await act(async () => {});
+  fireEvent.click(box);
+  await screen.findByRole("button", { name: "Delete selected (1)" });
   fireEvent.change(screen.getByLabelText(/Choose files/), {
     target: { files: [new File(["x"], "n.csv")] },
   });

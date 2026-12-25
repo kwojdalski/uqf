@@ -22,6 +22,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from which_support import fake_which
 
 from uqs.external.kafka_example import batch, broker, diagnose, verify
 from uqs.external.kafka_example.report import Fail, Report, wait_until
@@ -365,7 +366,7 @@ def kafka_home(tmp_path: Path, monkeypatch) -> Path:
     for script in home.iterdir():
         script.chmod(0o755)
     monkeypatch.setattr(broker, "fetch_distribution", lambda cache: home.parent)
-    monkeypatch.setattr(broker.shutil, "which", lambda name: "/usr/bin/java")
+    fake_which(monkeypatch, other="/usr/bin/java")
     monkeypatch.setattr("uqs.external.lifecycle.STOP_GRACE_SECONDS", 0.5)
     (tmp_path / "base").mkdir()
     return home
