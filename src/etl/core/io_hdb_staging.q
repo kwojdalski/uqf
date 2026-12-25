@@ -155,7 +155,7 @@
 / Private: name copies kept aside, in the log - or on stderr in a tool that loads none (scripts/hdb/alter.q, fill.q, seed.q,
 / sym.q), where the missing logger's own error stopped the whole run.
 / @private
-.qetl.io.log_kept:{[msg;kept] .[{.qetl.log.ch.err[x;y;z]};(`storage;msg;kept);{[msg;kept;e] -2 msg,raze {" ",string[x],"=",", " sv string (),y}'[key kept;value kept];}[msg;kept]];}
+.qetl.io.log_kept:{[msg;kept] .[{.qetl.log.ch.err[`storage;x;y]};(msg;kept);{[msg;kept;e] -2 msg,raze {" ",string[x],"=",", " sv string (),y}'[key kept;value kept];}[msg;kept]];}
 
 / Private: what a date is refused with when its two copies cannot be told apart: the way out first, for q cuts an error short.
 / @private
@@ -403,7 +403,7 @@
     .qetl.io.name_kept[root;target];
     / the dates staging holds the table for
     under:{[s;target;day;kind]
-        ds:$[()~key hsym `$s,"/",kind; `symbol$(); key hsym `$s,"/",kind];
+        ds:$[()~key hsym `$s,"/",kind; `symbol$(); (),key hsym `$s,"/",kind]; / (): a file there is an atom
         if[not null day; ds:ds where ds=`$string day];
         ds where {[s;target;kind;d] not ()~key hsym `$s,"/",kind,"/",string[d],"/",string target}[s;target;kind] each ds}[s;target;day];
     / a date that cannot be decided keeps everything it has, and is refused when it is written (align_part); the others go on

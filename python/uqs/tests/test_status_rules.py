@@ -97,12 +97,12 @@ def test_the_nanoseconds_of_a_q_stamp_are_the_same_in_the_copy():
         assert status_rules.nanoseconds(text) == translate.nanoseconds(text)
 
 
-def test_a_status_file_that_is_not_utf8_is_malformed_for_the_sensor(tmp_path):
-    """S8: a Latin-1 file was a bare UnicodeDecodeError, outside the reader's contract."""
+def test_a_status_file_whose_error_is_not_utf8_is_read_by_the_sensor(tmp_path):
+    """q writes an error's bytes as they came; the sensor called the whole file malformed."""
     path = tmp_path / "airflow_status_w1.txt"
-    path.write_bytes(b'{"error": "caf\xe9"}')
-    with pytest.raises(status_reader.MalformedStatusFile, match="UnicodeDecodeError"):
-        status_reader.read_status_file(path)
+    record = dict.fromkeys(status_reader.FIELDS, "") | {"state": "failed", "error": "caf@"}
+    path.write_bytes(json.dumps(record).encode().replace(b"@", b"\xe9"))
+    assert "caf\ufffd" in str(status_reader.read_status_file(path))
 
 
 def test_an_unreadable_file_is_the_reason_a_wait_ends_not_a_missing_outcome(tmp_path):
