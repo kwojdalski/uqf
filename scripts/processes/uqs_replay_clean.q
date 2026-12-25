@@ -7,7 +7,17 @@
 / tpreplay1 loads this BEFORE tickerlogreplay.q, which replays as it loads (VENDORED_LOAD_OVERLAY in
 / python/uqs/src/uqs/stack/procs.py).
 if[not `uqs_deldir in key `.os; .os.uqs_deldir:.os.deldir];
-.os.deldir:{[dir] if[not ()~key hsym `$.os.pth dir; .os.uqs_deldir dir]};
+/ What a killed uqf write left of the day in <hdb>.staging is set aside with it: beside the replayed table it is a second copy
+/ nobody can tell from it, and every uqf write of the date was refused.
+.os.uqs_aside:{[dir]
+    p:"/" vs .os.pth dir; d:p count[p]-2; t:last p; q:{"'",ssr[x;"'";"'\\''"],"'"};
+    s:first[system "(cd ",q[.os.pth .replay.hdbdir]," && pwd -L)"],".staging";
+    if[not ()~key hsym `$old:"/" sv (s;"old";d;t);
+        kept:"/" sv (s;"quarantine";d;t,".replayed.",string "j"$.z.p);
+        system "mkdir -p ",q "/" sv (s;"quarantine";d); system "mv ",q[old]," ",q kept;
+        .lg.o[`replay;"set aside what a killed write left of the day: ",kept]];
+    system "rm -rf ",q "/" sv (s;"new";d;t);}
+.os.deldir:{[dir] .os.uqs_aside dir; if[not ()~key hsym `$.os.pth dir; .os.uqs_deldir dir]};
 
 / A partition short of a table fails every query of that table over a range that includes the day. TorQ's own replay of the whole
 / log wrote every schema table, empty where the log had none; one given a table list writes the listed ones. So the schema's

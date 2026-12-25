@@ -170,6 +170,25 @@ def test_a_day_that_lacks_a_replayed_table_is_replayed(day):
     assert VENDORED_LOAD_OVERLAY["tpreplay1"][0][0].endswith("/uqs_replay_clean.q")
 
 
+def test_what_a_killed_write_left_of_the_day_is_set_aside_by_its_replay(day):
+    """uqf's writer, killed in a swap, leaves the day's retired copy in staging: beside the
+    replayed table it is a second one, and every later write of the date was refused."""
+    staging = day.hdb.parent / f"{day.hdb.name}.staging"
+    for side, table in (("old", "quote"), ("new", "quote"), ("old", "my_backfilled")):
+        shutil.copytree(day.hdb / DAY / table, staging / side / DAY / table)
+    left = _bytes(staging / "old" / DAY / "quote")
+    before = _bytes(day.hdb, but=("quote", "trade"))
+    said = _tpreplay1(day, _settle(day).flags())
+    assert "replay complete" in said and "set aside what a killed write left" in said, said
+    assert _count(day, "quote") == 9
+    assert not (staging / "old" / DAY / "quote").exists()
+    assert not (staging / "new" / DAY / "quote").exists()
+    (kept,) = (staging / "quarantine" / DAY).iterdir()
+    assert _bytes(kept) == left, "the retired copy is kept, whole"
+    assert (staging / "old" / DAY / "my_backfilled").exists(), "a table not replayed is not touched"
+    assert _bytes(day.hdb, but=("quote", "trade")) == before
+
+
 def test_a_day_the_hdb_lacks_gets_every_table_of_the_schema(day):
     """Nothing is there to lose, and a partition short of a table fails every query over it."""
     shutil.rmtree(day.hdb / DAY)
