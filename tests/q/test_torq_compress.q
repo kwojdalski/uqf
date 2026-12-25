@@ -196,6 +196,18 @@
     .qunit.assertTrue[not any (string key hsym `$-1_1_string d) like "*_kdbtempzip*";"with nothing left beside them"];
     .qunit.assertEquals[count .qtorq.compress.apply[root;conf;365];0;"a second run changes nothing"]}
 
+/ PeachQ's set leaves the hash file of a nested column rewritten as a flat one: the flat column was then kept uncompressed for ever.
+.qt.qtorq.compress.test_a_flat_column_beside_an_old_hash_file_is_compressed:{[t]
+    root:`$":",first system"mktemp -d";
+    d:` sv root,(`$string .z.D-30),`fills`;
+    d set ([] id:string til 20000);
+    old:read1 h:hsym `$(-1_1_string d),"/id#";
+    d set ([] id:til 20000);
+    h 1: old;
+    r:.qtorq.compress.apply[root;.qt.qtorq.compress.conf[root;.qt.qtorq.compress.default_rows[]];365];
+    .qunit.assertEquals[r`column;enlist `id;"it is compressed"];
+    .qunit.assertEquals[(get hsym `$(-1_1_string d),"/id")~til 20000;1b;"with every value"]}
+
 / Decompressing is safe on both: a compressed nested column is 77h on PeachQ too.
 .qt.qtorq.compress.test_a_compressed_nested_column_is_decompressed_with_its_values:{[t]
     root:`$":",first system"mktemp -d";

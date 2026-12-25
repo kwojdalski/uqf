@@ -398,7 +398,7 @@ if[`use_no_lock in key `.qetl.io; .qetl.io.use_no_lock .Q.opt .z.x];
     m:.qtorq.compress.reach[.qtorq.compress.config conf;.qtorq.compress.written_since[];.z.D;.qtorq.compress.swept];
     p:.qtorq.compress.selected_to[hdb;conf;();0;();()!();m];
     if[count k:.qtorq.compress.kept p;
-        .lg.w[`compression;string[count k]," nested column file(s) left uncompressed: TorQ's .cmp would make them unreadable on this q (`uqs data compress --offline` compresses them): ",
+        .lg.w[`compression;string[count k]," nested column file(s) left uncompressed: TorQ's .cmp would make them unreadable (`uqs data compress --offline` compresses them): ",
             ", " sv distinct string[k`table],'".",/:string k`column]];
     p:select from p where action<>`skip;
     r:.qtorq.compress.apply_plan 0#p;

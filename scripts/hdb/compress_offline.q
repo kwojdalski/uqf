@@ -222,7 +222,7 @@
 
 / The type of a column as read back, a mapped nested column being 77 whichever way it is shown: KDB-X reads a nested file as 77 plain or compressed,
 / PeachQ as 87 plain and 77 compressed, the same values in the same layout (#3531).
-.qcmpo.ty:{[x] t:type x; $[t in 77 87h; 77h; t]}
+.qcmpo.ty:{[x] t:type x; $[t within 77 97h; 77h; t]}
 
 .qcmpo.verify_copy:{[c;col;fs;v]
     work:(c`scratch),"/work";

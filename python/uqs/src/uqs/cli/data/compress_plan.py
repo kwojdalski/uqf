@@ -324,8 +324,8 @@ def show(doc: dict[str, Any]) -> None:
         f"{p['table']}.{c}" for p in doc.get("partitions") or [] for c in p.get("kept") or []
     }):  # fmt: skip
         console.print(
-            f"[yellow]kept       {', '.join(kept)}: left uncompressed - this q's nested columns "
-            "are not ones TorQ's .cmp can swap; --offline compresses them[/]"
+            f"[yellow]kept       {', '.join(kept)}: left uncompressed - a nested column "
+            "PeachQ wrote is not one TorQ's .cmp can swap; --offline compresses it[/]"
         )
     rows = stack_compress.by_table(doc.get("partitions") or [])
     if rows:
