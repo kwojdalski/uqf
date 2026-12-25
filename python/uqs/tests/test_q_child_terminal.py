@@ -171,6 +171,10 @@ def kill_of_the_group(job: Job) -> None:
     os.killpg(job.pid, signal.SIGKILL)
 
 
+def kill_of_uqs_alone(job: Job) -> None:
+    os.kill(job.pid, signal.SIGKILL)
+
+
 def term_with_nobody_reading(job: Job) -> None:
     job.proc.send_signal(signal.SIGUSR1)
     _until((job.box / "deaf").exists, "the reader did not go")
@@ -178,12 +182,18 @@ def term_with_nobody_reading(job: Job) -> None:
 
 
 ACTS = [close, ctrl_c, ctrl_c_twice, ctrl_backslash, ctrl_z_then_fg_then_ctrl_c, two_hangups,
-        term_to_the_group, kill_of_the_group, term_with_nobody_reading]  # fmt: skip
+        term_to_the_group, kill_of_the_group, kill_of_uqs_alone,
+        term_with_nobody_reading]  # fmt: skip
 
 
 def _skip_most_on_peachq(engine: str, act) -> None:
     """The signals are Python's to take on either q: PeachQ runs the acts the q itself feels."""
-    if engine == "peachq" and act not in (close, ctrl_backslash, ctrl_z_then_fg_then_ctrl_c):
+    if engine == "peachq" and act not in (
+        close,
+        ctrl_backslash,
+        ctrl_z_then_fg_then_ctrl_c,
+        kill_of_uqs_alone,
+    ):
         pytest.skip("run on KDB-X")
 
 
@@ -192,7 +202,8 @@ def _act(job: Job, act, working, changed) -> None:
         _until(lambda: job.read() and working(), "the q never started its work")
         act(job)
         _until(job.ended, f"uqs did not end: {job.said[-800:]!r}")
-        _until(lambda: act is not kill_of_the_group or not job.qs(), "the q outlived its group")
+        if act in (kill_of_the_group, kill_of_uqs_alone):  # its next safe point, or at once
+            _until(lambda: not job.qs(), "the q outlived its uqs", 6.0)
         assert job.qs() == [], "a q is left with no uqs"
         was = changed()
         time.sleep(1.2)

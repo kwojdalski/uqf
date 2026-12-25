@@ -290,8 +290,8 @@ def test_backfilled_rows_are_deleted_only_when_the_table_is_named(day, monkeypat
     monkeypatch.setattr(runtime, "run_torq_sh", launched)
     monkeypatch.setattr(replay_hold, "run", lambda p, h, name, port, launch, reload: launch())
     replay.start(day.paths, plan)
-    # withdrawn before tpreplay1 starts, and only over the day: the rest is still there
-    assert seen == [{("quote", "2026.12.03"), ("fx_markout", DAY)}]
+    # withdrawn before tpreplay1 starts, whole; the claim of a table not replayed stays
+    assert seen == [{("fx_markout", DAY)}]
     assert "refill: backfill quote for" in log_text()
     with pytest.raises(UqsError, match="recorded coverage of these tables since the plan"):
         replay.start(day.paths, plan)
@@ -348,24 +348,93 @@ def test_every_claim_without_a_run_keeps_its_own_refill(day, monkeypatch):
     assert len(plan.refills) == 3 and "quote partition EURUSD for [2026-12-02" in plan.refills[0]
 
 
-def test_an_attached_stacks_backfills_are_protected_too(day, monkeypatch, log_text):
-    """Its ledger is this runtime's, in the attached destination's state directory: --hdb at
-    that stack's database deleted its backfilled rows without a word."""
+@pytest.fixture
+def attached(day, monkeypatch):
+    """The scratch HDB as an attached stack's, and its ledger; `pin` writes the configuration
+    of its attachment, which is otherwise gone."""
     monkeypatch.setenv("UQF_STATUS_DIR", str(day.tmp / "data" / "status"))
     monkeypatch.setenv("UQS_ATTACH_DIR", str(day.tmp / "attachments"))
-    state = day.tmp / "data" / "status" / "attached" / "desk-0123456789ab"
-    _claimed(day, state, ".qetl.coverage.stage_written[`quote;`;`v1;2026.12.02D00;"
-             "2026.12.03D00;30;enlist 2026.12.02];")  # fmt: skip
     native = day.tmp / "native" / "hdb"
     native.parent.mkdir()
     day.hdb.rename(native)
     day.plan = dataclasses.replace(day.plan, hdb_dir=native)
-    assert _settle(day).claims == ()  # which HDB it is of cannot be told: said, not guessed
+    day.state = day.tmp / "data" / "status" / "attached" / "desk-0123456789ab"
+
+    def pin(hdb: object = native, **stack: str) -> None:
+        config = day.tmp / "attachments" / "desk" / attach_state.CONFIG_FILE
+        config.parent.mkdir(parents=True, exist_ok=True)
+        config.write_text(json.dumps(
+            {"stack": {"host": "localhost", **stack}, "storage": {"hdb_dir": str(hdb)}}
+        ))  # fmt: skip
+
+    day.pin = pin
+    return day
+
+
+STAGE = ".qetl.coverage.stage_written[`quote;`;`v1;{};{};30;enlist 2026.12.02];"
+THE_DAY = STAGE.format("2026.12.02D00", "2026.12.03D00")
+#: The ledger as an older uqs wrote it, without the column a read requires.
+OLD = "f:hsym `$.qetl.coverage.ledger_path[]; f set delete touched from get f;"
+
+
+def test_an_attached_stacks_backfills_are_protected_too(attached, log_text):
+    """Its ledger is this runtime's, in the attached destination's state directory: --hdb at
+    that stack's database deleted its backfilled rows without a word."""
+    _claimed(attached, attached.state, THE_DAY)
+    assert _settle(attached).claims == ()  # which HDB it is of cannot be told: said, not guessed
     assert "claims rows of these tables for 2026.12.02, and the attachment" in log_text()
-    config = day.tmp / "attachments" / "desk" / attach_state.CONFIG_FILE
-    config.parent.mkdir(parents=True)
-    config.write_text(json.dumps({"storage": {"hdb_dir": str(native)}}))
+    attached.pin()
     with pytest.raises(UqsError, match="quote holds rows for 2026.12.02 that a backfill publ"):
-        _settle(day)
-    config.write_text(json.dumps({"storage": {"hdb_dir": "/another/hdb"}}))
-    assert _settle(day).claims == ()
+        _settle(attached)
+    attached.pin("/another/hdb")
+    assert _settle(attached).claims == ()
+
+
+@pytest.mark.parametrize("stack", [{"host": "db7.example.com"}, {"ssh": "me@db7.example.com"}])
+def test_the_same_path_on_another_machine_is_another_hdb(attached, stack):
+    _claimed(attached, attached.state, THE_DAY)
+    attached.pin(**stack)
+    assert _settle(attached).claims == ()
+
+
+def test_a_ledger_that_cannot_be_read_stops_only_its_own_hdbs_replays(attached, log_text):
+    """The old ledger of an attachment since removed refused every replay, naming no file."""
+    _claimed(attached, attached.state, THE_DAY + OLD)
+    assert _settle(attached).tables == ("quote", "trade")
+    said = log_text()
+    assert f"{attached.state}/etl_coverage cannot be read" in said and "touched" in said
+    attached.pin()
+    with pytest.raises(UqsError, match=f"coverage ledger {attached.state}/etl_coverage failed"):
+        _settle(attached)
+
+
+def test_a_claim_is_withdrawn_whole_whatever_calendar_filed_its_rows(attached, monkeypatch):
+    """A 17:00 stack's day is [12-01T17, 12-02T17): cut at UTC midnight, the claim still
+    covered seven hours of deleted rows, and the refill printed never planned them."""
+    start, end = "2026.12.01D17", "2026.12.02D17"
+    _claimed(attached, attached.state, STAGE.format(start, end))
+    attached.pin()
+    plan = _settle(attached, "quote", replace_backfilled=["quote"])
+    assert "[2026-12-01T17:00:00.000000000, 2026-12-02T17:00:00.000000000)" in plan.refills[0]
+    replay_tables.withdraw(attached.paths, plan)
+    gaps = runs.query(
+        attached.paths,
+        f".qetl.coverage.gaps[{start};{end};.qetl.coverage.claims[`quote;`;`v1;.z.p]]",
+        directory=attached.state, attach=False,
+    )  # fmt: skip
+    assert [(g["range_from"][:13], g["range_to"][:13]) for g in gaps] in (
+        [("2026-12-01T17", "2026-12-02T17")], [("2026-12-01D17", "2026-12-02D17")]
+    )  # fmt: skip
+
+
+def test_an_attached_claims_refill_names_its_attachment(attached, monkeypatch):
+    """Without it the command refills this runtime's own HDB."""
+    run = {"worker": "demo_deals_backfill", "range_from": "2026-12-02T00:00:00",
+           "range_to": "2026-12-03T00:00:00", "source_version": "v1"}  # fmt: skip
+    monkeypatch.setattr(runs, "show", lambda *a, **k: ([run], []))
+    claim = {"table": "demo_deals", "run_id": "1", "ledger": str(attached.state)}
+    (said,) = replay_tables.refills(attached.paths, [claim], lambda ledger, r: {"writer": "wr1"})
+    assert "--attachment desk" in said and "--writer wr1" in said
+    own = {**claim, "ledger": str(attached.tmp / "data" / "status")}
+    (said,) = replay_tables.refills(attached.paths, [own], lambda ledger, r: {"writer": "wr1"})
+    assert "--attachment" not in said and "--writer" not in said

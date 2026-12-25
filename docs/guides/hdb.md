@@ -609,10 +609,10 @@ uqs data replay --date 2026-09-22 --replace-backfilled quote --apply
 
 For an attached stack's database the ledger is the attachment's; if the
 attachment is gone, the replay can only warn. The option deletes the backfilled
-rows, withdraws their coverage and prints the `uqs job backfill` command that
-puts them back; run it after the replay. Rows the ledger does not record, such
-as those of `data seed`, are lost without a warning beyond the question
-`--apply` asks.
+rows, withdraws every claim over them whole, and prints the `uqs job backfill`
+command that puts them back; run it after the replay. Rows the ledger does not
+record, such as those of `data seed`, are lost without a warning beyond the
+question `--apply` asks.
 
 The replay holds the HDB root exclusively until `tpreplay1` has finished, so no
 backfill, compression or end of day writes beside it. It is refused, naming the

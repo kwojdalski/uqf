@@ -13,8 +13,9 @@ a column be left for the next run to recover.
 The q stays in uqs's own process group: what cannot be taken, or is not a request to end, still
 reaches both at once - a Ctrl-Z and the `fg` after it, a SIGSTOP or a SIGKILL of the group.
 
-shortcut: a SIGKILL of the uqs pid alone cannot be passed on, so the q of a replay with no progress
-line runs on; give the q its parent's pid to watch if that is ever met.
+A SIGKILL of the uqs pid alone cannot be passed on, and nothing but another SIGKILL ends a q
+that has the rest blocked. So the q is told uqs's pid (`<STOP_VAR's file>.parent`) and stops at
+its next safe point once that is no longer its parent (scripts/hdb/stop_signal.q).
 """
 
 from __future__ import annotations
@@ -74,6 +75,7 @@ def run(
         tempfile.TemporaryFile("w+") as err,
     ):
         stop = Path(tmp) / "stop"
+        Path(f"{stop}.parent").write_text(f"{os.getpid()}\n")
 
         def end(*, again: bool = False) -> None:
             nonlocal asked

@@ -18,6 +18,7 @@ import typer
 from rich.table import Table
 
 from uqs import timerange
+from uqs.attach import backfill_remote
 from uqs.cli.common import completion, safety
 from uqs.cli.common.concepts import refuse_empty_text
 from uqs.cli.common.json_out import emit, json_opt
@@ -237,7 +238,10 @@ def replay(
             env=with_interpreter(_paths()),
         )
         plan = replay_tables.settle(
-            _paths(), plan, replace_backfilled=tables_given(replace_backfilled)
+            _paths(),
+            plan,
+            replace_backfilled=tables_given(replace_backfilled),
+            writer_of=backfill_remote.writer_of,
         )
     except UqsError as exc:
         _die(exc)

@@ -392,41 +392,46 @@
             .qetl.reaction.record[item;;`ok;"retention: carried over from the window it was cut from"] each nms}[ds;c;nms] each rest}[decl`dataset;r]'[cl;done];
     n}
 
-/ The current claims whose rows may lie in one date partition: those whose window meets the plant's day, and those whose
-/ publish reported writing the date from outside it (touched, #2549: a markout filed under its furthest horizon). What a
-/ writer that replaces the partition whole (`uqs data replay`) must withdraw, or the ledger goes on claiming rows that
-/ are gone and no backfill ever puts them back.
-/ @param root the HDB root, a file symbol
+/ The current claims whose rows may lie in one date partition: those whose publish reported writing it (touched, #2549), and those
+/ that reported nothing and whose window could be of that day in some stack's calendar - a day begins less than one day before its
+/ UTC midnight and ends less than two after. What a writer that replaces the partition whole (`uqs data replay`) must withdraw, or
+/ the ledger goes on claiming rows that are gone and no backfill puts them back. A claim of the same key that overlaps one of them
+/ is among them: left standing, it would still cover the other's rows.
+/ .
+/ No calendar is asked for. The reader may not have the one the rows were filed by - an attached stack's roll, or this one's on a day
+/ its clock changed - and `touched` is the answer that calendar gave when they were written.
 / @param ds the datasets, which are the tables' names
 / @param d the partition date
 / @return table dataset, partition, source_version, range_from, range_to, run_id
-/ @eg count .qetl.retention.claims_on[`:/data/hdb;enlist `no_such_dataset;2026.09.12]  ->  0
-.qetl.retention.claims_on:{[root;ds;d]
-    f:.qetl.retention.day_start[root;d];
-    t:.qetl.retention.day_start[root;d+1];
+/ @eg count .qetl.retention.claims_on[enlist `no_such_dataset;2026.09.12]  ->  0
+.qetl.retention.claims_on:{[ds;d]
     cur:.qetl.coverage.still_current;
-    c:select dataset,partition,source_version,range_from,range_to,run_id,touched from .qetl.coverage.read_disk[]
-        where dataset in ds, superseded_at=cur;
+    c:select from .qetl.coverage.read_disk[] where dataset in ds;
+    gone:select recorded_at,run_id from c where superseded_at<>cur;
+    c:select from c where superseded_at=cur;
+    / a window that published nothing lost nothing: known only of a claim no cut has made (reconcile's rule for a remainder)
+    empty:(0=c`rows_published) and not (`recorded_at`run_id#c) in gone;
+    told:empty or 0<count each c`touched;
     wrote:{[d;w] any d=`date$w}[d] each c`touched;
-    delete touched from select from c where wrote or (range_from<t) and f<range_to}
+    near:(c[`range_from]<`timestamp$d+2) and c[`range_to]>`timestamp$d-1;
+    / grown until no claim left overlaps one taken
+    grow:{[c;hit]
+        h:select dataset,partition,source_version,range_from,range_to from c where hit;
+        hit or {[h;r] any (h[`dataset]=r`dataset) and (h[`partition]=r`partition) and (h[`source_version]=r`source_version) and (h[`range_from]<r`range_to) and h[`range_to]>r`range_from}[h] each c}[c];
+    hit:$[count c; grow/[wrote or near and not told]; `boolean$()];
+    `dataset`partition`source_version`range_from`range_to`run_id#select from c where hit}
 
-/ Withdraw claims_on's claims for one dataset. A claim over the day is cut at it, as a retired partition's is; one that
-/ only wrote into the day from another window is withdrawn whole, since which of its rows went is not known.
-/ @param root the HDB root, a file symbol
+/ Withdraw claims_on's claims for one dataset, each whole: which of its rows were in the partition is not known, and one withdrawn
+/ too much only costs a repeated refill.
 / @param ds the dataset, which is the table's name
 / @param d the partition date
 / @return the number of claims withdrawn
-/ @eg .qetl.retention.withdraw_on[`:/data/hdb;`no_such_dataset;2026.09.12]  ->  0
-.qetl.retention.withdraw_on:{[root;ds;d]
+/ @eg .qetl.retention.withdraw_on[`no_such_dataset;2026.09.12]  ->  0
+.qetl.retention.withdraw_on:{[ds;d]
     .qetl.coverage.attach[];
-    f:.qetl.retention.day_start[root;d];
-    t:.qetl.retention.day_start[root;d+1];
-    cl:.qetl.retention.claims_on[root;enlist ds;d];
+    cl:.qetl.retention.claims_on[enlist ds;d];
     decl:enlist[`dataset]!enlist ds;
-    inside:select from cl where range_from<t, f<range_to;
-    late:select from cl where not (range_from<t) and f<range_to;
-    n:$[count inside; .qetl.retention.withdraw[decl;`range_from`range_to!(f;t);inside]; 0];
-    n+sum 0,{[decl;c] .qetl.retention.withdraw[decl;`range_from`range_to#c;enlist c]}[decl] each late}
+    sum 0,{[decl;c] .qetl.retention.withdraw[decl;`range_from`range_to#c;enlist c]}[decl] each cl}
 
 / Private: remove the HDB partitions, one at a time: supersede, remove, record.
 / .

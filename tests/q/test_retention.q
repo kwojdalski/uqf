@@ -584,24 +584,60 @@
 
 / --- a day another writer replaces whole (`uqs data replay`) -------------
 
+/ A claim over the day is withdrawn WHOLE, however far it reaches: which of its rows went with the partition is only known in the
+/ calendar it was filed by, and a cut at another one leaves deleted rows claimed.
 .qt.qetl.retention.test_a_replaced_day_withdraws_every_claim_whose_rows_it_held:{[t]
-    root:`:/no/such/hdb;
     day:2026.01.03;
     stage:{[ds;v;f;t;w] .qetl.coverage.stage_written[ds;`;v;`timestamp$f;`timestamp$t;4;w]};
     stage[`rtdeals_ds;`v1;day-1;day+2;(day-1)+til 3];    / over the day and its neighbors
     stage[`rtdeals_ds;`v2;day-1;day;(day-1;day)];        / the day before's window, whose rows reach into the day
     stage[`rtdeals_ds;`v3;day-1;day;enlist day-1];       / the day before alone
+    stage[`rtdeals_ds;`v4;day+3;day+4;`date$()];         / wrote it does not say where, too far off to be the day
+    stage[`rtdeals_ds;`v5;day-1;day;`date$()];           / and near enough to
+    stage[`rtdeals_ds;`v6;day;day+1;enlist day];         / the day, and a claim of the same key overlapping it: withdrawn
+    stage[`rtdeals_ds;`v6;day+0.5;day+2;enlist day+1];   / together, or the second still covers rows of the first
     stage[`other_ds;`v1;day;day+1;enlist day];           / another table's
-    c:.qetl.retention.claims_on[root;enlist `rtdeals_ds;day];
-    .qunit.assertEquals[asc c`source_version;`v1`v2;"the claims over the day and the one that wrote into it"];
-    .qunit.assertEquals[count .qetl.retention.claims_on[root;`rtdeals_ds`other_ds;day];3;"for each dataset asked"];
-    .qunit.assertEquals[.qetl.retention.withdraw_on[root;`rtdeals_ds;day];2;"both are withdrawn"];
-    left:select dataset,source_version,range_from,range_to from .qetl.coverage.read_disk[] where superseded_at=.qetl.coverage.still_current;
-    v1:`range_from xasc select range_from,range_to from left where source_version=`v1, dataset=`rtdeals_ds;
-    .qunit.assertEquals[v1;([] range_from:`timestamp$(day-1;day+1); range_to:`timestamp$(day;day+2));"cut at the day: its neighbors are still claimed"];
-    .qunit.assertEquals[exec asc source_version from left where dataset=`rtdeals_ds, not source_version=`v1;enlist `v3;"the reaching claim went whole, the other stayed"];
-    .qunit.assertEquals[count select from left where dataset=`other_ds;1;"another table's claim is untouched"];
-    .qunit.assertEquals[.qetl.retention.withdraw_on[root;`rtdeals_ds;day];0;"and there is nothing left to withdraw"]};
+    .qetl.coverage.stage_completion[`rtdeals_ds;`;`v7;`timestamp$day;`timestamp$day+1;0];  / a window that held nothing
+    c:.qetl.retention.claims_on[enlist `rtdeals_ds;day];
+    .qunit.assertEquals[asc c`source_version;`v1`v2`v5`v6`v6;"every claim that may hold a row of the day"];
+    .qunit.assertEquals[count .qetl.retention.claims_on[`rtdeals_ds`other_ds;day];6;"for each dataset asked"];
+    .qunit.assertEquals[.qetl.retention.withdraw_on[`rtdeals_ds;day];5;"all are withdrawn, and no other"];
+    left:exec source_version from .qetl.coverage.read_disk[] where superseded_at=.qetl.coverage.still_current, dataset=`rtdeals_ds;
+    .qunit.assertEquals[asc left;`v3`v4`v7;"whole: nothing is left of one that reached further"];
+    .qunit.assertEquals[count .qetl.retention.claims_on[enlist `other_ds;day];1;"another table's claim is untouched"];
+    .qunit.assertEquals[.qetl.retention.withdraw_on[`rtdeals_ds;day];0;"and there is nothing left to withdraw"]};
+
+/ After the withdrawal every row that was in the replaced partition is in a gap, whatever calendar filed it: the stack's roll at
+/ UTC midnight, at 17:00 New York on both days its clock changes, at midnight in Kolkata. The filing is the stack's own (.qdev.calendar).
+.qt.qetl.retention.test_what_a_replay_deletes_is_replanned_in_every_roll_calendar:{[t]
+    system "l scripts/jobs/attached_lib.q";
+    was:.qetl.io.calendar;
+    one:{[c]
+        .qetl.io.use_calendar first c;
+        day:c 1;
+        h:(`timestamp$day-3)+0D01*til 24*7;                                 / an hour a window
+        {.qetl.coverage.stage_written[`rtroll;`hourly;`v1;x;x+0D01;1;distinct .qetl.io.scoped_day_of (x;x+0D01-1)]} each h;
+        w:(`timestamp$day-3)+0D06+1D*til 7;                                 / a day a window, on no calendar's day
+        {.qetl.coverage.stage_written[`rtroll;`daily;`v1;x;x+1D;1;distinct .qetl.io.scoped_day_of x+0D00:30*til 48]} each w;
+        / the replay's process adopts no calendar
+        .qetl.io.use_calendar "";
+        said:.qetl.retention.claims_on[enlist `rtroll;day];
+        .qetl.retention.withdraw_on[`rtroll;day];
+        .qetl.io.use_calendar first c;
+        at:h where day=.qetl.io.scoped_day_of h;                            / rows the partition held
+        r:{[said;at;p]
+            cl:.qetl.coverage.claims[`rtroll;p;`v1;.z.p];
+            planned:raze {[cl;x] .qetl.coverage.gaps[x`range_from;x`range_to;cl]}[cl] each select from said where partition=p;
+            all {[g;x] any (g[`range_from]<=x) and x<g`range_to}[planned] each at}[said;at] each `hourly`daily;
+        .qt.support.reset_coverage_ledger[];
+        (count at;r)};
+    ny:"off=61200000000000,adj=-18000000000000,zone=America/New_York,roll=6";
+    r:one each ((""; 2026.12.02);(ny;2026.03.08);(ny;2026.03.09);(ny;2026.11.01);(ny;2026.11.02);
+        ("off=0,adj=19800000000000,zone=Asia/Kolkata,roll=6";2026.12.02));
+    .qetl.io.use_calendar was;
+    .qunit.assertTrue[all 22<r[;0];"each day held about a day of rows: ",.Q.s1 r[;0]];
+    .qunit.assertEquals[r[;1];6#enlist 11b;"and each of them is planned again, by hour and by day"]};
+
 / A misspelt dataset planned no claims, and an applied run removed partitions etl_coverage still claimed. A declaration
 / may only WARN about one - it can precede its worker, or name a table with no coverage - but an applied run refuses.
 .qt.qetl.retention.test_a_dataset_nothing_knows_is_warned_at_define_and_refused_when_applied:{[t]

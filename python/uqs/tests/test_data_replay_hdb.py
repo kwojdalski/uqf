@@ -941,7 +941,10 @@ sent:();
 / paced at 10x, a stop time passing while the run waits out the 0.9 s before x=2
 base:`tabs`first`last`lo`hi`thr`speed`maxrows`stopfile`stopat`every!(enlist `t;2026.01.02;
     2026.01.03;2026.01.02D00:00;0Wp;2026.01.02D00:00;10f;1;"";.z.p+0D00:00:00.3;0f);
+f:"{root}.stop"; setenv[`UQF_STOP_FILE;f];
+{signal}
 o1:.qrph.apply base;
+if[not ()~key hsym `$f; hdel hsym `$f];
 s1:sent; sent:();
 res:"P"$o1`resume_from;
 o2:.qrph.apply base,`first`lo`thr`stopat`speed!(`date$res;res;res;0Np;0f);
@@ -950,11 +953,18 @@ exit 0
 """
 
 
-def test_a_paced_stop_is_never_taken_where_a_later_partition_holds_an_earlier_event(q, tmp_path):
+@pytest.mark.parametrize(
+    "signal",
+    ["", 'base[`stopat]:0Np; system "(sleep 0.3; touch ",f,") > /dev/null 2>&1 &";'],
+    ids=["a stop time", "a signalled uqs"],
+)
+def test_a_paced_stop_is_never_taken_where_a_later_partition_holds_an_earlier_event(
+    q, tmp_path, signal
+):
     """Q2 for the paced wait: a stop taken while waiting for …00:10 resumed from it, and the
     next partition's …00:05 (x=8) was never sent."""
     script = tmp_path / "paced.q"
-    script.write_text(_PACED_STOP.format(root=tmp_path / "hdb"))
+    script.write_text(_PACED_STOP.format(root=tmp_path / "hdb", signal=signal))
     out = run_q(q[1], script, dict(os.environ))
     line = next(ln for ln in out.splitlines() if ln.startswith("first="))
     first, rest = (x.split() for x in line.removeprefix("first=").split("|rest="))

@@ -52,6 +52,7 @@
 \l src/etl/core/io_hdb.q
 \l src/etl/core/io_hdb_claims.q
 \l scripts/processes/torq_compress_survey.q
+\l scripts/hdb/stop_signal.q
 
 .qcmpo.sw:{[path] .qetl.job.bounded.state.shell_word path}
 / Test seam: each hook is called with the column's context dict, at the step it names.
@@ -372,10 +373,9 @@
 
 / ------------------------------------------------------------------ the run
 
-/ Why the run should stop before the next column: uqs was signalled (UQF_STOP_FILE,
-/ python/uqs/src/uqs/stack/q_child.py), the stop file exists, or the stop time has come. "" otherwise.
+/ Why the run should stop before the next column: uqs was signalled or is gone (stop_signal.q), the stop file exists, or the stop time has come. "" otherwise.
 .qcmpo.stop_reason:{[c]
-    if[count s:getenv`UQF_STOP_FILE; if[.qcmpo.exists s; :"interrupted by a signal"]];
+    if[count why:.qstop.reason[]; :why];
     if[count c`stopfile; if[.qcmpo.exists c`stopfile; :"the stop file ",(c`stopfile)," exists"]];
     if[not null c`stopat; if[.z.p>=c`stopat; :"the stop time has passed"]];
     ""}
