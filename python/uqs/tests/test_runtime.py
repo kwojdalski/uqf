@@ -482,3 +482,57 @@ def test_export_csv_quotes_formula_cells(tmp_path):
     target = tmp_path / "out.csv"
     table_export.export_table([{"a": "=1+1", "b": "-x", "c": "ok", "d": -3}], target)
     assert target.read_text().splitlines()[1] == "'=1+1,'-x,ok,-3"
+
+
+def test_a_q_error_text_with_a_byte_that_is_not_utf8_reaches_kola_repaired(q_port):
+    """kola aborts the WHOLE process (exit 134) on such a byte in an error text, so it runs in a
+    process of its own: the text comes back with the byte replaced."""
+    import subprocess
+    import sys
+
+    code = (
+        "import sys\n"
+        "from uqs.stack import runtime\n"
+        "try:\n"
+        "    runtime.query('\\'\"caf\\\\351\"', int(sys.argv[1]), user='', passwd='')\n"
+        "except Exception as exc:\n"
+        "    print(repr(str(exc)))\n"
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", code, str(q_port)], capture_output=True, text=True, timeout=60
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "caf\\ufffd" in done.stdout or "caf\ufffd" in done.stdout, done.stdout
+
+
+def test_an_answer_polars_cannot_hold_is_an_error_not_a_panic_that_ends_the_process(q_port):
+    """`exec d from t` over a date list holding 0Wd: polars raises PanicException, a BaseException,
+    on first use of the answer, and it ended the one-shot query."""
+    from loguru import logger
+    from typer.testing import CliRunner
+
+    import uqs.cli.entry  # noqa: F401 - registers every command on the app
+    from uqs.cli.common.shared import app
+
+    said: list[str] = []
+    sink = logger.add(said.append, level="ERROR")
+    try:
+        for args in (["--render", "kola"],):
+            done = CliRunner().invoke(
+                app, ["query", "--port", str(q_port), "--no-gateway", *args, "2026.01.01 0Wd"]
+            )
+            assert done.exit_code == 1, done.output
+    finally:
+        logger.remove(sink)
+    assert any("kola could not represent the answer" in m for m in said), said
+
+
+@pytest.mark.parametrize("call", [".gw.syncexec", ".gw.syncexecj"])
+def test_a_gateway_call_reaches_the_gateway_under_its_own_name(call):
+    """TorQ's permissions grant the call by name: inside a trap's lambda they refused a role that
+    may make it. Its reply is deferred, so the trap saw none of its errors either."""
+    from uqs import kola_safe
+
+    typed = f'{call}["select from trade";`rdb]'
+    assert kola_safe.trapped(typed) == typed
+    assert kola_safe.trapped("select from trade") != "select from trade"

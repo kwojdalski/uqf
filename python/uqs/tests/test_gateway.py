@@ -270,3 +270,30 @@ def test_a_typed_syncexec_keeps_a_columns_type_when_only_kola_reads_it():
     full = gateway.deferred(typed, None, True)
     assert full is not None and qjson.CARRY_INFINITIES in full and qjson.CARRY_LITE not in full
     assert gateway.expression(typed, carry=True, lite=True) == lite, "the same as a routed one"
+
+
+def test_a_kola_panic_on_one_line_does_not_end_the_session():
+    """polars' PanicException is a BaseException: `except Exception` let it end the session."""
+
+    class PanicException(BaseException):  # pyo3's, by name
+        pass
+
+    shown, failed = [], []
+
+    def show(value):
+        if value == "bad":
+            raise PanicException("out-of-range date")
+        shown.append(value)
+
+    script = iter(["bad", "good"])
+
+    def read(_prompt):
+        try:
+            return next(script)
+        except StopIteration:
+            raise EOFError from None
+
+    n = gateway.session(
+        lambda e: "bad" if "bad" in e else e, read, show, failed.append, routed=False
+    )
+    assert failed == ["out-of-range date"] and shown == ["good"] and n == 1

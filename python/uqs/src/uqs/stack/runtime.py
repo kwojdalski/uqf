@@ -15,7 +15,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
-from uqs import state
+from uqs import kola_safe, state
 from uqs.interpreter import q_command
 from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths
@@ -377,24 +377,24 @@ def query(
 
     With `render` - a (rows, columns) console size - the process formats the
     result itself and this returns the text q's console would print; without
-    it, kola's Python objects. See stack/render.py.
+    it, kola's Python objects, an error's text made valid UTF-8. See stack/render.py.
 
     `timeout` is whole SECONDS, kola's own unit, and 0 means wait forever -
     kola's default, kept as this function's default so an interactive query
     against a slow process is not cut off at an arbitrary point.
 
     It matters most for a process that accepts the TCP connection and then
-    does not answer, which is not hypothetical here: a q process at its
-    licence connection cap resets late in the handshake, and monitor1 sits at
-    that cap on a full stack.
+    does not answer: one at its licence connection cap resets late in the
+    handshake, and monitor1 sits at that cap on a full stack.
     """
     import kola
 
     q = kola.Q(kola_host(host, timeout), port, user=user, passwd=passwd, timeout=timeout)
     q.connect()
     try:
-        if render is None:
-            return q.sync(expr)
-        return stack_render.text(q.sync(stack_render.wrap(expr, render)))
+        with kola_safe.kola_panics(UqsError):
+            if render is None:
+                return q.sync(kola_safe.trapped(expr))
+            return stack_render.text(q.sync(stack_render.wrap(expr, render)))
     finally:
         q.disconnect()

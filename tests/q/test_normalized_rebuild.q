@@ -139,6 +139,17 @@
     sy:get hsym `$(.qetl.io.part_path[.qt.qetl.normalizer_rebuild.root;.qt.qetl.normalizer_rebuild.day;`executions]),"/sym";
     .qunit.assertEquals[attr sy;`p;"with p# on sym"]};
 
+/ two or more spared partitions were put in the functional where unenlisted, so q applied one symbol to the other ('XNAS)
+.qt.qetl.normalizer_rebuild.test_a_rebuild_spares_two_partitions_alike:{[t]
+    .qt.qetl.normalizer_rebuild.seed_live[];
+    was:.qetl.coverage.partitions_of;
+    `.qetl.coverage.partitions_of set {[d] distinct (.qt.qetl.normalizer_rebuild.was[d]),`XLON};
+    `.qt.qetl.normalizer_rebuild.was set was;
+    r:@[{.qt.qetl.normalizer_rebuild.publish[`executions;.qt.qetl.normalizer_rebuild.fetch[`executions;`hdb_executions_rebuild_backfill]]};::;{[e] "ERROR: ",e}];
+    `.qetl.coverage.partitions_of set was;
+    .qunit.assertEquals[r;7;"the rebuild commits all seven rows, not a bare symbol error"];
+    .qunit.assertEquals[count .qt.qetl.normalizer_rebuild.read_date`executions;7;"six rebuilt fills and the XNAS one"]};
+
 / at most one sym chunk is in memory at a time: every append is one sym's rows
 .qt.qetl.normalizer_rebuild.test_no_more_than_one_sym_is_ever_appended_at_a_time:{[t]
     `.qt.qetl.normalizer_rebuild.counts set `long$();

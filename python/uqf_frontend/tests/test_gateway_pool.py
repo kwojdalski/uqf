@@ -296,3 +296,20 @@ def test_idle_handles_of_the_gateway_and_its_data_client_stay_inside_the_budget(
     burst(lambda: gw.call("1"))
     burst(lambda: gw.browse("t", [], [], [], 1, ["rdb"]))
     assert sum(not c.closed for c in made) <= KolaGateway.MAX_OPEN
+
+
+def test_a_panic_from_kola_is_a_502_not_the_end_of_the_request_thread():
+    """polars' PanicException is a BaseException: `except Exception` missed it, and the handle
+    went back to the pool unclosed."""
+    from uqf_frontend.errors import GatewayAnswerUnreadable
+
+    class PanicException(BaseException):  # pyo3's, by name
+        pass
+
+    gw, factory = gateway()
+    gw.call("1")
+    conn = factory.made[0]
+    conn.fail_next = PanicException("range")  # ty: ignore[invalid-assignment]
+    with pytest.raises(GatewayAnswerUnreadable, match="could not be represented"):
+        gw.call("{x}", 1)
+    assert conn.closed, "the handle that met the panic is dropped"

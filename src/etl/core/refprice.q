@@ -209,7 +209,8 @@
     st:$[`stale in cols t; r`stale; .qetl.refprice.stale_default];
     if[not $[-16h=type st; (not null st) and st>0D; 0b]; .qetl.refprice.refuse[name;string[rid]," stale must be a timespan above zero"]];
     fb:$[`fallback in cols t; r`fallback; `symbol$()];
-    if[(type fb) in 0 99h; fb:`symbol$()];
+    / an empty list of any type is no fallback; a general list or a dictionary holding something is a mistake, as `params` treats one
+    if[(type fb) in 0 99h; if[count fb; .qetl.refprice.refuse[name;string[rid]," fallback must be a symbol or a list of sources"]]; fb:`symbol$()];
     fb:$[0=count fb; `symbol$(); .qetl.refprice.venues_of[name;rid;fb;`fallback]];
     if[`all~fb; .qetl.refprice.refuse[name;string[rid]," fallback must name sources, not `all"]];
     cb:$[`combine in cols t; r`combine; .qetl.refprice.combine_default];

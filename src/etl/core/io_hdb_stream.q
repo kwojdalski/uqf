@@ -181,7 +181,7 @@
     s:.qetl.io.stream_of id;
     part:hsym `$(.qetl.io.part_path[s`root;s`day;s`target]),"/";
     if[()~key part; :0#.qetl.plant.shape s`target];
-    .qetl.io.with_domains[s`root;enlist part;{[col;spare;sym;part] .qetl.io.desym .qetl.query.local[`storage;{[part;c] ?[get part;c;0b;()]};(part;((=;`sym;enlist sym);(in;col;(),spare)))]}[col;spare;sym];enlist part]}
+    .qetl.io.with_domains[s`root;enlist part;{[col;spare;sym;part] .qetl.io.desym .qetl.query.local[`storage;{[part;c] ?[get part;c;0b;()]};(part;((=;`sym;enlist sym);(in;col;enlist (),spare)))]}[col;spare;sym];enlist part]}
 
 / A table read from a partition, copied out: plain columns, enumerated symbols as the symbols they stand for.
 / @param t a table, mapped or not
@@ -202,6 +202,6 @@
     s:.qetl.io.stream_of id;
     part:hsym `$(.qetl.io.part_path[s`root;s`day;s`target]),"/";
     if[()~key part; :`symbol$()];
-    asc distinct .qetl.io.with_domains[s`root;enlist part;{[col;spare;part] value exec distinct sym from .qetl.query.local[`storage;{[part;c] ?[get part;c;0b;()]};(part;enlist (in;col;(),spare))]}[col;spare];enlist part]}
+    asc distinct .qetl.io.with_domains[s`root;enlist part;{[col;spare;part] value exec distinct sym from .qetl.query.local[`storage;{[part;c] ?[get part;c;0b;()]};(part;enlist (in;col;enlist (),spare))]}[col;spare];enlist part]}
 
 \d .
