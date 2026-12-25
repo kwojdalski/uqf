@@ -71,7 +71,7 @@ def export(root: Path, vendored: Path | None = None) -> dict:
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise SchemaMetadataError(f"the plant schema exporter could not run: {exc}") from None
-    lines = r.stdout.strip().splitlines()
+    lines = [ln for ln in r.stdout.split("\n") if ln.strip()]
     if r.returncode or not lines:
         said = (r.stderr.strip() or r.stdout.strip())[-2000:]
         raise SchemaMetadataError(

@@ -95,6 +95,13 @@ def _without_sentinel(df: Any) -> Any:
     )
 
 
+def _numeric_list(dtype: Any) -> bool:
+    """Whether `dtype` is a list, of any depth, of numbers: its text is never a formula."""
+    while (inner := getattr(dtype, "inner", None)) is not None:
+        dtype = inner
+    return dtype.is_numeric()
+
+
 def _csv_values(df: Any) -> Any:
     """`df` with the values `uqs query --json` writes (qjson.temporal_text):
     a timestamp as UTC text to the nanosecond, 0Wp and 0Wn as inf, never a
@@ -113,11 +120,13 @@ def _csv_values(df: Any) -> Any:
             df = df.with_columns(pl.Series(name, text, dtype=pl.String))
     # a list or struct is text before the guard sees it, and a symbol (Categorical) is text
     nested = [c for c, t in df.schema.items() if t.is_nested()]
+    numbers = {c for c in nested if _numeric_list(df.schema[c])}
     df = df.with_columns(
         pl.Series(c, [cell(v) for v in df[c].to_list()], dtype=pl.String) for c in nested
     ).with_columns(pl.col(c).cast(pl.String) for c, t in df.schema.items() if t == pl.Categorical)
     # a text cell a spreadsheet would run as a formula gets a leading ' (OWASP CSV injection);
-    # a signed number spelled as text (a long past 2^53, -inf) is data, not a formula
+    # a signed number spelled as text (a long past 2^53, -inf) is data, not a formula,
+    # and so is a list of numbers (`-1.0, 2.0`)
     df = df.with_columns(
         pl.when(
             pl.col(c).str.contains(r"^[=+\-@\t\r]")
@@ -127,7 +136,7 @@ def _csv_values(df: Any) -> Any:
         .otherwise(pl.col(c))
         .alias(c)
         for c in df.columns
-        if df.schema[c] == pl.String
+        if df.schema[c] == pl.String and c not in numbers
     )
     # the header row is read by the same spreadsheet; `mapping=` tells test_state_gate
     # this is polars' column rename, not a Path.rename of a file

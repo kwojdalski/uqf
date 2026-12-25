@@ -145,7 +145,7 @@ def _run(
     except subprocess.TimeoutExpired:
         # A refusal naming the check, not a traceback (#3398).
         raise UqsError(f"{SAMPLE_SCRIPT} did not finish within 3600s") from None
-    lines = [line for line in result.stdout.splitlines() if line.startswith(tag)]
+    lines = [line for line in result.stdout.split("\n") if line.startswith(tag)]
     if result.returncode != 0 or len(lines) != 1:
         text = q_said(result.stderr or result.stdout)
         raise UqsError(text.removeprefix("hdb_sample: ") or "the sample failed")
