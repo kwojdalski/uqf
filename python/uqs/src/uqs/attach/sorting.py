@@ -108,6 +108,7 @@ def apply_change(
         pre = {"sha": expected, "expected_sha": sha(after), "rows": as_lists(ch.declared)}
         op = m.begin("sort_rows", ch.path, ch.table, pre)
         op.pre = pre  # a retry's: the file a refused or lost earlier attempt saw is not this one
+        op.ownership, op.post = "", {}  # the rows are not in the file: an earlier write's are gone
         m.save()
         try:
             post = add(Path(ch.path), expected, ch.table, ch.declared, backup_dir)
@@ -170,7 +171,8 @@ def apply_all(
     for ch in changes:
         steps += apply_change(m, ipc, ch, start.get(ch.path, ch.sha), backup_dir)
         done = m.find("sort_rows", ch.path, ch.table)
-        if done is not None and done.post.get("sha_after"):
+        # only a write of this run: rows already in place record the hash an earlier run left
+        if ch.status == "add" and done is not None:
             start[ch.path] = done.post["sha_after"]
     return steps
 
@@ -262,6 +264,12 @@ def _needed_elsewhere(
     return users, unread
 
 
+def _reads_here(r: Reader, att: Attachment, host: Host | None) -> bool:
+    """Whether `r`'s sort.csv is on this machine, where every file this attachment changes
+    is: the same path on another machine is another file (sort_plan.assess's rule)."""
+    return not remote_host(r, att, host or Host())
+
+
 def blockers(
     att: Attachment,
     obs: Observation,
@@ -282,6 +290,7 @@ def blockers(
         return []
     out: list[tuple[str, str, str]] = []
     rs = [r for r in readers(att, obs, ipc) if not stopped(r, host or Host())]
+    rs = [r for r in rs if _reads_here(r, att, host)]
     for op in ops:
         removed = bool(op.post.get("removed"))
         if not removed:
@@ -337,8 +346,9 @@ def blockers(
 
 
 def revert(
-    att: Attachment, obs: Observation, ipc: Ipc, m: Manifest, op: Op, backup_dir: Path
-) -> list[tuple[str, str, str, str, str]]:
+    att: Attachment, obs: Observation, ipc: Ipc, m: Manifest, op: Op, backup_dir: Path,
+    host: Host | None = None,
+) -> list[tuple[str, str, str, str, str]]:  # fmt: skip
     """Remove `op`'s rows, reload every process reading the file, and confirm the
     live rules match the file - only then is `op` reverted."""
     steps: list[tuple[str, str, str, str, str]] = []
@@ -354,6 +364,8 @@ def revert(
         steps.append(("sort_rows", op.process, op.table, "removed", "rows removed"))
     want = own(read(Path(op.process)).rules, op.table)
     for r in [r for r in readers(att, obs, ipc) if r.path == op.process and r.proc.up]:
+        if not _reads_here(r, att, host):
+            continue
         why = _reload(ipc, r, op.table, want)
         if why:
             op.note = f"rows removed; {r.procname} not reloaded: {why}"
