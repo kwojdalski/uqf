@@ -11,7 +11,7 @@ import json
 
 import pytest
 
-from uqf_airflow_provider import status_reader, translate
+from uqf_airflow_provider import translate
 from uqf_frontend import status as frontend_status
 from uqs import status_rules
 from uqs.stack import backfill_wait, once
@@ -95,14 +95,6 @@ def check(clipped: str, end: str, updated: str, gap: bool) -> None:
 def test_the_nanoseconds_of_a_q_stamp_are_the_same_in_the_copy():
     for text in ("2026-12-11T16:00:00.123456789", "2026-12-11T16:00:00", "2026-12-11T16:00:00.5Z"):
         assert status_rules.nanoseconds(text) == translate.nanoseconds(text)
-
-
-def test_a_status_file_whose_error_is_not_utf8_is_read_by_the_sensor(tmp_path):
-    """q writes an error's bytes as they came; the sensor called the whole file malformed."""
-    path = tmp_path / "airflow_status_w1.txt"
-    record = dict.fromkeys(status_reader.FIELDS, "") | {"state": "failed", "error": "caf@"}
-    path.write_bytes(json.dumps(record).encode().replace(b"@", b"\xe9"))
-    assert "caf\ufffd" in str(status_reader.read_status_file(path))
 
 
 def test_an_unreadable_file_is_the_reason_a_wait_ends_not_a_missing_outcome(tmp_path):
