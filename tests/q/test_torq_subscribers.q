@@ -40,7 +40,7 @@
     .qunit.assertEquals[.uqf.subscriber.call[{x};`discovery;"system\"id\""];"system\"id\"";"a process login is passed through"];
     .qunit.assertEquals[.uqf.subscriber.call[{x};`;(`.u.upd;`trade;())];(`.u.upd;`trade;());"so are messages on handles sctp1 opened"]};
 
-.qt.qtorq.subscribers.test_a_subscriber_may_not_use_http:{[t]
-    .qunit.assertThrows[.uqf.subscriber.nohttp[{x};`rts];("?system\"id\"";()!());
-        "subscriber: rts may not use HTTP or websockets";"HTTP"];
-    .qunit.assertEquals[.uqf.subscriber.nohttp[{`ok};`admin;("?x";()!())];`ok;"admin keeps HTTP"]};
+.qt.qtorq.subscribers.test_a_subscriber_may_only_use_ipc:{[t]
+    .qunit.assertThrows[.uqf.subscriber.ipconly[{x};`rts];("?system\"id\"";()!());
+        "subscriber: rts may only use IPC, not HTTP, websockets or the console";"HTTP"];
+    .qunit.assertEquals[.uqf.subscriber.ipconly[{`ok};`admin;("?x";()!())];`ok;"admin keeps HTTP"]};
