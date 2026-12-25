@@ -585,6 +585,25 @@
     v:get f; f set `p#v asc v;
     .qunit.assertEquals[count .qetl.source.local_read[r;s;2026.09.17D00:00;2026.09.18D00:00];2;"a finished partition is read"]};
 
+/ An empty partition (.Q.chk's fill, what retention leaves) has no p# on sym and nothing to sort: finished. One whose
+/ first column is empty while another holds rows is half written, and is not.
+.qt.qetl.source.local.test_an_empty_partition_is_finished_and_a_half_written_one_is_not:{[t]
+    d:.qt.qetl.source.local.dir[];
+    mk:{[d;day;px]
+        b:d,"/",day,"/trades/"; system "mkdir -p ",b;
+        (hsym `$b,".d") set `time`sym`px;
+        (hsym `$b,"time") set `timestamp$();
+        (hsym `$b,"sym") set `sym$`symbol$();
+        (hsym `$b,"px") set px;
+        d,"/",day,"/trades"}[d];
+    empty:mk["2026.09.19";`float$()];
+    half:mk["2026.09.20";1.1 2.2];
+    r:.qt.qetl.source.local.root;
+    .qunit.assertTrue[.qetl.io.is_finished_in[r;empty];"no rows in any column"];
+    .qunit.assertTrue[not .qetl.io.is_finished_in[r;half];"a later column holds rows the first lacks"];
+    s:`table`time`finished!(`trades;`time;1b);
+    .qunit.assertEquals[count .qetl.source.local_read[r;s;2026.09.19D00:00;2026.09.20D00:00];0;"a finished read of the empty day returns no rows"]};
+
 / #3499 B15: finished is judged on the partition the read found, not the one .Q.par computes from the root:
 / in a segmented HDB the two differ for one date in two, and with relative segments .Q.par found nothing.
 .qt.qetl.source.local.test_finished_is_judged_in_a_segmented_hdb_whichever_segment_holds_the_date:{[t]
