@@ -37,6 +37,8 @@ signal.signal(signal.SIGUSR1, lambda *_: (os.close(r), say("deaf")))
 pid = os.fork()
 if pid == 0:
     os.setpgid(0, 0)
+    for s in (signal.SIGHUP, signal.SIGINT, signal.SIGQUIT, signal.SIGTTOU):
+        signal.signal(s, signal.SIG_DFL)  # whatever pytest was started with (nohup, a `&`)
     if os.environ.get("PIPED"): os.dup2(w, 1); os.dup2(w, 2)
     os.close(r); os.close(w)
     os.execv(job[0], job)
