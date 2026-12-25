@@ -48,7 +48,7 @@
     / matches only an unrevised reaction.
     if[not `revision in cols t; t:update revision:` from t];
     t:cols[.qetl.reaction.empty_outcomes[]]#t;
-    if[s`torn; .qetl.log.ch.warn[`coverage;"the reactions ledger's tail ends in a partial record, dropped";enlist[`path]!enlist `$.qetl.reaction.outcomes_tail_path[]]];
+    if[0<count d:.qetl.alog.damage s; .qetl.log.ch.warn[`coverage;"the reactions ledger's tail is damaged (",d,"): the rest is read, and the next append keeps what it cannot read beside the tail as <tail>.damaged.<k>";enlist[`path]!enlist `$.qetl.reaction.outcomes_tail_path[]]];
     / a record already in the ledger is a fold that stopped before it cleared the tail: it is read once, and an
     / ok's supersession applies again, or a failure the fold had removed came back as "not yet folded"
     {[t;r] t:.qetl.reaction.superseded_out[t;first r]; t,.qetl.alog.new_rows[t;r]}/[t;s`records]}
@@ -73,7 +73,7 @@
         {[r]
             tp:.qetl.reaction.outcomes_tail_path[];
             .qetl.alog.append[tp;enlist r];
-            if[.qetl.alog.max_tail<=count (.qetl.alog.scan tp)`records;
+            if[.qetl.alog.max_tail<=(.qetl.alog.scan tp)`n;
                 .qetl.job.bounded.state.durable_set[.qetl.reaction.outcomes_path[];.qetl.reaction.outcomes[]];
                 .qetl.alog.clear tp]};
         enlist cols[.qetl.reaction.empty_outcomes[]]!row]}

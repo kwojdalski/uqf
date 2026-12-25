@@ -142,3 +142,80 @@
     .qt.qetl.alog.fold_before_first_scan[fold;{[u] .qetl.run.reload[]}];
     .qunit.assertEquals[asc exec label from .qetl.run.meta_table[];`one`two;"the fold moved the tail into the file between the reads; none is lost"];
     .qetl.run.release[]};
+
+/ --- a record that cannot be read does not end the log ----------------------------------------------------------------
+
+/ The tail of n one-row records, the k-th (from 1) made unreadable by overwriting its body with garbage of the same length.
+.qt.qetl.alog.damaged_tail:{[n;k]
+    {.qetl.alog.append[.qt.qetl.alog.p;.qt.qetl.alog.row x]} each 1+til n;
+    x:read1 hsym `$.qt.qetl.alog.p;
+    c:.qetl.alog.chain x;
+    o:(c`starts) k-1; w:(c`lens) k-1;
+    x[o+4+til w]:w#0xff;
+    (hsym `$.qt.qetl.alog.p) 1: x;
+    c}
+
+.qt.qetl.alog.test_one_unreadable_record_is_skipped_and_the_ones_after_it_are_read:{[t]
+    .qt.qetl.alog.damaged_tail[11;3];
+    s:.qetl.alog.scan .qt.qetl.alog.p;
+    .qunit.assertEquals[(count s`records;s`n;s[`bad]`place;s`torn);(10;11;enlist 2;0b);"ten readable of eleven, the third named"];
+    .qunit.assertEquals[(s`records)[;`a]; enlist each 1 2 4 5 6 7 8 9 10 11;"in order, days 4 to 11 among them"];
+    .qunit.assertTrue[0<count .qetl.alog.damage s;"and said"]};
+
+.qt.qetl.alog.test_the_next_append_keeps_every_readable_record_and_the_unreadable_one_aside:{[t]
+    c:.qt.qetl.alog.damaged_tail[11;3];
+    bad:(read1 hsym `$.qt.qetl.alog.p) (c[`starts] 2)+til 4+c[`lens] 2;
+    .qetl.alog.append[.qt.qetl.alog.p;.qt.qetl.alog.row 12];
+    s:.qetl.alog.scan .qt.qetl.alog.p;
+    .qunit.assertEquals[(count s`records;count s`bad;s`torn);(11;0;0b);"ten kept and the new one: nothing readable was deleted"];
+    .qunit.assertEquals[read1 hsym `$.qt.qetl.alog.p,".damaged.0";bad;"the unreadable record's bytes are kept beside the tail"]};
+
+.qt.qetl.alog.test_a_damaged_length_field_keeps_the_records_before_it_and_the_rest_aside:{[t]
+    {.qetl.alog.append[.qt.qetl.alog.p;.qt.qetl.alog.row x]} each 1+til 6;
+    x:read1 hsym `$.qt.qetl.alog.p;
+    c:.qetl.alog.chain x;
+    o:(c`starts) 3;
+    x[o+til 4]:0x7fffffff;
+    (hsym `$.qt.qetl.alog.p) 1: x;
+    s:.qetl.alog.scan .qt.qetl.alog.p;
+    .qunit.assertEquals[(count s`records;s`torn);(3;1b);"the three before it are read, and bytes follow the chain"];
+    .qetl.alog.append[.qt.qetl.alog.p;.qt.qetl.alog.row 7];
+    .qunit.assertEquals[count (.qetl.alog.scan .qt.qetl.alog.p)`records;4;"the readable three stay, and the new one"];
+    .qunit.assertEquals[read1 hsym `$.qt.qetl.alog.p,".damaged.0";o _ x;"everything from the damaged length on is kept aside, not dropped"]};
+
+.qt.qetl.alog.test_clearing_a_tail_keeps_an_unreadable_record_aside:{[t]
+    c:.qt.qetl.alog.damaged_tail[4;2];
+    .qetl.alog.clear .qt.qetl.alog.p;
+    .qunit.assertEquals[()~key hsym `$.qt.qetl.alog.p;1b;"the tail is gone"];
+    .qunit.assertEquals[count read1 hsym `$.qt.qetl.alog.p,".damaged.0";4+(c`lens) 1;"the unreadable record's bytes are kept"]};
+
+.qt.qetl.alog.test_a_damaged_outcome_does_not_hide_the_ones_after_it_and_the_fold_keeps_it_aside:{[t]
+    `.qetl.alog.max_tail set 5;
+    tp:.qetl.reaction.outcomes_tail_path[];
+    .qetl.reaction.persist_outcome .qt.qetl.alog.outcome[`a;`failed;2026.09.11D01:00];
+    .qetl.reaction.persist_outcome .qt.qetl.alog.outcome[`b;`failed;2026.09.11D02:00];
+    .qetl.reaction.persist_outcome .qt.qetl.alog.outcome[`c;`failed;2026.09.11D03:00];
+    b:read1 hsym `$tp; c:.qetl.alog.chain b; b[(4+(c`starts) 1)+til (c`lens) 1]:((c`lens) 1)#0xff; (hsym `$tp) 1: b;
+    .qunit.assertEquals[asc exec name from .qetl.reaction.outcomes[];`a`c;"the two readable outcomes are read"];
+    .qetl.reaction.persist_outcome .qt.qetl.alog.outcome[`d;`failed;2026.09.11D04:00];
+    .qetl.reaction.persist_outcome .qt.qetl.alog.outcome[`e;`failed;2026.09.11D05:00];
+    .qetl.reaction.persist_outcome .qt.qetl.alog.outcome[`f;`failed;2026.09.11D06:00];
+    .qunit.assertTrue[()~key hsym `$tp;"the fifth readable record folded the tail"];
+    .qunit.assertEquals[asc exec name from .qetl.reaction.outcomes[];`a`c`d`e`f;"the ledger holds every readable outcome"];
+    .qunit.assertTrue[not ()~key hsym `$tp,".damaged.0";"and the unreadable one is kept aside"]};
+
+.qt.qetl.alog.test_a_damaged_run_fact_does_not_hide_the_facts_after_it:{[t]
+    .qt.qetl.alog.fresh_meta[];
+    .qetl.run.begin[`alog_worker;()!()];
+    f:{.qetl.run.record[`demo_deals;2026.09.11D0;2026.09.12D0;enlist[x]!enlist 1]};
+    f each `one`two`three;
+    tp:.qetl.run.meta_tail_path[];
+    b:read1 hsym `$tp; c:.qetl.alog.chain b; b[(4+(c`starts) 1)+til (c`lens) 1]:((c`lens) 1)#0xff; (hsym `$tp) 1: b;
+    ![`.;();0b;enlist `etl_run_meta];
+    .qetl.run.init_meta[];
+    .qetl.run.reload[];
+    .qunit.assertEquals[asc exec label from .qetl.run.meta_table[];`one`three;"the facts around the unreadable one are read"];
+    f `four;
+    .qunit.assertEquals[count (.qetl.alog.scan tp)`bad;0;"the next append moved the unreadable record aside"];
+    .qunit.assertTrue[not ()~key hsym `$tp,".damaged.0";"and kept it"];
+    .qetl.run.release[]};

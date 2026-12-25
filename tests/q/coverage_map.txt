@@ -3133,6 +3133,7 @@ src/etl/core/append_log.q	.qetl.alog.append	test_append_log.q,test_docstring_exa
 src/etl/core/append_log.q	.qetl.alog.clear	test_append_log.q,test_docstring_examples.q
 src/etl/core/append_log.q	.qetl.alog.new_rows	test_append_log.q,test_docstring_examples.q
 src/etl/core/append_log.q	.qetl.alog.scan	test_append_log.q,test_docstring_examples.q
+src/etl/core/append_log.q	.qetl.alog.damage	test_append_log.q
 src/etl/core/run.q	.qetl.run.meta_tail_path	test_append_log.q,test_docstring_examples.q
 src/etl/core/run.q	.qetl.run.persist_meta	test_append_log.q,test_retention.q,test_docstring_examples.q
 src/etl/streaming/eq_markout.q	.qpipe.job.eq_markout.closes	test_eq_markout.q,test_docstring_examples.q
