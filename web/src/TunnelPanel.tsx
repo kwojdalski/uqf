@@ -270,6 +270,11 @@ export function TunnelPanel({
     () => () => {
       checking.current?.abort();
       checking.current = null;
+      // an aborted check settles nothing: left recorded as loading, going back to
+      // this selection would show "Checking…" with the button disabled for good
+      setCheck((previous) =>
+        previous.loading ? { loading: false } : previous,
+      );
     },
     [selection],
   );
