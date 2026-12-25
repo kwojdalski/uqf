@@ -34,6 +34,12 @@ def _plan() -> replay.ReplayPlan:
     )
 
 
+@pytest.fixture(autouse=True)
+def _nothing_staged(monkeypatch):
+    """/data/hdb is no database: what a killed write left in it is test_replay_tables' case."""
+    monkeypatch.setattr(hdb_migrate, "settle_staging", lambda *a: None)
+
+
 @pytest.fixture
 def steps(monkeypatch):
     """Every lock action, torq.sh start and wait, in order."""

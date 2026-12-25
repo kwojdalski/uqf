@@ -7,7 +7,9 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
+import os
 import shutil
+import socket
 import subprocess
 import sys
 from pathlib import Path
@@ -21,6 +23,7 @@ from uqs.interpreter import q_interpreter
 from uqs.paths import UqsError, UqsUsageError, default_paths, repo_root
 from uqs.stack import (
     attach_state,
+    hdb_migrate,
     replay,
     replay_hold,
     replay_refills,
@@ -315,7 +318,8 @@ def test_backfilled_rows_are_deleted_only_when_the_table_is_named(day, monkeypat
         return subprocess.CompletedProcess(args, 1)
 
     monkeypatch.setattr(runtime, "run_torq_sh", launched)
-    monkeypatch.setattr(replay_hold, "run", lambda p, h, name, port, launch, reload: launch())
+    monkeypatch.setattr(replay_hold, "run", lambda p, h, name, port, launch, **kw: launch())
+    monkeypatch.setattr(hdb_migrate, "settle_staging", lambda *a: None)
     replay.start(day.paths, plan)
     # withdrawn before tpreplay1 starts, whole; the claim of a table not replayed stays
     assert seen == [{("fx_markout", DAY)}]
@@ -459,11 +463,159 @@ def test_an_attached_claims_refill_names_its_attachment(attached, monkeypatch):
     run = {"worker": "demo_deals_backfill", "range_from": "2026-12-02T00:00:00",
            "range_to": "2026-12-03T00:00:00", "source_version": "v1"}  # fmt: skip
     monkeypatch.setattr(runs, "show", lambda *a, **k: ([run], []))
-    claim = {"table": "demo_deals", "run_id": "1", "ledger": str(attached.state),
-             "touched": ["2026-12-02"]}  # fmt: skip
+    claim = {**run, "table": "demo_deals", "partition": "", "run_id": "1",
+             "ledger": str(attached.state), "touched": ["2026-12-02"]}  # fmt: skip
     writer_of = lambda ledger, r: {"writer": "wr1"}  # noqa: E731
+    _, (said,) = replay_refills.refills(attached.paths, [claim], DAY, writer_of)
+    assert "its machine stop it and take those batches out" in said and "then run: uqs" in said
+    forced = lambda ledger, r: {"writer": "wr1", "forced": True}  # noqa: E731
+    (said,), _ = replay_refills.refills(attached.paths, [claim], DAY, forced)
+    attached.state.mkdir(parents=True)
+    (attached.state / "remote_journal").touch()  # withdrawn from it by the replay itself
     (said,), _ = replay_refills.refills(attached.paths, [claim], DAY, writer_of)
     assert "--attachment desk" in said and "--writer wr1" in said
     own = {**claim, "ledger": str(attached.tmp / "data" / "status")}
     (said,), _ = replay_refills.refills(attached.paths, [own], DAY, writer_of)
     assert "--attachment" not in said and "--writer" not in said
+
+
+@pytest.fixture
+def started(day, monkeypatch):
+    """`replay.start` with the vendored script really run, and only torq.sh and `ps` left out:
+    `launch` says what stands in for tpreplay1."""
+    status = day.tmp / "data" / "status"
+    monkeypatch.setenv("UQF_STATUS_DIR", str(status))
+    monkeypatch.setattr(replay_hold.alive, "running", lambda paths, base_port=None: set())
+    monkeypatch.setattr(replay_hold.alive, "instances", lambda paths, base_port=None: {})
+    monkeypatch.setattr(replay, "own_readers", lambda paths, plan: [])
+
+    def run(plan, launch) -> None:
+        said: list[str] = []
+
+        def torq_sh(paths, args, **kw):
+            said.append(launch())
+            return subprocess.CompletedProcess(args, 0)
+
+        def finished(*a, **k):
+            if "replay complete" not in said[0]:
+                raise UqsError("tpreplay1 exited without finishing the replay")
+
+        monkeypatch.setattr(runtime, "run_torq_sh", torq_sh)
+        monkeypatch.setattr(replay_hold, "confirm_finished", finished)
+        replay.start(day.paths, plan)
+
+    day.start, day.status = run, status
+    return day
+
+
+def test_a_table_parked_by_a_killed_write_is_put_back_before_a_replay_of_others(started):
+    """Its day had no directory, so the replay wrote it empty: its rows were out of the HDB,
+    and beside the parked copy every later write of the day was refused."""
+    day, table = started, "fx_markout"
+    parked = day.hdb.parent / f"{day.hdb.name}.staging" / "old" / DAY / table
+    parked.parent.mkdir(parents=True)
+    (day.hdb / DAY / table).rename(parked)
+    plan = _settle(day)
+    day.start(plan, lambda: _tpreplay1(day, plan.flags()))
+    assert (_count(day, "quote"), _count(day, table)) == (9, 5)
+    assert not parked.exists()
+
+
+CLAIMS = """
+.qetl.coverage.stage_written[`quote;`;`v1;2026.12.02D00;2026.12.03D00;30;enlist 2026.12.02];
+.qetl.coverage.stage_written[`trade;`;`v1;2026.12.02D00;2026.12.03D00;30;enlist 2026.12.02];
+"""
+
+
+@pytest.mark.parametrize(
+    ("dies", "left"),
+    [("refused", {"quote", "trade"}), ("before", {"quote", "trade"}), ("delete", {"trade"}),
+     ("never", set())],
+)  # fmt: skip
+def test_only_a_table_whose_rows_were_deleted_loses_its_coverage(started, log_text, dies, left):
+    """The launcher's own refusals, and a tpreplay1 that dies as it loads, delete nothing: the
+    refill printed all the same stored a backfill that appends twice."""
+    day = started
+    _claimed(day, day.status, CLAIMS)
+    plan = _settle(day, replace_backfilled=["quote", "trade"])
+
+    def launch() -> str:
+        if dies == "refused":
+            raise UqsError("the launcher is not executable")
+        if dies == "before":
+            return "'no such file"
+        return _tpreplay1(day, plan.flags(), UQS_FAIL="" if dies == "never" else dies)
+
+    if dies == "never":
+        day.start(plan, launch)
+    else:
+        with pytest.raises(UqsError, match="not executable|exited without finishing"):
+            day.start(plan, launch)
+    rows = runs.query(day.paths, LEFT_Q, directory=day.status, attach=False)
+    assert {r["dataset"] for r in rows} == left
+    assert ("was withdrawn - " in log_text()) == (left != {"quote", "trade"})
+    if left:  # and it is asked for again, not taken for replayed
+        assert {c["table"] for c in _settle(day, *left, replace_backfilled=left).claims} == left
+
+
+JOURNAL_Q = r"""
+system "l src/init.q"; .qetl.load.only:`symbol$(); system "l src/etl/init.q";
+.qetl.io.remote.open hsym `$.qetl.job.bounded.state.lock_dir[],"/remote_journal";
+b:([] id:1 2);
+put:{[b;id;how;from;to] .qetl.io.remote.record[id;`attachment`dataset`target`opts!(`desk;`quote;
+  `quote;`on_conflict`range_from`range_to`source_version!(how;from;to;`v1));`committed;2]}[b];
+"""
+
+
+def test_a_receivers_batches_are_withdrawn_with_the_claims(attached, monkeypatch):
+    """Its journal still counted them as written: the refill, the same batches, was answered
+    `duplicate, and the window recorded as covered with its rows gone."""
+    two = STAGE.format("2026.12.02D00", "2026.12.04D00").replace(
+        "enlist 2026.12.02", "2026.12.02 2026.12.03"
+    )
+    day_batches = """
+put[`day_append;`append;2026.12.02D00;2026.12.03D00];
+put[`day_upsert;`upsert;2026.12.02D06;2026.12.02D12];
+put[`next_day;`append;2026.12.05D00;2026.12.06D00];
+put[`two_append;`append;2026.12.02D00;2026.12.04D00];
+"""
+    _claimed(attached, attached.state, THE_DAY + "\n" + two + "\n" + JOURNAL_Q + day_batches)
+    attached.pin()
+    plan = _settle(attached, "quote", replace_backfilled=["quote"])
+    owner = attached.state / "remote_journal.owner.json"
+    owner.write_text(json.dumps({"pid": os.getpid(), "host": socket.gethostname()}))
+    with pytest.raises(UqsError, match="a receiver or an import .pid .*receiver stop --attachm"):
+        replay_tables.withdraw(attached.paths, plan)
+    owner.unlink()
+    replay_tables.withdraw(attached.paths, plan)
+    rows = runs.query(
+        attached.paths,
+        "select batch_id, state from get hsym "
+        '`$.qetl.job.bounded.state.lock_dir[],"/remote_journal"',
+        directory=attached.state, attach=False,
+    )  # fmt: skip
+    # one batch with rows in the next day too is left: written again under append, those double
+    assert {r["batch_id"]: r["state"] for r in rows} == {
+        "day_append": "superseded", "day_upsert": "superseded",
+        "next_day": "committed", "two_append": "committed",
+    }  # fmt: skip
+
+
+def test_an_unfinished_compression_is_set_aside_with_the_partition_it_was_of(day):
+    """Every write of the day was refused, and the recovery that names moved the old column
+    over the replayed rows."""
+    staging, scratch = day.hdb.parent / f"{day.hdb.name}.staging", day.tmp / "a scratch"
+    entry, backup = scratch / "journal" / "quote.bid.json", scratch / "backup" / DAY / "quote"
+    for folder in (entry.parent, backup, staging / "compress"):
+        folder.mkdir(parents=True)
+    (day.hdb / DAY / "quote" / "bid").rename(backup / "bid")
+    entry.write_text('{"state":"installing"}')
+    marker = staging / "compress" / f"{DAY}.quote"
+    marker.write_text(f"{entry}\n")
+    said = _tpreplay1(day, _settle(day).flags())
+    assert "replay complete" in said and "set aside an unfinished compression" in said, said
+    assert _count(day, "quote") == 9
+    assert not marker.exists() and not entry.exists() and not backup.exists()
+    (kept,) = (staging / "quarantine" / DAY).iterdir()
+    found = {str(f.relative_to(kept)) for f in kept.rglob("*") if f.is_file()}
+    assert found == {"backup/bid", "journal.json", "marker"}

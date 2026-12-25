@@ -399,6 +399,30 @@
     .qetl.io.remote.persist[];
     had}
 
+/ The committed batches of a receiver's journal whose rows go with a table's day that `uqs data replay` replaces: the log's
+/ rows are there afterwards, so still_held took them for the batch's own, and answered the refill `duplicate.
+/ .
+/ Under append or fail only a batch every row of which was in that day: written again, one with rows in another would double
+/ them there. Its refill is an upsert, which is another batch.
+/ @param path the journal, a path string
+/ @param cl the claims withdrawn for the day (.qetl.retention.claims_on)
+/ @param d the day
+/ @param mark 1b to mark them superseded, so that a re-send is written again; no receiver may be running on the journal
+/ @return how many batches there are
+/ @eg .qetl.io.remote.replaced["/no/such/journal";();2026.09.12;0b]  ->  0
+.qetl.io.remote.replaced:{[path;cl;d;mark]
+    if[()~key hsym `$path; :0];
+    .qetl.io.remote.open hsym `$path;
+    hit:{[cl;d;r]
+        c:select from cl where dataset=r`target, range_from<r`range_to, range_to>r`range_from;
+        $[r[`strategy] in .qetl.io.remote.idempotent; 0<count c;
+          any (c[`range_from]=r`range_from) and (c[`range_to]=r`range_to) and c[`touched]~\:enlist d]}[cl;d] each j:.qetl.io.remote.journal;
+    hit:(j[`state]=`committed) and hit;
+    if[mark and any hit;
+        `.qetl.io.remote.journal set update state:`superseded from j where hit;
+        .qetl.io.remote.persist[]];
+    "j"$sum hit}
+
 / Private: the grant a forwarded call is for, refused when there is none.
 / @private
 .qetl.io.remote.grant_for:{[attachment;dataset]

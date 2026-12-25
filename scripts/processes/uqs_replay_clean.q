@@ -8,14 +8,21 @@
 / python/uqs/src/uqs/stack/procs.py).
 if[not `uqs_deldir in key `.os; .os.uqs_deldir:.os.deldir];
 / What a killed uqf write left of the day in <hdb>.staging is set aside with it: beside the replayed table it is a second copy
-/ nobody can tell from it, and every uqf write of the date was refused.
+/ nobody can tell from it, and every uqf write of the date was refused. So is an unfinished offline compression - its backup,
+/ its journal entry and, last, the marker that names it: the recovery it prints moves an old column over the replayed rows.
 .os.uqs_aside:{[dir]
-    p:"/" vs .os.pth dir; d:p count[p]-2; t:last p; q:{"'",ssr[x;"'";"'\\''"],"'"};
+    p:"/" vs .os.pth dir; d:p count[p]-2; t:last p; at:string "j"$.z.p; q:{"'",ssr[x;"'";"'\\''"],"'"};
     s:first[system "(cd ",q[.os.pth .replay.hdbdir]," && pwd -L)"],".staging";
     if[not ()~key hsym `$old:"/" sv (s;"old";d;t);
-        kept:"/" sv (s;"quarantine";d;t,".replayed.",string "j"$.z.p);
+        kept:"/" sv (s;"quarantine";d;t,".replayed.",at);
         system "mkdir -p ",q "/" sv (s;"quarantine";d); system "mv ",q[old]," ",q kept;
         .lg.o[`replay;"set aside what a killed write left of the day: ",kept]];
+    if[not ()~key hsym `$mark:s,"/compress/",d,".",t;
+        scratch:"/" sv -2_"/" vs j:first read0 hsym `$mark;
+        kept:"/" sv (s;"quarantine";d;t,".compress.",at); system "mkdir -p ",q kept;
+        {[q;kept;f] if[not ()~key hsym `$f 0; system "mv ",q[f 0]," ",q kept,"/",f 1]}[q;kept] each
+            ((scratch,"/backup/",d,"/",t;"backup");(j;"journal.json");(mark;"marker"));
+        .lg.o[`replay;"set aside an unfinished compression of the day: ",kept]];
     system "rm -rf ",q "/" sv (s;"new";d;t);}
 .os.deldir:{[dir] .os.uqs_aside dir; if[not ()~key hsym `$.os.pth dir; .os.uqs_deldir dir]};
 

@@ -15,7 +15,7 @@ from uqs.model import load_plan_q
 from uqs.model.declarations import read_declarations
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import rerun, runs
-from uqs.stack.backfill_status import STATE_SUBDIR
+from uqs.stack.backfill_status import JOURNAL, STATE_SUBDIR
 
 #: (state directory, ledger run) -> what the run recorded of its writer, or None.
 WriterOf = Callable[[Path, dict[str, Any]], dict[str, Any] | None]
@@ -46,6 +46,20 @@ def _refill(
         runs.show(paths, claim["run_id"], directory=ledger) if _attributed(claim) else ([], [])
     )
     writer = writer_of(ledger, ran[0]) if ran and attach else None
+
+    def told(commands: list[str], by_hand: list[str]) -> tuple[list[str], list[str]]:
+        """A receiver whose journal is not here (`uqs data replay` withdraws the batches of one
+        that is) answers its own batch sent again as written, and writes nothing."""
+        if not writer or writer.get("forced") or (ledger / JOURNAL).exists():
+            return commands, by_hand
+        return [], by_hand + [
+            f"the receiver {writer['writer']} counts the rows of {_what(claims)} as written, in a "
+            f"journal that is not here ({ledger / JOURNAL}), so a refill would write nothing. On "
+            "its machine stop it and take those batches out of its journal "
+            f"(.qetl.io.remote.forget), start it, then run: {command}"
+            for command in commands
+        ]
+
     if ran:
         run = ran[0]
         given = [str(f["text"]) for f in facts if str(f.get("label")) == "on_conflict"]
@@ -62,7 +76,7 @@ def _refill(
         strategy, may_upsert = None, False
     if strategy not in (None, "append"):
         command = rerun.rerun_command(run, attach, writer, facts)
-        return ([command], []) if command else ([], [f"backfill {_what(claims)}"])
+        return told([command], []) if command else ([], [f"backfill {_what(claims)}"])
 
     def repeat(over: list[dict[str, Any]], how: list[dict[str, Any]]) -> str | None:
         """The run repeated over the windows of `over` alone, recorded `how`."""
@@ -86,7 +100,7 @@ def _refill(
         by_hand.append(
             _by_hand(unsafe, strategy, day, repeat(unsafe, upsert) if may_upsert else None)
         )
-    return commands, by_hand
+    return told(commands, by_hand)
 
 
 def _declared(paths: UqsPaths, worker: str) -> tuple[str | None, bool]:

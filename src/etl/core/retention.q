@@ -433,6 +433,22 @@
     decl:enlist[`dataset]!enlist ds;
     sum 0,{[decl;c] .qetl.retention.withdraw[decl;`range_from`range_to#c;enlist c]}[decl] each cl}
 
+/ Claim again what withdraw_on withdrew, for a partition that was not replaced after all.
+/ @param ds the dataset, which is the table's name
+/ @param since an instant just before withdraw_on was called; the HDB root has been held since, so nothing else withdrew
+/ @return the number of claims put back
+/ @eg .qetl.retention.put_back_on[`no_such_dataset;2026.09.12D00:00]  ->  0
+.qetl.retention.put_back_on:{[ds;since]
+    .qetl.coverage.attach[];
+    .qetl.coverage.with_lock[{[ds;since]
+        .qetl.coverage.reload[];
+        cur:.qetl.coverage.still_current;
+        idx:exec i from .qetl.coverage.ledger[] where dataset=ds, superseded_at>=since, superseded_at<cur;
+        if[count idx;
+            `etl_coverage set update superseded_at:cur from .qetl.coverage.ledger[] where i in idx;
+            .qetl.coverage.persist[]];
+        count idx};(ds;since)]}
+
 / Private: remove the HDB partitions, one at a time: supersede, remove, record.
 / .
 / The claims over each item are read again when it is reached, not taken from

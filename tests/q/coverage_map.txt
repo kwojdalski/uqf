@@ -680,6 +680,7 @@ src/etl/core/io_remote.q	.qetl.io.remote.plain	test_docstring_examples.q,test_io
 src/etl/core/io_remote.q	.qetl.io.remote.record	test_io_remote.q,test_io_remote_contract.q
 src/etl/core/io_remote.q	.qetl.io.remote.recover	test_io_remote.q
 src/etl/core/io_remote.q	.qetl.io.remote.reload	test_io_remote.q
+src/etl/core/io_remote.q	.qetl.io.remote.replaced	test_docstring_examples.q,test_io_remote.q
 src/etl/core/io_remote.q	.qetl.io.remote.require_admitted	test_io_remote.q,test_io_remote_contract.q
 src/etl/core/io_remote.q	.qetl.io.remote.require_fresh	test_io_remote.q,test_io_remote_contract.q
 src/etl/core/io_remote.q	.qetl.io.remote.require_request	test_io_remote.q,test_io_remote_contract.q
@@ -1155,6 +1156,7 @@ src/etl/core/retention.q	.qetl.retention.plan	test_retention.q
 src/etl/core/retention.q	.qetl.retention.plan_hdb	test_retention.q
 src/etl/core/retention.q	.qetl.retention.plan_ledger	test_retention.q
 src/etl/core/retention.q	.qetl.retention.plan_uptime	test_retention.q
+src/etl/core/retention.q	.qetl.retention.put_back_on	test_docstring_examples.q
 src/etl/core/retention.q	.qetl.retention.reacted	test_retention.q
 src/etl/core/retention.q	.qetl.retention.record	test_retention.q
 src/etl/core/retention.q	.qetl.retention.record_path	test_retention.q

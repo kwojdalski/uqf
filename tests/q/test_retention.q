@@ -178,6 +178,21 @@
     .qunit.assertEquals[.qt.qetl.retention.held[root];2026.01.02 2026.01.03 2026.02.20;
         "recovery restores it: an interrupted removal under-removes, never loses data"]};
 
+/ Stopped while the retired copy was being deleted, it left half of it under `old`, which was put back as the partition.
+.qt.qetl.retention.test_a_removal_stopped_half_way_through_the_delete_does_not_come_back:{[t]
+    root:.qt.qetl.retention.hdb[];
+    sh:.qetl.io.sh;
+    / an rm of the table's files that gets through one of them and is stopped there
+    `.qetl.io.sh set {[sh;cmd;ps]
+        ps:$[10h=type ps; enlist ps; ps];
+        if[cmd~"rm -rf"; {[sh;p] if[not ()~key hsym `$p,"/.d"; sh["rm -f";p,"/px"]; '"stopped"]}[sh] each ps];
+        sh[cmd;ps]}[sh];
+    r:.[.qetl.io.retire;(root;2026.01.02;`rtdeals);{[e] e}];
+    `.qetl.io.sh set sh;
+    .qunit.assertEquals[r;"stopped";"stopped in the delete"];
+    .qetl.io.restore_retired[root;`rtdeals];
+    .qunit.assertEquals[key hsym `$.qetl.io.part_path[root;2026.01.02;`rtdeals];();"the date does not come back in part"]};
+
 / --- coverage -----------------------------------------------------------
 
 .qt.qetl.retention.test_removing_data_coverage_still_claims_is_refused_and_removes_nothing:{[t]

@@ -883,3 +883,28 @@ def test_a_column_enumerated_against_another_domain_is_staged_against_it(hdb, q_
     )
     said = _run(q_binary, tmp_path / "domain_of.q", stage, hdb.hdb_dir / "venue").stdout
     assert "domain=venue" in said and "values=`v2`v1" in said, said
+
+
+LANDED = r"""
+system "l src/init.q"; system "l src/etl/init.q";
+root:hsym `$.z.x 0; m:.qetl.io.hdb[root;`time];
+if["kill"~.z.x 1; `.qetl.io.touched upsert (root;2026.01.01;`trade);
+  `.qetl.io.step set {if[x=`swapped_in; exit 9]}; m[`finish][::]];
+r:@[{
+  m[`write][`trade;([] time:enlist 2026.01.01D12; sym:enlist `EURUSD; price:enlist 14f)]};::;{x}];
+-1 "WROTE ",.Q.s1 r; exit 0
+"""
+
+
+def test_a_date_a_killed_swap_had_landed_in_can_be_written_after_its_migration(hdb, q_binary):
+    """The live directory is known for the replacement by its inode, and the exchange gives it
+    another: the date was in two copies nobody could tell apart, and refused for good."""
+    script = hdb.torqapphome / "landed.q"
+    script.write_text(LANDED)
+    assert _run(q_binary, script, hdb.hdb_dir, "kill").returncode == 9
+    retired = hdb.hdb_dir.parent / f"{hdb.hdb_dir.name}.staging" / "old" / "2026.01.01" / "trade"
+    assert retired.exists()
+    hdb_migrate.migrate(hdb, "trade", DAY, {"px": "price"}, {"price"}, apply=True)
+    assert not retired.exists()
+    said = _run(q_binary, script, hdb.hdb_dir, "write")
+    assert "WROTE 1" in said.stdout, said.stdout + said.stderr

@@ -367,16 +367,15 @@
 .qetl.io.all_empty:{[root;d;ts]
     all {[root;d;x] (not ()~key hsym `$.qetl.io.part_path[root;d;x],"/.d") and 0=.qetl.io.part_rows[root;d;x]}[root;d] each ts}
 
-/ Private: take one date's table out of the HDB: renamed into `old`, then deleted.
+/ Private: take one date's table out of the HDB: renamed into `old`, then out of it to be deleted - half deleted under `old`,
+/ it was put back as the partition.
 / @private
 .qetl.io.drop_table:{[root;d;t]
     .qetl.io.refuse_compressing[root;d;t];
     .qetl.io.append_end[root;d;t];
-    old:.qetl.io.staged[root;`old;d;t];
-    .qetl.io.sh["rm -rf";old];
-    .qetl.io.sh["mkdir -p";(.qetl.io.staging[root]),"/old/",string d];
-    .qetl.io.sh["mv";(.qetl.io.part_path[root;d;t];old)];
-    .qetl.io.sh["rm -rf";old];}
+    p:.qetl.io.swap_paths[root;d;t];
+    .qetl.io.sh["rm -rf";p 1]; .qetl.io.sh["mkdir -p";(.qetl.io.staging[root]),/:("/old/";"/new/"),\:string d];
+    .qetl.io.sh["mv";p 0 2]; .qetl.io.sh["mv";p 2 1]; .qetl.io.sh["rm -rf";p 1];}
 
 / Private: put right what a run killed mid-write left in the staging area,
 / for one table.

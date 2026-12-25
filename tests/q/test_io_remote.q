@@ -99,6 +99,26 @@
     .qunit.assertEquals[count get hsym `$.qetl.io.part_path[root;2026.01.02;`rdeals],"/";2;"and the partition holds it"];
     .qunit.assertEquals[.qetl.io.remote.accept[req;`]`status;`duplicate;"a retry while it is held is still a duplicate"]};
 
+/ `uqs data replay` replaced the partition: the log's rows are held there, and passed for the batch's own.
+.qt.qetl.io.remote.test_a_resend_after_a_replay_of_its_day_is_written:{[t]
+    {[how]
+        .qt.qetl.io.remote.reset[];
+        root:`$":",first system"mktemp -d"; journal:(1_string root),".journal";
+        .qt.qetl.io.remote.grant[.qetl.io.hdb[root;`time];`symbol$()];
+        .qetl.io.remote.open hsym `$journal;
+        req:.qt.qetl.io.remote.request[how;.qt.qetl.io.remote.batch[]]; o:req`opts;
+        .qetl.io.remote.accept[req;`];
+        / the replay: other rows in the partition's place
+        p:hsym `$.qetl.io.part_path[root;2026.01.02;`rdeals],"/"; p set update time:time+0D03 from select from get p;
+        cl:([] dataset:enlist `rdeals; range_from:enlist o`range_from; range_to:enlist o`range_to; touched:enlist enlist 2026.01.02);
+        .qunit.assertEquals[.qetl.io.remote.replaced[journal;cl;2026.01.02;0b];1;"it is counted"];
+        .qunit.assertEquals[.qetl.io.remote.accept[req;`]`status;`duplicate;"counting changes nothing"];
+        .qetl.io.remote.replaced[journal;cl;2026.01.02;1b];
+        .qetl.io.remote.open hsym `$journal; / as the next receiver does
+        .qunit.assertEquals[.qetl.io.remote.accept[req;`]`status;`committed;string[how],": written again"];
+        .qunit.assertEquals[count get p;4;"beside the log's rows"];
+        .qetl.io.remote.open `} each `append`upsert;};
+
 / A finish of a manager killed at a step of its swap, and the process with it: nothing stays queued.
 .qt.qetl.io.remote.kill_finish:{[mgr;name]
     `.qetl.io.step set {[name;s] if[s=name; '"killed"]}[name];

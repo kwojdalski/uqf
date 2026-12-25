@@ -19,12 +19,14 @@ replay starts, so that `uqs job backfill` plans them again.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import subprocess
 import sys
 import tempfile
 from collections.abc import Iterable
 from dataclasses import replace
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -34,7 +36,7 @@ from uqs.model import load_plan_q
 from uqs.paths import UqsError, UqsPaths, UqsUsageError
 from uqs.stack import attach_state, runs
 from uqs.stack.attach_config_check import CONFIG_FILE
-from uqs.stack.backfill_status import STATE_SUBDIR
+from uqs.stack.backfill_status import JOURNAL, STATE_SUBDIR, journal_owner
 from uqs.stack.env import with_interpreter
 from uqs.stack.replay_plan import ReplayPlan
 from uqs.stack.replay_refills import WriterOf, attachment_of, refills
@@ -119,12 +121,16 @@ def _probe(paths: UqsPaths, plan: ReplayPlan, named: tuple[str, ...]) -> dict[st
     return json.loads(said[-1][3:])
 
 
-def _holds_day(hdb_dir: Path, day: str) -> bool:
-    """Whether the HDB has a partition for `day`, in its root or a par.txt segment."""
+def _roots(hdb_dir: Path) -> list[Path]:
+    """Where the HDB's partitions may lie: its root and its par.txt segments."""
     par = hdb_dir / "par.txt"
     lines = par.read_text(errors="surrogateescape").split("\n") if par.is_file() else []
-    segments = [hdb_dir / ln.strip() for ln in lines if ln.strip()]
-    return any((root / day).exists() for root in [hdb_dir, *segments])
+    return [hdb_dir, *(hdb_dir / ln.strip() for ln in lines if ln.strip())]
+
+
+def _holds_day(hdb_dir: Path, day: str) -> bool:
+    """Whether the HDB has a partition for `day`."""
+    return any((root / day).exists() for root in _roots(hdb_dir))
 
 
 def _listed(names: Iterable[str]) -> str:
@@ -280,17 +286,68 @@ def _claims(paths: UqsPaths, plan: ReplayPlan) -> list[dict[str, Any]]:
 def withdraw(paths: UqsPaths, plan: ReplayPlan) -> None:
     """Withdraw the claims `plan` was confirmed over, before tpreplay1 deletes their rows: a
     run stopped in between leaves rows nothing claims, never a claim over nothing. Called
-    with the root held, so what the plan read is read again first, and a difference refuses."""
+    with the root held, so what the plan read is read again first, and a difference refuses.
+    Batches a receiver wrote are withdrawn from its journal too (.qetl.io.remote.replaced),
+    which it holds in memory: one that is running is refused."""
     assert plan.day is not None
     if _holds_day(plan.hdb_dir, plan.day) != plan.day_in_hdb:
-        raise UqsError(f"{plan.hdb_dir} gained or lost its {plan.day} partition since the plan")
+        raise UqsError(
+            f"{plan.hdb_dir} gained or lost its {plan.day} partition since the plan was made "
+            "(a killed write's is put back first) - nothing was replayed; run this again"
+        )
     if _claims(paths, plan) != list(plan.claims):
         raise UqsError(
             "a backfill recorded coverage of these tables since the plan was made - "
             "nothing was replayed; run this again"
         )
-    for ledger in dict.fromkeys(c["ledger"] for c in plan.claims):
+    ledgers = [Path(p) for p in dict.fromkeys(c["ledger"] for c in plan.claims)]
+    journaled = [p for p in ledgers if (p / JOURNAL).exists()]
+    batches = (
+        "{[ds;d] ([] n:enlist .qetl.io.remote.replaced["
+        f'.qetl.job.bounded.state.lock_dir[],"/{JOURNAL}";.qetl.retention.claims_on[ds;d];d;%s])}}'
+    )
+    for state in journaled:
+        held = journal_owner(state)
+        if held and _ledger_q(paths, plan, state, batches % "0b")[0]["n"]:
+            raise UqsError(
+                f"a receiver or an import (pid {held.get('pid', '?')} on {held.get('host', '?')}) "
+                f"is working on {state / JOURNAL}, which counts rows this replay deletes as "
+                "written: their refill would write nothing. Stop it (`uqs job receiver stop "
+                f"--attachment {attachment_of(state)}`), then run this again. Nothing was replayed"
+            )
+    for state in journaled:  # before the claims: one still there is never over a batch it counts
+        _ledger_q(paths, plan, state, batches % "1b")
+    for ledger in ledgers:
         _ledger_q(
-            paths, plan, Path(ledger),
+            paths, plan, ledger,
             "{[ds;d] ([] n:.qetl.retention.withdraw_on[;d] each ds)}",
         )  # fmt: skip
+
+
+def stamps(plan: ReplayPlan) -> dict[str, tuple[int, int] | None]:
+    """What each claimed table's directory for the day is, to tell later whether TorQ deleted it."""
+
+    def stamp(table: str) -> tuple[int, int] | None:
+        for root in _roots(plan.hdb_dir):
+            with contextlib.suppress(OSError):
+                at = (root / str(plan.day) / table).stat()
+                return at.st_ino, at.st_mtime_ns
+        return None
+
+    return {t: stamp(t) for t in dict.fromkeys(c["table"] for c in plan.claims)}
+
+
+def put_back(
+    paths: UqsPaths, plan: ReplayPlan, before: dict[str, tuple[int, int] | None], since: datetime
+) -> bool:
+    """Claim again what `withdraw` withdrew from `since` on, for each table whose rows are as they
+    were `before`: the replay was refused, or died, before it deleted them, and refilled under
+    append they are stored twice. Whether that was all of them."""
+    kept = [t for t, was in stamps(plan).items() if was == before[t]]
+    instant = since.strftime("%Y.%m.%dD%H:%M:%S.%f")
+    for ledger in dict.fromkeys(c["ledger"] for c in plan.claims if c["table"] in kept):
+        _ledger_q(
+            paths, replace(plan, tables=tuple(kept)), Path(ledger),
+            "{[ds;d] ([] n:.qetl.retention.put_back_on[;" + instant + "] each ds)}",
+        )  # fmt: skip
+    return len(kept) == len(before)
