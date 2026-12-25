@@ -377,8 +377,9 @@
 
 / The receiver's gate: .z.pg admits the entry points .qetl.io.remote.permitted allows, and every other
 / handler q evaluates text through is refused. q's default .z.ph `value`s an HTTP GET's query, so a
-/ gate on .z.pg alone let the writer run any q over HTTP.
-/ @return the generic null; sets .z.pg, .z.ps, .z.ph, .z.pp, .z.pm and .z.ws
+/ gate on .z.pg alone let the writer run any q over HTTP, and its default .z.pq does the same with a
+/ line of text sent after the login, as qcon sends it.
+/ @return the generic null; sets .z.pg, .z.ps, .z.ph, .z.pp, .z.pm, .z.ws and .z.pq
 .qdev.receiver.gate:{[]
     .z.pg:{[m]
         if[not .qetl.io.remote.permitted m; '"attached_receiver: not an entry point"];
@@ -388,6 +389,7 @@
     .z.pp:{[x] '"attached_receiver: HTTP requests are refused"};
     .z.pm:{[x] '"attached_receiver: HTTP requests are refused"};
     .z.ws:{[x] '"attached_receiver: websocket messages are refused"};
+    .z.pq:{[x] '"attached_receiver: console messages are refused"};
     }
 
 / What has been finished and not yet reloaded, and when the last reload was.
