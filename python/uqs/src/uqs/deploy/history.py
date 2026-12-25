@@ -204,7 +204,10 @@ def record_rolled_back(root: Path, cfg: Config, result: dict) -> None:
             "status": ROLLED_BACK, "stage": None,
         }  # fmt: skip
         with _updating(root) as entries:
-            entries.append(entry)
+            # a rollback repeated after its answer was lost is the one already recorded
+            last = _last_at(entries, cfg.ssh, cfg.dest) or {}
+            if any(last.get(k) != entry[k] for k in ("status", "release", "rolled_back_from")):
+                entries.append(entry)
     except (OSError, DeployError) as exc:
         log.warning("the rollback was not recorded in this machine's history: {}", exc)
 

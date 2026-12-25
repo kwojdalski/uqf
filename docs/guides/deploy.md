@@ -199,10 +199,13 @@ the earlier release's, and moves `current` once they verify. If they do not
 verify, it starts the current release again. Nothing is deleted. Once `current`
 moves, the earlier release's report records the one rolled back from as the
 release it replaced, so `status` shows it as previous, `prune` keeps it, and a
-second rollback returns to it. If you interrupt a rollback, read its log: when
-it says the current release was not restored, neither release may be running,
-and the lock is kept as for a push (see [When a push
-fails](#when-a-push-fails)).
+second rollback returns to it. When the connection drops as `current` moves,
+`rollback` reads `current` back: a move that landed is reported as done and
+recorded in `uqs deploy history`. When `current` cannot be read, run the same
+command again: it says the rollback is done and changes nothing, or finishes it.
+If you interrupt a rollback, read its log: when it says the current release was
+not restored, neither release may be running, and the lock is kept as for a push
+(see [When a push fails](#when-a-push-fails)).
 
 ## Removing old releases
 
@@ -237,8 +240,8 @@ Each stage stops the deployment if it fails:
    `uqs start --profile <profile>` runs from the new release.
 8. Verify. `uqs deploy check` requires every process of the profile to answer
    within `--verify-timeout`, and every pipeline process to pass its checks.
-9. Activate. `deploy-report.json` is written into the release, and `current`
-   moves to it. The previous release stays.
+9. Activate. `current` moves to the release, and its `deploy-report.json` then
+   says `deployed`; before that it says `running`. The previous release stays.
 
 An unsuccessful deployment exits 1. With `--json`, stdout is one document and
 everything else goes to stderr. `--soak SECONDS` waits after verification and
@@ -278,13 +281,16 @@ still be running it:
 
 - The lock is kept. The log names the step, says when the server ends it at the
   latest, and gives the commands to check and to free the lock:
-  `ssh HOST pgrep -af 'timeout -k 10 '` lists the step while it runs. Once it
-  lists nothing, `ssh HOST rm -r DEST/deploy.lock` removes the lock. Once the
+  `ssh HOST "pgrep -af 'timeout -k [1]0 '"` lists the step while it runs. Once
+  it lists nothing, `ssh HOST rm -r DEST/deploy.lock` removes the lock. Once the
   holder's `stale_after` has passed, `--override break-lock` does the same.
 - A step that starts or stops processes, or moves `current`, is not rolled back.
   A rollback would stop and start the same processes while the step is still
   doing so. The report says so. When the step has ended, check with
-  `uqs deploy status` and start what is down, or push again.
+  `uqs deploy status` and start what is down, or push again. A first push has no
+  `current` to go back to: its report names the release and the command that
+  stops what it started. Run it before the next push, whose refusal for ports in
+  use names the same command.
 - Any other step, such as a transfer or the verify wait, is rolled back as
   usual, because the rollback does not touch what that step touches.
 - After an activation that was interrupted or timed out, `push` reads `current`

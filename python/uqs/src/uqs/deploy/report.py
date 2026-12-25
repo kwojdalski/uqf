@@ -9,9 +9,11 @@ and a report is only ever written as `ssh`."""
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 
-from uqs.deploy.config import redact
+from uqs.deploy.config import REPLACE_PY, REPORT, redact
+from uqs.deploy.remote import q
 from uqs.stack.converted import ATTEMPT_VAR
 
 
@@ -64,8 +66,43 @@ class Report:
     #: observed version and what the server provides (deploy/components.py)
     components: dict[str, dict] = field(default_factory=dict)
 
+    #: when `current` moved to the release: a report from before it was recorded says
+    #: `deployed` from just before the move, so without it that word is no proof (`settled`)
+    activated_at: str | None = None
+
     def as_dict(self) -> dict:
         return dict(self.__dict__)
+
+
+def write_lines(release: str, body: dict, *between: str) -> list[str]:
+    """Shell lines writing `body` as `release`'s report, in one rename; `between`
+    runs once the text is on disk and before it becomes the report."""
+    new = f"{q(release)}/{REPORT}.{'moving' if between else 'new'}"
+    return [
+        f"cat > {new} <<'DEPLOYREPORT'",
+        json.dumps(body, indent=2),
+        "DEPLOYREPORT",
+        *between,
+        f"python3 -c {q(REPLACE_PY)} {new} {q(release)}/{REPORT}",
+    ]
+
+
+def settled(data: dict, *, current: bool, replaced: bool) -> dict:
+    """A read report whose status agrees with `current` (deploy2 #5).
+
+    Unfinished at `activate`, and the release is or was `current`: the move landed,
+    and the server stopped before the report, or the push could not read it back
+    and wrote `failed` - so it is deployed. `deployed` with
+    no `activated_at`, on a release that neither is `current` nor is named by
+    another report as one it replaced: an older uqs, which wrote the word before
+    the move, was killed there - so it is `running` at `activate`, as this one
+    leaves it."""
+    status, stage = data.get("status"), data.get("stage")
+    if status in ("running", "failed") and stage == "activate" and (current or replaced):
+        return {**data, "status": "deployed", "stage": "done", "error": ""}
+    if status == "deployed" and not (data.get("activated_at") or current or replaced):
+        return {**data, "status": "running", "stage": "activate"}
+    return data
 
 
 #: The key the ssh destination had before #2123, in reports still on servers.

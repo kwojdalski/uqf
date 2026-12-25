@@ -133,6 +133,7 @@ for name in sorted(os.listdir(root)) if os.path.isdir(root) else []:
         "runtimes": uses,
         "in_use": name in busy,
         "stop_failed": "FAILED to stop" in str(report.get("rollback") or ""),
+        "in_doubt": str(report.get("rollback") or "").startswith("not rolled back"),
     })
 print(json.dumps(out))
 """
@@ -142,7 +143,7 @@ def _runtimes_dir(dep: Deployment) -> str:
     return f"{dep.cfg.dest}/{RUNTIMES_ROOT}"
 
 
-def _listing(dep: Deployment) -> dict:
+def listing(dep: Deployment) -> dict:
     kinds = " ".join(COMPONENTS)
     out = dep.run(
         "prune",
@@ -246,7 +247,7 @@ def prune_locked(
     Returns what stayed, what went and the bytes freed."""
     if keep < 0:
         raise DeployError("arguments", "--keep must be 0 or more")
-    result = decide(_listing(dep), keep, confirmed)
+    result = decide(listing(dep), keep, confirmed)
     if result["removed"] and not dry_run:
         dep.run(
             "prune",
@@ -320,7 +321,7 @@ def prune(
     dep.take_lock("prune")
     try:
         if confirm is not None:
-            planned = decide(_listing(dep), keep)
+            planned = decide(listing(dep), keep)
             going = planned["removed"] + planned.get("runtimes", {}).get("removed", [])
             if going and not confirm(planned):
                 return 1, {"ok": False, "prune": "declined", **planned}

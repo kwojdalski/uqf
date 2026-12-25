@@ -171,9 +171,10 @@ def rollback_cmd(
                 )
             except UqsError as exc:
                 raise config.DeployError("confirm", str(exc)) from None
-        code, result = rollback.rollback(cfg, remote, to=to, dry_run=dry_run)
-        if result.get("rollback") == "done":
-            history.record_rolled_back(repo_root(), cfg, result)
+        code, result = rollback.rollback(
+            cfg, remote, to=to, dry_run=dry_run,
+            on_done=lambda doc: history.record_rolled_back(repo_root(), cfg, doc),
+        )  # fmt: skip
     except config.DeployError as exc:
         deploy_out.failed("uqs deploy rollback", exc.stage, exc)
         return

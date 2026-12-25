@@ -27,13 +27,20 @@ releases/, so a push of the same artifact is refused and a rollback with
 --release can return to it. Once `current` moves, the target's report records
 the release it replaced: the one rolled back from, which status shows as the
 previous release, prune keeps, and a second rollback returns to.
+
+When the connection drops as `current` moves, `current` is read back, as a push
+does: a move that landed is a rollback that is done. When even that cannot be
+read, the target's report still says so (UNCONFIRMED), and the same command
+again finishes that rollback rather than returning to the release just left.
 """
 
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from datetime import UTC, datetime
 
+from uqs.deploy import previous as previous_release
 from uqs.deploy import report as deploy_report
 from uqs.deploy.config import (
     REPLACE_PY,
@@ -51,6 +58,10 @@ from uqs.deploy.stages import Deployment
 from uqs.logger import get_logger
 
 log = get_logger()
+
+#: In the report of a release a rollback made `current`, until the rollback saw it
+#: happen: the connection dropped at the move, say, and `current` could not be read back.
+UNCONFIRMED = "rollback_unconfirmed"
 
 
 def _report(dep: Deployment, release: str) -> dict:
@@ -81,14 +92,21 @@ def _started(report: dict) -> list[str]:
     return deploy_report.started(report)
 
 
-def _record(dep: Deployment, target: str, then: dict, current: str) -> None:
+def _record(
+    dep: Deployment, target: str, then: dict, current: str, confirmed: bool = False
+) -> None:
     """The target's report says it now replaced `current` (#3252): so status
     names `current` as previous, prune keeps it, and a second rollback returns
     to it rather than further back. Written before `current` moves, so
     an interruption between the two cannot leave a moved `current` with no
     record (prune --keep 0 would delete the replaced release). A failed write
-    is logged: the verified target is still activated."""
-    body = {k: v for k, v in then.items() if k != "start_env"}
+    is logged: the verified target is still activated.
+
+    Until it is `confirmed`, once this side has seen the move end, the report holds
+    UNCONFIRMED: `_plan` says what that is for."""
+    body = {k: v for k, v in then.items() if k not in ("start_env", UNCONFIRMED)}
+    if not confirmed:
+        body[UNCONFIRMED] = True
     at = datetime.now(UTC).isoformat(timespec="seconds")
     body.update(previous_release=current, rolled_back_from=current, rolled_back_at=at)
     path = f"{dep.releases}/{target}"
@@ -118,6 +136,14 @@ def _current(dep: Deployment) -> str:
     return out.strip().splitlines()[-1] if out.strip() else ""
 
 
+def read_current(dep: Deployment) -> str | None:
+    """The release `current` names now ("" none), or None when it cannot be read back."""
+    try:
+        return _current(dep)
+    except DeployError:
+        return None
+
+
 def _start_and_verify(dep: Deployment, release: str, report: dict, what: str) -> dict:
     """A start that fails is a failed verification, not an escape: the caller
     must still stop what it part-started and restore `current` (#1541)."""
@@ -141,11 +167,20 @@ def _start_and_verify(dep: Deployment, release: str, report: dict, what: str) ->
 
 def _plan(dep: Deployment, cfg: Config, to: str | None) -> tuple[dict, dict, dict]:
     """(what a rollback would stop and start, current's report, the target's):
-    read from the server, changing nothing."""
+    read from the server, changing nothing.
+
+    A `current` whose report is UNCONFIRMED is the last rollback's target, and nobody
+    was told it got there: the same command again finishes that rollback - the plan is
+    the one already carried out, and the target's report is `current`'s own - where it
+    would otherwise return to the release just left (deploy2 #4)."""
     current = _current(dep)
     if not current:
         raise DeployError("rollback", f"{cfg.dest} has no current release to roll back from")
     now = _report(dep, current)
+    left = now.get("rolled_back_from")
+    if now.get(UNCONFIRMED) and left and to in (None, current):
+        start = {"profile": now["profile"], "extra_processes": now["extra_processes"]}
+        return {"from": left, "to": current, "stop": [], "start": start}, now, now
     target = to or now.get("previous_release")
     if not target:
         raise DeployError(
@@ -155,6 +190,14 @@ def _plan(dep: Deployment, cfg: Config, to: str | None) -> tuple[dict, dict, dic
     if target == current:
         raise DeployError("rollback", f"{target} is already current")
     then = _report(dep, target)
+    was = now.get("previous_release") == target or previous_release.replaced(dep, target)
+    seen = deploy_report.settled(then, current=False, replaced=was)
+    if then.get("status") == "deployed" and seen["status"] != "deployed":
+        # it passed every check its push had, so it is returned to: only the move is unproven,
+        # and the report that proved it may have been pruned
+        log.warning("nothing on the server shows that release {} was ever current", target)
+    else:
+        then = seen
     if then.get("status") != "deployed":
         # a release whose own push failed (smoke, HDB check, prepare) or never
         # finished: starting it would skip the gates that push refused it on (#3392)
@@ -176,25 +219,43 @@ def _plan(dep: Deployment, cfg: Config, to: str | None) -> tuple[dict, dict, dic
 
 
 def rollback(
-    cfg: Config, remote: Transport, *, to: str | None = None, dry_run: bool = False
+    cfg: Config,
+    remote: Transport,
+    *,
+    to: str | None = None,
+    dry_run: bool = False,
+    on_done: Callable[[dict], None] | None = None,
 ) -> tuple[int, dict]:
     """Move the server at cfg.ssh:cfg.dest back to an earlier release.
     Returns (0 when the target is running, verified and `current`, else 1;
     what happened, as the command's document - its verdict under `rollback`:
-    planned, done or failed). Printed by the command, never here (#2125)."""
+    planned, done or failed). Printed by the command, never here (#2125).
+    `on_done` is handed that document once `current` names the target, for the
+    history: an interruption after that goes on to the caller, the rollback done."""
     dep = Deployment(cfg, remote)
     dep.check_sudo()
     if dry_run:  # reads the lock, takes nothing: Deployment.read_lock says why
         dep.read_lock("rollback")
-        return 0, {"ok": True, "rollback": "planned", **_plan(dep, cfg, to)[0]}
+        plan, now, then = _plan(dep, cfg, to)
+        if then is now:
+            return 0, {"ok": True, "rollback": "done", **plan, "current": plan["to"]}
+        return 0, {"ok": True, "rollback": "planned", **plan}
     dep.take_lock("rollback")
     # How far it got, for an interruption: "stop" once current's processes may
     # be going down, "start" once the target's may be coming up, "restore"
     # once current is being restored, "activate" once `current` may move.
     reached = ""
+    done: dict | None = None  # the document, once `current` names the target
     try:
         plan, now, then = _plan(dep, cfg, to)
         current, target = plan["from"], plan["to"]
+        landed = {"ok": True, "rollback": "done", **plan, "current": target}
+        if then is now:
+            log.warning("the last rollback already made {} current, and never saw it happen: "
+                        "nothing is stopped or started", target)  # fmt: skip
+            done = landed
+            _record(dep, target, now, current, confirmed=True)
+            return 0, done
         log.info("stopping release {}'s processes", current)
         reached = "stop"  # before it: a stop that fails part-way took some down
         dep.uqs(f"{dep.releases}/{current}", "rollback", "stopping the current processes",
@@ -221,8 +282,20 @@ def rollback(
         reached = "activate"
         _record(dep, target, then, current)  # before `current` moves, as a push's report is
         dep.activate(target)
-        return 0, {"ok": True, "rollback": "done", **plan, "current": target}
+        done = landed
+        _record(dep, target, then, current, confirmed=True)
+        return 0, done
     except BaseException as exc:
+        # the answer was lost, or the wait interrupted, not the move: read back, as a push
+        # does (W5). The report stays UNCONFIRMED: this command repeated changes nothing
+        if reached == "activate" and not isinstance(exc, LockLost):
+            if done or read_current(dep) == target:
+                done = landed
+                log.warning("{}, but current names {}: the rollback is done",
+                            str(exc) or "interrupted", target)  # fmt: skip
+                if isinstance(exc, DeployError):
+                    return 0, done
+                raise
         # A stop that failed, or Ctrl-C in the target's verify wait: the same
         # restore a target that fails to verify gets, then the exception goes
         # on to the caller - as a push does (#1664, #2175).
@@ -236,7 +309,15 @@ def rollback(
             _recover(dep, plan, now, then, reached, exc)
         raise
     finally:
-        dep.release_lock()
+        try:
+            dep.release_lock()
+        except KeyboardInterrupt:
+            if done:
+                log.warning("interrupted, but the rollback is done: current names {}", target)
+            raise
+        finally:
+            if done and on_done:
+                on_done(done)
 
 
 def _restore(dep: Deployment, plan: dict, now: dict, then: dict, *, stop_target: bool) -> str:
@@ -278,7 +359,8 @@ def _recover(dep, plan, now, then, reached: str, exc: BaseException) -> None:
         except Exception:  # noqa: BLE001 - the original exception is what goes on
             names = f"{current} or {target} (it could not be read back)"
         log.error("rollback {} ({}) while moving current: release {}'s processes are running "
-                  "and verified; current names {}", what, why, target, names)  # fmt: skip
+                  "and verified; current names {} - the same command again finishes it", what,
+                  why, target, names)  # fmt: skip
         return
     doing = f"stopping release {current}" if reached == "stop" else f"starting release {target}"
     log.error("rollback {} ({}) while {}: restoring release {}", what, why, doing, current)
@@ -309,87 +391,3 @@ def render(doc: dict) -> str:
         f"rollback from {doc['from']} to {doc['to']} FAILED: {redact(str(doc['reason']))}; "
         f"release {doc['current']} {doc['restore']}"
     )
-
-
-def read_current(dep: Deployment) -> str | None:
-    """The release `current` names now ("" none), or None when it cannot be read back."""
-    try:
-        return _current(dep)
-    except DeployError:
-        return None
-
-
-def rollback_failed_push(dep, release, started, stopped_previous, previous, prev) -> str:
-    """Stop what the failed release started, and bring the previous one back:
-    its profile and the sidecar processes it ran beside it (`prev`). It beats
-    between steps, as the push does, so a slow rollback never looks dead - and
-    stops where it is if the lock turns out to be another run's (#2978) - and
-    does not start over a fenced step still in doubt on the server (#2979)."""
-    doubt = dep.locker.in_doubt
-    if doubt is not None and doubt.destructive:
-        log.error("NOT ROLLED BACK: {}", doubt.not_rolled_back())
-        return doubt.not_rolled_back() + (f"; current still names {previous}" if previous else "")
-    notes: list[str] = []
-    try:
-        _rolling_back(dep, release, started, stopped_previous, previous, prev, notes)
-    except LockLost as exc:
-        notes.append(f"STOPPED rolling back: {exc}")
-    return "; ".join(notes) or "nothing to roll back"
-
-
-def _racing(dep) -> str:
-    """Why a rollback must not go on: a step that moves processes may still be running (#2979)."""
-    doubt = dep.locker.in_doubt
-    return doubt.not_rolled_back() if doubt is not None and doubt.destructive else ""
-
-
-def _rolling_back(dep, release, started, stopped_previous, previous, prev, notes) -> None:
-    prev_profile, prev_extra, prev_env = prev
-    if started and release:
-        try:
-            dep.uqs(release, "rollback", "stopping the new processes", "stop",
-                    *dict.fromkeys([*dep.members, *dep.selection.processes]))  # fmt: skip
-            notes.append("stopped the new release's processes")
-        except LockLost:
-            raise
-        except DeployError as exc:
-            notes.append(f"FAILED to stop the new release's processes: {exc}")
-            if _racing(dep):  # that stop may still run: a restart would race it (W7)
-                notes.append(_racing(dep))
-                return
-        dep.beat()
-    if stopped_previous and previous and prev_profile:
-        prev_release = f"{dep.releases}/{previous}"
-        try:
-            dep.uqs(
-                prev_release,
-                "rollback",
-                "restarting the previous processes",
-                "start",
-                "--profile",
-                prev_profile,
-                *prev_extra,
-                env=prev_env,  # the token of an override it was accepted under (#3179)
-            )
-        except LockLost:
-            raise
-        except DeployError as exc:
-            notes.append(f"FAILED to restart release {previous}: {exc}")
-        else:
-            dep.beat()
-            # A start command that returned is not a recovery: the previous
-            # release's own verifier, with its own deploy.env, must pass.
-            try:
-                sel = Selection(processes=prev_extra)
-                result = dep.verify(prev_release, prev_profile, "rollback", sel)
-            except DeployError as exc:
-                result = {"passed": False, "reason": str(exc)}
-            if result.get("passed"):
-                notes.append(f"restarted and verified release {previous}'s profile {prev_profile}")
-            else:
-                notes.append(
-                    f"FAILED to verify release {previous} after restarting {prev_profile}: "
-                    + str(result.get("reason") or "verification failed")
-                )
-    if previous:
-        notes.append(f"current still names {previous}")
