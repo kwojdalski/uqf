@@ -77,6 +77,7 @@
     .qetl.refprice.define[`bad2_ref;`sym`rules!(`BTC;rule)];
     .qpipe.job.reference_price.on_batch[`market_data;update clock:`receipt from .qt.qpipe.job.reference_price.books ((`x;1;100f;102f);(`y;3;101f;103f))];
     `.qt.qpipe.job.reference_price.clock set .qt.qpipe.job.reference_price.at 10.25;
+    failed:{[] 0^.qetl.stream_health.of[`reference_price]`failed}; n:failed[];
     .qpipe.job.reference_price.on_timer[];
     p:.qt.qpipe.job.reference_price.published[];
     .qunit.assertEquals[(distinct p`definition;p`source_time);(enlist `good_ref;.qt.qpipe.job.reference_price.at 1 3);"the definition between them is produced"];
@@ -84,7 +85,8 @@
     .qunit.assertEquals[asc key r;`bad2_ref`bad_ref;"every refused definition is named"];
     .qunit.assertTrue[all {0<count ss[x;"r1 found books of BTC on another clock"]} each value r;"with its refusal"];
     .qpipe.job.reference_price.on_timer[];
-    .qunit.assertEquals[.qpipe.job.reference_price.refused;r;"and the same refusal is not new on the next tick"]};
+    .qunit.assertEquals[.qpipe.job.reference_price.refused;r;"and the same refusal is not new on the next tick"];
+    .qunit.assertEquals[failed[]-n;2;"but each tick with one is a failure of the job's health"]};
 
 / A venue on the clock that goes quiet while another clock ticks is no refusal in a live definition: the clock has been seen.
 .qt.qpipe.job.reference_price.test_a_quiet_clock_after_a_book_on_it_is_not_refused_live:{[t]

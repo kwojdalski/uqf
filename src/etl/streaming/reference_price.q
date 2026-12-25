@@ -85,6 +85,8 @@
     fresh:bad where not {[e;n] (.qpipe.job.reference_price.refused n)~e n}[errs] each bad;
     {[errs;n] .qetl.log.ch.err[`lifecycle;"a definition refused";`job`definition`error!(`reference_price;n;errs n)]}[errs] each fresh;
     .qpipe.job.reference_price.refused:bad!errs bad;
+    / every tick, though logged once: nothing is thrown, so the runner would count a job that publishes nothing as healthy
+    if[count bad; .[.qetl.stream_health.record;(`reference_price;0b;"; " sv {[errs;n] string[n],": ",errs n}[errs] each bad);::]];
     }
 
 \d .
