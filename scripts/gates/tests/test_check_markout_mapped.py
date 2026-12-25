@@ -419,3 +419,18 @@ def test_a_markout_file_in_a_subfolder_or_reactions_is_unlisted(tmp_path):
         "src/etl/reactions/markout_refresh.q",
         "src/etl/transforms/fx/fx_markout_extra.q",
     ]
+
+
+@pytest.mark.parametrize("between", ["  / only the pairs asked for\n", "\n"])
+def test_a_constraint_after_a_comment_or_blank_line_is_judged(tmp_path, between):
+    second = f"t:select bid from market_data where date=d,\n{between}  sym in s;\n"
+    assert "`where sym in s`" in _problems(tmp_path, second)[0]
+    table = f"t:select bid from\n{between}  market_data where date=d,sym in s;\n"
+    assert "`where sym in s`" in _problems(tmp_path, table)[0]
+    assert _problems(tmp_path, f"t:select bid from market_data\n{between}  where date=d;\n") == []
+
+
+def test_a_table_read_by_value_in_brackets_is_judged(tmp_path):
+    out = _problems(tmp_path, "t:select bid from value[`market_data] where sym=`a;\n")
+    assert len(out) == 1 and "`where sym=`a`" in out[0], out
+    assert _problems(tmp_path, "t:select bid from value[`market_data] where date=d;\n") == []

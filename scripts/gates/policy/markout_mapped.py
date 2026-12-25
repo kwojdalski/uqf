@@ -144,10 +144,12 @@ _HEAD = r"(?:[?!]\[|\(\s*[?!]\s*\)\s*\[|\.\s*\[\s*[?!]\s*;\s*\()\s*"
 
 def _patterns(table: str) -> tuple[re.Pattern[str], ...]:
     t = r"`?(?:\.?\w+\.)*" + table + r"\b(?![\w.])"
+    # the table by name, or by value: `value `T`, ``value[`T]``
+    src = rf"(?:(?:value|get)\s*\[\s*{t}\s*\]|(?:(?:value|get)(?:\s+|(?=`)))?{t})"
     return (
-        re.compile(r"\bfrom\s+\(*\s*(?:(?:value|get)\s+)?" + t),
+        re.compile(r"\bfrom\s+\(*\s*" + src),
         re.compile(_HEAD + t),
-        re.compile(r"\w+\s*:\s*(?:(?:value|get)\s+)?" + t + r"\s*(?:[;}\n)]|$)"),
+        re.compile(r"\w+\s*:\s*" + src + r"\s*(?:[;}\n)]|$)"),
         re.compile(r"\.Q\.ind\s*\[\s*`?(?:\.?\w+\.)*" + table + r"\b"),
     )
 
@@ -220,11 +222,19 @@ def _statement(lines: list[tuple[int, str]], index: int, start: int) -> str:
     """The text of the statement that begins at column `start` of line `index`, joined
     over the continuation lines (a q statement continues on lines that begin with space)."""
     parts = [lines[index][1][start:]]
-    j = index + 1
-    while j < len(lines) and lines[j][1][:1] in (" ", "\t") and lines[j][1].strip():
+    j = index
+    while (j := _continuation(lines, j)) is not None:
         parts.append(lines[j][1])
-        j += 1
     return " ".join(parts)
+
+
+def _continuation(lines: list[tuple[int, str]], index: int) -> int | None:
+    """The next line that continues line `index`'s statement, or None. A blank line does not
+    end a statement, and a comment line is blank here."""
+    for j in range(index + 1, len(lines)):
+        if lines[j][1].strip():
+            return j if lines[j][1][:1] in (" ", "\t") else None
+    return None
 
 
 def _lone_date_constraint(call: str, table: str = "market_data") -> bool:
@@ -293,13 +303,14 @@ def _selects(rel: str, text: str, table: str) -> list[str]:
             params = [p.strip() for p in d.group(1).split(";")] if d else []
         hits = [(m, _statement(lines, i, m.end())) for m in from_.finditer(line)]
         # `select ... from` with the table on the continuation line: q joins the two (D8)
-        nxt = lines[i + 1][1] if i + 1 < len(lines) else ""
-        if nxt[:1] in (" ", "\t") and nxt.strip():
+        after = _continuation(lines, i) if line.strip() else None
+        if after is not None:
+            nxt = lines[after][1]
             head = line.rstrip()
             lead = len(nxt) - len(nxt.lstrip())
             for m in from_.finditer(head + " " + nxt.lstrip()):
                 if m.start() < len(head) < m.end():
-                    hits.append((m, _statement(lines, i + 1, m.end() - len(head) - 1 + lead)))
+                    hits.append((m, _statement(lines, after, m.end() - len(head) - 1 + lead)))
         for m, stmt in hits:
             if table in params and m.group(0).split()[-1] == table:
                 continue  # the function's own argument of that name: a table in memory
