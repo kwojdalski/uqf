@@ -347,6 +347,10 @@
     if[not 11h=abs type k;
         '"define: ",string[worker],"'s target_key must be a symbol or symbol vector naming output columns"];
     k:(),k;
+    / an empty key identifies nothing: a keyed write (any on_conflict but append) dies on it with a bare 'rank
+    if[(0=count k) and not `append~$[`on_conflict in key decl; decl`on_conflict; .qetl.io.default_strategy];
+        '"define: ",string[worker],"'s ",$[`target_key in key decl;"target_key";"source row_key"],
+         " is empty - name at least one output column, or declare on_conflict `append, which uses no key"];
     out:cols (.qetl.transform.require["define: ",string worker;decl`transform])`output;
     absent:k where not k in out;
     if[count absent;

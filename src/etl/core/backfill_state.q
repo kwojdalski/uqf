@@ -230,8 +230,8 @@
     m:1+("Jan";"Feb";"Mar";"Apr";"May";"Jun";"Jul";"Aug";"Sep";"Oct";"Nov";"Dec")?w 1;
     if[12<m; :0Np];
     local:"P"$w[4],".",(-2#"0",string m),".",(-2#"0",w 2),"D",w 3;
-    / a fall-back hour is ambiguous: gtime takes the later reading, `lstart` may only err early
-    $[null local; 0Np; [g:gtime local; $[local=ltime g-0D01; g-0D01; g]]]}
+    / an ambiguous fall-back span (an hour, or Lord Howe's half): the earliest reading, `lstart` may only err early
+    $[null local; 0Np; [g:gtime local; c:g-0D00:30 0D01; min g,c where local=ltime each c]]}
 
 / Private: does a lock owner name a live pid on this host that started AFTER
 / the owner was recorded? A newcomer given the dead holder's number (#2692) -

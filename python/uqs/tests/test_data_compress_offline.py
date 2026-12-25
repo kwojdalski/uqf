@@ -302,6 +302,105 @@ def test_a_source_changed_while_its_copy_was_made_is_abandoned_untouched(
     assert entry["state"] == "failed"
 
 
+def test_a_table_that_keeps_changing_under_the_plan_is_listed_changed_and_left_alone(
+    q, hdb, tmp_path, monkeypatch
+):
+    # a directory identity that never holds still: the plan lists the table as changed and goes on
+    hooked(monkeypatch, tmp_path, ".qcmpo.stamp:{[t] string .z.p};")
+    res = engine.apply(_paths(tmp_path), req_for(hdb, tmp_path))
+    assert res["state"] == "completed"
+    assert engine.totals(res["rows"])["columns"] == {"changed": 6}
+    assert all("writer replaced it" in r["error"] for r in res["rows"])
+    assert set(algs(snapshot(q, hdb, tmp_path), "2026.11.17", "deal_a").values()) == {0}
+
+
+def test_a_real_writer_swapping_the_table_never_fails_or_misreads_the_plan(q, hdb, tmp_path):
+    import shutil
+    import threading
+    import time
+
+    live = hdb / "2026.11.17" / "deal_a"
+    # the writer's own swap (io_hdb_staging.q): the live copy is retired into <root>.staging/old
+    old = Path(f"{hdb}.staging") / "old" / "2026.11.17" / "deal_a"
+    spare = tmp_path / "spare"
+    old.parent.mkdir(parents=True)
+    shutil.copytree(live, spare)
+    stop = threading.Event()
+
+    def swap() -> None:
+        while not stop.is_set():
+            live.rename(old)
+            time.sleep(0.004)
+            spare.rename(live)
+            shutil.copytree(old, spare)
+            shutil.rmtree(old)
+            time.sleep(0.02)
+
+    t = threading.Thread(target=swap)
+    t.start()
+    try:
+        for _ in range(6):
+            doc = engine.plan(_paths(tmp_path), req_for(hdb, tmp_path))
+            mine = [r for r in doc["rows"] if r["partition"] == "2026.11.17"]
+            assert {r["state"] for r in mine} <= {"todo", "changed"}, mine
+    finally:
+        stop.set()
+        t.join()
+
+
+def test_a_table_that_is_not_there_is_not_looked_at_twice(q, hdb, tmp_path, monkeypatch):
+    log = tmp_path / "looks.txt"
+    hooked(
+        monkeypatch,
+        tmp_path,
+        ".qcmpo.stamp0:.qcmpo.stamp;"
+        f' .qcmpo.stamp:{{[t] h:hopen hsym `$"{log}"; h "x\\n"; hclose h; .qcmpo.stamp0 t}};',
+    )
+    req = req_for(hdb, tmp_path, tables=("deal_a", "nosuch", "nope"))
+    doc = engine.plan(_paths(tmp_path), req)
+    assert {r["state"] for r in doc["rows"] if r["table"] != "deal_a"} == {"absent"}
+    # two days of the one table that is there, a look before and one after each; none for the absent
+    assert len(log.read_text().split()) == 4
+
+
+def test_a_table_with_an_empty_dot_d_is_planned_not_a_type_error(q, hdb, tmp_path):
+    script = tmp_path / "empty_d.q"
+    script.write_text('(hsym `$(getenv`HDB),"/2026.11.18/deal_a/.d") set `symbol$(); exit 0')
+    import os
+
+    _run_q(q[1], script, {**os.environ, "HDB": str(hdb)})
+    doc = engine.plan(_paths(tmp_path), req_for(hdb, tmp_path))
+    assert doc["rows"], "the plan returned, rather than dying on the empty table"
+
+
+def test_a_date_directory_that_cannot_be_entered_fails_the_run(q, hdb, tmp_path):
+    day = hdb / "2026.11.17"
+    day.chmod(0)
+    try:
+        with pytest.raises(UqsError):
+            engine.plan(_paths(tmp_path), req_for(hdb, tmp_path))
+    finally:
+        day.chmod(0o755)
+
+
+def test_a_run_whose_every_column_was_replaced_meanwhile_is_not_ok(q, hdb, tmp_path, monkeypatch):
+    hooked(monkeypatch, tmp_path, ".qcmpo.stamp:{[t] string .z.p};")
+    r = offline(hdb, tmp_path, "--apply", "--yes", "--quiesced", "--json")
+    assert r.exit_code == 1, r.output
+    doc = json.loads(r.stdout)
+    assert doc["ok"] is False and "replaced by a writer" in doc["reason"]
+
+
+def test_a_column_that_cannot_be_read_still_fails_the_run(q, hdb, tmp_path):
+    victim = hdb / "2026.11.17" / "deal_a" / "px"
+    victim.chmod(0)
+    try:
+        with pytest.raises(UqsError):
+            engine.apply(_paths(tmp_path), req_for(hdb, tmp_path))
+    finally:
+        victim.chmod(0o644)
+
+
 def test_too_little_free_space_fails_the_column_before_anything_is_written(q, hdb, tmp_path):
     before = snapshot(q, hdb, tmp_path)
     res = engine.apply(_paths(tmp_path), req_for(hdb, tmp_path, reserve_bytes=10**15))
