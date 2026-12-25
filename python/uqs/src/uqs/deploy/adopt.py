@@ -44,7 +44,7 @@ import subprocess
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
-from uqs.deploy import launch
+from uqs.deploy import adopt_move, launch
 from uqs.deploy.adopt_survey import DEPLOY_ENV, IMPORT, SETENV, survey_script
 from uqs.deploy.control import Remote, Runner, refuse_unreached, utf8_lines
 from uqs.deploy.lock import record
@@ -346,24 +346,13 @@ def apply_script(s: Survey) -> str:
     if s.in_place:
         return locked(dest, owner, f"{appeared}ln -s releases/{q(name)} {q(dest)}/current")
     if s.release_dir.rstrip("/") == s.dest_real:
-        move = (
-            f"mkdir {q(new)} && for f in {q(dest)}/* {q(dest)}/.[!.]* {q(dest)}/..?*; do "
-            '[ -e "$f" ] || [ -L "$f" ] || continue; '
-            # a push's lock and staging are its own (#2980); the lock is ours now
-            'case "${f##*/}" in releases|current|shared|deploy.lock|staging) continue ;; esac; '
-            # one item that will not move puts back every one that did: never half adopted
-            f'mv "$f" {q(new)}/ || {{ for g in {q(new)}/* {q(new)}/.[!.]* {q(new)}/..?*; do '
-            '[ -e "$g" ] || [ -L "$g" ] || continue; '
-            f'mv "$g" {q(dest)}/; done; rmdir {q(new)}; rmdir {q(dest)}/releases 2>/dev/null; '
-            f'echo "uqs: could not move $f - put back what had moved; {dest} is unchanged" >&2; '
-            "exit 1; }; done"
-        )
+        move = adopt_move.contents(dest, new)
     else:
-        move = f"mv {q(s.release_dir)} {q(new)}"
+        move = adopt_move.whole(s.release_dir, new)
     return locked(
         dest,
         owner,
-        f"{appeared}"
+        f"{adopt_move.FUNCTIONS}{appeared}"
         f"if [ -e {q(new)} ]; then echo uqs: {q(new)} already exists >&2; exit 3; fi; "
         f"mkdir -p {q(dest)}/releases && {move} && ln -s releases/{q(name)} {q(dest)}/current",
     )

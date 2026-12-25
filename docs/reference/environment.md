@@ -180,6 +180,7 @@ directions.
 | `UQF_LIVE_SCHEMA_USERS` | `.qtorq.schema.allowed` (`scripts/processes/uqs_live_schema_apply.q`) | no | `admin` alone. Set (comma-separated), it names EXACTLY the logins that may change a live schema - there is no implicit admin, and a blank name is no login. A subscriber's handle is refused whatever its login. Every uqf job and TorQ's own connections log in as `admin` with the stack's one password, so with the variable unset the gate is only as strong as that password |
 | `UQF_LIVE_SCHEMA_EOD_WINDOW_S` | `uqs table apply` (`python/uqs/src/uqs/stack/live_schema.py`) | no | 900: `uqs table apply --experimental` refuses a change when the plant's day rolls within this many seconds (the HDB fill races the end of day's writes) |
 | `UQF_LIVE_SCHEMA_CREDENTIAL` | `uqs table apply` (`python/uqs/src/uqs/stack/live_schema_plant.py`) | no | The shared `admin` login: `user:password` the CLI presents to stp1. Every uqf job and publisher also logs in as `admin`, so with this unset any of them passes the plant's authorize; set it to a login listed in `UQF_LIVE_SCHEMA_USERS` (and in stp1's password file) so that login is the control path |
+| `UQF_STOP_FILE` | `.qstop.reason` (`scripts/hdb/stop_signal.q`) | no | Set by `uqs` itself for the q it runs (`uqs.stack.q_child`), never by hand: a file whose existence asks that q to stop at its next safe point, made when `uqs` is signalled; the pid in `<file>.parent` is that `uqs`'s, and the q stops the same way once that process is gone. Unset, only `--stop-file` and `--stop-at` stop the q |
 
 <!-- END GENERATED environment-read -->
 <!-- panache-ignore-format-end -->
@@ -288,7 +289,8 @@ setting an option declares a variable for resolves in one order:
    pid file.
 2. **The environment** --- `UQF_TP_CREDENTIAL`, `UQF_KAFKA_BROKERS`,
    `UQF_KAFKA_TOPICS`, `DATABENTO_API_KEY`. On a deployed server, put a secret
-   in `shared/config/secrets.env`, which `deploy.env` sources for every process.
+   in `shared/config/secrets.env`, which `deploy.env` reads for every process:
+   in single quotes ([credentials on a server](../guides/sidecar-bundles.md)).
 3. **The declared default** --- for the credential, the starter pack's sample
    `feed` login, labelled DEMO wherever it appears. It works against an
    unchanged stack only because the vendored sample access list accepts it, and

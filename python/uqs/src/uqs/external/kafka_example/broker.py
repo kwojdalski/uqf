@@ -307,7 +307,7 @@ def _start_in(
                 return broker
         time.sleep(0.5)
     tail = (
-        (directory / "broker.log").read_text()[-1200:]
+        (directory / "broker.log").read_text(errors="replace")[-1200:]
         if (directory / "broker.log").is_file()
         else ""
     )

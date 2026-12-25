@@ -50,8 +50,10 @@ scripts/bench/compression_lib.q	.qdev.cbench.write_copy	test_bench_compression.q
 scripts/jobs/attached_forced.q	.qdev.attached.forced_append	test_attached_forced.q
 scripts/jobs/attached_forced.q	.qdev.attached.forced_manager	test_attached_forced.q
 scripts/jobs/attached_forced.q	.qdev.attached.forced_max_date	test_attached_forced.q
+scripts/jobs/attached_forced.q	.qdev.attached.forced_parked	test_attached_forced.q
 scripts/jobs/attached_forced.q	.qdev.attached.forced_require_types	test_attached_forced.q
 scripts/jobs/attached_forced.q	.qdev.attached.forced_sort	test_attached_forced.q
+scripts/jobs/attached_forced.q	.qdev.attached.forced_staging	test_attached_forced.q
 scripts/jobs/attached_lib.q	.qdev.attached.inspect	test_attached_readers.q,test_docstring_examples.q
 scripts/jobs/attached_lib.q	.qdev.attached.readers	test_attached_readers.q
 scripts/jobs/attached_lib.q	.qdev.attached.reload_all	test_attached_readers.q
@@ -61,6 +63,9 @@ scripts/jobs/attached_lib.q	.qdev.calendar.adopt	test_attached_forced.q,test_io_
 scripts/jobs/attached_lib.q	.qdev.calendar.day	test_attached_forced.q,test_io_hdb_scoped.q
 scripts/jobs/attached_lib.q	.qetl.io.calendar_adopter	test_attached_forced.q,test_io_hdb_scoped.q
 scripts/jobs/attached_lib.q	.qetl.io.native_day_fn	test_attached_forced.q,test_io_hdb_scoped.q
+scripts/jobs/attached_unfinished.q	.qdev.receiver.begin_note	test_attached_unfinished.q
+scripts/jobs/attached_unfinished.q	.qdev.receiver.left_unsorted	test_attached_unfinished.q
+scripts/jobs/attached_unfinished.q	.qdev.receiver.requeue	test_attached_unfinished.q
 scripts/processes/torq_compress.q	.qtorq.compress.apply	test_torq_compress.q
 scripts/processes/torq_compress.q	.qtorq.compress.apply_plan	test_torq_compress.q,test_torq_compress_survey.q
 scripts/processes/torq_compress.q	.qtorq.compress.companions	test_torq_compress.q,test_torq_compress_survey.q
@@ -69,11 +74,14 @@ scripts/processes/torq_compress.q	.qtorq.compress.file_state	test_torq_compress.
 scripts/processes/torq_compress.q	.qtorq.compress.files	test_torq_compress.q
 scripts/processes/torq_compress.q	.qtorq.compress.is_compressed	test_compression_write.q,test_torq_compress.q,test_torq_compress_survey.q
 scripts/processes/torq_compress.q	.qtorq.compress.judge	test_torq_compress.q
+scripts/processes/torq_compress.q	.qtorq.compress.kept	test_torq_compress.q,test_torq_compress_survey.q
 scripts/processes/torq_compress.q	.qtorq.compress.plan	test_compression_write.q,test_torq_compress.q,test_torq_compress_survey.q
 scripts/processes/torq_compress.q	.qtorq.compress.report	test_torq_compress.q
 scripts/processes/torq_compress.q	.qtorq.compress.require_cmp	test_compression_write.q,test_torq_compress.q,test_torq_compress_survey.q
 scripts/processes/torq_compress.q	.qtorq.compress.run	test_torq_compress.q
 scripts/processes/torq_compress.q	.qtorq.compress.sort_rows	test_torq_compress.q
+scripts/processes/torq_compress.q	.qtorq.compress.strands	test_torq_compress.q,test_torq_compress_survey.q
+scripts/processes/torq_compress.q	.qtorq.compress.with_action	test_torq_compress.q,test_torq_compress_survey.q
 scripts/processes/torq_compress_survey.q	.qtorq.compress.apply_held	test_torq_compress_survey.q
 scripts/processes/torq_compress_survey.q	.qtorq.compress.apply_partition	test_torq_compress_survey.q
 scripts/processes/torq_compress_survey.q	.qtorq.compress.check_change	test_torq_compress_survey.q
@@ -692,6 +700,8 @@ src/etl/core/io_remote_chunks.q	.qetl.io.remote.staged_rows	test_io_remote.q
 src/etl/core/io_remote_chunks.q	.qetl.io.remote.submit_chunk	test_io_remote.q
 src/etl/core/io_remote_spool.q	.qetl.io.remote.spool.batches	test_io_remote_spool.q
 src/etl/core/io_remote_spool.q	.qetl.io.remote.spool.call	test_io_remote_spool.q
+src/etl/core/io_remote_spool.q	.qetl.io.remote.spool.on_taken	test_io_remote_spool.q
+src/etl/core/io_remote_spool.q	.qetl.io.remote.spool.on_taking	test_io_remote_spool.q
 src/etl/core/io_remote_spool.q	.qetl.io.remote.spool.replay	test_io_remote_spool.q
 src/etl/core/io_remote_spool.q	.qetl.io.remote.spool.report	test_io_remote_spool.q
 src/etl/core/io_remote_spool.q	.qetl.io.remote.spool.touched	test_io_remote_spool.q
@@ -777,6 +787,7 @@ src/etl/core/kafka_ingest.q	.qetl.kafka.try	test_docstring_examples.q,test_job_o
 src/etl/core/kafka_topics.q	.qetl.kafka.decode_json	test_docstring_examples.q,test_job_output_contracts.q,test_kafka_flow.q,test_kafka_ingest.q,test_kafka_provenance.q
 src/etl/core/kafka_topics.q	.qetl.kafka.field	test_docstring_examples.q,test_job_output_contracts.q,test_kafka_flow.q,test_kafka_ingest.q,test_kafka_provenance.q
 src/etl/core/kafka_topics.q	.qetl.kafka.finite	test_kafka_ingest.q
+src/etl/core/kafka_topics.q	.qetl.kafka.widen	test_docstring_examples.q,test_kafka_ingest.q
 src/etl/core/kafka_topics.q	.qetl.kafka.topic.claims	test_docstring_examples.q,test_job_output_contracts.q,test_kafka_decoder.q,test_kafka_feed.q,test_kafka_flow.q,test_kafka_ingest.q,test_kafka_provenance.q
 src/etl/core/kafka_topics.q	.qetl.kafka.topic.def	test_job_output_contracts.q,test_kafka_flow.q,test_kafka_ingest.q,test_kafka_provenance.q
 src/etl/core/kafka_topics.q	.qetl.kafka.topic.define	test_declared.q,test_kafka_decoder.q,test_kafka_flow.q,test_kafka_ingest.q,test_kafka_provenance.q
@@ -815,6 +826,7 @@ src/etl/core/log.q	.qetl.log.switched	test_alert_sink.q,test_backfill_state.q,te
 src/etl/core/log.q	.qetl.log.torq_loaded	test_alert_sink.q,test_backfill_state.q,test_bars.q,test_book_liquidity.q,test_book_liquidity_1m.q,test_bounded_batch_read.q,test_bounded_batching.q,test_bounded_stop.q,test_compare.q,test_complete_through.q,test_compression_write.q,test_config_audit.q,test_continuous_state.q,test_cross_arbitrage.q,test_crypto_book_1s.q,test_crypto_markout.q,test_crypto_trade_markout.q,test_declared.q,test_demo_deals_backfill.q,test_demo_deals_feed.q,test_docstring_examples.q,test_duckdb_deals_backfill.q,test_endofday.q,test_eq_fills_backfill.q,test_eq_markout.q,test_etl_lifecycle.q,test_event_tape.q,test_every_worker_runs.q,test_fx_markout.q,test_fx_markout_calc.q,test_fx_markout_characterization.q,test_fx_source_adapters.q,test_half_open_windows.q,test_hdb_crypto_book_backfill.q,test_hdb_crypto_markout_backfill.q,test_hdb_crypto_trade_markout_backfill.q,test_hdb_eq_markout_backfill.q,test_hdb_exec_bars_backfill.q,test_hdb_flow_segment_backfill.q,test_hdb_fx_markout_wide_backfill.q,test_hdb_fx_markouts_backfill.q,test_hdb_order_quality_backfill.q,test_hdb_reference_price_backfill.q,test_hdb_transfer_backfill.q,test_horizon.q,test_io_hdb_crash.q,test_io_hdb_eod.q,test_io_hdb_scoped.q,test_io_manager.q,test_io_remote.q,test_job_output_contracts.q,test_job_shell_consistency.q,test_kafka_diagnostics.q,test_kafka_feed.q,test_kafka_flow.q,test_kafka_ingest.q,test_kafka_provenance.q,test_last_value.q,test_live_check.q,test_local_source.q,test_log.q,test_mapped_books.q,test_markout_core.q,test_materialisation.q,test_normalizer.q,test_once.q,test_order_outcomes.q,test_order_quality.q,test_partition_replace.q,test_posbook_restart.q,test_qsql_text.q,test_query_log.q,test_react.q,test_rebuild_positions.q,test_reference_consolidated.q,test_reference_price.q,test_refprice.q,test_registries.q,test_replay_equivalence.q,test_retention.q,test_rolling.q,test_run.q,test_seed.q,test_singlestore_odbc.q,test_source_contract.q,test_source_fills.q,test_source_readiness.q,test_stream_delivery.q,test_stream_job.q,test_stream_poll.q,test_stream_replay_guard.q,test_superbook.q,test_tick.q,test_time_zone.q,test_torq_delivery.q,test_torq_pipeline.q,test_transform.q,test_transports.q,test_twin_contracts.q,test_twins.q,test_upstream_trades_backfill.q,test_uptime.q,test_variant_columns.q,test_variant_gather.q,test_verify_behaviour.q,test_verify_capture.q,test_verify_compare.q,test_verify_complete.q,test_verify_report.q,test_verify_schema.q,test_worker_runtime.q
 src/etl/core/log.q	.qetl.log.trace	test_bars.q,test_compression_write.q,test_demo_deals_backfill.q,test_endofday.q,test_io_hdb_crash.q,test_io_hdb_eod.q,test_io_manager.q,test_local_source.q,test_log.q,test_materialisation.q,test_qsql_text.q,test_query_log.q,test_seed.q,test_singlestore_odbc.q,test_source_contract.q,test_stream_delivery.q,test_stream_poll.q,test_torq_delivery.q,test_torq_pipeline.q,test_worker_runtime.q
 src/etl/core/log.q	.qetl.log.value1	test_alert_sink.q,test_backfill_state.q,test_bars.q,test_book_liquidity_1m.q,test_bounded_batch_read.q,test_bounded_batching.q,test_bounded_stop.q,test_complete_through.q,test_config_audit.q,test_continuous_state.q,test_crypto_book_1s.q,test_crypto_markout.q,test_demo_deals_backfill.q,test_docstring_examples.q,test_duckdb_deals_backfill.q,test_endofday.q,test_eq_fills_backfill.q,test_eq_markout.q,test_etl_lifecycle.q,test_event_tape.q,test_every_worker_runs.q,test_fx_markout.q,test_fx_markout_characterization.q,test_half_open_windows.q,test_hdb_crypto_book_backfill.q,test_hdb_crypto_markout_backfill.q,test_hdb_crypto_trade_markout_backfill.q,test_hdb_eq_markout_backfill.q,test_hdb_exec_bars_backfill.q,test_hdb_fx_markout_wide_backfill.q,test_hdb_fx_markouts_backfill.q,test_hdb_order_quality_backfill.q,test_hdb_reference_price_backfill.q,test_horizon.q,test_io_hdb_crash.q,test_io_hdb_eod.q,test_io_hdb_scoped.q,test_io_manager.q,test_io_remote.q,test_kafka_diagnostics.q,test_kafka_feed.q,test_kafka_flow.q,test_kafka_ingest.q,test_last_value.q,test_local_source.q,test_log.q,test_materialisation.q,test_normalizer.q,test_once.q,test_order_quality.q,test_partition_replace.q,test_posbook_restart.q,test_qsql_text.q,test_query_log.q,test_react.q,test_rebuild_positions.q,test_replay_equivalence.q,test_retention.q,test_rolling.q,test_stream_delivery.q,test_stream_job.q,test_stream_replay_guard.q,test_tick.q,test_torq_delivery.q,test_torq_pipeline.q,test_uptime.q,test_verify_behaviour.q,test_verify_report.q,test_worker_runtime.q
+src/etl/core/log.q	.qetl.log.utf8	test_docstring_examples.q,test_webhook.q
 src/etl/core/log.q	.qetl.log.with_context	test_bounded_batch_read.q,test_bounded_batching.q,test_bounded_stop.q,test_complete_through.q,test_demo_deals_backfill.q,test_demo_deals_feed.q,test_docstring_examples.q,test_duckdb_deals_backfill.q,test_eq_fills_backfill.q,test_event_tape.q,test_every_worker_runs.q,test_fx_markout_characterization.q,test_half_open_windows.q,test_hdb_crypto_book_backfill.q,test_hdb_crypto_markout_backfill.q,test_hdb_crypto_trade_markout_backfill.q,test_hdb_eq_markout_backfill.q,test_hdb_exec_bars_backfill.q,test_hdb_fx_markout_wide_backfill.q,test_hdb_fx_markouts_backfill.q,test_hdb_order_quality_backfill.q,test_hdb_reference_price_backfill.q,test_io_hdb_scoped.q,test_job_output_contracts.q,test_local_source.q,test_log.q,test_once.q,test_react.q,test_rebuild_positions.q,test_source_contract.q,test_stream_delivery.q,test_stream_job.q,test_stream_poll.q,test_verify_behaviour.q,test_verify_capture.q,test_verify_compare.q,test_verify_report.q,test_worker_runtime.q
 src/etl/core/log.q	.qetl.log.with_scope	test_alert_sink.q,test_backfill_state.q,test_bars.q,test_book_liquidity_1m.q,test_bounded_batch_read.q,test_bounded_batching.q,test_bounded_stop.q,test_complete_through.q,test_compression_write.q,test_continuous_state.q,test_crypto_book_1s.q,test_crypto_markout.q,test_demo_deals_backfill.q,test_docstring_examples.q,test_duckdb_deals_backfill.q,test_endofday.q,test_eq_fills_backfill.q,test_eq_markout.q,test_etl_lifecycle.q,test_event_tape.q,test_every_worker_runs.q,test_fx_markout.q,test_fx_markout_characterization.q,test_half_open_windows.q,test_hdb_crypto_book_backfill.q,test_hdb_crypto_markout_backfill.q,test_hdb_crypto_trade_markout_backfill.q,test_hdb_eq_markout_backfill.q,test_hdb_exec_bars_backfill.q,test_hdb_fx_markout_wide_backfill.q,test_hdb_fx_markouts_backfill.q,test_hdb_order_quality_backfill.q,test_hdb_reference_price_backfill.q,test_horizon.q,test_io_hdb_crash.q,test_io_hdb_eod.q,test_io_hdb_scoped.q,test_io_manager.q,test_io_remote.q,test_kafka_diagnostics.q,test_kafka_feed.q,test_kafka_flow.q,test_kafka_ingest.q,test_last_value.q,test_local_source.q,test_log.q,test_materialisation.q,test_normalizer.q,test_once.q,test_order_quality.q,test_partition_replace.q,test_posbook_restart.q,test_qsql_text.q,test_query_log.q,test_react.q,test_rebuild_positions.q,test_replay_equivalence.q,test_retention.q,test_rolling.q,test_singlestore_odbc.q,test_source_contract.q,test_stream_delivery.q,test_stream_job.q,test_stream_poll.q,test_stream_replay_guard.q,test_tick.q,test_torq_delivery.q,test_torq_pipeline.q,test_uptime.q,test_verify_behaviour.q,test_verify_report.q,test_worker_runtime.q
 src/etl/core/mapped_books.q	.qetl.mapped.after	test_bounded_batch_read.q,test_bounded_batching.q,test_config_markout.q,test_crypto_domain.q,test_crypto_markout.q,test_crypto_trade_markout.q,test_docstring_examples.q,test_eq_domain.q,test_eq_fills_backfill.q,test_eq_markout.q,test_every_worker_runs.q,test_fx_domain.q,test_fx_markout.q,test_fx_markout_calc.q,test_fx_markout_characterization.q,test_fx_source_adapters.q,test_hdb_crypto_markout_backfill.q,test_hdb_crypto_trade_markout_backfill.q,test_hdb_eq_markout_backfill.q,test_hdb_fx_markout_wide_backfill.q,test_hdb_fx_markouts_backfill.q,test_hdb_reference_price_backfill.q,test_job_output_contracts.q,test_mapped_books.q,test_mapped_match.q,test_mapped_windows.q,test_markout_conversion.q,test_markout_core.q,test_markout_layouts.q,test_posbook_restart.q,test_query_log.q,test_reference_combines.q,test_reference_consolidated.q,test_reference_policy.q,test_reference_price.q,test_reference_starter.q,test_reference_variant.q,test_refprice.q,test_stream_job.q,test_transform.q,test_twins.q,test_variant_columns.q,test_variant_gather.q,test_variant_run.q
@@ -1129,6 +1141,7 @@ src/etl/core/retention.q	.qetl.retention.apply_hdb	test_retention.q
 src/etl/core/retention.q	.qetl.retention.apply_ledger	test_retention.q
 src/etl/core/retention.q	.qetl.retention.apply_uptime	test_retention.q
 src/etl/core/retention.q	.qetl.retention.candidate	test_retention.q
+src/etl/core/retention.q	.qetl.retention.claims_on	test_retention.q
 src/etl/core/retention.q	.qetl.retention.claims_over	test_retention.q
 src/etl/core/retention.q	.qetl.retention.decl_of	test_retention.q
 src/etl/core/retention.q	.qetl.retention.declared	test_retention.q
@@ -1147,6 +1160,7 @@ src/etl/core/retention.q	.qetl.retention.record	test_retention.q
 src/etl/core/retention.q	.qetl.retention.record_path	test_retention.q
 src/etl/core/retention.q	.qetl.retention.run	test_retention.q
 src/etl/core/retention.q	.qetl.retention.withdraw	test_retention.q
+src/etl/core/retention.q	.qetl.retention.withdraw_on	test_retention.q
 src/etl/core/rolling.q	.qetl.job.stream.at_rolling	test_job_shell_consistency.q,test_rolling.q,test_stream_job.q
 src/etl/core/rolling.q	.qetl.job.stream.rolling.compute	test_docstring_examples.q,test_every_worker_runs.q,test_hdb_order_quality_backfill.q,test_job_output_contracts.q,test_order_outcomes.q,test_order_quality.q,test_replay_equivalence.q,test_rolling.q,test_stream_job.q,test_transform.q
 src/etl/core/rolling.q	.qetl.job.stream.rolling.day_start	test_hdb_order_quality_backfill.q,test_job_output_contracts.q,test_order_quality.q,test_replay_equivalence.q,test_rolling.q,test_stream_job.q
@@ -1509,6 +1523,7 @@ src/etl/core/stream_replay_guard.q	.qetl.job.stream.quarantine	test_endofday.q,t
 src/etl/core/stream_replay_guard.q	.qetl.job.stream.tolerant	test_bars.q,test_endofday.q,test_kafka_flow.q,test_last_value.q,test_once.q,test_stream_job.q,test_stream_replay_guard.q
 src/etl/core/stream_replay_guard.q	.qetl.job.stream.watch_subscription	test_stream_replay_guard.q
 src/etl/core/stream_replay_guard.q	.qetl.job.stream.gap_unsubscribed	test_torq_pipeline.q
+src/etl/core/stream_replay_guard.q	.qetl.job.stream.gap_advice	test_torq_pipeline.q
 src/etl/core/stream_serial.q	.qetl.job.stream.serial.defer	test_once.q,test_stream_serial.q
 src/etl/core/stream_serial.q	.qetl.job.stream.serial.run	test_once.q,test_stream_serial.q
 src/etl/core/stream_serial.q	.qetl.job.stream.serial.within	test_once.q,test_stream_serial.q
@@ -3122,6 +3137,7 @@ src/etl/core/append_log.q	.qetl.alog.append	test_append_log.q,test_docstring_exa
 src/etl/core/append_log.q	.qetl.alog.clear	test_append_log.q,test_docstring_examples.q
 src/etl/core/append_log.q	.qetl.alog.new_rows	test_append_log.q,test_docstring_examples.q
 src/etl/core/append_log.q	.qetl.alog.scan	test_append_log.q,test_docstring_examples.q
+src/etl/core/append_log.q	.qetl.alog.damage	test_append_log.q
 src/etl/core/run.q	.qetl.run.meta_tail_path	test_append_log.q,test_docstring_examples.q
 src/etl/core/run.q	.qetl.run.persist_meta	test_append_log.q,test_retention.q,test_docstring_examples.q
 src/etl/streaming/eq_markout.q	.qpipe.job.eq_markout.closes	test_eq_markout.q,test_docstring_examples.q

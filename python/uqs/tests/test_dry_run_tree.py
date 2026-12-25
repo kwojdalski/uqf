@@ -222,7 +222,7 @@ CASES = [
         "data replay",
         (
             "--tplogdir",
-            "lib/torq/tests/merge/tplogreplay",
+            "lib/torq/tests/merge/tplogreplay/testlogs",
             "--schema-file",
             "lib/torq-finance-starter-pack/database.q",
             "--hdb",

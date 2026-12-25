@@ -267,3 +267,13 @@ def test_every_worker_phase_reads_the_same_to_the_exit_code_and_the_sensor():
                 f"{phase} exits {0 if phase in exits_ok else 1}, sensor reads {written}"
             )
     assert not disagree, "; ".join(disagree)
+
+
+def test_an_error_that_is_not_utf8_does_not_hide_the_run(tmp_path):
+    """q writes an error's bytes as they came (a driver's Latin-1 message), and the whole file
+    was refused for one of them."""
+    write_status_file(tmp_path, "latin1", state="failed", error="caf? closed")
+    path = status_file_path(tmp_path, "latin1")
+    path.write_bytes(path.read_bytes().replace(b"caf?", b"caf\xe9"))
+    status = read_status_file(path)
+    assert (status.state, status.error) == ("failed", "caf\ufffd closed")

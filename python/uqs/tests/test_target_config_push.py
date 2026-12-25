@@ -10,6 +10,7 @@ from __future__ import annotations
 import http.server
 import json
 import re
+import socket
 import threading
 from pathlib import Path
 
@@ -169,6 +170,23 @@ def test_urllib_reads_an_error_answer_and_a_refused_connection_is_lost():
     assert reply.status == 409 and reply.payload["detail"] == "exists"
     with pytest.raises(portal_http.Lost):
         portal_http.urllib_send("PUT", url, {}, b"bytes", 5.0)
+
+
+def test_an_error_answer_cut_mid_body_is_lost():
+    """It raised IncompleteRead out of the push, and cancelled every later file."""
+    api = socket.create_server(("127.0.0.1", 0))
+
+    def answer():
+        conn, _ = api.accept()
+        with conn:
+            asked = b""
+            while not asked.endswith(b"\r\n\r\nb"):
+                asked += conn.recv(65536)
+            conn.sendall(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 500\r\n\r\npartial")
+
+    threading.Thread(target=answer, daemon=True).start()
+    with api, pytest.raises(portal_http.Lost, match="IncompleteRead"):
+        portal_http.urllib_send("PUT", f"http://127.0.0.1:{api.getsockname()[1]}/x", {}, b"b", 5.0)
 
 
 def test_a_redirect_to_another_origin_is_not_followed_and_gets_no_token():

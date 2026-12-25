@@ -293,3 +293,45 @@
     .qunit.assertThrows[{.qetl.fix.dialect.define[`fix_h;x]};@[d;`tags;,;(enlist `sym)!enlist 35];
         "define: FIX dialect fix_h maps sym to a FIX header or trailer tag*";"a column's own tag"];
     .qunit.assertFalse[`fix_h in key .qetl.fix.dialects;"and nothing is registered"]};
+
+/ hunt 1225 #7: a symbol ends at a NUL, so BTC\000USD was published as BTC. What costs nobody anything is still read:
+/ NULs and blanks after the text are padding, and a blank or cut field that no one requires is null.
+.qt.qetl.fix.required_text:52 55 37 11 17 150 39 54!("20261009-10:00:00";"BTC";"V1";"C1";"E1";enlist "0";enlist "0";enlist "1")
+
+/ A framed message of the required tags with some replaced or added.
+.qt.qetl.fix.framed:{[tags]
+    d:(.qt.qetl.fix.required_text,(enlist 60)!enlist "20261009-10:00:00"),tags;
+    body:"35=8|",raze {string[x],"=",y,"|"}'[key d;value d];
+    pre:"8=FIX.4.4|9=",string[count body],"|";
+    (pre,body,"10=",.qetl.fix.three[.qetl.fix.checksum .qetl.fix.wire[pre,body;"|"]],"|")}
+
+.qt.qetl.fix.symbols:`sym`order_id`cl_ord_id`exec_id`exec_type`ord_status`side`venue`fee_ccy`orig_cl_ord_id`parent_id
+
+.qt.qetl.fix.symbols_of:{[tags] .qt.qetl.fix.symbols!.qetl.fix.row[`fix;.qt.qetl.fix.symbols!"ssssssjssss";.qt.qetl.fix.framed tags]}
+
+.qt.qetl.fix.test_a_padded_or_blank_optional_tag_does_not_cost_the_message:{[t]
+    f:{[c;tag;text] .qt.qetl.fix.symbols_of[(enlist tag)!enlist text] c};
+    got:(f[`fee_ccy;479;enlist " "];f[`venue;207;"  "];f[`fee_ccy;479;"USD\000"];f[`venue;207;"XLON\000\000\000"];f[`sym;55;"BTC\000\000"];f[`side;54;"2\000"];f[`fee_ccy;479;"EUR\000USD"]);
+    .qunit.assertEquals[got;(`;`;`USD;`XLON;`BTC;-1j;`);"padding goes, a blank optional field is null, and so is one a NUL would cut short"]};
+
+.qt.qetl.fix.test_a_required_tag_a_nul_would_cut_short_or_only_blanks_is_refused:{[t]
+    f:{[tag;text] .qt.qetl.fix.symbols_of (enlist tag)!enlist text};
+    .qunit.assertThrows[f[55];"EUR\000USD";"fix: bad_value: tag 55=EUR?USD holds a NUL character";"a NUL inside"];
+    .qunit.assertThrows[f[54];"1\0002";"fix: bad_value: tag 54=1?2 holds a NUL character";"and in a mapped code, which was read as 1"];
+    .qunit.assertThrows[f[37];"  ";"fix: bad_value: tag 37=*is blank";"only blanks"];
+    .qunit.assertThrows[f[37];"\000";"fix: bad_value: tag 37=*is blank";"only a NUL"];
+    spec:@[.qetl.fix.dialect.get `fix;`required;except;`side];
+    .qunit.assertEquals[.qetl.fix.value[spec;`side;"j";54] each ("  ";"1\0002");0N 0N;"a mapped code no one requires is null"]};
+
+/ Every message without a NUL inside a value reads as it did: each symbol as `$ of its text.
+.qt.qetl.fix.test_random_padding_never_changes_or_refuses_a_message:{[t]
+    system "S 1225";
+    one:{[i]
+        req:55 37 11 17!{[x] (rand[3]#" "),x,rand[4]?" \000"} each ("BTC";"V 1";"C1";"E1");
+        opt:207 479 41 583!{[x] (rand[3]#" "),(count[x]*rand 2)#x} each ("XLON";"USD";"O1";"P1");
+        opt:opt,'{[x] rand[4]?" \000"} each opt;
+        opt:(where 0<count each opt)#opt;
+        got:@[.qt.qetl.fix.symbols_of;req,opt;{x}];
+        want:`sym`order_id`cl_ord_id`exec_id`venue`fee_ccy`orig_cl_ord_id`parent_id!`$((req,opt) 55 37 11 17),{[o;x] $[x in key o; o x; ""]}[opt] each 207 479 41 583;
+        $[99h=type got; want~key[want]#got; 0b]};
+    .qunit.assertTrue[all one each til 500;"none refused, none read otherwise"]};

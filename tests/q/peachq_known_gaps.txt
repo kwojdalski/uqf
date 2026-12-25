@@ -49,3 +49,6 @@ platform: Linux-x86_64
 .qt.qetl.mapped.heap.test_a_reference_prices_heap_follows_the_instants_produced_and_not_the_market  # peachq-lacks: KDB-X's heap high-water mark - on PeachQ v0.94 .Q.w's peak grows with the market (5.2 MB -> 84 MB here), as for the twins' heap test above; the KDB-X run holds the contract
 .qt.qetl.qsql.test_a_returned_expression_is_rendered_as_that_expression  # peachq-lacks: KDB-X's `value` of a lambda - its parts list differs on PeachQ v0.94 (`(value {[t] :select from t}) 3` is `` on KDB-X, ,` on PeachQ), so a one-statement return is not recognised and renders as ":"[..]
 .qt.qetl.io.writes.test_a_finish_keeps_a_compressed_partition_compressed  # peachq-lacks: an xasc that keeps a compressed column compressed - PeachQ's xasc rewrites every column plain (KDB-X's leaves each as it was), so finish decompresses a compressed partition it sorts (io_hdb.q sort_and_attribute)
+
+.qt.qtorq.compress.test_a_text_column_whose_rows_share_their_strings_compresses  # peachq-lacks: the 77h type of a mapped string column in a splayed table - PeachQ's is 87h, which TorQ's .cmp would strand, so the column is left uncompressed
+.qt.qtorq.compress.test_a_hash_file_with_other_values_is_refused  # peachq-lacks: the 77h type of a mapped string column in a splayed table, so the column is left uncompressed and there is no hash file to damage

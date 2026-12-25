@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import os
+import signal
 import socket
 import subprocess
 import sys
@@ -377,6 +378,52 @@ def test_a_stop_file_stops_between_batches_and_the_named_from_sends_exactly_the_
     assert got["ok"] is True and got["received"] == 24, "nothing twice and nothing missed"
 
 
+def test_a_q_behind_a_wrapper_is_not_taken_for_orphaned(q, hdb, target, tmp_path, monkeypatch):
+    """QCMD may be a script that does not exec: the q's parent is then the script, and a run
+    that looked for uqs there stopped at once, "ok", having done nothing."""
+    wrapper = tmp_path / "q-wrapper.sh"
+    wrapper.write_text(f'#!/bin/sh\n"{q[1]}" "$@"\n')
+    wrapper.chmod(0o755)
+    monkeypatch.setenv("QCMD", str(wrapper))
+    res = engine.apply(_paths(tmp_path), req_for(hdb, target, end=DAY1 + timedelta(seconds=12)))
+    assert (res["state"], sum(res["rows"].values())) == ("completed", 24), res
+
+
+@pytest.mark.parametrize(
+    ("sig", "group"),
+    [(signal.SIGTERM, False), (signal.SIGHUP, False), (signal.SIGINT, True)],
+)
+def test_a_signalled_uqs_stops_its_q_and_names_what_sends_the_rest(
+    q, hdb, target, tmp_path, sig, group
+):
+    """A SIGTERM to the uqs pid ended uqs and left the q publishing history into the
+    plant, to the end when no progress line was asked for."""
+    argv = ["data", "replay", "--into-tickerplant", "--hdb", str(hdb), "--from", "2026-11-17",
+            "--to", "2026-11-17T00:00:12Z", "--port", str(target.port), "--progress-every", "0",
+            "--apply", "--yes", "--json"]  # fmt: skip
+    run = subprocess.Popen(  # noqa: S603
+        [sys.executable, "-c", "from uqs.launch import main; main()", *argv, "--speed", "2"],
+        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        cwd=ROOT, start_new_session=True,
+    )  # fmt: skip
+    sent, deadline = target.log.stat().st_size, time.monotonic() + 60
+    while target.log.stat().st_size == sent:
+        assert run.poll() is None and time.monotonic() < deadline, run.communicate()
+        time.sleep(0.05)
+    os.killpg(run.pid, sig) if group else os.kill(run.pid, sig)
+    out, err = run.communicate(timeout=60)
+    assert run.returncode == 130, out + err
+    doc = json.loads(out)
+    assert (doc["state"], doc["reason"]) == ("stopped", "interrupted by a signal")
+    assert received(q, hdb, target, tmp_path) == doc["total_rows"] < 24, "the q sent no more"
+    resume = datetime.strptime(doc["resume_from"][:26], "%Y.%m.%dD%H:%M:%S.%f")
+    end = DAY1 + timedelta(seconds=12)
+    engine.apply(_paths(tmp_path), req_for(hdb, target, start=resume.replace(tzinfo=UTC), end=end))
+    got = verify(q, hdb, target, tmp_path, BOOK, TRADES, lo='2026.11.17D00:00:00',
+                 hi='2026.11.17D00:00:12')  # fmt: skip
+    assert got["ok"] is True and got["received"] == 24, "nothing twice and nothing missed"
+
+
 def test_a_stop_time_that_has_passed_stops_before_the_first_row(q, hdb, target, tmp_path):
     res = engine.apply(
         _paths(tmp_path), req_for(hdb, target, stop_at=datetime(2020, 1, 1, tzinfo=UTC))
@@ -644,6 +691,17 @@ def test_a_dry_run_against_a_target_that_is_down_exits_1_without_the_rerun_hint(
     assert j.exit_code == 1 and json.loads(j.stdout)["ok"] is False
 
 
+def test_a_partition_with_no_row_in_range_has_no_first_and_last(q, hdb, target, tmp_path):
+    """min and max of no event were planned as "0W .. -0W"."""
+    late = DAY1 + timedelta(hours=20)
+    req = req_for(hdb, target, start=late, end=late + timedelta(hours=1))
+    rows = engine.plan(_paths(tmp_path), req)["rows"]
+    assert [(r["rows"], r["first"], r["last"]) for r in rows] == [(0, "", "")] * 2
+    r = cli("--into-tickerplant", "--hdb", str(hdb), "--port", str(target.port),
+            "--from", late.isoformat(), "--to", req.end.isoformat())  # fmt: skip
+    assert "crypto_book: 0 rows\n" in r.stdout, r.output
+
+
 def test_a_range_that_holds_no_row_plans_none(q, hdb, tmp_path):
     """OPSSCR-5: a range with no partition in it had no plan rows, and their sum was q's 'type."""
     later = DAY2 + timedelta(days=30)
@@ -894,7 +952,10 @@ sent:();
 / paced at 10x, a stop time passing while the run waits out the 0.9 s before x=2
 base:`tabs`first`last`lo`hi`thr`speed`maxrows`stopfile`stopat`every!(enlist `t;2026.01.02;
     2026.01.03;2026.01.02D00:00;0Wp;2026.01.02D00:00;10f;1;"";.z.p+0D00:00:00.3;0f);
+f:"{root}.stop"; setenv[`UQF_STOP_FILE;f];
+{signal}
 o1:.qrph.apply base;
+if[not ()~key hsym `$f; hdel hsym `$f];
 s1:sent; sent:();
 res:"P"$o1`resume_from;
 o2:.qrph.apply base,`first`lo`thr`stopat`speed!(`date$res;res;res;0Np;0f);
@@ -903,11 +964,18 @@ exit 0
 """
 
 
-def test_a_paced_stop_is_never_taken_where_a_later_partition_holds_an_earlier_event(q, tmp_path):
+@pytest.mark.parametrize(
+    "signal",
+    ["", 'base[`stopat]:0Np; system "(sleep 0.3; touch ",f,") > /dev/null 2>&1 &";'],
+    ids=["a stop time", "a signalled uqs"],
+)
+def test_a_paced_stop_is_never_taken_where_a_later_partition_holds_an_earlier_event(
+    q, tmp_path, signal
+):
     """Q2 for the paced wait: a stop taken while waiting for …00:10 resumed from it, and the
     next partition's …00:05 (x=8) was never sent."""
     script = tmp_path / "paced.q"
-    script.write_text(_PACED_STOP.format(root=tmp_path / "hdb"))
+    script.write_text(_PACED_STOP.format(root=tmp_path / "hdb", signal=signal))
     out = run_q(q[1], script, dict(os.environ))
     line = next(ln for ln in out.splitlines() if ln.startswith("first="))
     first, rest = (x.split() for x in line.removeprefix("first=").split("|rest="))

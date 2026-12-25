@@ -64,7 +64,7 @@ def read(
         raise FileNotFoundError(f"no process.csv at {path}")
 
     out: list[DeclaredProcess] = []
-    with path.open(newline="") as fh:
+    with path.open(newline="", errors="replace") as fh:  # a site file
         for row in csv.DictReader(fh):
             procname = (row.get("procname") or "").strip()
             if not procname:

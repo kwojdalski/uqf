@@ -10,7 +10,8 @@ committed. Coverage here moves only for those (scripts/jobs/attached_ship_cover.
 The remote HDB is written only by that import.
 
 A re-run is safe at every step: rsync resumes, a batch the journal holds is a duplicate, and a
-window already covered is not covered twice.
+window already covered is not covered twice. A run with nothing left to fetch, on coverage the
+readers never showed, ships an empty spool: that import only asks the readers again.
 """
 
 from __future__ import annotations
@@ -20,15 +21,19 @@ import os
 import shlex
 import shutil
 import subprocess
+import tempfile
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from uqs import state
 from uqs.attach import (
+    backfill_child,
     backfill_owner,
     backfill_remote,
     backfill_run,
+    config,
     receiver_contract,
     ship_state,
     ship_writer,
@@ -36,11 +41,13 @@ from uqs.attach import (
 from uqs.attach.backfill import state_dir_of
 from uqs.interpreter import q_interpreter
 from uqs.paths import UqsError, UqsPaths
-from uqs.stack import run_modes
+from uqs.stack import run_modes, runs
 
 COVER = Path("scripts") / "jobs" / "attached_ship_cover.q"
 #: Where a shipped spool waits on the stack's machine, under its uqf root.
 REMOTE_SPOOLS = "state/ship"
+#: The one line COVER prints, then its JSON.
+COVERED_LINE = "COVERED "
 SSH = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=30"]
 Runner = Callable[..., subprocess.CompletedProcess]
 
@@ -110,27 +117,63 @@ def run_import(
     )
 
 
-def cover(paths: UqsPaths, state_dir: Path, spool: Path, report: dict[str, Any]) -> list[str]:
-    """File coverage here for the batches the import committed, and only those."""
+def cover(
+    paths: UqsPaths,
+    state_dir: Path,
+    spool: Path,
+    report: dict[str, Any],
+    *,
+    attachment: str,
+    worker: str,
+    owed: str | None = None,
+    asked: datetime | None = None,
+) -> tuple[list[str], bool]:
+    """File coverage here for the batches the import committed, and only those, holding the
+    attachment as `worker`'s run while q writes the ledger. `owed` names a dataset whose
+    coverage earlier runs filed and could not release: it is, once the readers have reloaded.
+    `asked` is when the import began: a claim filed since is not one its readers were asked for.
+    Returns the ids, and whether such a claim is still held back."""
     committed = list(report.get("committed", []))
-    if not committed:
-        return []
+    unreloaded = readers_owe(report)
+    if not committed and (unreloaded or owed is None):
+        return [], False
     q = q_interpreter(os.environ)
     if q is None:
         raise UqsError("no q interpreter - set $QCMD, or put q on PATH; coverage is filed by q")
-    argv = [str(q), str(paths.repo_root / COVER), "-spool", str(spool),
-            "-committed", ",".join(committed)]  # fmt: skip
-    if report.get("unreloaded"):
-        argv += ["-unreloaded", ",".join(report["unreloaded"])]
+    # a file, not an argument: Linux refuses one over 128 KiB, some 3,900 ids
+    ids = spool.parent / "committed.ids"
+    state.write_atomic(ids, "".join(f"{i}\n" for i in committed))
+    argv = [str(q), str(paths.repo_root / COVER), "-spool", str(spool), "-committed", str(ids)]
+    if unreloaded:
+        argv += ["-unreloaded"]
+    if owed is not None:
+        argv += ["-owed", owed]
+    if asked is not None:
+        argv += ["-asked", runs.to_q_timestamp(asked)]
     if report.get("calendar"):  # the destination stack's roll calendar: claims name its partitions
         argv += ["-calendar", report["calendar"]]
-    done = subprocess.run(
-        argv, cwd=paths.repo_root, env={**os.environ, "UQF_STATUS_DIR": str(state_dir)},
-        stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", check=False,
-    )  # fmt: skip
-    if done.returncode != 0:
-        raise UqsError(f"coverage not filed (batches are committed): {done.stdout}{done.stderr}")
-    return committed
+    destination = state_dir.name.rpartition("-")[2]
+    with tempfile.TemporaryFile() as out:
+        with config.locked(attachment):
+            backfill_owner.refuse_while_active(attachment, then=backfill_run.AGAIN)
+            proc = backfill_child.start(
+                argv, cwd=paths.repo_root, out=out,
+                env={**os.environ, "UQF_STATUS_DIR": str(state_dir)},
+                claim=lambda pid: backfill_owner.claim(attachment, worker, pid, destination),
+            )  # fmt: skip
+        code = backfill_child.finish(proc, attachment, worker)
+        out.seek(0)
+        said = out.read().decode(errors="replace")
+    if code != 0:
+        raise UqsError(f"coverage not filed (batches are committed): {said}")
+    line = next(x for x in reversed(said.split("\n")) if x.startswith(COVERED_LINE))
+    return committed, json.loads(line[len(COVERED_LINE) :])["held"] > 0
+
+
+def readers_owe(report: dict[str, Any]) -> bool:
+    """Whether the import's readers do not show the rows: a batch is named unreloaded, or the
+    readers were asked and failed - all an import of an empty spool can say."""
+    return bool(report.get("unreloaded")) or report.get("reload") == "failed"
 
 
 def ship(
@@ -162,6 +205,8 @@ def ship(
     # dry-run) writes nothing: it only says what is waiting
     waiting = ship_state.pending(state_dir, worker, writer)
     rehearsal = mode in run_modes.REHEARSAL_MODES
+    if not rehearsal:
+        ship_state.drop_abandoned(state_dir)
     resumed = (
         []
         if rehearsal
@@ -173,7 +218,7 @@ def ship(
     spool.mkdir(parents=True)
     # marked before the extractor runs, so a spool from an interrupted extract is still shipped
     ship_state.write(
-        run_dir, worker=worker, writer=writer, stage="extracting",
+        run_dir, worker=worker, writer=writer, stage="extracting", uqs=ship_state.this_uqs(),
         remote_spool=f"{to.root}/{REMOTE_SPOOLS}/{attachment}/{run_id}",
     )  # fmt: skip
     try:
@@ -189,14 +234,33 @@ def ship(
                               "spool": str(spool), "extract": result,
                               "resumed": [r for r, _ in resumed],
                               "pending": [w.name for w in waiting] * rehearsal}  # fmt: skip
-    if not any(spool.glob("*.msg")):  # a dry run, or nothing to fetch
+    earlier = [c for _, c in resumed]
+    shipped = any(spool.glob("*.msg"))  # none: a dry run, or nothing to fetch
+    # rows an earlier run covered that its readers did not show: ask them again, now - unless
+    # the spool just resumed has, and they failed
+    owed = plan["dataset"] if plan.get("reload_owed") and not rehearsal else None
+    ask = not shipped and code == 0 and owed is not None and 3 not in earlier[-1:]
+    if shipped or ask:
+        ship_state.write(run_dir, stage="spooled")
+        try:
+            delivered, last = deliver(
+                paths, to, attachment, run_dir, contract, code, runner, owed=owed
+            )
+        finally:
+            if ask:  # an empty spool holds nothing to resume
+                shutil.rmtree(run_dir, ignore_errors=True)
+        report |= delivered
+        earlier.append(last)
+    else:
         shutil.rmtree(run_dir, ignore_errors=True)
-        return {**report, "shipped": False}, code or next((c for _, c in resumed if c), 0)
-    ship_state.write(run_dir, stage="spooled")
-    delivered, delivery = deliver(paths, to, attachment, run_dir, contract, code, runner)
-    report |= {"shipped": True, **delivered}
-    codes = [code, *(c for _, c in resumed), delivery]
-    return report, next((c for c in codes if c), 0)
+    # each import asks the readers for everything, so what they last answered settles an earlier 3
+    settled = [c for c in earlier if c != 3] + earlier[-1:]
+    final = next((c for c in [code, *settled] if c), 0)
+    if result.get("queryable") and final:
+        # the extractor's word is about its throwaway state; the import's is about the HDB
+        outcome = "written_not_queryable" if final == 3 else "partial"
+        report["extract"] = {**result, "queryable": False, "outcome": outcome}
+    return {**report, "shipped": shipped, "asked_readers": ask}, final
 
 
 def deliver(
@@ -207,6 +271,8 @@ def deliver(
     contract: str,
     extract_code: int,
     runner: Runner,
+    *,
+    owed: str | None = None,
 ) -> tuple[dict[str, Any], int]:
     """Take one spool as far as it has to go - copy, import, cover - from the stage it reached, and
     note each stage as it is done. When it is covered and nothing was refused, delete it here and
@@ -218,10 +284,14 @@ def deliver(
         copy(to, spool, remote_spool, runner)
         info = ship_state.write(run_dir, stage="copied")
     if info["stage"] == "copied":
+        asked = datetime.now(UTC).isoformat()
         imported = run_import(to, contract, attachment, remote_spool, runner)
-        info = ship_state.write(run_dir, stage="imported", report=imported)
+        info = ship_state.write(run_dir, stage="imported", report=imported, asked=asked)
     imported = info["report"]
-    filed = cover(paths, state_dir, spool, imported)
+    filed, held = cover(
+        paths, state_dir, spool, imported, attachment=attachment, worker=info["worker"], owed=owed,
+        asked=datetime.fromisoformat(info["asked"]) if "asked" in info else None,
+    )  # fmt: skip
     ship_state.write(run_dir, stage="covered")
     out: dict[str, Any] = {"import": imported, "covered": filed, "extract_code": extract_code}
     if imported.get("refused"):
@@ -231,4 +301,4 @@ def deliver(
                capture_output=True, text=True, errors="replace", check=False)  # fmt: skip
         shutil.rmtree(run_dir, ignore_errors=True)
         out["kept"] = False
-    return out, 1 if imported.get("refused") else 3 if imported.get("unreloaded") else 0
+    return out, 1 if imported.get("refused") else 3 if readers_owe(imported) or held else 0

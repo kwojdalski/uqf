@@ -24,44 +24,12 @@ from uqs.deploy.config import (
 )
 from uqs.deploy.remote import diagnostic, document, q, script
 from uqs.deploy.report import Report, write_lines
+from uqs.deploy.secrets_env import CHECK, SECRETS_PY
 from uqs.deploy.selection import Selection, smoke_args, verify_command
 from uqs.deploy.soak import Soaking
 from uqs.logger import get_logger
 
 log = get_logger()
-
-#: secrets.env read as data, never run as shell: prints an `export NAME='value'` line
-#: per assignment for deploy.env to eval, or names the line it cannot read and exits 1.
-#: The dotenv shape people write: blank lines and `#` comments skipped, leading
-#: whitespace and `export ` dropped, one pair of surrounding quotes taken off, an
-#: unquoted value's trailing whitespace and ` # comment` dropped; `$` and backticks kept
-#: as written. A refusal names the line and variable, never the value. Python 3.8+.
-SECRETS_PY = r"""
-import re, shlex, sys
-path = sys.argv[1]
-assign = re.compile(r"(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)")
-out = []
-with open(path, encoding="utf-8") as fh:
-    for n, raw in enumerate(fh, 1):
-        line = raw.strip()
-        if not line or line.startswith("#"):
-            continue
-        m = assign.fullmatch(line)
-        if m is None:
-            sys.exit("%s line %d: not a NAME=VALUE line" % (path, n))
-        name, value = m.groups()
-        if value[:1] in ("'", '"'):
-            end = value.find(value[0], 1)
-            rest = value[end + 1:].strip() if end > 0 else ""
-            if end < 0 or (rest and not rest.startswith("#")):
-                sys.exit("%s line %d: the quote that opens %s's value is not closed where "
-                         "the value ends" % (path, n, name))
-            value = value[1:end]
-        else:
-            value = re.sub(r"\s+#.*$", "", value).rstrip()
-        out.append("export %s=%s" % (name, shlex.quote(value)))
-print("\n".join(out))
-"""
 
 
 class Deployment(Soaking):
@@ -161,8 +129,8 @@ class Deployment(Soaking):
             # copy for every process, ahead of the server's libraries
             *(kafka.env_lines(release) if pkg.manifest.get("kafka") else []),
             *front,
-            # read as data, never run as shell (SECRETS_PY): a `$`, a backtick or a
-            # space in a password reaches the processes as written
+            # read as data, never run as shell (SECRETS_PY): a `$` or a backtick in a
+            # password reaches the processes as written
             f"if [ -f {q(secrets)} ]; then _uqf_env=$(python3 -c {q(SECRETS_PY)} {q(secrets)})"
             ' || { return 1 2>/dev/null || exit 1; }; eval "$_uqf_env"; unset _uqf_env; fi',
             # the private ODBC setup: its overlay QHOME, driver registry and
@@ -171,7 +139,8 @@ class Deployment(Soaking):
             "DEPLOYENV",
             # -L: a symlinked file is judged by its target's mode, never the link's 0777
             # a line it cannot read is refused here, by number, not by a later step
-            f"if [ -f {q(secrets)} ]; then python3 -c {q(SECRETS_PY)} {q(secrets)} >/dev/null"
+            f"if [ -f {q(secrets)} ]; then python3 -c {q(SECRETS_PY)} {q(secrets)} {CHECK}"
+            " >/dev/null"
             " || exit 1; fi",
             f'if [ -f {q(secrets)} ] && [ -n "$(find -L {q(secrets)} -perm /077)" ]; then',
             f"  echo {q(f'{secrets} may be read by others - make it owner-only')} >&2; exit 1",

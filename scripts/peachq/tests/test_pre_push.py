@@ -124,13 +124,17 @@ def test_a_new_failure_stops_the_push_and_is_named(fake_q, monkeypatch, capsys):
 
 def test_a_suite_that_never_finished_loading_stops_the_push(tmp_path, monkeypatch, capsys):
     q = tmp_path / "q"
-    q.write_text('#!/bin/sh\necho "\'nyi" >&2\nexit 1\n')
+    q.write_text(
+        '#!/bin/sh\necho "\'nyi" >&2\nfor i in $(seq 40); do echo trace >&2; done\nexit 1\n'
+    )
     q.chmod(0o755)
     monkeypatch.setattr(pp, "peachq", lambda: str(q))
     monkeypatch.setattr(pp, "changed", lambda base, head="HEAD": ["tests/q/test_forwards.q"])
     monkeypatch.setattr(pp, "q_diff", lambda base, head="HEAD": "")
     assert pp.run("origin/master") == 1
-    assert "did not finish loading" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "did not finish loading" in err
+    assert "'nyi" in err, "the error itself, not only the end of its trace"
 
 
 def test_an_eg_change_runs_the_examples_suite_on_peachq(fake_q, monkeypatch, capsys):

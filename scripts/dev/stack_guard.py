@@ -53,6 +53,7 @@ def running(root: Path) -> dict[int, str]:
         ["ps", "-A", "-ww", "-o", "pid=,stat=,command="],
         capture_output=True,
         text=True,
+        errors="surrogateescape",  # any process may hold bytes that are not UTF-8
         timeout=30,
         check=True,
     )
@@ -77,7 +78,7 @@ def environment(pid: int) -> str:
         pass
     done = subprocess.run(
         ["ps", "-E", "-ww", "-p", str(pid), "-o", "command="],
-        capture_output=True, text=True, timeout=30, check=False,
+        capture_output=True, text=True, errors="surrogateescape", timeout=30, check=False,
     )  # fmt: skip
     return done.stdout
 

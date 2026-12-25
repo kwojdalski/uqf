@@ -207,3 +207,14 @@ def test_a_run_that_leaves_nothing_passes(tmp_path):
     )  # fmt: skip
     assert done.returncode == 0, done.stdout + done.stderr
     assert "TorQ processes left running" not in done.stdout
+
+
+def test_a_process_whose_command_line_is_not_utf8_is_listed_over(tmp_path):
+    """Any process on the machine may hold such bytes; the listing failed every test's teardown."""
+    other = subprocess.Popen([b"/bin/sh", b"-c", b"sleep 30; : \xff\xfe"])
+    try:
+        assert guard.running(tmp_path) == {}
+        assert isinstance(guard.environment(other.pid), str)
+    finally:
+        other.kill()
+        other.wait()

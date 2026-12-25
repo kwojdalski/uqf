@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import math
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -74,14 +75,57 @@ def child_argv(argv: list[str]) -> list[str]:
     return [sys.executable, "-m", "uqs", *argv]
 
 
-def _signal_group(child: asyncio.subprocess.Process, sig: int) -> None:
-    """`sig` to the child's whole process group (it leads its own session): a helper it
-    started, a q or an ssh, holds the output pipe, and left running it kept `wait()` from
-    returning and went on acting for no one."""
+#: What torq.sh's own start line gives every process a stack runs (its `findproc` is a
+#: `pgrep -f` of exactly this, lib/torq/torq.sh) and what a helper - an ssh, a q probe - does
+#: not carry: the identity of a started stack process, which stopping a call must not stop.
+_STACK_PROCESS = re.compile(r"-stackid \S+ -proctype \S+ -procname \S+")
+
+
+def _group(pgid: int) -> list[tuple[int, int, str]] | None:
+    """(pid, parent pid, command line) of every process in group `pgid`; None if `ps` fails."""
     try:
-        os.killpg(child.pid, sig)
-    except ProcessLookupError:
-        pass
+        out = subprocess.run(
+            ["ps", "-eww", "-o", "pid=,ppid=,pgid=,args="],
+            capture_output=True,
+            text=True,
+            errors="surrogateescape",
+            check=False,
+            timeout=10,
+        )
+    except OSError, subprocess.SubprocessError:
+        return None
+    if out.returncode != 0:
+        return None
+    found = []
+    for line in out.stdout.splitlines():
+        pid, parent, group, args = ([*line.split(None, 3), "", "", ""])[:4]
+        if pid.isdigit() and parent.isdigit() and group.isdigit() and int(group) == pgid:
+            found.append((int(pid), int(parent), args))
+    return found
+
+
+def _signal_group(child: asyncio.subprocess.Process, sig: int) -> None:
+    """`sig` to the child and the helpers in its group (it leads its own session): a helper it
+    started, a q or an ssh, holds the output pipe, and left running it kept `wait()` from
+    returning and went on acting for no one. NOT to a stack process: torq.sh starts its q
+    processes in the child's group (`nohup ... &`), and one the command brought up or is
+    running - a backfill it waits for, the stack `uqs start` was half way through, tpreplay1
+    holding the HDB - goes on when the wait is abandoned, as it does after a Ctrl-C. They are
+    told apart by identity - the `-stackid -proctype -procname` torq.sh's start line gives
+    them - and what they run themselves goes with them. Where `ps` cannot say, only the child
+    itself is signalled."""
+    members = _group(child.pid)
+    targets = {child.pid}
+    if members is not None:
+        spared = {pid for pid, _, args in members if _STACK_PROCESS.search(args)}
+        while more := {pid for pid, parent, _ in members if parent in spared} - spared:
+            spared |= more
+        targets |= {pid for pid, _, _ in members} - spared
+    for pid in targets:
+        try:
+            os.kill(pid, sig)
+        except ProcessLookupError, PermissionError:  # gone, or another user's: go on to the rest
+            pass
 
 
 async def _stop(child: asyncio.subprocess.Process, grace: float = GRACE) -> None:

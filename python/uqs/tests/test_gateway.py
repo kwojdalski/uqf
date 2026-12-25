@@ -6,6 +6,7 @@ import subprocess
 
 import pytest
 
+from uqs import qjson
 from uqs.paths import UqsError
 from uqs.stack import gateway
 
@@ -229,3 +230,70 @@ def test_a_typed_call_with_nothing_to_move_is_sent_as_typed():
         gateway.expression('.gw.syncexec["select from t";`rdb]')
         == '.gw.syncexec["select from t";`rdb]'
     )
+
+
+def _carrying_session(lines, **kw):
+    """What a `--render kola` session sends for each line, and what it shows."""
+    sent, shown = [], []
+    script = iter(lines)
+
+    def read(_prompt):
+        try:
+            return next(script)
+        except StopIteration:
+            raise EOFError from None
+
+    def send(expr):
+        sent.append(expr)
+        return expr
+
+    gateway.session(send, read, shown.append, lambda _m: None, "rdb", carry=True, **kw)
+    return sent
+
+
+def test_a_kola_session_sends_every_line_in_a_form_kola_can_decode():
+    """kola aborts the process on a month column, a char vector in a dictionary or a byte that is
+    not UTF-8: the one-shot query carries them (qjson), and so does each line of a session."""
+    routed = _carrying_session(["select from t"])
+    assert routed == [gateway.expression("select from t", "rdb", carry=True, lite=True)]
+    assert qjson.CARRY_LITE in routed[0]
+    plain = _carrying_session(["select from t"], routed=False)
+    assert plain == [qjson.carried("select from t", lite=True)]
+    typed = '.gw.syncexec["select from t";`rdb]'
+    assert _carrying_session([typed], routed=False) == [gateway.deferred(typed, None, True, True)]
+
+
+def test_a_typed_syncexec_keeps_a_columns_type_when_only_kola_reads_it():
+    typed = '.gw.syncexec["select from t";`rdb]'
+    lite = gateway.deferred(typed, None, True, True)
+    assert lite is not None and qjson.CARRY_LITE in lite
+    full = gateway.deferred(typed, None, True)
+    assert full is not None and qjson.CARRY_INFINITIES in full and qjson.CARRY_LITE not in full
+    assert gateway.expression(typed, carry=True, lite=True) == lite, "the same as a routed one"
+
+
+def test_a_kola_panic_on_one_line_does_not_end_the_session():
+    """polars' PanicException is a BaseException: `except Exception` let it end the session."""
+
+    class PanicException(BaseException):  # pyo3's, by name
+        pass
+
+    shown, failed = [], []
+
+    def show(value):
+        if value == "bad":
+            raise PanicException("out-of-range date")
+        shown.append(value)
+
+    script = iter(["bad", "good"])
+
+    def read(_prompt):
+        try:
+            return next(script)
+        except StopIteration:
+            raise EOFError from None
+
+    n = gateway.session(
+        lambda e: "bad" if "bad" in e else e, read, show, failed.append, routed=False
+    )
+    assert failed == ["out-of-range date"] and shown == ["good"] and n == 1

@@ -537,3 +537,59 @@ def test_a_fleet_call_leaves_at_most_one_pooled_connection_and_close_ends_it(sta
             assert handles(port) == before
         finally:
             gc.enable()
+
+
+# ----------------------------------------------- text a client wrote, not valid UTF-8
+
+BYTES_SERVER = """
+/ what a client's query leaves in TorQ's usage log and in the gateway's queue: a byte that is
+/ not UTF-8 (count "caf\\351"), and a long UTF-8 query cut by logusage at BYTE 15 across a letter
+bad:"c"$99 97 102 233;
+chopped:(14#"a"),"c"$195;
+.usage.usage:([] time:2026.11.30D10:00 2026.11.30D10:01; query:(bad;chopped);
+    cmd:2#enlist "x"; error:("'",bad;""));
+.gw.getqueue:{([] queryid:1 2; time:2#2026.11.30D10:00; clienth:2#5i; query:(bad;chopped);
+    servertype:2#enlist `rdb`hdb; status:2#`pending; submittime:2#0Np)};
+"""
+
+BYTES_CLIENT = """
+import json, sys
+from uqf_frontend import ops
+from uqf_frontend.config import Settings
+from uqf_frontend.gateway import KolaGateway
+gw = KolaGateway(Settings(port=int(sys.argv[1])))
+out = {
+    "usage": gw.call(ops.USAGE, 0)["query"].to_list(),
+    "errors": gw.call(ops.USAGE, 0)["error"].to_list(),
+    "since": gw.call(ops.USAGE_SINCE, -(2**62), 0)["query"].to_list(),
+    "queue": gw.call(ops.QUEUE)["query"].to_list(),
+}
+print(json.dumps(out))
+"""
+
+
+def test_text_a_client_wrote_that_is_not_utf8_reaches_the_views_repaired_not_as_a_crash(
+    start_q, tmp_path
+):
+    """One byte that is not UTF-8 in a query or an error made kola's polars code abort the WHOLE
+    frontend (exit 134, nothing can catch it), and a restarted one read the same usage row and
+    died again. No hostile byte is needed: logusage cuts a long query at byte 15. Run in its own
+    process, since a panic would end this one."""
+    import json
+    import subprocess
+    import sys
+
+    script = tmp_path / "bytes.q"
+    script.write_text(BYTES_SERVER)
+    with start_q(str(script)) as port:
+        done = subprocess.run(
+            [sys.executable, "-c", BYTES_CLIENT, str(port)],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+    assert done.returncode == 0, done.stdout + done.stderr
+    got = json.loads(done.stdout)
+    assert "caf\ufffd" in got["usage"] and "a" * 14 + "\ufffd" in got["usage"]
+    assert "caf\ufffd" in got["since"] and "caf\ufffd" in got["queue"]
+    assert "'caf�" in got["errors"]

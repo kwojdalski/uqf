@@ -52,6 +52,7 @@
 \l src/etl/core/io_hdb.q
 \l src/etl/core/io_hdb_claims.q
 \l scripts/processes/torq_compress_survey.q
+\l scripts/hdb/stop_signal.q
 
 .qcmpo.sw:{[path] .qetl.job.bounded.state.shell_word path}
 / Test seam: each hook is called with the column's context dict, at the step it names.
@@ -67,6 +68,12 @@
 .qcmpo.refuse:{[msg] -2 "compress_offline: ",msg; exit 1}
 .qcmpo.try:{[f;a] .[{[g;b] (1b;g . b)};(f;a);{[e] (0b;e)}]}
 .qcmpo.mv:{[src;dst] system "mv -f ",.qcmpo.sw[src]," ",.qcmpo.sw dst;}
+/ Move a file to where there is none: 0b, both as they were, when one is there by then - ln never replaces, mv would. On a
+/ filesystem with no hard links it is a mv after a look, with an instant between the two.
+.qcmpo.place:{[src;dst]
+    if[@[{[c] system c; 1b};"ln ",.qcmpo.sw[src]," ",.qcmpo.sw[dst]," 2>/dev/null";{[e] 0b}]; .qcmpo.rm src; :1b];
+    if[.qcmpo.exists dst; :0b];
+    .qcmpo.mv[src;dst]; 1b}
 .qcmpo.rm:{[path] system "rm -rf ",.qcmpo.sw path;}
 .qcmpo.mkdir:{[path] system "mkdir -p ",.qcmpo.sw path;}
 / removes `path` only when it is empty: the date directory a finished table's backup leaves behind (H7)
@@ -182,7 +189,48 @@
 
 .qcmpo.plan_day:{[c;d] raze .qcmpo.plan_table[c;d] each c`tables}
 
+/ The plan reads partitions no claim holds yet, so a writer's swap (two renames) can change a table under it. A plan is
+/ taken again while the table's directory changed meanwhile or reads missing; a table whose directory kept changing
+/ is listed as `changed`, never converted. Any error of a directory that held still is real and fails the run.
 .qcmpo.plan_table:{[c;d;tbl]
+    tdir:.qcmpo.tdir[c`root;d;tbl];
+    / a table that is simply not there is not stamped or retried: only a writer's retired copy in the staging area, or a
+    / date directory that cannot be listed (an error to report, not a table to wait for), says it may be changing
+    day:.qcmpo.hp "/" sv -1_"/" vs tdir;
+    if[@[{(()~key x 0) and (not ()~key x 1) and ()~key x 2};(.qcmpo.hp tdir,"/.d";day;.qcmpo.hp .qcmpo.retired[c;d;tbl]);{[e] 0b}];
+        :.qcmpo.plan_once[c;d;tbl]];
+    n:0;
+    while[1b;
+        s0:.qcmpo.stamp tdir;
+        r:.[.qcmpo.plan_once;(c;d;tbl);{[e] e}];
+        if[()~r; :r];
+        e:10h=type r;
+        held:s0~.qcmpo.stamp tdir;
+        bad:$[e; 1b; any (r`state) in `missing`absent];
+        if[held and not bad; :r];
+        n+:1;
+        if[n>=$[e; 30; $[held and all (r`state) in `absent; 2; 30]];
+            / an error of a directory that held still is the real one - a date directory that cannot be entered, say - but one
+            / that was away at both looks, in a day that can be listed, was between a writer's renames
+            if[e and held and (0<count s0) or ()~@[key;day;{[e] ()}]; 'r];
+            :$[held and not e; r; .qcmpo.changed_rows[c;d;tbl;r]]];
+        system "sleep 0.01"]}
+
+/ Where a writer's swap puts the table's live copy while it swaps in the new one (io_hdb_staging.q's `old`).
+.qcmpo.retired:{[c;d;tbl] (1_string c`root),".staging/old/",(string d),"/",string tbl}
+
+/ The identity of a table's directory - its inode and mtime - or "" when it is not there: a swap changes it.
+.qcmpo.stamp:{[tdir] @[{first system "stat -c %i:%.9Y:%.9Z ",.qcmpo.sw[x]," 2>/dev/null || stat -f %i:%Fm:%Fc ",.qcmpo.sw[x]," 2>/dev/null"};tdir;{[e] ""}]}
+
+/ The plan rows of a table a writer kept changing: one `changed` row, or each of the plan's columns re-labelled.
+.qcmpo.changed_rows:{[c;d;tbl;r]
+    msg:"a writer replaced it while the plan was read - left unchanged; run again to compress it";
+    none:`files`bytes`nested`at_target!("";0;0b;0b);
+    cc:`algname`blk`lvl`held!("";0;0;msg);
+    $[10h=type r; enlist .qcmpo.plan_row[d;tbl;"";none;`changed;cc]; update state:`changed, why:(count r)#enlist msg from r]}
+
+/ One table's plan rows, read once.
+.qcmpo.plan_once:{[c;d;tbl]
     tdir:.qcmpo.tdir[c`root;d;tbl];
     none:`files`bytes`nested`at_target!("";0;0b;0b);
     if[()~key .qcmpo.hp tdir,"/.d"; :enlist .qcmpo.plan_row[d;tbl;"";none;`absent;`algname`blk`lvl`held!("";0;0;"")]];
@@ -222,7 +270,7 @@
 
 / The type of a column as read back, a mapped nested column being 77 whichever way it is shown: KDB-X reads a nested file as 77 plain or compressed,
 / PeachQ as 87 plain and 77 compressed, the same values in the same layout (#3531).
-.qcmpo.ty:{[x] t:type x; $[t in 77 87h; 77h; t]}
+.qcmpo.ty:{[x] t:type x; $[t within 77 97h; 77h; t]}
 
 .qcmpo.verify_copy:{[c;col;fs;v]
     work:(c`scratch),"/work";
@@ -244,6 +292,23 @@
     .qcmpo.fsync each work,/:"/",/:string key .qcmpo.hp work;
     1b}
 
+/ What install throws when the source changed under it and is back in place: nothing is left to recover.
+.qcmpo.changed:"the source changed as it was being replaced: it was put back as it is, and is not compressed"
+
+/ Put a column's files back from the backup. A file another process began in their place holds its rows alone: they are
+/ added to the column. A nested column's two files cannot be joined so, and are left for a person, as an install that died is.
+/ @throws error naming both when the rows cannot be added
+.qcmpo.put_back:{[c;tdir;bdir;fs]
+    begun:fs where .qcmpo.exists each tdir,/:"/",/:fs;
+    aside:(c`scratch),"/begun";
+    if[count begun;
+        if[1<count fs; '"another process wrote to the column during the install - before you put the backup back, append the live file's rows to it; live ",tdir,", backup ",bdir];
+        / it is one write, over by the time this looks again
+        system "sleep 0.2"; .qcmpo.rm aside; .qcmpo.mv[tdir,"/",first fs;aside]];
+    if[not all {[tdir;bdir;f] .qcmpo.place[bdir,"/",f;tdir,"/",f]}[tdir;bdir] each fs;
+        '"another process keeps writing to the column - before you put the backup back, append the live file's rows",$[count begun; " and those of ",aside; ""]," to it; live ",tdir,", backup ",bdir];
+    if[count begun; .[.qcmpo.hp tdir,"/",first fs;();,;{x til count x} get .qcmpo.hp aside]; .qcmpo.rm aside];}
+
 .qcmpo.install:{[c;d;tbl;col;fs;v]
     tdir:.qcmpo.tdir[c`root;d;tbl];
     bdir:(c`scratch),"/backup/",(string d),"/",string tbl;
@@ -251,10 +316,17 @@
     .qcmpo.mkdir bdir;
     {[tdir;bdir;f] .qcmpo.mv[tdir,"/",f;bdir,"/",f]}[tdir;bdir] each fs;
     .qcmpo.hook[`moved] c;
-    {[tdir;work;f] .qcmpo.mv[work,"/",f;tdir,"/",f]}[tdir;work] each fs;
+    / A writer that takes no claim may have appended since the source was last compared: where it is now nobody opens it by
+    / its path, so it is compared again and put back if it changed. One that finds no file here makes one of its own, which
+    / is never written over (place): the source is put back, with those rows added.
+    moved:c[`prints]~.qcmpo.fingerprint each bdir,/:"/",/:fs;
+    if[moved; moved:all {[tdir;work;f] .qcmpo.place[work,"/",f;tdir,"/",f]}[tdir;work] each fs];
+    if[not moved; .qcmpo.put_back[c;tdir;bdir;fs]; '.qcmpo.changed];
     .qcmpo.fsync tdir;
     w:get .qcmpo.hp tdir,"/",string col;
-    if[not (w~v) and (.qcmpo.ty[w]=.qcmpo.ty v) and attr[w]=attr v; '"the installed column differs from the source"];
+    / rows another process has appended since are after ours, and its append took the attribute off
+    more:count[w]>count v;
+    if[not ($[more; count[v]#w; w]~v) and (.qcmpo.ty[w]=.qcmpo.ty v) and more or attr[w]=attr v; '"the installed column differs from the source"];
     {[c;tdir;f] if[not .qcmpo.is_target[c;.qcmpo.header[tdir;f]]; '"the installed file ",f," does not report the requested compression"]}[c;tdir] each fs;
     1b}
 
@@ -316,7 +388,12 @@
     .qcmpo.mkdir "/" sv -1_"/" vs mk;
     .qcmpo.atomic[mk;.qcmpo.jpath[ctx;d;tbl;col]];
     .qcmpo.hook[`installing] ctx;
-    done:.qcmpo.try[.qcmpo.install[ctx;d;tbl;col;fs];enlist v];
+    done:.qcmpo.try[.qcmpo.install[ctx,enlist[`prints]!enlist prints;d;tbl;col;fs];enlist v];
+    if[done~(0b;.qcmpo.changed);
+        .qcmpo.journal[ctx;d;tbl;col;`state`error!("failed";last done)];
+        .qcmpo.rm mk;
+        .qcmpo.rm (ctx`scratch),"/work";
+        :.qcmpo.row[d;tbl;col;`failed;info`bytes;info`bytes;last done]];
     if[not first done; :.qcmpo.row[d;tbl;col;.qcmpo.rr;info`bytes;0;last done]];
     after:.qcmpo.info[ctx;tdir;col];
     / journal `installed` FIRST, the marker last: a marker gone while the entry still says `installing` lets a writer in over a partition whose
@@ -333,8 +410,9 @@
 
 / ------------------------------------------------------------------ the run
 
-/ Why the run should stop before the next column: the stop file exists, or the stop time has come. "" otherwise.
+/ Why the run should stop before the next column: uqs was signalled or is gone (stop_signal.q), the stop file exists, or the stop time has come. "" otherwise.
 .qcmpo.stop_reason:{[c]
+    if[count why:.qstop.reason[]; :why];
     if[count c`stopfile; if[.qcmpo.exists c`stopfile; :"the stop file ",(c`stopfile)," exists"]];
     if[not null c`stopat; if[.z.p>=c`stopat; :"the stop time has passed"]];
     ""}
@@ -361,7 +439,7 @@
     if[not first r;
         .qcmpo.halt:`failed; .qcmpo.reason:last r;
         .qcmpo.record each {[d;tbl;msg;col] .qcmpo.row[d;tbl;col;`failed;0;0;msg]}[d;tbl;last r] each colnames];
-    .qcmpo.record each .qcmpo.as_row each mine where mine[`state]=`held;}
+    .qcmpo.record each .qcmpo.as_row each mine where mine[`state] in `held`changed;}
 
 / The tiny write that proves a codec before anything is touched: gzip, qipc etc. may be absent from a q build.
 / Also whether this q lays a nested column out as KX does (c and c#): PeachQ before v0.94 wrote c alone, and is then refused.

@@ -16,7 +16,7 @@ from uqs.attach import config, service
 from uqs.cli.common import completion
 from uqs.cli.common.choices import ChoiceOpt
 from uqs.cli.common.concepts import NonEmptyPath, job_arg, refuse_empty_value
-from uqs.paths import UqsError, repo_root
+from uqs.paths import UqsError, UqsUsageError, repo_root
 
 JobArg = job_arg(
     "The streaming job to attach, as `uqs job list` names it (a new attachment)",
@@ -139,14 +139,32 @@ TplogdirOpt = Annotated[
 SchemaFileOpt = Annotated[
     str, typer.Option("--schema-file", callback=refuse_empty_value, help="Pin the schema file")
 ]
+
+
+def _ssh_value(ctx: typer.Context, param: typer.CallbackParam, value: str | None) -> str | None:
+    """An empty --ssh takes a saved one off, the only way to; `unasked_clear`
+    has the last word."""
+    return value if value == "" else refuse_empty_value(ctx, param, value)
+
+
+def unasked_clear(ssh: str | None, replace: bool) -> UqsUsageError | None:
+    """An empty --ssh without --replace is an unset $HOST, not a wish to clear one."""
+    if ssh == "" and not replace:
+        return UqsUsageError(
+            "--ssh is empty - give a value, or leave --ssh out; to clear the saved one, "
+            "add --replace"
+        )
+    return None
+
+
 SshOpt = Annotated[
     str | None,
     typer.Option(
         "--ssh",
-        callback=refuse_empty_value,
+        callback=_ssh_value,
         help="The ssh destination, USER@HOST, that reaches the stack's files, for `uqs data "
         "check` and `alter --attachment` (default: --host as the current user). Changes "
-        "a saved attachment without --replace",
+        "a saved attachment without --replace; an empty one, with --replace, clears it",
     ),
 ]
 ReplaceOpt = Annotated[

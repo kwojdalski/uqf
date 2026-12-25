@@ -7,9 +7,13 @@ stack is started."""
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import os
+import signal
+import subprocess
 import sys
 import time
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -239,3 +243,82 @@ def test_a_limit_that_is_no_number_of_seconds_is_refused(hung, monkeypatch, valu
         f"$UQS_MCP_TIMEOUT_SECONDS: {value!r} is not a number of seconds above zero"
     )
     assert not hung, "a child was started under a limit that is none"
+
+
+def _alive(pid: int) -> bool:
+    stat = subprocess.run(
+        ["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True, check=False
+    ).stdout.strip()
+    return bool(stat) and not stat.startswith("Z")  # killed, its parent not yet told
+
+
+@pytest.mark.parametrize("how", ["cancelled", "timeout"])
+def test_stopping_a_call_leaves_the_stack_processes_the_child_started_and_stops_its_helpers(
+    tmp_path, monkeypatch, how
+):
+    """torq.sh starts a stack's q processes in the child's process group. A cancelled
+    `uqs_job_backfill` or `uqs_start` must not take them down ("Ctrl-C stops waiting, not the run"),
+    while a helper the child started (an ssh, a q probe) is still stopped."""
+    # the stack process runs a command of its own, as a q's `system` does
+    stack_cmd = (
+        "import subprocess, sys, time\n"
+        "own = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+        f"open({str(tmp_path / 'own')!r}, 'w').write(f'{{own.pid}} ')\n"
+        "time.sleep(60)\n"
+    )
+    stack_ident = ["-stackid", "26050", "-proctype", "q", "-procname", "demo_backfill"]
+    script = (
+        "import subprocess, sys, time\n"
+        f"helper = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+        f"stack = subprocess.Popen([sys.executable, '-c', {stack_cmd!r}, *{stack_ident!r}])\n"
+        f"open({str(tmp_path / 'pids')!r}, 'w').write(f'{{helper.pid}} {{stack.pid}}')\n"
+        "time.sleep(60)\n"
+    )
+    monkeypatch.setattr(mcp_child, "child_argv", lambda _argv: [sys.executable, "-c", script])
+    monkeypatch.setattr(mcp_child, "GRACE", 2.0)
+    if how == "timeout":
+        monkeypatch.setenv(mcp_child.TIMEOUT_ENV, "2")
+
+    seen = ("pids", "own")
+
+    async def go() -> None:
+        task = asyncio.ensure_future(mcp_child.run_child(["job", "backfill", "w", "--wait"]))
+        for _ in range(100):
+            if all((tmp_path / n).exists() and " " in (tmp_path / n).read_text() for n in seen):
+                break
+            await asyncio.sleep(0.1)
+        if how == "cancelled":
+            await asyncio.sleep(0.5)
+            task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError, UqsError:
+            pass
+
+    asyncio.run(go())
+    helper, stack = (int(x) for x in (tmp_path / "pids").read_text().split())
+    own = int((tmp_path / "own").read_text())
+    try:
+        time.sleep(0.3)
+        assert not _alive(helper), "the helper outlived the call"
+        assert _alive(stack), "the stack process was stopped with the call"
+        assert _alive(own), "what the stack process runs itself was stopped"
+    finally:
+        for pid in (helper, stack, own):
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(pid, signal.SIGKILL)
+
+
+def test_a_process_of_another_user_in_the_group_does_not_end_the_stop(monkeypatch):
+    """A site launcher through sudo puts one there: the stop raised and left the rest running."""
+    signalled = []
+
+    def kill(pid, sig):
+        signalled.append(pid)
+        if pid == 11:
+            raise PermissionError
+
+    monkeypatch.setattr(mcp_child, "_group", lambda _pgid: [(p, 1, "ssh") for p in (10, 11, 12)])
+    monkeypatch.setattr(mcp_child.os, "kill", kill)
+    mcp_child._signal_group(SimpleNamespace(pid=10), signal.SIGTERM)  # ty: ignore[invalid-argument-type]
+    assert sorted(signalled) == [10, 11, 12]

@@ -667,3 +667,10 @@ def test_a_reader_reset_is_not_a_process_that_is_down():
     assert stack_compress.refused(ConnectionRefusedError(61, "Connection refused"))
     assert stack_compress.refused(OSError("failed to connect to localhost:5012"))
     assert not stack_compress.refused(ConnectionResetError(54, "Connection reset by peer"))
+
+
+def test_the_plan_names_a_column_cmp_would_strand(cli):
+    """On PeachQ .cmp made string and ladder columns unreadable; they are kept, and said so."""
+    run, _, doc, _ = cli
+    doc["partitions"][0]["kept"] = ["fill_id"]
+    assert "kept fx_markout.fill_id: left uncompressed" in " ".join(run().output.split())

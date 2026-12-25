@@ -31,6 +31,18 @@ def shipped(attachment, worker, version, bound_from, bound_to, *, as_json, **how
         if report["shipped"]
         else "nothing was shipped"
     )
+    if report.get("asked_readers"):
+        text += ", but the readers had not shown earlier rows: asked again, " + (
+            "and they still do not" if code == 3 else "and they do now"
+        )
+    imports = [got, *(r.get("import", {}) for r in report.get("resumed", []))]
+    if left := sorted({day for one in imports for day in one.get("left_unsorted", [])}):
+        text += (
+            f". Not sorted: {', '.join(left)}. An import that was cut short wrote there, and what "
+            "is there now is not what it is known to have left, so it was not touched. The rows "
+            "are there, but an as-of join on them can be wrong; the next uqf backfill that writes "
+            "a day sorts it"
+        )
     if report.get("pending"):  # a rehearsal delivers none of what an earlier run left
         text += f" ({len(report['pending'])} earlier spool(s) wait for a real run)"
     _report(report, as_json, text)

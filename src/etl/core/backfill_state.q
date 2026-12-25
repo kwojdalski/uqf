@@ -44,14 +44,8 @@
 / renamed into the lock path: rename is atomic, so the lock exists complete or
 / not at all. An interrupt before the rename leaves only the sibling
 / (`<lock>.<pid>.<n>`), which is not a lock and which nothing reads.
-/ Only the rename forks (#2729): the owner write makes the sibling, and a
-/ refused one is removed in-process, as nothing reads it.
-/ .
-/ The rename refuses to replace anything already at the path, so an existing
-/ lock - live or not - is left alone exactly as mkdir's failure left it. (A
-/ rename onto an EMPTY directory would succeed, so perl checks first; the only
-/ empty lock directory left is one an older version made, and the check is
-/ only racy against that older version.)
+/ Only the rename (move_lock) forks (#2729): the owner write makes the
+/ sibling, and a refused one is removed in-process, as nothing reads it.
 / @private
 .qetl.job.bounded.state.try_take:{[path;pid]
     tmp:path,".",string[.z.i],".",string "j"$.z.p;
@@ -63,9 +57,7 @@
         .qetl.job.bounded.state.refuse[$[@[{system"test -w ",.qetl.job.bounded.state.shell_word x; 1b};dir;{[e] 0b}];
             "lock: cannot write a lock's owner record - is the disk full? ";
             "lock: cannot create a lock - is its directory writable? "],path," (",made,")"]];
-    rc:$[count made; 1; @[{[tmp;path]
-          system"perl -e 'exit 1 if -e $ARGV[1]; rename($ARGV[0],$ARGV[1]) or exit 1' ",(" " sv .qetl.job.bounded.state.shell_word each (tmp;path))," 2>/dev/null";
-          0}[tmp];path;{[e] 1}]];
+    rc:$[count made; 1; .qetl.job.bounded.state.move_lock[tmp;path]];
     if[rc<>0; {@[hdel;x;{[e] ::}]} each hsym `$(.qetl.job.bounded.state.owner_file tmp;tmp)];
     rc}
 
@@ -77,16 +69,24 @@
     if[254<count msg; .[{.qetl.log.ch.err[x;y;z]};(`storage;"refused";enlist[`error]!enlist msg);::]];
     'msg}
 
-/ Private: remove a lock directory and everything in it.
+/ Private: wait for done . args, a second at most: a SIGTERM fails q's call ('os), not the command it started. Believed, a
+/ lock removed was kept and one taken disowned. An error is another look: PeachQ's `key` throws 'io as a directory goes.
 / @private
-.qetl.job.bounded.state.rm_lock:{[path] system"rm -rf ",.qetl.job.bounded.state.shell_word[path]}
+.qetl.job.bounded.state.settled:{[done;args] w:.z.p+0D00:00:01; while[(not r:.[done;args;{[e] 0b}]) and .z.p<w]; r}
 
-/ Private: rename `from` to `to` unless something is at `to` already - try_take's
-/ atomic step, for a lock that already exists. 0 when moved, 1 otherwise.
+/ Private: remove a lock directory and everything in it - again, if a call that failed left it there with its owner.
+/ @private
+.qetl.job.bounded.state.rm_lock:{[path]
+    o:.qetl.job.bounded.state.read_owner path; cmd:"rm -rf ",.qetl.job.bounded.state.shell_word[path];
+    if[not @[{system x; 1b};cmd;{[e] 0b}];
+        if[not .qetl.job.bounded.state.settled[{[p;o] (()~key hsym `$p) or not o~.qetl.job.bounded.state.read_owner p};(path;o)]; system cmd]];}
+
+/ Private: rename `from` to `to`, a name nobody else makes, unless something is there already (perl checks first: a
+/ rename onto an EMPTY directory, an older version's lock, would succeed). 0 when moved, 1 otherwise.
 / @private
 .qetl.job.bounded.state.move_lock:{[from;to]
-    @[{system"perl -e 'exit 1 if -e $ARGV[1]; rename($ARGV[0],$ARGV[1]) or exit 1' ",(" " sv .qetl.job.bounded.state.shell_word each x)," 2>/dev/null"; 0};
-        (from;to);{[e] 1}]}
+    out:@[system;"(perl -e 'exit 1 if -e $ARGV[1]; rename($ARGV[0],$ARGV[1]) or exit 1' ",(" " sv .qetl.job.bounded.state.shell_word each (from;to))," 2>/dev/null; echo $?)";{[e] ()}];
+    $[count out; `long$not (enlist "0")~last out; `long$not .qetl.job.bounded.state.settled[{[f] ()~key hsym `$f};enlist from]]}
 
 / ------------------------------------------------- LOCK OWNERSHIP
 / .
@@ -230,8 +230,8 @@
     m:1+("Jan";"Feb";"Mar";"Apr";"May";"Jun";"Jul";"Aug";"Sep";"Oct";"Nov";"Dec")?w 1;
     if[12<m; :0Np];
     local:"P"$w[4],".",(-2#"0",string m),".",(-2#"0",w 2),"D",w 3;
-    / a fall-back hour is ambiguous: gtime takes the later reading, `lstart` may only err early
-    $[null local; 0Np; [g:gtime local; $[local=ltime g-0D01; g-0D01; g]]]}
+    / an ambiguous fall-back span (an hour, or Lord Howe's half): the earliest reading, `lstart` may only err early
+    $[null local; 0Np; [g:gtime local; c:g-0D00:30 0D01; min g,c where local=ltime each c]]}
 
 / Private: does a lock owner name a live pid on this host that started AFTER
 / the owner was recorded? A newcomer given the dead holder's number (#2692) -
@@ -504,7 +504,7 @@
                  $[stale; " - its holder is gone but it could not be broken (remove ",path,".break if left behind)";
                      " - ",.qetl.job.bounded.state.holder_word[path],": ",path],"; held by ",.qetl.job.bounded.state.owner_desc[path]]];
             w:.[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`waiting;path;w);w];
-            system"sleep ",.qetl.job.bounded.state.shell_word string nap;
+            @[system;"sleep ",.qetl.job.bounded.state.shell_word string nap;::];
             nap:top&2*nap]];
     .[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`took;path;w);::];
     / the holder went in with the lock (try_take), so a dead one's is broken, never waited on (#2679)

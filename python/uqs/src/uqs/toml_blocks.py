@@ -10,6 +10,7 @@ lines, order, line endings - stays as it was written.
 
 from __future__ import annotations
 
+import io
 import re
 import tomllib
 from collections.abc import Mapping
@@ -22,9 +23,11 @@ from uqs.paths import UqsError
 Key = tuple[str, ...]
 
 # A quoted key part may hold `]` and `#`; the key ends at the first `]` outside quotes.
-HEADER = re.compile(r"""^\s*\[(?!\[)\s*((?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\]#"'])+?)\s*\]\s*(#.*)?$""")
+HEADER = re.compile(
+    r"""^\s*\[(?!\[)\s*((?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\]#"'])+?)\s*\]\s*(#[^\r\n]*)?\s*$"""
+)
 ARRAY_HEADER = re.compile(
-    r"""^\s*\[\[\s*((?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\]#"'])+?)\s*\]\]\s*(#.*)?$"""
+    r"""^\s*\[\[\s*((?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\]#"'])+?)\s*\]\]\s*(#[^\r\n]*)?\s*$"""
 )
 _COMMENT = re.compile(r"^\s*#")
 
@@ -49,6 +52,13 @@ class Block:
 
     start: int
     end: int
+
+
+def lines_of(text: str) -> list[str]:
+    """`text`'s lines with their ends, split at newlines only: str.splitlines also breaks at
+    U+0085, U+2028 and U+2029, which TOML lets a string or a comment hold and which end no
+    line of it - so a file holding one read as having an unclosed string."""
+    return io.StringIO(text, newline="\n").readlines()
 
 
 def _inside_value(lines: list[str]) -> list[bool]:
@@ -110,7 +120,7 @@ def _attached(lines: list[str], header: int) -> int:
 def block(text: str, key: Key) -> Block | None:
     """Table `key`'s block in `text`, or None when no header declares it, or
     its sub-tables are not contiguous with it (then tomlkit changes it)."""
-    lines = text.splitlines(keepends=True)
+    lines = lines_of(text)
     headers = _headers(lines)
     mine = [i for i, (_, path) in enumerate(headers) if path[: len(key)] == key]
     if not mine or headers[mine[0]][1] != key or mine != list(range(mine[0], mine[-1] + 1)):
@@ -126,7 +136,7 @@ def block_text(text: str, key: Key) -> str | None:
     declares it; None when the file has no such table."""
     b = block(text, key)
     if b is not None:
-        return "".join(text.splitlines(keepends=True)[b.start : b.end])
+        return "".join(lines_of(text)[b.start : b.end])
     value = lookup(tomllib.loads(text), key)
     return None if value is None else render(key, value)
 
@@ -232,7 +242,7 @@ def _remove(text: str, key: Key) -> str:
     file as it was."""
     b = block(text, key)
     if b is not None:
-        lines = text.splitlines(keepends=True)
+        lines = lines_of(text)
         if b.end < len(lines):
             return "".join(lines[: b.start] + lines[b.end :])
         rest = "".join(lines[: b.start])
@@ -254,7 +264,7 @@ def _replace(text: str, key: Key, block_: str) -> str:
     b = block(text, key)
     if b is None:
         return append(_remove(text, key), block_)
-    lines = text.splitlines(keepends=True)
+    lines = lines_of(text)
     old = "".join(lines[b.start : b.end])
     gap = old[len(old.rstrip("\r\n")) :] or "\n"
     new = "".join(lines[: b.start]) + block_.rstrip("\r\n") + gap + "".join(lines[b.end :])

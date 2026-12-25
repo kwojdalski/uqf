@@ -67,7 +67,14 @@ def _launch(world, monkeypatch, **kw):
     monkeypatch.setattr(
         backfill_remote,
         "evaluate",
-        lambda *a: {"custom_io": False, "live": True, "source": "s", "dataset": "d", "windows": []},
+        lambda *a: {
+            "custom_io": False,
+            "live": True,
+            "source": "s",
+            "dataset": "d",
+            "windows": [],
+            "reload_owed": False,
+        },
     )
     monkeypatch.setattr(backfill_remote.subprocess, "Popen", kw.pop("popen", _Popen))
     monkeypatch.setattr(backfill_remote.backfill_owner, "claim", lambda *a: None)

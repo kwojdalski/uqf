@@ -133,7 +133,8 @@ def test_the_replay_process_loads_the_overlay_before_the_script_that_replays_as_
     """tickerlogreplay.q ends `if[.replay.autoreplay;.replay.initandrun[]]` (on by default):
     the replay, its .sort.sorttab and its exit happen inside that file, so an overlay loaded
     after it never runs. Before it, common code has already defined .sort.sorttab."""
-    assert procs.VENDORED_LOAD_OVERLAY["tpreplay1"] == (procs.ROW_IDS_LOAD, ())
+    before, after = procs.VENDORED_LOAD_OVERLAY["tpreplay1"]
+    assert before[-len(procs.ROW_IDS_LOAD) :] == procs.ROW_IDS_LOAD and after == ()
     script = (ROOT / "lib" / "torq" / "code" / "processes" / "tickerlogreplay.q").read_text()
     assert "if[.replay.autoreplay;.replay.initandrun[]]" in script
 
@@ -236,6 +237,7 @@ def test_torqs_end_of_day_sort_is_followed_by_the_row_numbers(tmp_path, q_binary
 #: The replay's own sort step (tickerlogreplay.q's applysortandattr, taken from the file), with
 #: the overlay loaded BEFORE it, as tpreplay1 loads it.
 REPLAY_SORT_Q = r"""
+.os.pth:{x}; .os.deldir:{[x]};
 .lg.o:{[x;y]};.lg.e:{[x;y] -2 string[x],": ",y; exit 3};
 .proc.getconfigfile:{enlist `:none.csv};
 system "l ",getenv`DBW;

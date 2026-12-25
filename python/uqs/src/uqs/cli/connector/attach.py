@@ -24,7 +24,7 @@ from typing import Annotated
 import typer
 from rich.markup import escape
 
-from uqs.attach import config, resolution, service, workflow
+from uqs.attach import config, journal_owner, resolution, service, workflow
 from uqs.attach import detach as detaching
 from uqs.attach import publisher as publishing
 from uqs.cli.common import safety, shared
@@ -142,7 +142,7 @@ def attach(
     refused = attach_launch.refusal(
         start=start, follow=follow, level=level, stop_on_exit=stop_on_exit, trace=trace,
         as_json=as_json, dry_run=dry_run,
-    )  # fmt: skip
+    ) or o.unasked_clear(ssh, replace)  # fmt: skip
     if refused is not None:
         out.fail(refused, code=shared.EXIT_USAGE)
     began = time.monotonic()
@@ -360,6 +360,8 @@ def detach(
                 f"Stop {att.publisher.procname} and detach {name} from stack {att.stack.id}?",
                 yes=yes,
             )
+        if not dry_run:  # detach itself sees only what this attach root started
+            journal_owner.refuse_while_any(_paths(), name, then="detach")
         result = detaching.detach(
             att,
             service.ipc_for(att),

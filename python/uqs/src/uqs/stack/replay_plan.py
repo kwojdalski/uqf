@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from uqs.stack.replay_flags import replay_flags
 
@@ -39,9 +39,25 @@ class ReplayPlan:
     #: a path the operator typed is credited to its flag even when a plant
     #: supplied the rest (STACKB-7).
     origins: tuple[str, str, str, str] = GIVEN
+    #: What stack/replay_tables.py settled: the log's day (None until it has), whether the
+    #: operator named the tables, whether the HDB holds the day, the coverage claims
+    #: the replay withdraws, and the commands that refill them.
+    day: str | None = None
+    named: bool = True
+    day_in_hdb: bool = True
+    claims: tuple[dict[str, Any], ...] = ()
+    refills: tuple[str, ...] = ()
+    #: What to do for the claims no command puts back safely (replay_tables.refills).
+    by_hand: tuple[str, ...] = ()
 
     def flags(self) -> list[str]:
-        return replay_flags(self.log_dir, self.hdb_dir, self.schema_file, list(self.tables))
+        """tpreplay1's switches. TorQ's own default, every table of the schema, only for a day
+        the HDB does not hold: there it deletes nothing, and it gives the new partition the
+        empty tables a partitioned HDB needs."""
+        whole = not self.named and not self.day_in_hdb
+        return replay_flags(
+            self.log_dir, self.hdb_dir, self.schema_file, None if whole else list(self.tables)
+        )
 
     def rows(self) -> list[tuple[str, str, str]]:
         """(what, value, where it came from), for the printed plan."""
@@ -51,7 +67,8 @@ class ReplayPlan:
             ("hdb", str(self.hdb_dir), hdb),
             ("schema", str(self.schema_file), schema),
             ("base port", str(self.base_port), port),
-            ("tables", ", ".join(self.tables) if self.tables else "all", "--table"),
+            ("day", str(self.day), "the log's file names"),
+            ("tables", ", ".join(self.tables), "--table" if self.named else "the log's messages"),
         ]
 
 

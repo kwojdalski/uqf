@@ -223,58 +223,168 @@ export UQS_DATA_ROOT=/opt/uqf/shared/data
 export UQS_RUNTIME=uqf
 export UV_OFFLINE=1
 if [ -f /opt/uqf/shared/config/secrets.env ]; then _uqf_env=$(python3 -c '
-import re, shlex, sys
+import os, re, shlex, sys
 path = sys.argv[1]
 assign = re.compile(r"(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)")
-out = []
-with open(path, encoding="utf-8") as fh:
+
+# what may follow a $ that a shell keeps; anything else may be a name to it
+inert = "/.,:=+%^~]} \t\\"
+
+def refuse(n, why):
+    sys.exit("%s line %d: %s" % (path, n, why))
+
+def literal(text):
+    if text[:1] in ("'"'"'", '"'"'"'"'"'):
+        end = text.find(text[0], 1)
+        rest = text[end + 1:].strip()
+        return None if end < 0 or (rest and not rest.startswith("#")) else text[1:end]
+    return re.sub(r"\s+#.*$", "", text).rstrip()
+
+def shell(text):
+    out, i = [], 0
+    while i < len(text):
+        c, after = text[i], text[i + 1:i + 2]
+        if c == "'"'"'":
+            end = text.find("'"'"'", i + 1)
+            if end < 0:
+                return None
+            out.append(text[i + 1:end])
+            i = end
+        elif c == '"'"'"'"'"':
+            i += 1
+            while text[i:i + 1] != '"'"'"'"'"':
+                c, after = text[i:i + 1], text[i + 1:i + 2]
+                if not c or c == "`" or (c == "$" and after not in inert + "'"'"'\";&|<>"):
+                    return None
+                if c == "\\" and after in ("$", "`", '"'"'"'"'"', "\\"):
+                    i += 1
+                out.append(text[i])
+                i += 1
+        elif c == "\\":
+            if not after:
+                return None
+            out.append(after)
+            i += 1
+        elif c in " \t":
+            rest = text[i:].strip(" \t")
+            return "".join(out) if not rest or rest.startswith("#") else None
+        elif c in "`;&|<>()" or (c == "$" and after not in inert):
+            return None
+        elif c == "~" and (i == 0 or text[i - 1] == ":"):
+            user = re.match(r"~[^/:\s]*", text[i:]).group()
+            if re.fullmatch(r"~[+-]?\d*", user) or os.path.expanduser(user) != user:
+                return None
+            out.append(c)
+        else:
+            out.append(c)
+        i += 1
+    return "".join(out)
+
+lines = []
+with open(path, encoding="utf-8", errors="surrogateescape") as fh:
     for n, raw in enumerate(fh, 1):
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
         m = assign.fullmatch(line)
         if m is None:
-            sys.exit("%s line %d: not a NAME=VALUE line" % (path, n))
-        name, value = m.groups()
-        if value[:1] in ("'"'"'", '"'"'"'"'"'):
-            end = value.find(value[0], 1)
-            rest = value[end + 1:].strip() if end > 0 else ""
-            if end < 0 or (rest and not rest.startswith("#")):
-                sys.exit("%s line %d: the quote that opens %s'"'"'s value is not closed where "
-                         "the value ends" % (path, n, name))
-            value = value[1:end]
-        else:
-            value = re.sub(r"\s+#.*$", "", value).rstrip()
-        out.append("export %s=%s" % (name, shlex.quote(value)))
-print("\n".join(out))
+            refuse(n, "not a NAME=VALUE line")
+        name, text = m.groups()
+        value = literal(text)
+        if value is None or value != shell(text):
+            why = ("%s'"'"'s value does not read the same to every release. Write the password "
+                   "itself, without backslashes added for a shell, in single quotes. One that "
+                   "holds a single quote goes in double quotes; if it also holds a double "
+                   "quote, dollar sign, backtick or backslash, nothing spells it - choose "
+                   "another password" % name)
+            if value is None or sys.argv[2:] == ["check"]:
+                refuse(n, why)
+            sys.stderr.write("%s line %d: warning, read as it stands: %s\n" % (path, n, why))
+        lines.append("export %s=%s" % (name, shlex.quote(value)))
+sys.stdout.buffer.write("\n".join(lines + [""]).encode("utf-8", "surrogateescape"))
 ' /opt/uqf/shared/config/secrets.env) || { return 1 2>/dev/null || exit 1; }; eval "$_uqf_env"; unset _uqf_env; fi
 DEPLOYENV
 if [ -f /opt/uqf/shared/config/secrets.env ]; then python3 -c '
-import re, shlex, sys
+import os, re, shlex, sys
 path = sys.argv[1]
 assign = re.compile(r"(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)")
-out = []
-with open(path, encoding="utf-8") as fh:
+
+# what may follow a $ that a shell keeps; anything else may be a name to it
+inert = "/.,:=+%^~]} \t\\"
+
+def refuse(n, why):
+    sys.exit("%s line %d: %s" % (path, n, why))
+
+def literal(text):
+    if text[:1] in ("'"'"'", '"'"'"'"'"'):
+        end = text.find(text[0], 1)
+        rest = text[end + 1:].strip()
+        return None if end < 0 or (rest and not rest.startswith("#")) else text[1:end]
+    return re.sub(r"\s+#.*$", "", text).rstrip()
+
+def shell(text):
+    out, i = [], 0
+    while i < len(text):
+        c, after = text[i], text[i + 1:i + 2]
+        if c == "'"'"'":
+            end = text.find("'"'"'", i + 1)
+            if end < 0:
+                return None
+            out.append(text[i + 1:end])
+            i = end
+        elif c == '"'"'"'"'"':
+            i += 1
+            while text[i:i + 1] != '"'"'"'"'"':
+                c, after = text[i:i + 1], text[i + 1:i + 2]
+                if not c or c == "`" or (c == "$" and after not in inert + "'"'"'\";&|<>"):
+                    return None
+                if c == "\\" and after in ("$", "`", '"'"'"'"'"', "\\"):
+                    i += 1
+                out.append(text[i])
+                i += 1
+        elif c == "\\":
+            if not after:
+                return None
+            out.append(after)
+            i += 1
+        elif c in " \t":
+            rest = text[i:].strip(" \t")
+            return "".join(out) if not rest or rest.startswith("#") else None
+        elif c in "`;&|<>()" or (c == "$" and after not in inert):
+            return None
+        elif c == "~" and (i == 0 or text[i - 1] == ":"):
+            user = re.match(r"~[^/:\s]*", text[i:]).group()
+            if re.fullmatch(r"~[+-]?\d*", user) or os.path.expanduser(user) != user:
+                return None
+            out.append(c)
+        else:
+            out.append(c)
+        i += 1
+    return "".join(out)
+
+lines = []
+with open(path, encoding="utf-8", errors="surrogateescape") as fh:
     for n, raw in enumerate(fh, 1):
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
         m = assign.fullmatch(line)
         if m is None:
-            sys.exit("%s line %d: not a NAME=VALUE line" % (path, n))
-        name, value = m.groups()
-        if value[:1] in ("'"'"'", '"'"'"'"'"'):
-            end = value.find(value[0], 1)
-            rest = value[end + 1:].strip() if end > 0 else ""
-            if end < 0 or (rest and not rest.startswith("#")):
-                sys.exit("%s line %d: the quote that opens %s'"'"'s value is not closed where "
-                         "the value ends" % (path, n, name))
-            value = value[1:end]
-        else:
-            value = re.sub(r"\s+#.*$", "", value).rstrip()
-        out.append("export %s=%s" % (name, shlex.quote(value)))
-print("\n".join(out))
-' /opt/uqf/shared/config/secrets.env >/dev/null || exit 1; fi
+            refuse(n, "not a NAME=VALUE line")
+        name, text = m.groups()
+        value = literal(text)
+        if value is None or value != shell(text):
+            why = ("%s'"'"'s value does not read the same to every release. Write the password "
+                   "itself, without backslashes added for a shell, in single quotes. One that "
+                   "holds a single quote goes in double quotes; if it also holds a double "
+                   "quote, dollar sign, backtick or backslash, nothing spells it - choose "
+                   "another password" % name)
+            if value is None or sys.argv[2:] == ["check"]:
+                refuse(n, why)
+            sys.stderr.write("%s line %d: warning, read as it stands: %s\n" % (path, n, why))
+        lines.append("export %s=%s" % (name, shlex.quote(value)))
+sys.stdout.buffer.write("\n".join(lines + [""]).encode("utf-8", "surrogateescape"))
+' /opt/uqf/shared/config/secrets.env check >/dev/null || exit 1; fi
 if [ -f /opt/uqf/shared/config/secrets.env ] && [ -n "$(find -L /opt/uqf/shared/config/secrets.env -perm /077)" ]; then
   echo '/opt/uqf/shared/config/secrets.env may be read by others - make it owner-only' >&2; exit 1
 fi

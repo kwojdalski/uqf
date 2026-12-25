@@ -607,12 +607,31 @@
         .qetl.log.ch.info[`transform;"every window is covered";(enlist[`transform]!enlist name),enlist[`covered_from]!enlist cf]];
     }
 
+/ Private: a timestamp as `uqs job backfill --from/--to` takes it: ISO to the second, else the q literal to the microsecond.
+/ @private
+.qetl.job.stream.rolling.bound:{[ts]
+    $[0=(`long$ts) mod 1000000000; (ssr[string `date$ts;".";"-"]),"T",string `second$ts; (-3_string ts),"000"]}
+
+/ Private: what refills a roll's hole. The backfill `uqs job gaps` lists must reach the first point at which the longest window is
+/ covered again - covered_from + lookback + the longest window, the history_span - since every window withheld has an as_of before it,
+/ and end ON the twin's grid, which refuses any other bound. A stream process loads only its own job, so the twin and its grid are
+/ known here only when it happens to be loaded: otherwise the end is put on the longest window's length, the grid the bar twins are
+/ aligned to. No start is named: the days to refill are the ones `uqs job gaps` lists, with the twin's own command.
+/ @private
+.qetl.job.stream.rolling.refill_advice:{[name;cf]
+    tw:.qetl.uptime.twins name;
+    a:$[count tw; `long$(.qetl.job.bounded.def first tw)`align; 0N];
+    a:$[null a; `long$last (.qetl.job.stream.rolling.def name)`windows; a];
+    hi:`timestamp$a*neg (neg `long$cf+.qetl.job.stream.rolling.history_span name) div a;
+    "refill it: `uqs job gaps ",string[name]," --last 7d` lists the days and the backfill of its twin that refills each; its end must be ",
+        .qetl.job.stream.rolling.bound[hi]," or later, on the twin's grid"}
+
 / After a resubscription that found the plant rolled while the job was cut off (torq_pipeline.q, sub_check_roll): the buffer has a
 / hole - the rows logged since the cut, on the days between - and covered_from, set when the job first started, still says the
 / buffer is complete from before it. Every window reaching back across the hole would be published understated, and a restart
 / would not publish it again (last_as_of comes from the job's own output). So the buffer is complete only from the plant's
 / current log: covered_from moves to its start (the clock where the plant cannot say), and the windows reaching earlier are
-/ withheld, as after a restart, until the buffer covers them. The warning names the twin that refills the span.
+/ withheld, as after a restart, until the buffer covers them. The warning says what refills the span.
 / @param name the job
 / @return the instant the buffer is now covered from
 / @private
@@ -623,8 +642,7 @@
     cf:` sv ns,`covered_from;
     from_ts:$[null roll; now; roll]|0Np^get cf;
     cf set from_ts;
-    twins:.qetl.uptime.twins name;
-    refill:$[count twins; "refill it with: uqs job backfill ",string[first twins]," --from <the first point it could not publish> --to ",string from_ts; "no bounded twin refills it"];
+    refill:.qetl.job.stream.rolling.refill_advice[name;from_ts];
     .qetl.log.ch.warn[`eod;"the job resubscribed after the plant rolled - windows reaching before the plant's current log are withheld, because the rows between are not in its buffer; ",refill;
         (enlist[`transform]!enlist name),enlist[`covered_from]!enlist from_ts];
     from_ts}

@@ -50,7 +50,7 @@ def local_pid_space() -> str:
     it - or "" where there is no /proc to read them from (macOS), and the host alone
     says which machine (#2986)."""
     try:
-        with open(BOOT_ID) as fh:
+        with open(BOOT_ID, errors="replace") as fh:
             boot = fh.read().strip()
         space = os.readlink(PID_NAMESPACE)
     except OSError:
@@ -76,7 +76,7 @@ def process_state(pid: int) -> str:
     """`pid`'s state letter ("Z" for a zombie), from Linux's /proc, else `ps` -
     or "" when neither can say."""
     try:
-        with open(f"/proc/{pid}/stat") as fh:
+        with open(f"/proc/{pid}/stat", errors="replace") as fh:  # comm is any bytes
             stat = fh.read()
         fields = stat[stat.rfind(")") + 1 :].split()
         return fields[0] if fields else ""

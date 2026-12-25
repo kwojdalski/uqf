@@ -488,20 +488,27 @@ uqs job backfill piggybank_ledger_backfill --attachment pb-uat --writer uat-host
   `uqs job receiver import --contract ID --attachment NAME --spool DIR` on HOST
   over ssh. That replays the spool through the receiver's own admission, journal
   and fenced HDB writer, asks the readers to reload, and prints one JSON line:
-  `committed`, `duplicate`, `unreloaded` (committed, readers not reloaded) and
-  `refused` (each batch ID with its reason). Coverage on the extracting machine
-  moves only for the committed IDs. A batch already in the journal is a
-  `duplicate`, so importing again is safe. The exit is 1 when a batch was
-  refused and 3 when readers have not reloaded. `--override any-writer` is
-  refused: there is no receiver to bypass. A covered spool is deleted on both
-  machines; one holding a refused batch is kept, and the report names its path.
-  A run that stops part way (a dropped rsync, a failed import) leaves its spool,
-  and the next run ships it first, to the same remote path, before planning what
-  is left. `uqs job receiver import --dry-run` lists the spool's batches and
-  those the journal holds. HOST needs `.venv/bin/uqs` under the root, or `uqs`
-  on its login PATH. The contract is approved on HOST as above; no receiver
-  needs to be running, and one that is blocks the import. An inspection-only
-  target is refused before any ssh:
+  `committed`, `duplicate`, `unreloaded` (committed, readers not reloaded),
+  `refused` (each batch ID with its reason), `reload` (what the readers
+  answered) and `left_unsorted` (partitions an import that was cut short wrote
+  and never sorted, and that are not as it is known to have left them: they are
+  left alone, an as-of join on one can be wrong, and the next uqf backfill that
+  writes one sorts it). Coverage on the extracting machine moves only for the
+  committed IDs. A batch already in the journal is a `duplicate`, so importing
+  again is safe. The exit is 1 when a batch was refused and 3 when readers have
+  not reloaded; run the backfill again and it asks them again, fetching nothing,
+  until they do. Ctrl-C on an import stops it after the batch in hand, and the
+  attachment stays held until it has stopped; import the same spool again for
+  the rest. `--override any-writer` is refused: there is no receiver to bypass.
+  A covered spool is deleted on both machines; one holding a refused batch is
+  kept, and the report names its path. A run that stops part way (a dropped
+  rsync, a failed import) leaves its spool, and the next run ships it first, to
+  the same remote path, before planning what is left.
+  `uqs job receiver import --dry-run` lists the spool's batches and those the
+  journal holds. HOST needs `.venv/bin/uqs` under the root, or `uqs` on its
+  login PATH. The contract is approved on HOST as above; no receiver needs to be
+  running, and one that is blocks the import. An inspection-only target is
+  refused before any ssh:
 
   ```bash
   uqs job backfill piggybank_ledger_backfill --attachment pb-uat \
@@ -522,6 +529,12 @@ uqs job backfill piggybank_ledger_backfill --attachment pb-uat --writer uat-host
   refuses. `uqs job receiver stop --attachment NAME` stops it. An extractor then
   fails its next window without covering it, and the next run sends it again.
 
+- One receiver or import works on a destination's batch journal at a time, also
+  between shells whose `UQS_ATTACH_DIR` differs. Each is recorded beside the
+  journal, in the status directory (`remote_journal.owner.json`), so
+  `job receiver stop`, `job attachment status` and `job attachment remove` see
+  it from either.
+
 - Reactions of the backfilled dataset (`rebuild_positions`, for example) are
   refused and recorded as owed. They belong on the stack's side.
 
@@ -541,6 +554,8 @@ Nothing is checked on the stack's side:
 
 - It appends only, and a window whose acknowledgement was lost is appended
   again.
+- A date whose only copy a killed uqf write left in `<hdb>.staging/old` is
+  refused. `uqs data check --attachment NAME --apply` puts it back.
 - Columns that differ from a partition on disk fail inside the wdb, possibly
   after some dates are written.
 - Rows dated today land in a partition that the wdb's own end of day then writes

@@ -65,7 +65,9 @@ def pick_base_port(start: int = 7440, stop: int = 9040) -> int:
     """A base port whose whole SPAN is free and which no running stack claims as
     a -stackid. The candidates are tried in an order that differs per process,
     so two test runs starting together do not both go for the first span."""
-    claimed = subprocess.run(["ps", "-axo", "command"], capture_output=True, text=True).stdout
+    claimed = subprocess.run(
+        ["ps", "-axo", "command"], capture_output=True, text=True, errors="surrogateescape"
+    ).stdout
     candidates = list(range(start, stop, SPAN))
     random.Random(os.getpid()).shuffle(candidates)
     for base in candidates:
@@ -177,7 +179,9 @@ class IsolatedStack:
                     time.sleep(0.5)
 
     def pids(self) -> list[int]:
-        out = subprocess.run(["ps", "-axo", "pid,command"], capture_output=True, text=True).stdout
+        out = subprocess.run(
+            ["ps", "-axo", "pid,command"], capture_output=True, text=True, errors="surrogateescape"
+        ).stdout
         needle = f"-stackid {self.port} "
         return [int(line.split()[0]) for line in out.splitlines() if needle in line + " "]
 

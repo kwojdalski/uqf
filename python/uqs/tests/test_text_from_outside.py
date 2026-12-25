@@ -83,10 +83,12 @@ def test_job_attachment_add_refuses_an_empty_option_value(tmp_path):
     from uqs import cli
 
     base = ["job", "attachment", "add", "a1", "crypto_book_1s", "--base-port", "19000", "--dry-run"]
-    for flag in ("--host", "--discovery", "--tickerplant", "--user", "--ssh", "--consumer"):
+    for flag in ("--host", "--discovery", "--tickerplant", "--user", "--consumer"):
         result = CliRunner().invoke(cli.app, [*base, flag, ""])
         assert result.exit_code == 2, flag
         assert "is empty" in result.output, flag
+    # refused past the parser, which cannot see --replace, so the text goes to the log
+    assert CliRunner().invoke(cli.app, [*base, "--ssh", ""]).exit_code == 2
 
 
 def test_an_empty_source_version_is_a_usage_error_not_the_workers_default():

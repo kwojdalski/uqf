@@ -11,6 +11,7 @@ qdata,parseEnvValue,function,1,v
 qdata,pqModule,function,1,
 qetl.alog,append,function,2,path t
 qetl.alog,clear,function,1,path
+qetl.alog,damage,function,1,s
 qetl.alog,max_tail,value,,
 qetl.alog,new_rows,function,2,state t
 qetl.alog,scan,function,1,path
@@ -308,6 +309,7 @@ qetl.io,required,value,,
 qetl.io,resolve,function,4,strategy existing batch opts
 qetl.io,restore_locks,function,1,
 qetl.io,retire,function,3,root d t
+qetl.io,rewrite_pauses,value,,
 qetl.io,scoped_check_date,function,5,bounds partition_column target batch range_to
 qetl.io,scoped_day_of,function,1,times
 qetl.io,scoped_native,function,1,root
@@ -395,8 +397,11 @@ qetl.io.remote.contract,versions,value,,
 qetl.io.remote.spool,batches,function,1,dir
 qetl.io.remote.spool,call,function,2,dir m
 qetl.io.remote.spool,carrying,value,,
+qetl.io.remote.spool,on_taken,function,1,x
+qetl.io.remote.spool,on_taking,function,1,m
 qetl.io.remote.spool,replay,function,2,dir user
 qetl.io.remote.spool,report,function,2,t reload
+qetl.io.remote.spool,stop_file,value,,
 qetl.io.remote.spool,suffix,value,,
 qetl.io.remote.spool,touched,function,2,t tc
 qetl.job,bounded,dict,,
@@ -649,6 +654,7 @@ qetl.job.stream,drain,function,2,table_name mask
 qetl.job.stream,end_of_day,function,1,dt
 qetl.job.stream,evict,function,2,table_name mask
 qetl.job.stream,for_procname,function,1,procname
+qetl.job.stream,gap_advice,function,1,job
 qetl.job.stream,gap_unsubscribed,function,2,dt job
 qetl.job.stream,handler,function,1,job
 qetl.job.stream,hdb_handle,function,1,
@@ -706,6 +712,7 @@ qetl.job.stream,tolerant,function,4,job h t x
 qetl.job.stream,transport_keys,value,,
 qetl.job.stream,trapping,value,,
 qetl.job.stream,unrestored,dict,,
+qetl.job.stream,unsubscribed_days,dict,,
 qetl.job.stream,unwired,function,1,job
 qetl.job.stream,watch_subscription,function,2,job tr
 qetl.job.stream,wire,function,2,job publisher
@@ -923,6 +930,7 @@ qetl.log,standalone_name,value,,
 qetl.log,torq_names,dict,,
 qetl.log,trace,function,1,on
 qetl.log,trace_enabled,value,,
+qetl.log,utf8,function,1,x
 qetl.log,with_context,function,3,ctx f args
 qetl.log.ch,dbg,function,3,channel text fields
 qetl.log.ch,err,function,3,channel text fields
@@ -1315,6 +1323,7 @@ qetl.refprice,window_methods,value,,
 qetl.refprice.live,add,function,2,st books
 qetl.refprice.live,start,function,3,name start shape
 qetl.refprice.live,step,function,2,st upto
+qetl.retention,claims_on,function,2,ds d
 qetl.retention,declared,function,1,
 qetl.retention,decls,dict,,
 qetl.retention,define,function,2,name decl
@@ -1325,6 +1334,7 @@ qetl.retention,plan,function,2,name as_of
 qetl.retention,plan_cols,value,,
 qetl.retention,record_schema,value,,
 qetl.retention,run,function,3,name as_of opts
+qetl.retention,withdraw_on,function,2,ds d
 qetl.run,attach,function,1,
 qetl.run,begin,function,2,worker spec
 qetl.run,close_orphans,function,1,worker

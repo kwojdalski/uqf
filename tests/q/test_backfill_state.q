@@ -133,6 +133,22 @@
     system "command rm -rf ",d;
     .qunit.assertEquals[last out;"2026.10.25D00:30:00.000000000";"the first occurrence of the hour"]};
 
+/ Australia/Lord_Howe goes back HALF an hour (02:00 +11 to 01:30 +10:30): 01:40 is 14:40Z or 15:10Z. The later reading
+/ made a process started at 14:40Z "newer" than its own lock written at 14:45Z, so the lock read stale while it lived.
+.qt.qetl.job.bounded.state.test_a_half_hour_fall_back_reads_as_the_earlier_instant:{[t]
+    d:first system "mktemp -d";
+    (hsym `$d,"/ps") 0: ("#!/bin/sh";"echo \"Sun Apr  5 01:40:00 2026\"");
+    system "chmod +x ",d,"/ps";
+    (hsym `$d,"/t.q") 0: ("\\l src/etl/core/backfill_state.q";"-1 string .qetl.job.bounded.state.pid_started 1;";
+        "-1 string .qetl.job.bounded.state.held_by_newcomer `pid`started!(1;\"2026-04-04T14:45:00.000000000\");";"exit 0");
+    out:system "TZ=Australia/Lord_Howe PATH=",d,":$PATH ",(first .z.X)," ",d,"/t.q </dev/null 2>&1";
+    / a recycled pid, started well after the lock was written, is still found stale
+    (hsym `$d,"/ps") 0: ("#!/bin/sh";"echo \"Sun Apr  5 02:30:00 2026\"");
+    later:system "TZ=Australia/Lord_Howe PATH=",d,":$PATH ",(first .z.X)," ",d,"/t.q </dev/null 2>&1";
+    system "command rm -rf ",d;
+    .qunit.assertEquals[out;("2026.04.04D14:40:00.000000000";enlist "0");"the first occurrence, so the live holder is not a newcomer"];
+    .qunit.assertEquals[last later;enlist "1";"a process begun after the lock was written is"]};
+
 .qt.qetl.job.bounded.state.test_a_lock_from_another_host_is_never_broken:{[t]
     / A dead pid, but not ours to judge: pids are meaningless across hosts.
     .qt.qetl.job.bounded.state.plant_lock[`lock_otherhost;.qt.qetl.job.bounded.state.dead_pid;"some-other-host"];
@@ -552,6 +568,45 @@
     .qunit.assertThrows[{.qetl.job.bounded.state.acquire_lock[x]};`lock_midacquire;"*is already running*";
         "an ownerless lock is mid-acquire, not abandoned"];
     .qetl.job.bounded.state.release_lock[`lock_midacquire]};
+
+/ --- a call that fails while the command it started goes on ------------------
+/ .
+/ What a SIGTERM does to KDB-X: `system` throws 'os, and the child it forked finishes by itself. Here a command of the
+/ same name earlier on PATH does that - it hands the work to a process of its own and fails - so PeachQ, which a SIGTERM
+/ ends, runs the test too.
+
+/ Run f . args with `name` replaced by a shell script.
+.qt.qetl.job.bounded.state.shimmed:{[name;script;f;args]
+    d:first system"mktemp -d"; path:getenv`PATH;
+    (hsym `$d,"/",name) 0: ("#!/bin/sh";script); system"chmod +x ",d,"/",name;
+    setenv[`PATH;d,":",path];
+    r:@[{[fa] (1b;(fa 0) . fa 1)};(f;args);{[e] (0b;e)}];
+    setenv[`PATH;path]; system"rm -rf ",d;
+    $[first r; last r; 'last r]}
+
+/ The root lock was left behind, held by the process itself, which then waited ten minutes for it.
+.qt.qetl.job.bounded.state.test_a_lock_is_given_up_although_the_removal_reports_failure:{[t]
+    late:"(sleep 0.2; exec /bin/rm \"$@\") >/dev/null 2>&1 & exit 1";
+    / fails the first time and does nothing: the call was cut short before its command began
+    never:"[ -e \"$0.once\" ] && exec /bin/rm \"$@\"; : > \"$0.once\"; exit 1";
+    {[s]
+        path:(first system"mktemp -d"),"/x.write.lock";
+        .qetl.job.bounded.state.take_lock_file[path;0D00:00:01;.z.i];
+        r:.qt.qetl.job.bounded.state.shimmed["rm";s;.qetl.job.bounded.state.release_lock_file;(path;.z.i)];
+        .qunit.assertEquals[(r;()~key hsym `$path);11b;"released, and gone"];
+        .qunit.assertEquals[.qetl.job.bounded.state.take_lock_file[path;0D;.z.i];path;"so it can be taken again at once"]} each (late;never);};
+
+/ The rename landed after the call had failed: the lock was the process's own, and it waited for its holder to finish.
+.qt.qetl.job.bounded.state.test_a_lock_taken_although_the_rename_reports_failure_is_had:{[t]
+    path:(first system"mktemp -d"),"/x.write.lock";
+    / the shell that would report the status is killed, so the call returns nothing
+    late:"(sleep 0.2; exec /usr/bin/perl \"$@\") >/dev/null 2>&1 & kill -9 $PPID";
+    r:.qt.qetl.job.bounded.state.shimmed["perl";late;.qetl.job.bounded.state.try_take;(path;.z.i)];
+    .qunit.assertEquals[r;0;"taken"];
+    .qunit.assertEquals[.qetl.job.bounded.state.owned_by[.qetl.job.bounded.state.read_owner path;.z.i];1b;"by this process"];
+    never:.qt.qetl.job.bounded.state.shimmed["perl";"kill -9 $PPID";.qetl.job.bounded.state.try_take;(path,"2";.z.i)];
+    .qunit.assertEquals[(never;()~key hsym `$path,"2");(1;1b);"and one whose rename never ran is not"];
+    .qunit.assertEquals[.qetl.job.bounded.state.try_take[path;.z.i];1;"one already there is refused as before"]};
 
 / A process stopped while it takes the lock (#2679). The owner is written
 / before the lock exists, so an interrupt anywhere before the rename leaves no

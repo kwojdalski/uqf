@@ -6,7 +6,10 @@ from __future__ import annotations
 
 import io
 import json
+import os
+import random
 import subprocess
+import sys
 from pathlib import Path
 
 import deploy_support as capture
@@ -360,14 +363,13 @@ def _read_secrets(tmp_path, text: str, *names: str) -> subprocess.CompletedProce
 
 def test_secrets_env_is_read_as_data_never_run_as_shell(tmp_path):
     """A credential holding `$$`, a backtick or a space reached the processes rewritten:
-    deploy.env sourced secrets.env as shell, which expanded, ran and split it. The dotenv
-    shape people write still reads as they meant it."""
+    deploy.env sourced secrets.env as shell, which expanded, ran and split it."""
     text = (
         "# a comment\n"
         "\n"
         "  # an indented comment\n"
-        "A=svc:pa$$w0rd\n"
-        "B=correct horse & `id -un`\n"
+        "A='svc:pa$$w0rd'\n"
+        "B='correct horse & `id -un`'\n"
         "C=x=y\n"
         "export D=exported\n"
         "   E=indented   \n"
@@ -376,21 +378,23 @@ def test_secrets_env_is_read_as_data_never_run_as_shell(tmp_path):
         "H=value # a comment\n"
         'I="quoted # kept" # dropped\n'
         "J=pa#ss\n"
+        """L="it's"\n"""
+        "M='CORP\\svc'\n"
         "K="
     )
-    done = _read_secrets(tmp_path, text, *"ABCDEFGHIJK")
+    done = _read_secrets(tmp_path, text, *"ABCDEFGHIJKLM")
     assert done.returncode == 0, done.stderr
     assert done.stdout.split("|")[:-1] == [
         "svc:pa$$w0rd", "correct horse & `id -un`", "x=y", "exported", "indented",
-        "feed:pw", "single $quoted", "value", "quoted # kept", "pa#ss", "",
+        "feed:pw", "single $quoted", "value", "quoted # kept", "pa#ss", "", "it's", "CORP\\svc",
     ]  # fmt: skip
 
 
 @pytest.mark.parametrize(
     "line, why",
     [("not an assignment", "line 2: not a NAME=VALUE line"),
-     ('A="unclosed', "line 2: the quote that opens A's value is not closed"),
-     ("A='x' trailing", "line 2: the quote that opens A's value")],
+     ('A="unclosed', "line 2: A's value does not read the same"),
+     ("A='x' trailing", "line 2: A's value does not read the same")],
 )  # fmt: skip
 def test_a_secrets_line_that_is_not_name_value_is_refused_by_number(tmp_path, line, why):
     done = _read_secrets(tmp_path, f"OK=1\n{line}\n", "OK")
@@ -399,7 +403,7 @@ def test_a_secrets_line_that_is_not_name_value_is_refused_by_number(tmp_path, li
     (tmp_path / "again").mkdir()
     _, remote, _ = _deploy(tmp_path / "again", "--live")
     (prepare,) = remote.stage("prepare")
-    assert "secrets.env >/dev/null || exit 1; fi" in prepare, "prepare refuses it first"
+    assert "secrets.env check >/dev/null || exit 1; fi" in prepare, "prepare refuses it first"
 
 
 def test_overrides_config_set_wrote_into_the_current_release_survive_the_next_push(tmp_path):
@@ -510,3 +514,138 @@ def test_the_verify_command_picks_the_release_spelling_under_pipefail(
     assert r.returncode == 0, r.stderr
     assert r.stdout.startswith("RAN "), r.stdout[:200]
     assert ran in r.stdout
+
+
+#: The reader a release installed before this one has in its deploy.env: quotes only
+#: around the whole value, everything else as it stands.
+LITERAL_READER = r"""
+import re, shlex, sys
+assign = re.compile(r"(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)")
+out = []
+with open(sys.argv[1], encoding="utf-8") as fh:
+    for raw in fh:
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        name, value = assign.fullmatch(line).groups()
+        if value[:1] in ("'", '"'):
+            end = value.find(value[0], 1)
+            rest = value[end + 1:].strip() if end > 0 else ""
+            if end < 0 or (rest and not rest.startswith("#")):
+                sys.exit(1)
+            value = value[1:end]
+        else:
+            value = re.sub(r"\s+#.*$", "", value).rstrip()
+        out.append("export %s=%s" % (name, shlex.quote(value)))
+print("\n".join(out))
+"""
+
+
+def _three_readings(
+    tmp_path, lines: list[str]
+) -> list[tuple[bytes | None, bytes | None, bytes | None, str]]:
+    """Each line, read by an installed release, by a shell and by this program: the value
+    of A, or None where it is refused or the shell complains; then what this one said."""
+    from uqs.deploy.secrets_env import CHECK, SECRETS_PY
+
+    found = []
+    env = {"PATH": "/nonexistent", "HOME": "/home/svc", "LC_ALL": "en_US.UTF-8"}
+    for line in lines:
+        (tmp_path / "s").write_text(line + "\n")
+        by_program = []
+        for program in (LITERAL_READER, SECRETS_PY):
+            out = subprocess.run([sys.executable, "-c", program, str(tmp_path / "s"), CHECK],
+                                 capture_output=True)  # fmt: skip
+            script = out.stdout + b'\nprintf %s "$A"'
+            value = subprocess.run(["/bin/bash", "-c", script], capture_output=True)
+            by_program.append(value.stdout if out.returncode == 0 else None)
+            said = out.stderr.decode()
+        sourced = subprocess.run(["/bin/bash", "-c", '. "$1"; printf %s "$A"', "_",
+                                  str(tmp_path / "s")], env=env, cwd=tmp_path,
+                                 capture_output=True)  # fmt: skip
+        ran = sourced.returncode == 0 and not sourced.stderr
+        found.append((by_program[0], sourced.stdout if ran else None, by_program[1], said))
+    return found
+
+
+def test_a_value_the_installed_readers_give_differently_is_refused(tmp_path):
+    """A secrets.env right for one release was a wrong password for the next, unsaid: so
+    what this one reads, a shell and an installed release both read the same."""
+    known = [
+        r"A=CORP\svc:pw", 'A=pa"ss"wd', r'A="x\\y"', r'A="p\$x"', r"A=p\$x", r"A=a\ b", "A=$HOME/x",
+        "A=a B=2", "A=a;", "A=a;B=2", "A=~/x", "A=a:~", "A='it'\\''s'", "A=`x`", 'A="$HOME"',
+        "A=a>b", 'export A="a" B=2', "A=$'x'", "A=pa$$wd",
+    ]  # fmt: skip
+    r = random.Random(1225)
+    alphabet = ["a", "b", "x", "\\", "$", "`", "'", '"', " ", "#", ";", "~", "=", "!", "*", "é",
+                "%", "&", "|", "(", "{", ",", "}", ">", "<", "/", ":", "[", "-", "\t"]  # fmt: skip
+    lines = []
+    for _ in range(150):
+        value = "".join(r.choice(alphabet) for _ in range(r.randint(1, 6)))
+        around = r.choice(["", "", "'", '"'])
+        lines.append(
+            f"{r.choice(['', 'export '])}A={around}{value}{around}{r.choice(['', ' # c'])}"
+        )
+    readings = _three_readings(tmp_path, known + lines)
+    for line, (literal, shell, ours, said) in zip(known + lines, readings, strict=True):
+        if ours is None:
+            assert "line 1: A's value" in said, (line, said)
+            assert line.split("A=", 1)[1] not in said.split("line 1: ")[1] or len(line) < 9
+            assert literal != shell or shell is None, line
+        else:
+            assert ours == literal == shell, line
+    assert all(ours is None for _, _, ours, _ in readings[: len(known)])
+    assert sum(ours is not None for _, _, ours, _ in readings) > 25, "and the rest still works"
+
+
+def test_a_line_edited_after_the_push_never_stops_the_release_s_commands(tmp_path):
+    """deploy.env refused it, so `uqs --target` could not even stop the release. It reads
+    what the installed reader before it did, and warns."""
+    warned = {r"A=CORP\svc": r"CORP\svc", "A=a$b": "a$b", "A=two words": "two words",
+              "A=x;y": "x;y", 'A=pa"ss"wd': 'pa"ss"wd'}  # fmt: skip
+    for i, (line, value) in enumerate({**warned, "A='good'": "good"}.items()):
+        (here := tmp_path / str(i)).mkdir()
+        done = _read_secrets(here, f"OK=1\n{line}\n", "A")
+        assert (done.returncode, done.stdout) == (0, value + "|"), (line, done.stderr)
+        assert ("line 2: warning, read as it stands: A's value" in done.stderr) is (line in warned)
+        assert value not in done.stderr
+    unread = _read_secrets(tmp_path, 'A="unclosed\n', "A")
+    assert unread.returncode != 0 and "unclosed" not in unread.stderr
+
+
+def test_deploy_env_reads_any_line_as_the_installed_reader_does(tmp_path):
+    from uqs.deploy.secrets_env import SECRETS_PY
+
+    r = random.Random(7)
+    lines = ["A=" + "".join(r.choice("ab\\$`'\" #;~=&|(") for _ in range(6)) for _ in range(150)]
+    for line in lines:
+        (tmp_path / "s").write_text(line + "\n")
+        old, new = (
+            subprocess.run([sys.executable, "-c", program, str(tmp_path / "s")],
+                           capture_output=True, text=True)
+            for program in (LITERAL_READER, SECRETS_PY)
+        )  # fmt: skip
+        assert (old.returncode, old.stdout) == (new.returncode, new.stdout), (line, new.stderr)
+
+
+def test_a_secret_every_release_reads_the_same_is_read(tmp_path):
+    spelled = ["A=plain-1.2_3/x:y=z@h%+,", "A='CORP\\\\svc'", "A='p$x `y` \"z\" ;&|'",
+               """A="it's" # c""", 'A="two words"', "export A=x", "A=",
+               "A='~/x'", "A=~nosuchuser:x", "A=a$", "A=100%*?"]  # fmt: skip
+    for line, (literal, shell, ours, said) in zip(
+        spelled, _three_readings(tmp_path, spelled), strict=True
+    ):
+        assert ours is not None and ours == literal == shell, (line, said)
+
+
+@pytest.mark.parametrize("locale", ["C", "en_US.ISO8859-1", "en_US.UTF-8"])
+def test_a_secret_s_bytes_reach_the_processes_in_any_locale(tmp_path, monkeypatch, locale):
+    """python3 wrote them in the locale's encoding, or died on them."""
+    from uqs.deploy.secrets_env import SECRETS_PY
+
+    value = b"p\xc3\xa0\xe9\xa0z"  # UTF-8, then bytes that are not
+    (tmp_path / "s").write_bytes(b"A=" + value + b"\n")
+    script = 'o=$(python3 -c "$1" "$2") && eval "$o" && printf %s "$A"'
+    done = subprocess.run(["bash", "-c", script, "_", SECRETS_PY, str(tmp_path / "s")],
+                          capture_output=True, env={**os.environ, "LC_ALL": locale})  # fmt: skip
+    assert (done.returncode, done.stdout) == (0, value), done.stderr

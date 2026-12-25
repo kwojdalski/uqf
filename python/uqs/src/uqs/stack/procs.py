@@ -89,7 +89,7 @@ VENDORED_STARTWITHALL_OVERLAY = {"monitor1": "1", "feed1": "0"}
 #:
 #: hdb1 also loads the mapped readers, after the query road they log through (#2288); wdb1, sort1,
 #: sortworker1/2 load uqs_row_ids.q after the plant and its pointer writer (#3000); tpreplay1 BEFORE
-#: tickerlogreplay.q, which replays, sorts and exits as it loads. wdb1, sort1 then the HDB fence.
+#: tickerlogreplay.q, which replays as it loads (+ uqs_replay_clean.q). wdb1, sort1: then the fence.
 #:
 #: reporter1, housekeeping1 - uqs_reporter_config.q / housekeeping.LOAD_BEFORE (#2150) BEFORE
 #: reporter.q / housekeeping.q, each reading `.rp.inputcsv` / `.hk.inputcsv` once as it loads,
@@ -133,7 +133,7 @@ VENDORED_LOAD_OVERLAY: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "monitor1": (("${UQF_SCRIPTS}/processes/uqs_monitor_config.q",), ()),
     **{p: ((), ROW_IDS_LOAD + FENCE_LOAD) for p in ("wdb1", "sort1")},
     **{p: ((), ROW_IDS_LOAD) for p in ("sortworker1", "sortworker2")},
-    "tpreplay1": (ROW_IDS_LOAD, ()),
+    "tpreplay1": (("${UQF_SCRIPTS}/processes/uqs_replay_clean.q", *ROW_IDS_LOAD), ()),
     "housekeeping1": with_cmp((housekeeping.LOAD_BEFORE, ())),
 }
 
@@ -365,8 +365,8 @@ def set_process_configs(
     until changed again, keyed by its row's own procname (override_files.row_key). All are
     checked - each against the state with every one applied, so host=X port=P is judged as
     a whole, in every runtime that applies it - before any is written. `dry_run`: none is."""
-    # the rows being replaced are not checked: a refused row must not block its own repair
-    with override_files.repairing((procname, field) for field, _ in settings):
+    # a refused row must block neither its own repair nor another's: `settings` are judged
+    with override_files.repairing():
         _set_process_configs(paths, procname, settings, dry_run)
 
 

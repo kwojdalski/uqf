@@ -99,6 +99,98 @@
     .qunit.assertEquals[count get hsym `$.qetl.io.part_path[root;2026.01.02;`rdeals],"/";2;"and the partition holds it"];
     .qunit.assertEquals[.qetl.io.remote.accept[req;`]`status;`duplicate;"a retry while it is held is still a duplicate"]};
 
+/ A finish of a manager killed at a step of its swap, and the process with it: nothing stays queued.
+.qt.qetl.io.remote.kill_finish:{[mgr;name]
+    `.qetl.io.step set {[name;s] if[s=name; '"killed"]}[name];
+    r:@[mgr`finish;::;{[e] e}];
+    `.qetl.io.step set {[name] (::)};
+    `.qetl.io.touched set 0#.qetl.io.touched;
+    r}
+
+/ What a retire killed after its one rename leaves: the date only in staging, and no replacement beside it.
+.qt.qetl.io.remote.park:{[root;d]
+    `.qetl.io.touched set 0#.qetl.io.touched;
+    .qetl.io.sh["mkdir -p";.qetl.io.staging[root],"/old/",string d];
+    .qetl.io.sh["mv";(.qetl.io.part_path[root;d;`rdeals];.qetl.io.staged[root;`old;d;`rdeals])];}
+
+/ The resend found the date missing, was judged gone, and the write restored the parked rows and appended them again.
+.qt.qetl.io.remote.test_a_resend_while_its_partition_is_parked_in_staging_is_a_duplicate:{[t]
+    {[strategy]
+        .qt.qetl.io.remote.reset[];
+        root:`$":",first system"mktemp -d";
+        .qt.qetl.io.remote.grant[mgr:.qetl.io.hdb[root;`time];`symbol$()];
+        req:.qt.qetl.io.remote.request[strategy;.qt.qetl.io.remote.batch[]];
+        .qetl.io.remote.accept[req;`];
+        .qunit.assertEquals[.qt.qetl.io.remote.kill_finish[mgr;`live_retired];"killed";"between the two renames"];
+        .qunit.assertEquals[.qetl.io.parked[root;2026.01.02;`rdeals];1b;"the only copy is in staging"];
+        .qunit.assertEquals[.qetl.io.remote.accept[req;`]`status;`duplicate;string[strategy],": it is held, not gone"];
+        .qunit.assertEquals[count get hsym `$.qetl.io.part_path[root;2026.01.02;`rdeals],"/";2;"it is back, once"];
+        .qunit.assertEquals[(mgr`finish)[];1;"and queued for the finish that never happened"];
+        .qunit.assertEquals[.qetl.io.parked[root;2026.01.02;`rdeals];0b;"nothing is left parked"]} each `append`upsert`replace;};
+
+/ upsert and replace doubled nothing, but the batch written again put its values back over a later release's
+.qt.qetl.io.remote.test_a_resend_of_a_parked_batch_does_not_undo_a_later_release:{[t]
+    {[strategy]
+        .qt.qetl.io.remote.reset[];
+        root:`$":",first system"mktemp -d";
+        .qt.qetl.io.remote.grant[.qetl.io.hdb[root;`time];`symbol$()];
+        req:.qt.qetl.io.remote.request[strategy;b:.qt.qetl.io.remote.batch[]];
+        .qetl.io.remote.accept[req;`];
+        o:@[.qt.qetl.io.remote.opts strategy;`source_version;:;`v2]; b2:update notional:9e6 from b;
+        .qetl.io.remote.accept[.qetl.io.remote.request_keys!(`uat;`deals;`rdeals;.qetl.io.remote.batch_id[`uat;`deals;`rdeals;o;b2];o;b2);`];
+        .qt.qetl.io.remote.park[root;2026.01.02];
+        .qunit.assertEquals[.qetl.io.remote.accept[req;`]`status;`duplicate;string[strategy],": the first release is not written again"];
+        .qunit.assertEquals[get hsym `$.qetl.io.part_path[root;2026.01.02;`rdeals],"/notional";9e6 9e6;"the later one stands"]} each `upsert`replace;};
+
+/ a kill after the replacement landed leaves both copies: the live one is the newer, and stays
+.qt.qetl.io.remote.test_a_parked_copy_never_replaces_a_partition_that_landed:{[t]
+    .qt.qetl.io.remote.reset[];
+    root:`$":",first system"mktemp -d";
+    mgr:.qetl.io.hdb[root;`time];
+    b:.qt.qetl.io.remote.batch[];
+    mgr[`write][`rdeals;1#b];
+    .qt.qetl.io.remote.park[root;2026.01.02];
+    .qetl.io.stage[root;2026.01.02;`rdeals;.Q.en[root;b]];
+    .qetl.io.sh["mv";(.qetl.io.staged[root;`new;2026.01.02;`rdeals];.qetl.io.part_path[root;2026.01.02;`rdeals])];
+    .qunit.assertEquals[.qetl.io.parked[root;2026.01.02;`rdeals];0b;"a date with a live table is not parked"];
+    .qunit.assertEquals[(mgr`holds)[`rdeals;b];enlist 1b;"it is held"];
+    .qunit.assertEquals[(mgr`holds)[`rdeals;b,update time:time+1D from b];10b;"also when another date is missing"];
+    .qunit.assertEquals[count get hsym `$.qetl.io.part_path[root;2026.01.02;`rdeals],"/";2;"by the new partition, not the old one"]};
+
+/ no replacement was staged, so no finish was owed: the partition comes back as it stood, and stays so
+.qt.qetl.io.remote.test_a_date_put_back_from_a_retire_is_not_sorted:{[t]
+    .qt.qetl.io.remote.reset[];
+    root:`$":",first system"mktemp -d";
+    mgr:.qetl.io.hdb[root;`time];
+    b:.qt.qetl.io.remote.batch[];
+    mgr[`write][`rdeals;b];
+    before:.qt.qetl.io.remote.bytes .qetl.io.part_path[root;2026.01.02;`rdeals];
+    .qt.qetl.io.remote.park[root;2026.01.02];
+    .qunit.assertEquals[(mgr`holds)[`rdeals;b];enlist 1b;"it is held"];
+    .qunit.assertEquals[(mgr`finish)[];0;"nothing is queued"];
+    .qunit.assertEquals[.qt.qetl.io.remote.bytes .qetl.io.part_path[root;2026.01.02;`rdeals];before;"and every file is as it was"]};
+
+/ Every file of a directory: its name and bytes.
+.qt.qetl.io.remote.bytes:{[dir] f:asc key hsym `$dir; f!{[dir;f] read1 hsym `$dir,"/",string f}[dir] each f}
+
+/ a writer alive between its renames holds the table's claim: the judgement waits for it, and is refused if it cannot have it
+.qt.qetl.io.remote.test_a_missing_date_is_not_judged_while_a_live_writer_holds_the_table:{[t]
+    .qt.qetl.io.remote.reset[];
+    root:`$":",first system"mktemp -d";
+    mgr:.qetl.io.hdb[root;`time];
+    b:.qt.qetl.io.remote.batch[];
+    mgr[`write][`rdeals;b];
+    .qt.qetl.io.remote.park[root;2026.01.02];
+    / the parent process stands for another writer: alive, and not this one
+    e:.qetl.io.claim_take[root;`$"rdeals/*";0D;.qetl.io.parent_pid[]];
+    old:.qetl.io.hdb_lock_wait; .qetl.io.hdb_lock_wait:0D00:00:00.2;
+    r:.[mgr`holds;(`rdeals;b);{[e] e}];
+    .qetl.io.hdb_lock_wait:old;
+    .qunit.assertEquals[r like "hdb claim: could not claim rdeals/*";1b;"refused, not called gone"];
+    .qunit.assertEquals[.qetl.io.parked[root;2026.01.02;`rdeals];1b;"and the other writer's parked copy is untouched"];
+    .qetl.io.claim_give e;
+    .qunit.assertEquals[(mgr`holds)[`rdeals;b];enlist 1b;"once it has let go, the date is put back"]};
+
 .qt.qetl.io.remote.test_an_append_resend_with_part_of_it_removed_is_refused_as_in_doubt:{[t]
     .qt.qetl.io.remote.reset[];
     root:`$":",first system"mktemp -d";

@@ -845,7 +845,7 @@
     .qunit.assertEquals[r 2;enlist `qtp_job;"in the health state"];
     .qunit.assertEquals[count errs;1;"one ERROR, however many tables resubscribe"];
     .qunit.assertTrue[0<count ss[errs[0;2];"2026.10.08 2026.10.09"];"naming the days it missed"];
-    .qunit.assertTrue[0<count ss[errs[0;2];"Restart the job"];"and the remedy"]};
+    .qunit.assertTrue[0<count ss[errs[0;2];"A restart does not bring them back"];"and the remedy: qtp_job has no carry, so no restart recovers it"]};
 
 .qt.qtorq.pipeline.test_a_resubscription_on_the_plants_own_day_asks_for_no_log_and_gaps_nothing:{[t]
     hooks:.qt.qtorq.pipeline.hooks_on 2026.10.10;
@@ -877,7 +877,39 @@
         .j.k raze read0 hsym `$.qetl.status.status_dir[],"/stream_health_qtp_job.txt"}[hooks]];
     f:r 0;
     .qunit.assertEquals[(f`failing;0<f`failed);(1b;1b);"failing even though no batch failed since the last beat"];
-    .qunit.assertTrue[0<count ss[f`last_error;"Restart the job"];"with the reason"]};
+    .qunit.assertTrue[0<count ss[f`last_error;"A restart does not bring them back"];"with the reason"]};
+
+/ What a job's gap says recovers it, as a real stream process sees it: ONE job loaded, so no bounded twin is known to it.
+.qt.qtorq.pipeline.advice_in_a_process_loading_only:{[procname;expr]
+    d:first system "mktemp -d";
+    (hsym `$d,"/t.q") 0: ("\\l src/init.q";".qetl.load.only:`",string[procname],";";"\\l src/etl/init.q";"-1 ",expr,";";"exit 0");
+    out:system "exec ",(first .z.X)," ",d,"/t.q -q </dev/null 2>&1";
+    system "command rm -rf ",d;
+    $[10h=type out; out; " " sv out]}
+
+.qt.qtorq.pipeline.test_the_remedy_is_the_one_that_recovers_this_job:{[t]
+    a:.qt.qtorq.pipeline.advice_in_a_process_loading_only[`posbook1;".qetl.job.stream.gap_advice`posbook"];
+    .qunit.assertTrue[0<count ss[a;"Restart the job - its catch-up replays"];"a job with a carry: a restart"];
+    a:.qt.qtorq.pipeline.advice_in_a_process_loading_only[`executions1;".qetl.job.stream.gap_advice`executions"];
+    .qunit.assertTrue[0<count ss[a;"A restart does not bring them back"];"no carry: a restart is not the remedy"];
+    .qunit.assertTrue[0<count ss[a;"`uqs job gaps executions --last 7d`"];"`uqs job gaps` lists the days and what refills them"];
+    .qunit.assertTrue[0=count ss[a;"no bounded twin"];"and the job's twin is not said to be missing - it is not loaded in a stream process"]};
+
+/ A job already gapped is still told of a LATER missed day, once, and its reason names it.
+.qt.qtorq.pipeline.test_a_later_unsubscribed_day_is_logged_and_added_to_a_gapped_job:{[t]
+    hg:.qetl.stream_health.gapped; hb:.qetl.stream_health.batches; hh:.qetl.job.stream.subscribed_hook; hu:.qetl.job.stream.unsubscribed_days;
+    j:`qtp_gap_two;
+    `.qetl.stream_health.gapped set (`symbol$())!();
+    `.qetl.job.stream.unsubscribed_days set (`symbol$())!();
+    `.qetl.job.stream.subscribed_hook set hh,(enlist j)!enlist enlist {[u] 0b};
+    lines:.qt.support.captured_log[0b;{
+        .qetl.job.stream.gap_unsubscribed[2026.01.05;`qtp_gap_two];
+        .qetl.job.stream.gap_unsubscribed[2026.01.05;`qtp_gap_two];
+        .qetl.job.stream.gap_unsubscribed[2026.01.20;`qtp_gap_two]}];
+    why:raze .qetl.stream_health.gapped j;
+    `.qetl.stream_health.gapped set hg; `.qetl.stream_health.batches set hb; `.qetl.job.stream.subscribed_hook set hh; `.qetl.job.stream.unsubscribed_days set hu;
+    .qunit.assertEquals[count lines where lines[;0]=`ERROR;2;"one error per missed day, none for a repeat"];
+    .qunit.assertTrue[(0<count ss[why;"2026.01.05"]) and 0<count ss[why;"2026.01.20"];"and the reason names both days"]};
 
 / A started job records this day (torq_stream.q): it is asked over the handle sub_handle names, and is null when the plant does not answer.
 .qt.qtorq.pipeline.test_the_plants_day_is_read_over_the_subscription_handle:{[t]

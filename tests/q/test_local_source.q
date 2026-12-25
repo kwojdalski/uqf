@@ -417,6 +417,19 @@
         ([] c:`date`time`sym`px; t:"dpsf");
         "the columns and types come from the .d file and one decoded row"]};
 
+/ a finish killed between its two renames: read as a date with no table, its rows left the window with no word
+.qt.qetl.source.local.test_a_date_parked_in_staging_is_refused_not_read_as_empty:{[t]
+    r:.qt.qetl.source.local.root; s:.qetl.io.staging r;
+    system "rm -rf ",s; system "mkdir -p ",s,"/old/2026.09.17";
+    system "mv ",.qt.qetl.source.local.dir[],"/2026.09.17/trades ",s,"/old/2026.09.17/trades";
+    whole:.[.qetl.source.local_read;(r;`trades;2026.09.17D00:00;2026.09.19D00:00);{[e] e}];
+    other:count .qetl.source.local_read[r;`trades;2026.09.18D00:00;2026.09.19D00:00];
+    has:@[.qetl.source.local_has[r;`quotes;];`date`dir!(2026.09.18;` sv r,`2026.09.18);{[e] e}];
+    system "rm -rf ",s;
+    .qunit.assertEquals[whole like "local: trades on 2026.09.17 is only in *";1b;"the window is refused, naming where the date is"];
+    .qunit.assertEquals[other;2;"another date's window reads"];
+    .qunit.assertEquals[has;0b;"a table nobody parked is simply absent"]};
+
 / --- mapped and claimed reads (#3488) -------------------------------------------------------------------
 
 .qt.qetl.source.local.day:2026.09.17D00:00
@@ -584,6 +597,35 @@
     f:hsym `$.qt.qetl.source.local.dir[],"/2026.09.17/trades/sym";
     v:get f; f set `p#v asc v;
     .qunit.assertEquals[count .qetl.source.local_read[r;s;2026.09.17D00:00;2026.09.18D00:00];2;"a finished partition is read"]};
+
+/ An empty partition (.Q.chk's fill, what retention leaves) has no p# on sym and nothing to sort: finished. One whose
+/ first column is empty while another holds rows is half written, and is not.
+.qt.qetl.source.local.test_an_empty_partition_is_finished_and_a_half_written_one_is_not:{[t]
+    d:.qt.qetl.source.local.dir[];
+    mk:{[d;day;px]
+        b:d,"/",day,"/trades/"; system "mkdir -p ",b;
+        (hsym `$b,".d") set `time`sym`px;
+        (hsym `$b,"time") set `timestamp$();
+        (hsym `$b,"sym") set `sym$`symbol$();
+        (hsym `$b,"px") set px;
+        d,"/",day,"/trades"}[d];
+    empty:mk["2026.09.19";`float$()];
+    half:mk["2026.09.20";1.1 2.2];
+    r:.qt.qetl.source.local.root;
+    .qunit.assertTrue[.qetl.io.is_finished_in[r;empty];"no rows in any column"];
+    .qunit.assertTrue[not .qetl.io.is_finished_in[r;half];"a later column holds rows the first lacks"];
+    s:`table`time`finished!(`trades;`time;1b);
+    .qunit.assertEquals[count .qetl.source.local_read[r;s;2026.09.19D00:00;2026.09.20D00:00];0;"a finished read of the empty day returns no rows"]};
+
+/ A partition with rows is settled by its first column: a later column nobody asked about is not opened.
+.qt.qetl.source.local.test_a_partition_with_rows_is_not_read_beyond_its_first_column:{[t]
+    d:.qt.qetl.source.local.dir[];
+    b:d,"/2026.09.21/trades/"; system "mkdir -p ",b;
+    (hsym `$b,".d") set `time`sym`px;
+    (hsym `$b,"time") set enlist 2026.09.21D10:00;
+    (hsym `$b,"sym") set `p#`sym!enlist 0;
+    (hsym `$b,"px") 1: 0x0102;
+    .qunit.assertTrue[.qetl.io.is_finished_in[.qt.qetl.source.local.root;d,"/2026.09.21/trades"];"judged by its sym p#, the damaged px never opened"]};
 
 / #3499 B15: finished is judged on the partition the read found, not the one .Q.par computes from the root:
 / in a segmented HDB the two differ for one date in two, and with relative segments .Q.par found nothing.

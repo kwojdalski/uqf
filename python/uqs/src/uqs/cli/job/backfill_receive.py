@@ -266,9 +266,10 @@ def receiver_import(
     start` does, then replays every spooled request through the receiver's own admission,
     journal and fenced HDB writer, and asks the readers to reload. A batch already in the
     journal is a duplicate, not a second append, so importing again is safe. Prints one JSON
-    line: committed, duplicate, unreloaded (committed, readers not reloaded) and refused (each
-    batch_id with its reason). Exits 1 when any batch was refused, 3 when readers have not
-    reloaded."""
+    line: committed, duplicate, unreloaded (committed, readers not reloaded), refused (each
+    batch_id with its reason) and reload (what the readers answered). Ctrl-C stops it after the
+    batch in hand; import the same spool again for the rest. Exits 1 when any batch was
+    refused, 3 when readers have not reloaded."""
     if contract is None or spool is None:
         _die(UqsUsageError("--contract and --spool are required to import a spool"))
     try:
@@ -279,7 +280,8 @@ def receiver_import(
     except UqsError as exc:
         _die(exc)
     emit_line(report)
-    raise typer.Exit(code=1 if report.get("refused") else 3 if report.get("unreloaded") else 0)
+    unread = report.get("unreloaded") or report.get("reload") == "failed"
+    raise typer.Exit(code=1 if report.get("refused") else 3 if unread else 0)
 
 
 _AttachOpt = attach_opt(
@@ -303,7 +305,7 @@ def receiver_stop(
     An extractor then fails its next window without covering it. One still
     running after SIGTERM and its grace keeps its ownership, is named, and the
     exit is 1 - unless `--kill` SIGKILLs it."""
-    runs = backfill_receiver.stop_receivers(attach, dry_run=dry_run, kill=kill)
+    runs = backfill_receiver.stop_receivers(attach, dry_run=dry_run, kill=kill, paths=_paths())
     if not runs:
         try:  # none running is an empty result - but a name that is no attachment is refused
             config.load(attach)

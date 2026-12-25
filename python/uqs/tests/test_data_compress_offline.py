@@ -16,6 +16,7 @@ runs the real main, so everything between the hooks is the code under test.
 from __future__ import annotations
 
 import json
+import signal
 import subprocess
 from datetime import date, timedelta
 from pathlib import Path
@@ -27,9 +28,10 @@ from typer.testing import CliRunner
 import uqs.cli.entry  # noqa: F401 - registers every command on the app
 from uqs.cli.common import shared
 from uqs.cli.common.shared import app
-from uqs.cli.data import compress_offline, hdb_scope
+from uqs.cli.data import compress_offline, compress_offline_show, hdb_scope
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import hdb_compress_offline as engine
+from uqs.stack import q_child
 
 ROOT = Path(__file__).resolve().parents[3]
 DAYS = [date(2026, 11, 17), date(2026, 11, 18), date(2026, 11, 19), date(2026, 11, 20)]
@@ -201,6 +203,42 @@ def test_a_codec_is_checked_in_the_file_it_wrote_not_assumed(q, hdb, tmp_path):
     assert set(algs(after, "2026.11.17", "deal_a").values()) == {1}
 
 
+def test_a_q_behind_a_wrapper_is_not_taken_for_orphaned(q, hdb, tmp_path, monkeypatch):
+    """QCMD may be a script that does not exec: the q's parent is then the script, and a run
+    that looked for uqs there stopped at once, "ok", having done nothing."""
+    wrapper = tmp_path / "q-wrapper.sh"
+    wrapper.write_text(f'#!/bin/sh\n"{q[1]}" "$@"\n')
+    wrapper.chmod(0o755)
+    monkeypatch.setenv("QCMD", str(wrapper))
+    res = engine.apply(_paths(tmp_path), req_for(hdb, tmp_path))
+    assert res["state"] == "completed" and {r["state"] for r in res["rows"]} == {"converted"}
+
+
+def test_a_signal_ends_the_run_before_the_next_column_and_waits_for_the_q(
+    q, hdb, tmp_path, monkeypatch
+):
+    """A SIGTERM to uqs alone left the q rewriting the HDB, its claims held; a Ctrl-C
+    ended the q in the middle of a swap."""
+    before = snapshot(q, hdb, tmp_path)
+    monkeypatch.setattr(
+        compress_offline_show, "progress", lambda row: signal.raise_signal(signal.SIGTERM)
+    )
+    hooked(monkeypatch, tmp_path, '.qcmpo.hook[`copied]:{[c] system "sleep 0.5"};')
+    r = offline(hdb, tmp_path, "--apply", "--yes", "--quiesced")
+    assert r.exit_code == 130, r.output
+    assert "interrupted by a signal" in r.output
+    after = snapshot(q, hdb, tmp_path)
+    assert values(after) == values(before)
+    assert 1 <= sum(a > 0 for part in ("deal_a", "deal_n") for d in ("2026.11.17", "2026.11.18")
+                    for a in algs(after, d, part).values()) <= 2  # fmt: skip
+    assert not list(tmp_path.glob("hdb.write.claims/c.*")), "and its claims are given up"
+    monkeypatch.undo()
+    monkeypatch.setenv("QCMD", str(q[1]))
+    activity_db(tmp_path, monkeypatch)
+    again = engine.apply(_paths(tmp_path), req_for(hdb, tmp_path))
+    assert again["state"] == "completed" and values(snapshot(q, hdb, tmp_path)) == values(before)
+
+
 def test_a_range_that_holds_no_partition_completes_with_nothing_to_do(q, hdb, tmp_path):
     """OPSSCR-6: its plan had no rows, and reading their states was q's 'type."""
     before = snapshot(q, hdb, tmp_path)
@@ -302,6 +340,106 @@ def test_a_source_changed_while_its_copy_was_made_is_abandoned_untouched(
     assert entry["state"] == "failed"
 
 
+def test_a_table_that_keeps_changing_under_the_plan_is_listed_changed_and_left_alone(
+    q, hdb, tmp_path, monkeypatch
+):
+    # a directory identity that never holds still: the plan lists the table as changed and goes on
+    hooked(monkeypatch, tmp_path, ".qcmpo.stamp:{[t] string .z.p};")
+    res = engine.apply(_paths(tmp_path), req_for(hdb, tmp_path))
+    assert res["state"] == "completed"
+    assert engine.totals(res["rows"])["columns"] == {"changed": 6}
+    assert all("writer replaced it" in r["error"] for r in res["rows"])
+    assert set(algs(snapshot(q, hdb, tmp_path), "2026.11.17", "deal_a").values()) == {0}
+
+
+def test_a_real_writer_swapping_the_table_never_fails_the_plan(q, hdb, tmp_path):
+    import shutil
+    import threading
+    import time
+
+    live = hdb / "2026.11.17" / "deal_a"
+    # the writer's own swap (io_hdb_staging.q): the live copy is retired into <root>.staging/old
+    old = Path(f"{hdb}.staging") / "old" / "2026.11.17" / "deal_a"
+    spare = tmp_path / "spare"
+    old.parent.mkdir(parents=True)
+    shutil.copytree(live, spare)
+    stop = threading.Event()
+
+    def swap() -> None:
+        while not stop.is_set():
+            live.rename(old)
+            time.sleep(0.004)
+            spare.rename(live)
+            shutil.copytree(old, spare)
+            shutil.rmtree(old)
+            time.sleep(0.02)
+
+    t = threading.Thread(target=swap)
+    t.start()
+    try:
+        for _ in range(6):
+            doc = engine.plan(_paths(tmp_path), req_for(hdb, tmp_path))
+            mine = [r for r in doc["rows"] if r["partition"] == "2026.11.17"]
+            # `absent` when both looks land between renames: nothing is touched, a rerun takes it
+            assert {r["state"] for r in mine} <= {"todo", "changed", "absent"}, mine
+    finally:
+        stop.set()
+        t.join()
+
+
+def test_a_table_that_is_not_there_is_not_looked_at_twice(q, hdb, tmp_path, monkeypatch):
+    log = tmp_path / "looks.txt"
+    hooked(
+        monkeypatch,
+        tmp_path,
+        ".qcmpo.stamp0:.qcmpo.stamp;"
+        f' .qcmpo.stamp:{{[t] h:hopen hsym `$"{log}"; h "x\\n"; hclose h; .qcmpo.stamp0 t}};',
+    )
+    req = req_for(hdb, tmp_path, tables=("deal_a", "nosuch", "nope"))
+    doc = engine.plan(_paths(tmp_path), req)
+    assert {r["state"] for r in doc["rows"] if r["table"] != "deal_a"} == {"absent"}
+    # two days of the one table that is there, a look before and one after each; none for the absent
+    assert len(log.read_text().split()) == 4
+
+
+def test_a_table_with_an_empty_dot_d_is_planned_not_a_type_error(q, hdb, tmp_path):
+    script = tmp_path / "empty_d.q"
+    script.write_text('(hsym `$(getenv`HDB),"/2026.11.18/deal_a/.d") set `symbol$(); exit 0')
+    import os
+
+    _run_q(q[1], script, {**os.environ, "HDB": str(hdb)})
+    doc = engine.plan(_paths(tmp_path), req_for(hdb, tmp_path))
+    assert doc["rows"], "the plan returned, rather than dying on the empty table"
+
+
+def test_a_date_directory_that_cannot_be_entered_fails_the_run(q, hdb, tmp_path):
+    day = hdb / "2026.11.17"
+    day.chmod(0)
+    try:
+        with pytest.raises(UqsError):
+            engine.plan(_paths(tmp_path), req_for(hdb, tmp_path))
+    finally:
+        day.chmod(0o755)
+
+
+def test_a_run_whose_every_column_was_replaced_meanwhile_is_not_ok(q, hdb, tmp_path, monkeypatch):
+    hooked(monkeypatch, tmp_path, ".qcmpo.stamp:{[t] string .z.p};")
+    r = offline(hdb, tmp_path, "--apply", "--yes", "--quiesced", "--json")
+    assert r.exit_code == 1, r.output
+    doc = json.loads(r.stdout)
+    assert doc["ok"] is False and "replaced by a writer" in doc["reason"]
+
+
+def test_a_column_that_cannot_be_read_still_fails_the_run(q, hdb, tmp_path):
+    victim = hdb / "2026.11.17" / "deal_a" / "px"
+    victim.chmod(0)
+    try:
+        with pytest.raises(UqsError):
+            engine.apply(_paths(tmp_path), req_for(hdb, tmp_path))
+    finally:
+        victim.chmod(0o644)
+
+
 def test_too_little_free_space_fails_the_column_before_anything_is_written(q, hdb, tmp_path):
     before = snapshot(q, hdb, tmp_path)
     res = engine.apply(_paths(tmp_path), req_for(hdb, tmp_path, reserve_bytes=10**15))
@@ -356,6 +494,42 @@ def test_an_interrupted_install_is_refused_on_rerun_with_its_paths_and_the_fix_w
 def _journal_states(tmp_path) -> list[str]:
     scratch = next((tmp_path / "scratch").glob("uqs-compress-*"))
     return [json.loads(f.read_text())["state"] for f in (scratch / "journal").glob("*.json")]
+
+
+#: Another process's append to a column file, in q.
+APPEND = '{[f] v:get f; f set (`#v),1#v} hsym `$.qcmpo.tdir[c`root;c`partition;c`table],"/px"'
+
+
+def test_a_row_appended_just_before_a_column_is_moved_is_kept(q, hdb, tmp_path, monkeypatch):
+    """After the last comparison and before the move: the row went with the backup."""
+    hooked(
+        monkeypatch,
+        tmp_path,
+        f'.qcmpo.hook[`installing]:{{[c] if["px"~string c`column; {APPEND}]}};',
+    )
+    before = snapshot(q, hdb, tmp_path)["2026.11.17/deal_a/px"][1]
+    res = engine.apply(_paths(tmp_path), req_for(hdb, tmp_path))
+    (failed,) = [r for r in res["rows"] if r["state"] == "failed"]
+    assert res["state"] == "failed" and "it was put back as it is" in failed["error"]
+    after = snapshot(q, hdb, tmp_path)["2026.11.17/deal_a/px"]
+    assert after[1] == before + before[:1] and after[0] == 0, "with the row, and not compressed"
+    assert _journal_states(tmp_path) == ["failed"], "nothing is left to recover"
+    assert not list(Path(f"{hdb}.staging").rglob("compress/*")), "and no writer is held off"
+
+
+def test_rows_written_where_a_column_was_moved_from_join_it(q, hdb, tmp_path, monkeypatch):
+    """An append that found no file made one, and the install went over it."""
+    live = hdb / "2026.11.17" / "deal_a" / "px"
+    hooked(
+        monkeypatch,
+        tmp_path,
+        f'.qcmpo.hook[`moved]:{{[c] if["px"~string c`column; (hsym `$"{live}") set 7 8f]}};',
+    )
+    before = snapshot(q, hdb, tmp_path)["2026.11.17/deal_a/px"][1]
+    res = engine.apply(_paths(tmp_path), req_for(hdb, tmp_path))
+    assert res["state"] == "failed" and _journal_states(tmp_path) == ["failed"]
+    after = snapshot(q, hdb, tmp_path)["2026.11.17/deal_a/px"]
+    assert after[1] == before + [7, 8] and after[0] == 0
 
 
 def test_the_marker_is_dropped_after_the_journal_says_installed_never_before(
@@ -451,8 +625,11 @@ def test_the_engine_loads_the_coordinators_modules_as_lock_q_does():
 
     q = (ROOT / "scripts" / "hdb" / "compress_offline.q").read_text()
     loaded = [ln.removeprefix("\\l ") for ln in q.splitlines() if ln.startswith("\\l ")]
-    # and the managed run's policy reader, for each column's codec and age (#3374)
-    assert loaded == [*LOCK_MODULES, "scripts/processes/torq_compress_survey.q"]
+    # and the managed run's policy reader, for each column's codec and age (#3374), and what
+    # tells it uqs wants it to stop
+    assert loaded == [
+        *LOCK_MODULES, "scripts/processes/torq_compress_survey.q", "scripts/hdb/stop_signal.q"
+    ]  # fmt: skip
 
 
 # ------------------------------------------------------------------------ the command
@@ -751,7 +928,7 @@ def test_a_q_that_dies_after_converting_columns_reports_them_and_its_exit_code(
             code = super().wait(*a, **k)
             return 137 if "apply" in list(cast(Any, self.args)) else code  # the plan runs first
 
-    monkeypatch.setattr(engine.subprocess, "Popen", Killed)
+    monkeypatch.setattr(q_child.subprocess, "Popen", Killed)
     run = offline(hdb, tmp_path, "--apply", "--yes", "--quiesced", "--json")
     assert run.exit_code == 1, run.output
     doc = json.loads(run.stdout)

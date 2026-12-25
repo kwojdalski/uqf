@@ -297,6 +297,18 @@
     .qunit.assertEquals[count distinct `sym`venue`window`as_of`measure`variant`agg#get `lob_measure;n;"and the key is unique"];
     .qunit.assertEquals[count select from (get `lob_measure) where sym=`Q;0;"a row the re-derivation no longer makes is gone"]};
 
+/ An hour with no book of its own runs no transform, so a replace would clear the live job's rows for it (its 1h windows keep running after the
+/ last book) and write nothing: the worker upserts, and the quiet hour keeps them.
+.qt.qpipe.job.hdb_lob_measure_backfill.test_a_quiet_hour_leaves_the_live_rows_it_cannot_replace:{[t]
+    .qetl.cfg.set_layers[()!();()!();()!()];    / the worker's own on_conflict, not the suite's
+    q:.qt.qpipe.job.lob_measure.t0+0D05;
+    live:([] time:enlist q+0D00:10; sym:enlist `X; venue:enlist `UQFDEPTH; window:enlist 0D01; as_of:enlist q+0D00:10; measure:enlist `spread_bps; variant:enlist `; agg:enlist `twa; val:enlist 1f; cover:enlist 1f; n_books:enlist 5);
+    `lob_measure set (get `lob_measure),live;
+    r:.qt.qpipe.job.lob_measure.twin[q;q+0D01];
+    .qunit.assertEquals[(r 0)`state;`completed;"the run completes"];
+    .qunit.assertEquals[count select from (get `lob_measure) where as_of within (q;q+0D01);1;"and the live job's row for the quiet hour is still there"];
+    .qunit.assertEquals[(.qetl.job.bounded.def `hdb_lob_measure_backfill)`on_conflict;`upsert;"declared upsert"]};
+
 .qt.qpipe.job.hdb_lob_measure_backfill.test_an_unaligned_range_is_refused_because_the_window_is_derived_from_the_hour:{[t]
     .qunit.assertThrows[{.qpipe.job.hdb_lob_measure_backfill.init x};.qt.qpipe.job.lob_measure.spec_for[`v1;.qt.qpipe.job.lob_measure.t0+0D00:00:30;.qt.qpipe.job.lob_measure.t0+0D01:00:30];"*multiples of*";"a run not on the hour is refused"]};
 

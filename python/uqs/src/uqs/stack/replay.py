@@ -32,6 +32,10 @@ restated here: today and later, and any day the wdb's save directory still
 holds, are refused. So the default is the newest log day that IS handed over,
 not the newest log.
 
+WHICH TABLES. Never TorQ's `` `all `` over a day the HDB holds: it deletes the whole
+partition, backfilled tables included. stack/replay_tables.py settles the list first, from
+the log's own messages.
+
 WHAT IS DELIBERATELY NOT DECIDED HERE. `emptytables`, `clean`, `sortafterreplay`
 and the rest keep TorQ's defaults, which means the replay EMPTIES the tables it
 is about to write in the partitions it touches. That is what a tickerplant
@@ -49,7 +53,7 @@ from pathlib import Path
 from uqs import remedy
 from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths, UqsUsageError
-from uqs.stack import hdb_alter, replay_hold, runtime
+from uqs.stack import hdb_alter, replay_hold, replay_tables, runtime
 from uqs.stack.alive import _command_lines
 from uqs.stack.replay_fence import Env, replayable_days, require_handed_over
 from uqs.stack.replay_logs import LOG_DIR, log_date, log_dirs, resolve_log_dir
@@ -306,24 +310,37 @@ def start(
     exclusively until it has (stack/replay_hold.py), refusing when another writer holds it
     or tpreplay1 is already up.
     """
+    if replay.day is None:
+        raise UqsError("which tables the log holds was not established, so nothing is replayed")
     flags = replay.flags()
     log.debug(
         "replaying {} into {} under stackid {}", replay.log_dir, replay.hdb_dir, replay.base_port
     )
-    # tpreplay1 writes the live HDB with none of uqf's locks (#3106): hold the root for it.
-    return replay_hold.run(
-        paths,
-        replay.hdb_dir,
-        REPLAY_PROCNAME,
-        replay.base_port,
-        lambda: runtime.run_torq_sh(
+    withdrawn: list[str] = []
+
+    def launch() -> subprocess.CompletedProcess[str]:
+        replay_tables.withdraw(paths, replay)
+        withdrawn.extend([f"refill: {c}" for c in replay.refills] + list(replay.by_hand))
+        return runtime.run_torq_sh(
             paths,
             ["start", REPLAY_PROCNAME, "-extras", *flags],
             base_port=replay.base_port,
             capture=capture,
-        ),
-        reload=lambda: own_readers(paths, replay),
-    )
+        )
+
+    try:
+        # tpreplay1 writes the live HDB with none of uqf's locks (#3106): hold the root for it.
+        return replay_hold.run(
+            paths,
+            replay.hdb_dir,
+            REPLAY_PROCNAME,
+            replay.base_port,
+            launch,
+            reload=lambda: own_readers(paths, replay),
+        )
+    finally:  # however it ended: the claims are gone, so the rows are to be backfilled again
+        for said in withdrawn:
+            log.warning("coverage of replaced backfilled rows was withdrawn - {}", said)
 
 
 def own_readers(paths: UqsPaths, replay: ReplayPlan) -> list[dict]:

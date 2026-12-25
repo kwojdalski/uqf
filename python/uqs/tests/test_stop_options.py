@@ -165,7 +165,7 @@ def test_receiver_stop_names_a_survivor_and_exits_one(monkeypatch):
     survivor = {"worker": "pb_ledger.receiver", "pid": 7, "outcome": "still running"}
     seen = []
 
-    def stop(attachment, dry_run=False, kill=False):
+    def stop(attachment, dry_run=False, kill=False, **_):
         seen.append(kill)
         return [dict(survivor)]
 

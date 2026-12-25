@@ -39,6 +39,10 @@
     if[0=count rows; '"calendar: roll zone ",string[zone]," is not in ",f];
     `gmtDateTime xasc rows}
 
+/ The instant a fixed-offset roll zone's one row begins: before everything uqf files, not 1970, so a time before 1970.01.08
+/ (the walk starts a week back) finds its adjustment instead of a null, whose roll made `rolls` loop for ever.
+.qdev.calendar.epoch:1900.01.01D00:00:00.000000000
+
 / Load eodtime.q for a stack that rolls at `offset_ns` in roll zone `zone` (or, with none named, at a
 / fixed `adj_ns` from UTC).
 / @param offset_ns the stack's rolltimeoffset, nanoseconds
@@ -50,7 +54,7 @@
     f:"lib/torq/code/common/eodtime.q";
     if[()~key hsym `$f; '"calendar: ",f," not found - run from the repository root"];
     roll:$[null zone;
-        ([] timezoneID:enlist `uqf_roll; gmtDateTime:enlist 1970.01.01D00:00:00.000000000; adjustment:enlist `timespan$adj_ns; localDateTime:enlist 1970.01.01D00:00:00.000000000+`timespan$adj_ns);
+        ([] timezoneID:enlist `uqf_roll; gmtDateTime:enlist .qdev.calendar.epoch; adjustment:enlist `timespan$adj_ns; localDateTime:enlist .qdev.calendar.epoch+`timespan$adj_ns);
         update timezoneID:`uqf_roll from .qdev.calendar.zone_rows zone];
     / timezone.q (.tz.lg, .tz.gl) reads its table through TorQ's .proc.getconfigfile: point that at tzinfo for the load
     if[not `lg in key `.tz;
@@ -58,7 +62,7 @@
         `.proc.getconfigfile set {[x] enlist `:lib/torq/config/tzinfo};
         system "l lib/torq/code/common/timezone.q";
         $[g~(::); ![`.proc;();0b;enlist `getconfigfile]; `.proc.getconfigfile set g]];
-    `.tz.t set roll,([] timezoneID:enlist `uqf_data; gmtDateTime:enlist 1970.01.01D00:00:00.000000000; adjustment:enlist 0D; localDateTime:enlist 1970.01.01D00:00:00.000000000);
+    `.tz.t set roll,([] timezoneID:enlist `uqf_data; gmtDateTime:enlist .qdev.calendar.epoch; adjustment:enlist 0D; localDateTime:enlist .qdev.calendar.epoch);
     `.eodtime.rolltimeoffset set `timespan$offset_ns;
     `.eodtime.rolltimezone set `uqf_roll;
     `.eodtime.datatimezone set `uqf_data;
@@ -102,7 +106,9 @@
 .qdev.calendar.rolls:{[a;b]
     if[any (null a;null b;a in -0W 0Wp;b in -0W 0Wp); '"calendar: no native day for a null or infinite timestamp"];
     r:enlist .eodtime.getroll a-7D;
-    while[b>=last r; r,:.eodtime.getroll last r];
+    / a null roll - the roll zone has no row that early - ends nothing: `b>=0Np` holds for ever. Refused by name.
+    while[b>=last r; if[null n:.eodtime.getroll last r; '"calendar: the roll zone has no adjustment that early (",string[a],"): its table begins later"]; r,:n];
+    if[null first r; '"calendar: the roll zone has no adjustment that early (",string[a],"): its table begins later"];
     r}
 
 / The stack's native day over a list of UTC instants: the date its STP filed each under (#3373).

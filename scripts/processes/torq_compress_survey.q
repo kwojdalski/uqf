@@ -163,7 +163,7 @@ if[`use_no_lock in key `.qetl.io; .qetl.io.use_no_lock .Q.opt .z.x];
         if[(`calgo in key change) and not `clevel in key change;
             lvl:`int$$[2=`int$ change `calgo; 6; 0];
             p:update clevel:?[old=calgo; clevel; lvl] from p]];
-    p:update action:?[calgo=0; ?[compressed;`decompress;`skip]; ?[compressed;`skip;`compress]] from p;
+    p:.qtorq.compress.with_action p;
     update policy_minage:.qtorq.compress.policy_minage[c]'[table;column] from p}
 
 / Private: write config rows where .cmp reads them, in a directory of their own.
@@ -256,7 +256,7 @@ if[`use_no_lock in key `.qetl.io; .qetl.io.use_no_lock .Q.opt .z.x];
 / @return dict: config (TorQ's rows), held (dataset, date still being written),
 /   partitions (table, partition, age, status - `act, or `held while being written -
 /   policy_minage, the youngest age the policy compresses at, early: 1b when the
-/   run reaches it younger than that, dir, compress, decompress, skip, compressed:
+/   run reaches it younger than that, dir, compress, decompress, skip, compressed, kept (.qtorq.compress.kept):
 /   column lists, files, bytes_now, bytes_after: today's and the estimate,
 /   bytes_written: the estimate of the files .cmp writes anew), and
 /   sample (table, partition, rows) and ratios (table, column, bytes_before,
@@ -275,11 +275,13 @@ if[`use_no_lock in key `.qetl.io; .qetl.io.use_no_lock .Q.opt .z.x];
     parts:0!select policy_minage:min policy_minage, dir:{"/" sv -1_"/" vs 1_string first x} fullpath,
         compress:column where action=`compress, decompress:column where action=`decompress,
         skip:column where action=`skip, compressed:column where compressed,
+        kept:column where (action=`skip) and (calgo>0) and not compressed,
         files:count i, bytes_now:sum currentsize, bytes_after:sum after,
         bytes_written:sum after where action<>`skip
         by table, partition, age, status from p;
     parts:update early:age<policy_minage from parts;
-    `config`held`partitions`sample`ratios!(.cmp.compressioncsv;u;`partition xasc parts;est 1;est 0)}
+    / the policy as it is written, not .cmp.compressioncsv: that holds this run's scoped copy, whose rows and minages answer for the scope
+    `config`held`partitions`sample`ratios!(.qtorq.compress.config conf;u;`partition xasc parts;est 1;est 0)}
 
 / Run one partition of a selection: its rows of .qtorq.compress.selected through
 / .qtorq.compress.apply_held - less any table whose partition is still being written,
@@ -395,7 +397,11 @@ if[`use_no_lock in key `.qetl.io; .qetl.io.use_no_lock .Q.opt .z.x];
 .qtorq.compress.run_held:{[hdb;conf]
     / .z.D, not .z.d: .cmp.hdbstructure ages partitions by the local day, and the bound must agree
     m:.qtorq.compress.reach[.qtorq.compress.config conf;.qtorq.compress.written_since[];.z.D;.qtorq.compress.swept];
-    p:select from .qtorq.compress.selected_to[hdb;conf;();0;();()!();m] where action<>`skip;
+    p:.qtorq.compress.selected_to[hdb;conf;();0;();()!();m];
+    if[count k:.qtorq.compress.kept p;
+        .lg.w[`compression;string[count k]," nested column file(s) left uncompressed: TorQ's .cmp would make them unreadable (`uqs data compress --offline` compresses them): ",
+            ", " sv distinct string[k`table],'".",/:string k`column]];
+    p:select from p where action<>`skip;
     r:.qtorq.compress.apply_plan 0#p;
     r:r,raze {[hdb;p;pt] .qtorq.compress.claimed[hdb;select from p where partition=pt]}[hdb;p] each asc distinct p`partition;
     / only a run that reached every partition counts as the sweep: one that threw is tried again

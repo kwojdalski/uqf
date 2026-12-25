@@ -20,8 +20,6 @@ import ipaddress
 import json
 import math
 import socket
-import subprocess
-import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
@@ -30,7 +28,7 @@ from typing import Any
 
 from uqs.interpreter import q_interpreter
 from uqs.paths import UqsError, UqsPaths
-from uqs.stack import alive
+from uqs.stack import alive, q_child
 from uqs.stack.env import with_interpreter
 from uqs.stack.hdb_compress_offline import _q_stamp  # noqa: PLC2701 - the one q timestamp format
 from uqs.stack.replay import (  # noqa: PLC2701 - start-line words, as replay reads them
@@ -243,26 +241,21 @@ def _run(
     """Run the q for `mode`; `on_progress` sees each PROGRESS line as it arrives."""
     q, env = _q(paths, req)
     cmd = [str(q), str(paths.scripts_dir / SCRIPT), *_argv(req, mode)]
-    out: list[str] = []
     result: dict[str, Any] | None = None
-    with tempfile.TemporaryFile("w+") as err:
-        proc = subprocess.Popen(  # noqa: S603 - argv, never a shell
-            cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=err,
-            text=True, errors="replace", cwd=paths.repo_root, env=env,
-        )  # fmt: skip
-        assert proc.stdout is not None
-        for line in proc.stdout:
-            out.append(line)
-            if line.startswith("PROGRESS|") and on_progress:
-                on_progress(json.loads(line[len("PROGRESS|") :]))
-            elif line.startswith(tag + "|"):
-                result = json.loads(line[len(tag) + 1 :])
-        code = proc.wait()
-        err.seek(0)
-        stderr = err.read()
-    if code != 0 or result is None:
-        raise UqsError(_refusal(stderr, "".join(out)))
-    return result
+
+    def read(line: str) -> None:
+        nonlocal result
+        if line.startswith("PROGRESS|") and on_progress:
+            on_progress(json.loads(line[len("PROGRESS|") :]))
+        elif line.startswith(tag + "|"):
+            result = json.loads(line[len(tag) + 1 :])
+
+    ended = q_child.run(cmd, cwd=paths.repo_root, env=env, on_line=read, stoppable=mode == "apply")
+    if ended.signalled and (mode != "apply" or result is None):
+        raise KeyboardInterrupt
+    if ended.code != 0 or result is None:
+        raise UqsError(_refusal(ended.stderr, ended.stdout))
+    return {**result, "signalled": ended.signalled}
 
 
 def plan(paths: UqsPaths, req: Request) -> dict[str, Any]:
@@ -276,6 +269,7 @@ def apply(
     paths: UqsPaths, req: Request, on_progress: Callable[[dict[str, Any]], None] | None = None
 ) -> dict[str, Any]:
     """Replay, after the same refusals as the plan; the q's RESULT, whose `state` is completed,
-    stopped or failed. Raises, publishing nothing, when the target is not fit to take the rows."""
+    stopped or failed, with `signalled` when a signal to uqs asked for the stop. Raises,
+    publishing nothing, when the target is not fit to take the rows."""
     refuse_own_stack(paths, validate(req))
     return _run(paths, req, "apply", "RESULT", on_progress)

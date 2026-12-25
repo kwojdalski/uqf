@@ -575,3 +575,12 @@ def test_the_api_carries_the_servers_uncovered_rule_for_the_browser(tmp_path):
     statuses, _ = status.read_dir(tmp_path)
     by_id = {s.instance_id: _worker_status_out(s) for s in statuses}
     assert (by_id["live"].uncovered, by_id["short"].uncovered) == (False, True)
+
+
+def test_an_error_that_is_not_utf8_does_not_hide_the_run(tmp_path):
+    """q writes an error's bytes as they came (a driver's Latin-1 message), and the run was
+    listed as an unreadable file for one of them."""
+    path = write_status_file(tmp_path, "latin1", state="failed", error="caf? closed")
+    path.write_bytes(path.read_bytes().replace(b"caf?", b"caf\xe9"))
+    (row,), unreadable = status.read_dir(tmp_path)
+    assert (row.state, row.error, unreadable) == ("failed", "caf\ufffd closed", [])

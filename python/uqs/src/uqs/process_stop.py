@@ -109,7 +109,7 @@ def process_start_mark(pid: int) -> object:
     boot time it derives from the wall clock on each call, so it can move
     between two reads of one process (#1167, #3254)."""
     try:
-        stat = (_PROC / str(pid) / "stat").read_text()
+        stat = (_PROC / str(pid) / "stat").read_text(errors="replace")
     except OSError:
         return process_started(pid)
     # Field 2, the command name, is parenthesised and may hold spaces or ")":

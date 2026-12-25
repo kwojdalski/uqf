@@ -102,9 +102,9 @@
     pre:("8=",begin,sep,"9=",string[count body],sep),body;
     pre,"10=",.qetl.fix.three[.qetl.fix.checksum .qetl.fix.wire[pre;sep]],sep}
 
-/ Private: the first forty characters of a field, for a refusal's text.
+/ Private: the first forty characters of a field, for a refusal's text. A NUL is shown as "?": KDB-X ends an error's text at one.
 / @private
-.qetl.fix.shown:{[part] (40&count part)#part}
+.qetl.fix.shown:{[part] s:(40&count part)#part; @[s;where s="\000";:;"?"]}
 
 / Private: whether a tag's or BodyLength's text is plain digits with no leading zero.
 / @param s the text

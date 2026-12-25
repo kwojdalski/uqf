@@ -115,6 +115,21 @@
 / job -> the transport's `subscribed` function (start), for a job whose transport has one: what end_of_day asks.
 .qetl.job.stream.subscribed_hook:(`symbol$())!()
 
+/ What recovers the days a job missed: its restart's catch-up where it has a carry (while replaying) or a restore_from. For any other
+/ job a restart reads no earlier day's log, so the rows of the missed days stay missing - `uqs job gaps` lists the days and the
+/ backfill that refills each. The twin is not looked up here: a stream process loads only its own job, so no bounded worker is known to it.
+/ @param job the streaming job's name
+/ @return a string, the remedy
+/ @eg .qetl.job.stream.gap_advice `eg_job
+.qetl.job.stream.gap_advice:{[job]
+    d:$[job in key .qetl.job.stream.jobs; .qetl.job.stream.def job; ()!()];
+    $[$[count d; ((d`replay) and `carry in key d) or .qetl.job.stream.restores job; 0b];
+        "Restart the job - its catch-up replays the days from the plant's logs";
+        "A restart does not bring them back (this job has no carry and no restore_from, so it replays no earlier day): run `uqs job gaps ",string[job]," --last 7d` (longer for an older day), which lists the days and the backfill that refills each, or says that none does"]}
+
+/ job -> the plant days it was found unsubscribed at, so a later one is news and the same one is not said twice.
+.qetl.job.stream.unsubscribed_days:(`symbol$())!()
+
 / At the plant's end of day, BEFORE the carry snapshot: is the job subscribed to every table it reads? A table still in
 / resubscription backoff means the plant's roll was delivered to the job through the others, so it moves its day on, publishes
 / its snapshot and moves its marker while that table's rows of the day are missing - the loss would be silent and a restart
@@ -126,14 +141,18 @@
 / @return 1b when the job is gapped
 / @eg .qetl.job.stream.gap_unsubscribed[2026.10.09;`eg_job]  / 0b
 .qetl.job.stream.gap_unsubscribed:{[dt;job]
-    if[job in key .qetl.stream_health.gapped; :1b];
-    if[.qetl.job.stream.replaying or not job in key .qetl.job.stream.subscribed_hook; :0b];
+    gapped:job in key .qetl.stream_health.gapped;
+    if[.qetl.job.stream.replaying or not job in key .qetl.job.stream.subscribed_hook; :gapped];
     / start stores the hook enlisted (registry convention), which is the argument list .[;;] takes
     r:.[{(1b;x[])};.qetl.job.stream.subscribed_hook job;{(0b;x)}];
-    if[$[first r; last r; 1b]; :0b];
-    why:"was not subscribed to every table when the plant's day ",string[dt]," ended - a table was still resubscribing, so the rows it missed and the state they carried are not applied. Restart the job - it replays the day from the plant's logs. Until then it publishes no carry snapshot and moves no end-of-day marker";
+    if[$[first r; last r; 1b]; :gapped];
+    / a job already gapped is still told of a LATER missed day (and of that one once): its reason grows, it is not said again
+    seen:$[job in key .qetl.job.stream.unsubscribed_days; first .qetl.job.stream.unsubscribed_days job; `date$()];
+    if[dt in seen; :1b];
+    .qetl.job.stream.unsubscribed_days[job]:enlist seen,dt;
+    why:"was not subscribed to every table when the plant's day ",string[dt]," ended - a table was still resubscribing, so the rows it missed and the state they carried are not applied. ",.qetl.job.stream.gap_advice[job],". Until then it publishes no carry snapshot and moves no end-of-day marker";
     .qetl.log.ch.err[`ipc;"end of day reached the job with a table unsubscribed - ",why;`job`date!(job;dt)];
-    .qetl.stream_health.gap[job;why];
+    .qetl.stream_health.gap[job;$[gapped; (raze .qetl.stream_health.gapped job),"; also the plant's day ",string[dt]," ended with a table unsubscribed"; why]];
     1b}
 
 / At each beat: if the transport can say whether the job is still subscribed

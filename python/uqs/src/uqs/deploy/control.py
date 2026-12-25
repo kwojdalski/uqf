@@ -242,6 +242,34 @@ def shell_command(r: Remote) -> str:
     )
 
 
+#: Run $1 in a login shell, like sudo -i: the account's own QHOME, QCMD and PATH. What
+#: its profile prints goes to stderr, so a `--json` document is all stdout carries
+#: (cliout#3). ssh waits until nothing holds its stdout, so the login shell never gets
+#: it: a daemon the profile leaves running would keep it, on whatever descriptor. $1
+#: opens a pipe by name instead, once the profile is done, and `cat` copies it across.
+#: The command removes the pipe as it opens it; the traps are for one ended before that.
+#: On a terminal the shell keeps stdout as it is, and with nowhere to make the pipe too,
+#: saying so.
+#: The pipe is opened for both ways only while its ends are, so neither open waits; `cat`
+#: is left its only reader, so a writer still ends when ssh goes away.
+#: One line, and only bash parses it: the account's login shell may be csh, which reads
+#: `3>&1` as an ambiguous redirect (review of cliout#3).
+LOGIN_SHELL = (
+    'if [ -t 1 ]; then exec bash -lc "$1"; fi; '
+    'if ! d=$(mktemp -d 2>/dev/null) || ! mkfifo "$d/out" 2>/dev/null; then '
+    '[ -z "$d" ] || rmdir "$d"; '
+    "echo uqs: the server has no temporary directory to write to, so anything its login "
+    'profile prints is in this output too >&2; exec bash -lc "$1"; fi; '
+    'gone() { rm -f "$d/out"; rmdir "$d" 2>/dev/null; }; '
+    "trap 'gone; exit 143' TERM; trap 'gone; exit 129' HUP; "
+    'exec 7<>"$d/out" 8<"$d/out" 9>"$d/out" 7>&-; '
+    "cat <&8 8<&- 9>&- & exec 8<&-; "
+    'p=$(printf %q "$d"); '
+    'bash -lc "exec 1>$p/out; rm -f $p/out; rmdir $p; $1" 1>&2 9>&-; rc=$?; '
+    "exec 9>&-; wait $!; gone; exit $rc"
+)
+
+
 def _in_release(r: Remote, then: str) -> str:
     """Run `then` in r's current release with its environment, as its
     account, after checking each thing it needs - each missing one exits
@@ -250,15 +278,9 @@ def _in_release(r: Remote, then: str) -> str:
     if r.remote_user:
         # as `uqs deploy push` runs every step: the service account's login
         return as_service_user(r.remote_user, inner)
-    # a login shell, like sudo -i: the account's own QHOME, QCMD and PATH. What
-    # its profile prints goes to stderr, and stdout is restored for the command
-    # alone, so a `--json` document is all stdout carries (cliout#3).
-    # shortcut: sudo closes fd 3, so a remote_user's profile banner still reaches
-    # stdout; upgrade if a server prints one there.
-    # Only bash parses the redirections: the account's own login shell may be csh,
-    # which reads `3>&1` as an ambiguous redirect (review of cliout#3).
-    swap = shlex.quote('exec 3>&1 1>&2; exec bash -lc "$1"')
-    return f"bash -c {swap} _ {shlex.quote('exec 1>&3 3>&-; ' + inner)}"
+    # shortcut: sudo starts the login shell itself, so what a remote_user's profile
+    # prints still reaches stdout; upgrade if a server prints one there.
+    return f"bash -c {shlex.quote(LOGIN_SHELL)} _ {shlex.quote(inner)}"
 
 
 def ssh_argv(r: Remote, args: Sequence[str], tty: bool, command: str | None = None) -> list[str]:

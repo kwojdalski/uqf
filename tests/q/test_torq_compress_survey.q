@@ -146,6 +146,15 @@
     .qunit.assertEquals[distinct s[`sample]`rows;enlist 1000;"of the rows asked for"];
     .qunit.assertEquals[s[`config]`table;`default`trade;"TorQ's own rows, as .cmp read them"]}
 
+/ The plan's policy lines are read off the survey's config: it was the scoped copy, so with --table a table with no row
+/ of its own read "declared", and with --date every table's minage was 0.
+.qt.qtorq.compress.survey.test_the_survey_answers_with_the_policy_not_the_runs_scope:{[t]
+    root:.qt.qtorq.compress.survey.hdb[];
+    policy:.qtorq.compress.config .qt.qtorq.compress.survey.conf[root];
+    .qunit.assertEquals[.qt.qtorq.compress.survey.survey[root;`quote;0;()]`config;policy;"quote named: no row is made up for it"];
+    .qunit.assertEquals[.qt.qtorq.compress.survey.survey[root;();0;2#.z.D-20]`config;policy;"a day named: the minage is the policy's"];
+    .qunit.assertEquals[.qt.qtorq.compress.survey.survey[root;();25;()]`config;policy;"and under --older-than"]}
+
 .qt.qtorq.compress.survey.test_the_dry_run_shows_exactly_the_days_named:{[t]
     root:.qt.qtorq.compress.survey.hdb[];
     p:.qt.qtorq.compress.survey.survey[root;();0;2#.z.D-20]`partitions;
@@ -267,6 +276,25 @@
     .qunit.assertTrue[all .qt.qtorq.compress.survey.compressed[root;.z.D-30;`quote];"as is another table on the held day"];
     .qunit.assertTrue[not any .qt.qtorq.compress.survey.compressed[root;.z.D-2;`trade];"a day younger than minage is not"];
     .qunit.assertEquals[.qt.qtorq.compress.survey.reloads;1;"the HDB is reloaded once"]}
+
+/ Every night on PeachQ this run made the string and ladder columns of one more partition unreadable (.qtorq.compress.strands).
+.qt.qtorq.compress.survey.test_the_scheduled_run_leaves_a_column_cmp_would_strand_and_says_so:{[t]
+    root:`$":",first system"mktemp -d";
+    tab:([] id:string til 20000; px:20000#1.5);
+    {[root;tab;d] (` sv root,`$string[d],"/trade/") set tab}[root;tab] each ds:.z.D-30 20;
+    `.qt.qtorq.compress.survey.root set root;
+    `.qt.qtorq.compress.survey.said set ();
+    was:@[value;`.lg.w;{(::)}];
+    `.lg.w set {[id;m] `.qt.qtorq.compress.survey.said set .qt.qtorq.compress.survey.said,enlist m};
+    r:@[.qt.qtorq.compress.survey.scheduled;root;{x}];
+    / not a query: puts back, or deletes, a global
+    $[(::)~was; ![`.lg;();0b;enlist `w]; `.lg.w set was];
+    strands:.qetl.io.on_peachq;
+    .qunit.assertEquals[@[{asc distinct x`column};r;{[r;e] r}[r]];asc $[strands; enlist `px; `id`px];"px alone on PeachQ, both on KDB-X"];
+    .qunit.assertEquals[{[root;tab;d] (get hsym `$(1_string root),"/",string[d],"/trade/id")~tab`id}[root;tab] each ds;11b;"every value of both partitions reads back"];
+    .qunit.assertEquals[$[strands; (first .qt.qtorq.compress.survey.said) like "2 nested column file(s)*trade.id"; ()~.qt.qtorq.compress.survey.said];1b;"the log names the column it kept"];
+    k:exec kept from .qt.qtorq.compress.survey.survey[root;();0;()]`partitions;
+    .qunit.assertEquals[k;$[strands; 2#enlist enlist `id; 2#enlist `symbol$()];"and so does the plan"]}
 
 .qt.qtorq.compress.survey.test_the_scheduled_run_reloads_holding_the_root_exclusively:{[t]
     root:.qt.qtorq.compress.survey.hdb[];

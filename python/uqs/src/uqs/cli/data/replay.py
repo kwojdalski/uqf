@@ -18,6 +18,7 @@ import typer
 from rich.table import Table
 
 from uqs import timerange
+from uqs.attach import backfill_remote
 from uqs.cli.common import completion, safety
 from uqs.cli.common.concepts import refuse_empty_text
 from uqs.cli.common.json_out import emit, json_opt
@@ -36,6 +37,7 @@ from uqs.cli.data import replay_hdb
 from uqs.cli.data.hdb_scope import AttachOpt, HdbOpt, local_hdb, tables_given
 from uqs.paths import UqsError, UqsUsageError
 from uqs.stack import replay as stack_replay
+from uqs.stack import replay_tables
 from uqs.stack.env import with_interpreter
 
 app.add_typer(data_app, name="data")
@@ -66,8 +68,11 @@ _NO_ATTACHMENT = (
 )
 
 ReplayJson = json_opt(
-    '{"ok", "plan": [{what, value, from}], "start", "applied", "exit_code"} - exit_code '
-    "null on the dry run"
+    '{"ok", "plan": [{what, value, from}], "tables", "day", "refills", "refill_by_hand", '
+    '"start", "applied", '
+    '"exit_code"} - tables is what is emptied and written, refills the commands that put back '
+    "backfilled rows it deletes, refill_by_hand what to do for the rows no command puts back "
+    "safely, exit_code null on the dry run"
 )
 
 
@@ -111,8 +116,18 @@ def replay(
         typer.Option(
             "--table",
             metavar="TABLE",
-            help="Replay only this table; repeatable, and TABLE,TABLE also works. Default: "
-            "every table in the log",
+            help="Replay only this table, which the log must hold; repeatable, and TABLE,TABLE "
+            "also works. Default: every table the log has rows of",
+            autocompletion=completion.plant_table,
+        ),
+    ] = None,
+    replace_backfilled: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--replace-backfilled",
+            metavar="TABLE",
+            help="Accept losing the rows a backfill published for the day into TABLE: their "
+            "coverage is withdrawn and the refill command is printed; repeatable",
             autocompletion=completion.plant_table,
         ),
     ] = None,
@@ -142,11 +157,14 @@ def replay(
     `--base-port` defaults to the runtime's own, as on every command; a plant
     running under another is refused, naming the `--base-port` to give.
 
-    THIS EMPTIES WHAT IT WRITES. TorQ's replay defaults are kept whole, which
-    means the tables being replayed are cleared in the partitions it touches
-    before it writes them. So without --apply it prints the plan and the start
-    line and runs nothing; --apply shows the plan, asks, then replays; --yes
-    does not ask.
+    THIS EMPTIES WHAT IT WRITES: the tables being replayed - the ones named, or
+    every table the log has rows of - are deleted from the day's partition before
+    they are written, whatever wrote their rows. No other table is touched. A
+    table whose day holds rows a backfill published is refused until
+    --replace-backfilled names it. So without --apply it prints the plan and the
+    start line and runs nothing; --apply shows the plan, asks, then replays;
+    --yes does not ask. A name the log does not hold, a torn log file, or a log
+    whose tables cannot be told is refused before anything starts.
 
     The day is --date D, --from D --to D+1, or --days 1 (yesterday): a log
     is one day's, so a range of anything else is refused. Default: the plant's newest day that
@@ -171,7 +189,8 @@ def replay(
         # one table of which mode each option belongs to, read both ways (#3246): a
         # value at its default counts as not given
         log_only = {"PROC": proc, "--tplogdir": dir_, "--schema-file": schema,
-                    "--base-port": port, "--attachment": attach, "--days": days}  # fmt: skip
+                    "--base-port": port, "--attachment": attach, "--days": days,
+                    "--replace-backfilled": replace_backfilled}  # fmt: skip
         hdb_only = {
             "--last": last,
             "--speed": speed != replay_hdb.SPEED or None,
@@ -210,14 +229,21 @@ def replay(
         plan = stack_replay.plan(
             procname=proc,
             date=_day(day, range_from, range_to, days),
-            log_dir=Path(dir_) if dir_ else None,
-            hdb_dir=hdb_dir,
-            schema_file=Path(schema) if schema else None,
-            tables=tables_given(table) or None,
+            # absolute: tpreplay1 does not run in this directory
+            log_dir=Path(dir_).absolute() if dir_ else None,
+            hdb_dir=hdb_dir.absolute() if hdb_dir else None,
+            schema_file=Path(schema).absolute() if schema else None,
+            tables=list(dict.fromkeys(tables_given(table))) or None,
             base_port=_paths().runtime_declaration.resolve_base_port(port),
             base_port_given=port is not None,
             wdb_dir=_paths().torqdata / "wdbhdb",
             env=with_interpreter(_paths()),
+        )
+        plan = replay_tables.settle(
+            _paths(),
+            plan,
+            replace_backfilled=tables_given(replace_backfilled),
+            writer_of=backfill_remote.writer_of,
         )
     except UqsError as exc:
         _die(exc)
@@ -225,6 +251,10 @@ def replay(
     line = " ".join([stack_replay.REPLAY_PROCNAME, "-extras", *plan.flags()])
     doc = {
         "plan": [{"what": w, "value": v, "from": f} for w, v, f in plan.rows()],
+        "tables": list(plan.tables),
+        "day": plan.day,
+        "refills": list(plan.refills),
+        "refill_by_hand": list(plan.by_hand),
         "start": line,
         "applied": False,
         "exit_code": None,
@@ -239,12 +269,10 @@ def replay(
         console.print(dry_run_note("with --apply"))
         return
 
-    tables = ", ".join(plan.tables) if plan.tables else "every table in the log"
     try:
         safety.json_needs_yes(as_json, yes, "replay")
         safety.confirm(
-            f"Replay {tables} into {plan.hdb_dir}, emptying them first in the partitions "
-            "it touches?",
+            _question(plan),
             yes=yes,
         )
         result = stack_replay.start(_paths(), plan, capture=as_json)
@@ -259,6 +287,17 @@ def replay(
     raise typer.Exit(code=result.returncode)
 
 
+def _question(plan: stack_replay.ReplayPlan) -> str:
+    """What --apply asks: which tables lose which day, and what is lost with it."""
+    tables = ", ".join(plan.tables)
+    if not plan.day_in_hdb:
+        return f"Replay {tables} into {plan.hdb_dir}, which has no {plan.day} partition yet?"
+    return (
+        f"Replay {tables} into {plan.hdb_dir}, deleting each one's {plan.day} partition first? "
+        "Rows there that are not in the log (a backfill's, a seed's) are lost"
+    )
+
+
 def _show(plan: stack_replay.ReplayPlan) -> None:
     rendered = Table(title="replay plan")
     rendered.add_column("what")
@@ -270,3 +309,7 @@ def _show(plan: stack_replay.ReplayPlan) -> None:
     for what, value, source in plan.rows():
         rendered.add_row(what, value, source)
     console.print(rendered)
+    for command in plan.refills:  # rows a backfill published that go with the partition
+        console.print(f"deletes backfilled rows; refill: {command}", markup=False, highlight=False)
+    for said in plan.by_hand:
+        console.print(f"deletes backfilled rows; {said}", markup=False, highlight=False)

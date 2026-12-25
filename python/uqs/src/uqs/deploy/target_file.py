@@ -52,7 +52,7 @@ def rename(text: str, key: Key, new: Key) -> str:
         del parent[key[-1]]
         blocks.node(doc, new[:-1])[new[-1]] = value
         return blocks.keep_eol(text, doc.as_string())
-    lines = text.splitlines(keepends=True)
+    lines = blocks.lines_of(text)
     for i in range(b.start, b.end):
         m = blocks.HEADER.match(lines[i])
         if m and blocks.key_of(m.group(1))[: len(key)] == key:

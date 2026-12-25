@@ -25,9 +25,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import subprocess
 import sys
-import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -37,6 +35,7 @@ from typing import Any
 from uqs.interpreter import q_interpreter
 from uqs.liveness import process_gone
 from uqs.paths import UqsError, UqsPaths
+from uqs.stack import q_child
 from uqs.stack.compression import COMPRESSION_CONFIG
 from uqs.stack.env import with_interpreter
 from uqs.stack.hdb_lock_path import claims_register, normalized, write_lock
@@ -46,6 +45,7 @@ SCRIPT = Path("hdb") / "compress_offline_main.q"
 #: The algorithms q's `set` writes, by number; `none` (decompressing) is the managed path's.
 ALGO_NUMBERS = {"qipc": 1, "gzip": 2, "snappy": 3}
 #: The states a column, a partition and a run end in. A run is only the first four.
+#: A column is `changed` - listed, never touched - when a writer kept replacing its table.
 #: A column is also `held` - listed, never touched - when the policy leaves it
 #: uncompressed, no policy row reaches it, or it is younger than its minimum age.
 RUN_STATES = ("completed", "stopped", "failed", "recovery-required")
@@ -239,36 +239,32 @@ def _run(
     q, env = _q(paths)
     policy = req.policy or paths.scripts_dir / COMPRESSION_CONFIG
     cmd = [str(q), str(paths.scripts_dir / SCRIPT), *_argv(req, mode, policy)]
-    out: list[str] = []
     columns: list[dict] = []
     result: dict[str, Any] | None = None
-    with tempfile.TemporaryFile("w+") as err:
-        proc = subprocess.Popen(  # noqa: S603 - argv, never a shell
-            cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=err,
-            text=True, errors="replace", cwd=paths.repo_root, env=env,
-        )  # fmt: skip
-        assert proc.stdout is not None
-        for line in proc.stdout:
-            out.append(line)
-            if line.startswith("COLUMN|"):
-                columns.append(json.loads(line[len("COLUMN|") :]))
-                if on_column:
-                    on_column(columns[-1])
-            elif line.startswith(tag + "|"):
-                result = json.loads(line[len(tag) + 1 :])
-        code = proc.wait()
-        err.seek(0)
-        stderr = err.read()
+
+    def read(line: str) -> None:
+        nonlocal result
+        if line.startswith("COLUMN|"):
+            columns.append(json.loads(line[len("COLUMN|") :]))
+            if on_column:
+                on_column(columns[-1])
+        elif line.startswith(tag + "|"):
+            result = json.loads(line[len(tag) + 1 :])
+
+    ended = q_child.run(cmd, cwd=paths.repo_root, env=env, on_line=read, stoppable=mode == "apply")
+    code = ended.code
     if code != 0 and mode == "apply" and (columns or result is not None):
-        said = _refusal(stderr, "".join(out), code)
+        said = _refusal(ended.stderr, ended.stdout, code)
         converted = sum(1 for c in columns if c.get("state") == "converted")
         raise QExited(
             f"the q exited with code {code} after converting {converted} column(s) - {said}",
             code, columns, result,
         )  # fmt: skip
+    if ended.signalled and (mode != "apply" or result is None):
+        raise KeyboardInterrupt
     if code != 0 or result is None:
-        raise UqsError(_refusal(stderr, "".join(out), code))
-    return result
+        raise UqsError(_refusal(ended.stderr, ended.stdout, code))
+    return {**result, "signalled": ended.signalled}
 
 
 def plan(paths: UqsPaths, req: Request) -> dict[str, Any]:
@@ -285,8 +281,9 @@ def apply(
     paths: UqsPaths, req: Request, on_column: Callable[[dict], None] | None = None
 ) -> dict[str, Any]:
     """Compress the columns the plan names; the q's RESULT, whose `state` is
-    completed, stopped, failed or recovery-required. Raises, with nothing
-    touched, when the codec cannot be written by this q."""
+    completed, stopped, failed or recovery-required, with `signalled` when a signal to
+    uqs asked for the stop. Raises, with nothing touched, when the codec cannot be written
+    by this q."""
     return _run(paths, validate(req), "apply", "RESULT", on_column)
 
 
@@ -309,7 +306,7 @@ def partitions(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         cols = g["columns"]
         g["state"] = worst(
             [{"converted": "completed", "skipped": "completed", "absent": "completed",
-              "held": "completed"}.get(
+              "held": "completed", "changed": "completed"}.get(
                 c["state"], c["state"]) for c in cols]
         )  # fmt: skip
         g["bytes_before"] = sum(c.get("bytes_before", 0) for c in cols)

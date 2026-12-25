@@ -144,6 +144,13 @@
     .qt.support.assertApprox[.qf.mkt.lob_cover_uncrossed[crossed;p];0.1;1e-9;"the cover of the crossed window is the 10 s of valid book"];
     .qt.support.assertApprox[.qf.mkt.lob_cover[crossed;p];1f;1e-9;"lob_cover is the two-sided share and is unchanged"]};
 
+.qt.qf.mkt.lob.test_a_window_crossed_for_most_of_its_length_is_thin_for_the_sweep_cost_too:{[t]
+    p:`start`end`max_age`size!(2026.09.17D10:00:00;2026.09.17D10:01:40;0D00:01;1f);
+    crossed:.qt.qf.mkt.lob.crossed_window[1f,9#1.2;10#1.1];
+    normal:.qt.qf.mkt.lob.crossed_window[10#1f;10#1.1];
+    .qunit.assertEquals[.qf.mkt.lob_sweep_cost_bps[crossed;p];0n;"crossed for 90 s of 100: the cost of the one good book is not the window's"];
+    .qunit.assertTrue[not null .qf.mkt.lob_sweep_cost_bps[normal;p];"an uncrossed window still has its cost"]};
+
 .qt.qf.mkt.lob.test_depth_within_bps_counts_the_level_exactly_bps_from_the_mid:{[t]
     b:([] time:2026.09.17D10:00:00+0D00:00:01*til 2; mid:100 100f; bid:99.99 99.99; ask:100.01 100.01; bid_prices:2#enlist enlist 99.99; bid_sizes:2#enlist enlist 1f; ask_prices:2#enlist enlist 100.01; ask_sizes:2#enlist enlist 1f; ladder:2#`additive);
     p:`start`end`bps!(2026.09.17D10:00:00;2026.09.17D10:00:02;1f);

@@ -129,6 +129,16 @@ some other writer left uncompressed must still be caught.
 - TorQ's `.cmp` skips a file already compressed, whatever it was compressed
   with. `.qtorq.compress.plan` shows that as `action = skip`, so `--report` and
   `--apply` count a `both` partition as done.
+- `.cmp` cannot swap a nested column of one simple type that PeachQ wrote, such
+  as a string column or a book's price ladder: it moved the column's file and
+  not its `#` file, and neither q could read the pair. This holds on KDB-X too,
+  for a partition PeachQ wrote. The age pass and `data compress` leave such a
+  column uncompressed and name it; `uqs data compress --offline` compresses it.
+  See [Repairing a column](#repairing-a-column-an-earlier-release-damaged).
+- A flat column can have an old `#` file beside it, left by PeachQ when a nested
+  column was rewritten as a flat one. The age pass compresses it. `--offline`
+  refuses it, with nothing changed: "the copy's files (id) are not the source's
+  (id, id#)". Move the old `#` file out of the HDB and run it again.
 - A `write` table never reaches the age pass. `.cmp` has no row meaning "leave
   this table alone": algorithm 0 *decompresses* what the writer compressed, so
   the generated CSV instead gives the table a `minage` of 36500 days, which no
@@ -173,6 +183,24 @@ rule) has no write to compress under, so it is not compressed at save; give it
 
 No writer in the tree sets `.z.zd` or passes compression parameters to `set`
 except the finish above.
+
+### Repairing a column an earlier release damaged
+
+Stop the HDB's readers and writers first. For each column, in the partition's
+table directory:
+
+1. Read it: `get` on the column's file. If that works, the column is good and
+   there is nothing to repair. Leave `<column>#` alone, whatever else is there:
+   a column saved again since has an old `<column>_kdbtempzip#` beside it.
+2. If there is no `<column>_kdbtempzip#`, stop. `<column>#` holds the original
+   values: leave it alone and restore the partition from its source.
+3. Move `<column>#` to a directory outside the HDB. Never overwrite it.
+4. Move `<column>_kdbtempzip#` to `<column>#`.
+5. Read the column again. Its row count must be that of an undamaged column of
+   the table, and its last rows must be values you expect.
+6. If they are, delete the file you set aside. If `get` fails, or the last rows
+   are not values, rows were appended after the damage and exist only in that
+   file: keep it, undo steps 4 and 3, and restore the partition from its source.
 
 ## What no policy can include
 

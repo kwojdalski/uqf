@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import csv
 import io
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import replace
@@ -77,15 +77,17 @@ def effective(paths: UqsPaths) -> dict[str, dict[str, str]]:
     return overrides
 
 
-#: The (process, field) pairs a `config set`/`unset` in this context is replacing (`repairing`).
-_REPAIRING: ContextVar[frozenset[tuple[str, str]]] = ContextVar("repairing", default=frozenset())
+#: Whether a `config set`/`unset` is changing the rows in this context (`repairing`).
+_REPAIRING: ContextVar[bool] = ContextVar("repairing", default=False)
 
 
 @contextmanager
-def repairing(pairs: Iterable[tuple[str, str]]) -> Iterator[None]:
-    """`checked` passes over these rows while the block runs: the command replacing or
-    removing a refused row must not be refused by it (rev r6f #1)."""
-    token = _REPAIRING.set(frozenset(pairs))
+def repairing() -> Iterator[None]:
+    """`checked` refuses no row while the block runs. The command replacing or removing a
+    refused row must not be refused by it (rev r6f #1), nor by another one: two rows each
+    refused the other's repair. What the command changes it judges itself, and it starts
+    nothing."""
+    token = _REPAIRING.set(True)
     try:
         yield
     finally:
@@ -95,17 +97,17 @@ def repairing(pairs: Iterable[tuple[str, str]]) -> Iterator[None]:
 def checked(paths: UqsPaths, overrides: dict[str, dict[str, str]]) -> dict[str, dict[str, str]]:
     """`overrides` (`effective`'s), each row refused by the file it came from if torq.sh's
     eval would run it (#1041), its field is no process.csv column (#1191), or `config set`
-    refuses its value - naming the command that clears it - but for the rows `repairing`
-    names."""
+    refuses its value - naming the command that clears it - unless `repairing`."""
+    if _REPAIRING.get():
+        return overrides
     from uqs.stack.carriable import refuse_override_on_disk
     from uqs.stack.site_fields import refuse_unknown_field
 
     host = read_file(Path(paths.overrides_path))
+    refused = []
     for key, fields in overrides.items():
         name = fields.get("procname", key)
         for field, value in fields.items():
-            if {(key, field), (name, field)} & _REPAIRING.get():
-                continue
             try:
                 refuse_unknown_field(field, f"it sets {key}.{field}")
                 refuse_override_on_disk(key, field, value or "")
@@ -126,7 +128,9 @@ def checked(paths: UqsPaths, overrides: dict[str, dict[str, str]]) -> dict[str, 
                             "fix and reinstall the bundle that set it"
                         ),
                     )
-                raise UqsError(f"{source}: {exc} - {fix}") from None
+                refused.append(f"{source}: {exc} - {fix}")
+    if refused:
+        raise UqsError("; ".join(refused))
     return overrides
 
 

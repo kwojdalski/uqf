@@ -18,7 +18,7 @@ from typing import Annotated
 
 import typer
 
-from uqs import qjson, remedy
+from uqs import kola_safe, qjson, remedy
 from uqs.cli.common import completion
 from uqs.cli.common.choices import ChoiceOpt
 from uqs.cli.common.concepts import target_opt
@@ -113,7 +113,7 @@ def _show_q(text: str) -> None:
 
 def _show_kola(value: object) -> None:
     """Print a kola-rendered answer as sent: a string result is not Rich markup."""
-    console.print(value, markup=False, highlight=False)
+    console.print(qjson.printable(value), markup=False, highlight=False)
 
 
 def _gateway_session(
@@ -315,6 +315,7 @@ def query(
     _ask(expr, routed, host, port, user, passwd, servers, render, export, as_json=as_json)
 
 
+@kola_safe.told_on_panic(_die)
 def _ask(
     expr: str | None,
     routed: bool,
@@ -368,7 +369,7 @@ def _ask(
             _die(exc)
         wrap_size = None
         log.debug("routed through the gateway: {}", expr)
-    elif (typed := stack_gateway.deferred(expr, size, carry)) is not None:
+    elif (typed := stack_gateway.deferred(expr, size, carry, lite)) is not None:
         # a .gw.syncexec typed to the gateway defers its reply: the join carries it
         expr, wrap_size = typed, None
     elif carry:
