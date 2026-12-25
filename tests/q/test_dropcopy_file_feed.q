@@ -274,3 +274,23 @@
     m:.qt.fixture.dropcopy.rows_of `kafka_message;
     .qunit.assertEquals[(m`payload;m`offset);(("new A";"new B");2 3j);"the rotated log's lines are published, offsets running on"];
     .qt.qpipe.job.dropcopy_file_feed.forget[]};
+
+/ hunt 1225 #8: every carriage return in the line was dropped, so a message with one in a free-text field failed its
+/ own BodyLength and CheckSum. Those at its ends are the terminator, however many and on whichever side of the LF.
+.qt.qpipe.job.dropcopy_file_feed.test_a_carriage_return_inside_a_line_is_the_message_s:{[t]
+    f:.qpipe.job.dropcopy_file_feed.split;
+    .qunit.assertEquals[f["";"58=a\rb|\r\nplain\n\r\nrest"];`lines`pending!(("58=a\rb|";"plain");"rest");"one inside stays"];
+    .qunit.assertEquals[f["";"one\r\r\ntwo\r\r\n"]`lines;("one";"two");"CR CR LF"];
+    .qunit.assertEquals[f["";"one\n\rtwo\n\rthree\n\r"]`lines;("one";"two";"three");"LF CR"];
+    .qunit.assertEquals[f["";"\r\r\none\n\r\n"]`lines;enlist "one";"a line of only CRs is no line"]};
+
+/ Whatever terminates the lines and wherever the reads fall, each comes out as written.
+.qt.qpipe.job.dropcopy_file_feed.test_random_terminators_and_read_bounds_leave_the_lines_alone:{[t]
+    system "S 1225";
+    one:{[i]
+        lines:{[k] "m",(rand[6]?"ab\r|"),"z"} each til 1+rand 5;
+        text:raze {[l] (rand[3]#"\r"),l,(rand[3]#"\r"),"\n"} each lines;
+        at:0,asc distinct 1+rand[4]?-1+count text;
+        s:{[s;x] r:.qpipe.job.dropcopy_file_feed.split[s 1;x]; (s[0],r`lines;r`pending)}/[(();"");at cut text];
+        (lines;"")~s};
+    .qunit.assertTrue[all one each til 500;"every line, once"]};

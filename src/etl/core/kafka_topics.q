@@ -183,6 +183,19 @@
         'who,at,"element ",string[first i]," is not finite - Infinity and out-of-range numbers are refused"];
     v}
 
+/ Private: a JSON payload with ".0" after each whole number of 19 digits or more, outside a string: KDB-X's .j.k then
+/ reads it as the float it is, not as 2^63.
+/ @param payload the JSON text
+/ @return the text
+/ @eg .qetl.kafka.widen "{\"a\":25000000000000000000,\"b\":\"25000000000000000000\"}"  ->  "{\"a\":25000000000000000000.0,\"b\":\"25000000000000000000\"}"
+/ @private
+.qetl.kafka.widen:{[payload]
+    / 0 outside a string, 1 inside one, 2 after a backslash in one
+    state:{[s;c] $[s=2; 1; s=1; $[c="\\"; 2; c="\""; 0; 1]; `long$c="\""]}\[0;payload];
+    num:(state=0) and payload in .Q.n,"+-.eE";
+    tokens:(where differ num) cut payload;
+    raze {[x] $[(19<=sum x in .Q.n) and all x in .Q.n,"-"; x,".0"; x]} each tokens}
+
 / Decode a JSON object payload into the declared fields.
 / .
 / Extra fields in the payload are ignored - a producer adding one must not
@@ -202,7 +215,10 @@
         '"duplicate field(s): ",(", " sv string dup)," - a JSON object names each field once"];
     names:key schema;
     if[count miss:names except key j; '"missing field(s): ",", " sv string miss];
-    .qetl.kafka.field'[names;value schema;j names]}
+    r:.qetl.kafka.field'[names;value schema;j names];
+    / 2^63 is what KDB-X reads any larger whole literal as: read the payload again, each told to be a float
+    if[any 9223372036854775808f=abs raze/[r where value[schema] in "fF "]; r:.qetl.kafka.field'[names;value schema;(.j.k .qetl.kafka.widen payload) names]];
+    r}
 
 / Wire format -> its decoder, [schema;payload] -> field values.
 .qetl.kafka.decoders:(enlist `json)!enlist .qetl.kafka.decode_json

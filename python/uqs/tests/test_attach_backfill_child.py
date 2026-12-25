@@ -13,6 +13,7 @@ import subprocess
 import sys
 import threading
 import time
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -28,10 +29,11 @@ from test_attach_backfill_ship import (  # noqa: F401
     world,
 )
 
-from uqs.attach import backfill_owner, backfill_receiver, config
+from uqs.attach import backfill_owner, backfill_receiver, config, journal_owner
 from uqs.attach.backfill import state_dir_of
 from uqs.interpreter import PEACHQ, q_impl, q_interpreter
 from uqs.paths import UqsError
+from uqs.stack import backfill_status
 
 NAME = "a1"
 WORKER = "w"
@@ -167,14 +169,8 @@ exit 0
 """
 
 
-@pytest.mark.skipif(q_impl() == PEACHQ, reason="the world is a kdb+ HDB and upstream")
-@pytest.mark.parametrize("how", ["Ctrl-C twice", "uqs job receiver stop"])
-def test_an_interrupted_import_run_again_stores_what_one_import_would(
-    world,  # noqa: F811
-    approved,  # noqa: F811
-    receivers,  # noqa: F811
-    how,
-):
+def _spooled(world) -> tuple[Path, str, int]:  # noqa: F811
+    """A shipped spool made long, the contract that imports it, and the rows it stores."""
     kept: dict[str, str] = {}
     spool = world.tmp / "kept"
 
@@ -192,13 +188,67 @@ def test_an_interrupted_import_run_again_stores_what_one_import_would(
         capture_output=True, text=True, timeout=120, check=False,
     )  # fmt: skip
     rows = int(next(x for x in made.stdout.splitlines() if x.startswith("ROWS "))[5:])
+    return spool, kept["contract"], rows
+
+
+@pytest.mark.skipif(q_impl() == PEACHQ, reason="the world is a kdb+ HDB and upstream")
+def test_an_import_from_another_attach_root_does_not_append_beside_the_first(
+    world,  # noqa: F811
+    approved,  # noqa: F811
+    receivers,  # noqa: F811
+):
+    """The owner record lies under $UQS_ATTACH_DIR and the batch journal under the status
+    directory: two shells with one of each imported at once, and each appended every batch."""
+    spool, contract, rows = _spooled(world)
+    here = config.state_root()
+    other = world.tmp / "other_attach"
+    shutil.copytree(here, other)
+    state = state_dir_of(world.paths, "pb-uat")
+    report: list[dict] = []
+
+    def import_from(root):
+        return backfill_receiver.import_spool(
+            world.paths, "pb-uat", contract, spool, ipc=world.stack, attach_root=root
+        )
+
+    first = threading.Thread(target=lambda: report.append(import_from(here)), daemon=True)
+    first.start()
+    held: list[dict] = []
+    _until(lambda: held.extend(backfill_status.journal_owners(world.paths, "pb-uat")) or held,
+           "the first import's record")  # fmt: skip
+    os.kill(held[0]["pid"], signal.SIGSTOP)
+    try:
+        with pytest.raises(UqsError, match="another receiver or import is working on"):
+            import_from(other)
+        with pytest.raises(UqsError, match="then detach. Nothing was changed"):
+            journal_owner.refuse_while_any(world.paths, "pb-uat", then="detach")
+        would = backfill_receiver.stop_receivers("pb-uat", other, dry_run=True, paths=world.paths)
+        assert [r["pid"] for r in would] == [held[0]["pid"]], "and it can be stopped from there"
+    finally:
+        os.kill(held[0]["pid"], signal.SIGCONT)
+    first.join(120)
+    assert not report[0]["refused"] and read_rows(world.hdb, "2015.01.07") == rows
+    assert not (state / backfill_status.JOURNAL_OWNER).exists(), "its record went with it"
+    again = import_from(other)
+    assert again["committed"] == again["duplicate"] and read_rows(world.hdb, "2015.01.07") == rows
+
+
+@pytest.mark.skipif(q_impl() == PEACHQ, reason="the world is a kdb+ HDB and upstream")
+@pytest.mark.parametrize("how", ["Ctrl-C twice", "uqs job receiver stop"])
+def test_an_interrupted_import_run_again_stores_what_one_import_would(
+    world,  # noqa: F811
+    approved,  # noqa: F811
+    receivers,  # noqa: F811
+    how,
+):
+    spool, contract, rows = _spooled(world)
 
     def import_it():
         return backfill_receiver.import_spool(
-            world.paths, "pb-uat", kept["contract"], spool, ipc=world.stack
+            world.paths, "pb-uat", contract, spool, ipc=world.stack
         )
 
-    journal = state_dir_of(world.paths, "pb-uat") / backfill_receiver.JOURNAL
+    journal = state_dir_of(world.paths, "pb-uat") / journal_owner.JOURNAL
     owned: list[int] = []
     main = threading.get_ident()
 

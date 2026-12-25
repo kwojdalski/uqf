@@ -125,16 +125,23 @@
     digits:s except ".";
     (0<count digits) and (all digits in .Q.n) and $[point; 1>=sum s="."; not "." in s]}
 
-/ Private: one column's cell, from its tag's text.
+/ Private: one column's cell, from its tag's text. A symbol or a code that is blank, or that a NUL would cut short, is
+/ refused in a required column and null in any other: a field nobody requires does not cost the fill.
 / @private
 .qetl.fix.value:{[spec;col;t;tag;raw]
     if[0=count raw; :.qetl.fix.nulls t];
-    if[col in key .qetl.fix.dialect.mapped;
+    if[(t="s") or col in key .qetl.fix.dialect.mapped;
+        k:`$raw;
+        / a symbol ends at a NUL: "EUR\000USD" would be `EUR, silently. Those after the text are only padding.
+        short:"\000" in (0|1+last where not raw in " \000")#raw;
+        if[short or null k;
+            if[col in spec`required; .qetl.fix.bad_value[tag;raw;$[short; "holds a NUL character"; "is blank"]]];
+            :.qetl.fix.nulls t];
+        if[not col in key .qetl.fix.dialect.mapped; :k];
         m:spec .qetl.fix.dialect.mapped col;
-        if[not (k:`$raw) in key m; .qetl.fix.bad_value[tag;raw;"is not one of ",", " sv string key m]];
+        if[not k in key m; .qetl.fix.bad_value[tag;raw;"is not one of ",", " sv string key m]];
         :m k];
     if[t="C"; :raw];
-    if[t="s"; :`$raw];
     if[t="p"; :.qetl.fix.timestamp[tag;raw]];
     if[t="j"; v:$[.qetl.fix.is_number[0b;raw]; "J"$raw; 0Nj]; if[(null v) or 0W=abs v; .qetl.fix.bad_value[tag;raw;"is not a whole number"]]; :v];
     if[t="f"; v:$[.qetl.fix.is_number[1b;raw]; "F"$raw; 0n]; if[(null v) or 0w=abs v; .qetl.fix.bad_value[tag;raw;"is not a finite number"]]; :v];

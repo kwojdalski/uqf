@@ -13,10 +13,11 @@ attach_state.
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from uqs.liveness import process_gone
+from uqs.liveness import on_this_host, process_gone
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import attach_state, runs
 from uqs.stack.follow import split_lines
@@ -25,6 +26,9 @@ from uqs.stack.follow import split_lines
 STATE_SUBDIR = "attached"
 #: The folder of an attachment where a running backfill leaves its owner record.
 OWNER_SUBDIR = "backfills"
+#: In a destination's state directory: the receiver or import working on its batch journal,
+#: from whichever attach root (uqs.attach.journal_owner writes it).
+JOURNAL_OWNER = "remote_journal.owner.json"
 RESULT_PREFIX = "RESULT "
 #: What a spool import's worker name ends in (`<dataset>.receiver-import`): it logs an `IMPORT`
 #: line and no RESULT, so it is no worker's run and has no outcome to read.
@@ -64,6 +68,41 @@ def _live(record: dict[str, Any]) -> bool:
     return not process_gone(host, pid, record.get("started"), record.get("pid_space"))
 
 
+def _record(path: Path) -> dict[str, Any]:
+    """An owner record; {} for one that cannot be read, so not provably dead."""
+    try:
+        record = json.loads(path.read_text())
+    except OSError, ValueError:
+        return {}
+    return record if isinstance(record, dict) else {}  # JSON null or a list
+
+
+def journal_owner(state: Path) -> dict[str, Any] | None:
+    """The receiver or import that may be working on `state`'s batch journal, with its file;
+    None when there is none. One past its `until` on another host is none: it stops itself."""
+    path = state / JOURNAL_OWNER
+    if not path.exists():
+        return None
+    record = _record(path)
+    if not _live(record):
+        return None
+    unreadable = _unreadable(record)
+    if not unreadable and not on_this_host(str(record["host"]), record.get("pid_space")):
+        try:
+            if datetime.fromisoformat(str(record["until"])) < datetime.now(UTC):
+                return None
+        except KeyError, ValueError, TypeError:
+            pass
+    return {**record, "file": str(path), "unreadable": unreadable}
+
+
+def journal_owners(paths: UqsPaths, attachment: str) -> list[dict[str, Any]]:
+    """`journal_owner` of each destination of `attachment` in this status directory."""
+    base = runs.status_dir(paths) / STATE_SUBDIR
+    states = [d for d in sorted(base.glob("*-*")) if d.name.rpartition("-")[0] == attachment]
+    return [owner for d in states if (owner := journal_owner(d)) is not None]
+
+
 def active(attachment: str, root: Path | None = None) -> list[dict[str, Any]]:
     """The records naming a run that may still be going, each with its file: the one
     reading the guard (uqs.attach.backfill_owner, which re-exports it) and this status
@@ -71,12 +110,7 @@ def active(attachment: str, root: Path | None = None) -> list[dict[str, Any]]:
     folder = attach_state.directory(attachment, root) / OWNER_SUBDIR
     found: list[dict[str, Any]] = []
     for path in sorted(folder.glob("*.owner.json")) if folder.is_dir() else []:
-        try:
-            record = json.loads(path.read_text())
-        except OSError, ValueError:
-            record = {}
-        if not isinstance(record, dict):
-            record = {}  # JSON null or a list: unreadable, so not provably dead
+        record = _record(path)
         if _live(record):
             # the worker is in the file's name, whatever the record holds (#3405 ATTACH3-7)
             worker = path.name.removesuffix(".owner.json")
@@ -111,6 +145,9 @@ def _rows_of(state: Path) -> list[dict[str, Any]]:
         records = []
     # an unreadable record cannot say which destination it runs into: a run that may be going
     owners = [o for o in records if o["unreadable"] or str(o.get("destination")) == identity]
+    shared = journal_owner(state)  # one started from another attach root has no record above
+    if shared is not None and shared.get("pid") not in [o.get("pid") for o in owners]:
+        owners.append({"worker": f"journal{RECEIVER_SUFFIX}", **shared})
     workers = sorted(set(latest) | {str(o.get("worker", "")) for o in owners}) or [""]
     return [
         _row(

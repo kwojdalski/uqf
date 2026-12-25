@@ -928,6 +928,7 @@ qetl.log,standalone_name,value,,
 qetl.log,torq_names,dict,,
 qetl.log,trace,function,1,on
 qetl.log,trace_enabled,value,,
+qetl.log,utf8,function,1,x
 qetl.log,with_context,function,3,ctx f args
 qetl.log.ch,dbg,function,3,channel text fields
 qetl.log.ch,err,function,3,channel text fields
