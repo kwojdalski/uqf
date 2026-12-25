@@ -69,10 +69,10 @@
     if[254<count msg; .[{.qetl.log.ch.err[x;y;z]};(`storage;"refused";enlist[`error]!enlist msg);::]];
     'msg}
 
-/ Private: wait for done . args, a second at most: a SIGTERM fails q's call ('os), not the command it started, which
-/ goes on. Believed, a lock removed was kept and one taken disowned, and the process waited for itself.
+/ Private: wait for done . args, a second at most: a SIGTERM fails q's call ('os), not the command it started. Believed, a
+/ lock removed was kept and one taken disowned. An error is another look: PeachQ's `key` throws 'io as a directory goes.
 / @private
-.qetl.job.bounded.state.settled:{[done;args] w:.z.p+0D00:00:01; while[(not r:done . args) and .z.p<w]; r}
+.qetl.job.bounded.state.settled:{[done;args] w:.z.p+0D00:00:01; while[(not r:.[done;args;{[e] 0b}]) and .z.p<w]; r}
 
 / Private: remove a lock directory and everything in it - again, if a call that failed left it there with its owner.
 / @private
