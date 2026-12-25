@@ -81,11 +81,11 @@ def child_argv(argv: list[str]) -> list[str]:
 _STACK_PROCESS = re.compile(r"-stackid \S+ -proctype \S+ -procname \S+")
 
 
-def _group(pgid: int) -> list[tuple[int, str]] | None:
-    """(pid, command line) of every process in group `pgid`, or None where `ps` cannot say."""
+def _group(pgid: int) -> list[tuple[int, int, str]] | None:
+    """(pid, parent pid, command line) of every process in group `pgid`; None if `ps` fails."""
     try:
         out = subprocess.run(
-            ["ps", "-eww", "-o", "pid=,pgid=,args="],
+            ["ps", "-eww", "-o", "pid=,ppid=,pgid=,args="],
             capture_output=True,
             text=True,
             errors="surrogateescape",
@@ -98,9 +98,9 @@ def _group(pgid: int) -> list[tuple[int, str]] | None:
         return None
     found = []
     for line in out.stdout.splitlines():
-        pid, group, args = ([*line.split(None, 2), "", ""])[:3]
-        if pid.isdigit() and group.isdigit() and int(group) == pgid:
-            found.append((int(pid), args))
+        pid, parent, group, args = ([*line.split(None, 3), "", "", ""])[:4]
+        if pid.isdigit() and parent.isdigit() and group.isdigit() and int(group) == pgid:
+            found.append((int(pid), int(parent), args))
     return found
 
 
@@ -112,15 +112,19 @@ def _signal_group(child: asyncio.subprocess.Process, sig: int) -> None:
     running - a backfill it waits for, the stack `uqs start` was half way through, tpreplay1
     holding the HDB - goes on when the wait is abandoned, as it does after a Ctrl-C. They are
     told apart by identity - the `-stackid -proctype -procname` torq.sh's start line gives
-    them - and where `ps` cannot say, only the child itself is signalled."""
+    them - and what they run themselves goes with them. Where `ps` cannot say, only the child
+    itself is signalled."""
     members = _group(child.pid)
     targets = {child.pid}
     if members is not None:
-        targets |= {pid for pid, args in members if not _STACK_PROCESS.search(args)}
+        spared = {pid for pid, _, args in members if _STACK_PROCESS.search(args)}
+        while more := {pid for pid, parent, _ in members if parent in spared} - spared:
+            spared |= more
+        targets |= {pid for pid, _, _ in members} - spared
     for pid in targets:
         try:
             os.kill(pid, sig)
-        except ProcessLookupError:
+        except ProcessLookupError, PermissionError:  # gone, or another user's: go on to the rest
             pass
 
 
