@@ -611,9 +611,12 @@ For an attached stack's database the ledger is the attachment's; if the
 attachment is gone, the replay can only warn. The option deletes the backfilled
 rows, withdraws every claim over them whole, and prints the `uqs job backfill`
 command that puts them back; run it after the replay. A backfill that appended
-is not printed as a command when it wrote other days too: repeating it would
-store their rows twice, so the replay names the range and says what to clear
-first. The refill of an attached stack that needs an `--override` also needs a
+gets one command per window. Where such a window wrote other days too, repeating
+it would store their rows twice: the replay then gives a `--on-conflict upsert`
+command, or, for a table without a key or a writer that only appends, says which
+rows to remove by hand. Remove only the rows that backfill wrote, never a whole
+day: it may hold rows of the log or the live stack, which no refill brings back.
+The refill of an attached stack that needs an `--override` also needs a
 `--reason` from you. Rows the ledger does not record, such as those of
 `data seed`, are lost without a warning beyond the question `--apply` asks.
 

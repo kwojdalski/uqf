@@ -29,83 +29,116 @@ def attachment_of(ledger: Path) -> str | None:
 
 def _refill(
     paths: UqsPaths, claims: list[dict[str, Any]], day: str, writer_of: WriterOf
-) -> tuple[bool, str]:
-    """(is it a command, what puts back the rows behind `claims`), the claims of one run.
+) -> tuple[list[str], list[str]]:
+    """(the commands, what to do by hand) that put back the rows behind `claims`, those of one
+    run - or one claim that names no run, for the one worker that fills the table. An attached
+    stack's names the attachment, and the writer it went through, or it would fill this
+    runtime's own HDB.
 
-    The run repeated: coverage skips the windows it still has. Else, for a claim that names no
-    run, the one worker that fills the table. An attached stack's names the attachment, and the
-    writer it went through, or it would fill this runtime's own HDB.
-
-    A claim is withdrawn whole, and only the replayed day was deleted. A run that appended would
-    store its other days' rows a second time, so its command is given only when `day` is all
-    each claim wrote; so is that of a run whose strategy cannot be told."""
+    A claim is withdrawn whole, and only the replayed day was deleted. Repeating a run that
+    upserted or replaced is the refill, over its whole range. One that appended - or whose
+    strategy cannot be told - is repeated claim by claim: a window of its range that nothing
+    covers may still hold its rows, and would be appended again. Not even that for a claim that
+    wrote another day than `day`, whose rows are still there."""
     claim, ledger = claims[0], Path(claims[0]["ledger"])
     attach = attachment_of(ledger)
     ran, facts = (
         runs.show(paths, claim["run_id"], directory=ledger) if _attributed(claim) else ([], [])
     )
     writer = writer_of(ledger, ran[0]) if ran and attach else None
-    strategy = _strategy(paths, ran[0], facts, writer) if ran else None
-    written = {str(d).replace("-", ".")[:10] for c in claims for d in c["touched"]}
-    told = all(c["touched"] for c in claims)
-    if strategy in (None, "append") and not (told and written == {day}):
-        return False, _by_hand(claims, strategy, written - {day} if told else None)
     if ran:
-        command = rerun.rerun_command(ran[0], attach, writer, facts)
+        run = ran[0]
+        given = [str(f["text"]) for f in facts if str(f.get("label")) == "on_conflict"]
+        declared, keyed = _declared(paths, str(run.get("worker") or ""))
+        forced = bool(writer and writer.get("forced"))
+        strategy = "append" if forced else given[0] if given else declared
+        # a worker that appends of its own accord has rows its key does not tell apart
+        may_upsert = keyed and not forced and declared not in (None, "append")
     else:
         workers = [
             d.name for d in read_declarations(paths.repo_root) if d.dataset == claim["table"]
         ]
-        command = (
-            rerun.rerun_command({**claim, "worker": workers[0]}, attach)
-            if len(workers) == 1
-            else None
+        run = {**claim, "worker": workers[0]} if len(workers) == 1 else {}
+        strategy, may_upsert = None, False
+    if strategy not in (None, "append"):
+        command = rerun.rerun_command(run, attach, writer, facts)
+        return ([command], []) if command else ([], [f"backfill {_what(claims)}"])
+
+    def repeat(over: list[dict[str, Any]], how: list[dict[str, Any]]) -> str | None:
+        """The run repeated over the windows of `over` alone, recorded `how`."""
+        start, end = _span(over)
+        kept = [f for f in how if str(f.get("label")) != "dates"]
+        return rerun.rerun_command(
+            {**run, "range_from": start, "range_to": end}, attach, writer, kept
         )
-    return (True, command) if command else (False, f"backfill {_what(claims)}")
+
+    commands, by_hand, unsafe = [], [], []
+    for c in claims:
+        if [str(d).replace("-", ".")[:10] for d in c["touched"]] != [day]:
+            unsafe.append(c)
+        elif command := repeat([c], facts):
+            commands.append(command)
+        else:
+            by_hand.append(f"backfill {_what([c])}")
+    if unsafe:
+        upsert = [f for f in facts if str(f.get("label")) != "on_conflict"]
+        upsert.append({"label": "on_conflict", "text": "upsert"})
+        by_hand.append(
+            _by_hand(unsafe, strategy, day, repeat(unsafe, upsert) if may_upsert else None)
+        )
+    return commands, by_hand
 
 
-def _strategy(
-    paths: UqsPaths, run: dict[str, Any], facts: list[dict[str, Any]], writer: dict | None
-) -> str | None:
-    """How `run` wrote a row already stored: what it was given, else what its worker declares;
-    None when neither can be told. The forced writer only appends."""
-    if writer and writer.get("forced"):
-        return "append"
-    if given := [str(f["text"]) for f in facts if str(f.get("label")) == "on_conflict"]:
-        return given[0]
-    worker = str(run.get("worker") or "")
+def _declared(paths: UqsPaths, worker: str) -> tuple[str | None, bool]:
+    """(how `worker` declares it writes a row already stored, whether its rows have a key);
+    (None, False) when its declaration cannot be read."""
     try:
         (row,) = runs.query(
             paths,
-            f"enlist {{(enlist `s)!enlist $[`on_conflict in key x; x`on_conflict; "
-            f".qetl.io.default_strategy]}} .qetl.job.bounded.def `{worker}",
+            f"enlist {{`s`k!($[`on_conflict in key x; x`on_conflict; .qetl.io.default_strategy];"
+            f"count (),x`target_key)}} .qetl.job.bounded.def `{worker}",
             attach=False, loads=(), lines=load_plan_q.selected_tree([worker]),
             what=f"the declaration of {worker}",
         )  # fmt: skip
     except UqsError, ValueError:
-        return None
-    return str(row["s"])
+        return None, False
+    return str(row["s"]), int(row["k"]) > 0
+
+
+def _span(claims: list[dict[str, Any]]) -> tuple[str, str]:
+    """The range from the first of these claims' start to the last one's end."""
+    return min(str(c["range_from"]) for c in claims), max(str(c["range_to"]) for c in claims)
 
 
 def _what(claims: list[dict[str, Any]]) -> str:
     """The table and the whole range of one run's claims, in words."""
     c = claims[0]
-    start = min(str(c["range_from"]) for c in claims)
-    end = max(str(c["range_to"]) for c in claims)
+    start, end = _span(claims)
     version = runs.untagged(str(c["source_version"]))
     return f"{c['table']}{_slice(c)} for [{start}, {end}) at source version {version}"
 
 
-def _by_hand(claims: list[dict[str, Any]], strategy: str | None, others: set[str] | None) -> str:
-    """What to do for a run that must not simply be repeated. `others`: the days it wrote
-    beside the replayed one; None when it did not record them."""
+def _by_hand(
+    claims: list[dict[str, Any]], strategy: str | None, day: str, upsert: str | None
+) -> str:
+    """What to do for claims whose run must not simply be repeated: `upsert`, the command that
+    writes each row once, where there is one."""
     how = "appended" if strategy else "may have appended (how it wrote cannot be told)"
-    days = "the days around the replayed one" if others is None else ", ".join(sorted(others))
     table = claims[0]["table"]
+    told = {str(d).replace("-", ".")[:10] for c in claims for d in c["touched"]} - {day}
+    days = ", ".join(sorted(told))
+    if not all(c["touched"] for c in claims):
+        days = "the days around the replayed one"
+    refuse = (
+        f"do not repeat the backfill of {_what(claims)} as it ran: it {how}, so {table} would "
+        f"hold its rows on {days} twice"
+    )
+    if upsert:
+        return f"{refuse}. Refill it with: {upsert}"
     return (
-        f"do not repeat the backfill of {_what(claims)}: it {how}, so running it again would "
-        f"store the rows {table} still has on {days} twice. Clear those days of {table} first, "
-        "or refill with --on-conflict upsert if the table has a key and its writer allows it"
+        f"{refuse}, and it cannot be refilled under upsert. Remove from {days} only the rows "
+        "this backfill wrote, then repeat it. Do NOT delete a whole day: it may hold rows of the "
+        "log, the live stack or another backfill, which no refill brings back"
     )
 
 
@@ -131,8 +164,7 @@ def refills(
     for i, c in enumerate(claims):
         by_run.setdefault((c["table"], c["run_id"] if _attributed(c) else i), []).append(c)
     said = [_refill(paths, group, day, writer_of) for group in by_run.values()]
-    commands, by_hand = (
-        tuple(dict.fromkeys(text for is_command, text in said if is_command is wanted))
-        for wanted in (True, False)
+    return (
+        tuple(dict.fromkeys(text for commands, _ in said for text in commands)),
+        tuple(dict.fromkeys(text for _, by_hand in said for text in by_hand)),
     )
-    return commands, by_hand

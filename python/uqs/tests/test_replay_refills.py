@@ -39,7 +39,13 @@ if[not "own"~a 4; ![`.qetl.job.bounded.worker_cfg;enlist (=;`name;enlist w);0b;
 r:(` sv d[`ns],`run)[]; -1 "RAN"; exit 0
 """
 ROWS = """
-{f:hsym `$x,"/demo_deals/deal_id"; if[not ()~key f; -1 (-10#x)," ",string count get f]} each .z.x;
+{f:hsym `$x,"/demo_deals/deal_id"; if[not ()~key f; -1 (-10#x)," ",.Q.s1 asc get f]} each .z.x;
+exit 0
+"""
+#: Rows of another writer on the days given: the log's, or the live stack's.
+LIVE = """
+load hsym `$.z.x[0],"/sym";
+{p:hsym `$x,"/demo_deals/"; p upsert update deal_id:900+til count i from get p} each 1_.z.x;
 exit 0
 """
 
@@ -53,6 +59,59 @@ def _q(script: Path, text: str, *words: str) -> str:
     return done.stdout + done.stderr
 
 
+class Site:
+    """A scratch HDB, the ledger of what filled it, and a replay of one of its days."""
+
+    def __init__(self, tmp: Path):
+        self.tmp, self.hdb = tmp, tmp / "data" / "hdb"
+        self.hdb.mkdir(parents=True)
+        self.paths = dataclasses.replace(default_paths(), torqdata=tmp / "data")
+
+    def fill(self, start: str, end: str, how: str, width: str = "own", dates: str = "told"):
+        said = _q(self.tmp / "w.q", WORKER, str(self.hdb), start, end, how, width, dates)
+        assert "RAN" in said, said
+
+    def live(self, *days: str) -> None:
+        _q(self.tmp / "l.q", LIVE, str(self.hdb), *(str(self.hdb / d) for d in days))
+
+    def rows(self) -> str:
+        return _q(self.tmp / "r.q", ROWS, *(str(d) for d in sorted(self.hdb.glob("2*"))))
+
+    def replay(self, day: str = DAY) -> tuple[tuple[str, ...], tuple[str, ...]]:
+        """What is printed; the claims are withdrawn and the day is gone (its log held none)."""
+        plan = replay.ReplayPlan(
+            self.tmp, self.hdb, self.tmp / "s.q", 24100, ("demo_deals",), None, day=day
+        )
+        claims = tuple(replay_tables._claims(self.paths, plan))
+        said = replay_refills.refills(self.paths, claims, day)
+        replay_tables.withdraw(self.paths, dataclasses.replace(plan, claims=claims))
+        shutil.rmtree(self.hdb / day)
+        return said
+
+    def follow(self, command: str, width: str = "own", dates: str = "told") -> None:
+        """Run a printed command's backfill, on what it says and nothing else."""
+        words = shlex.split(command)
+        words = words[words.index("backfill") + 1 :]
+        assert words[0] == "demo_deals_backfill"
+        flags = ("--from", "--to", "--on-conflict")
+        given = {f: words[words.index(f) + 1] for f in flags if f in words}
+        start, end = (re.sub("T.*", "", given[f]).replace("-", ".") for f in ("--from", "--to"))
+        self.fill(start, end, given.get("--on-conflict", "own"), width, dates)
+
+
+@pytest.fixture
+def site(tmp_path, monkeypatch) -> Site:
+    (tmp_path / "status").mkdir()
+    monkeypatch.setenv("UQF_STATUS_DIR", str(tmp_path / "status"))
+    monkeypatch.setattr(replay_tables.runs, "recorded_status_dir", lambda paths: tmp_path)
+    return Site(tmp_path)
+
+
+def _upsert_of(text: str) -> str:
+    assert "it appended" in text and "twice" in text and "clear" not in text.lower()
+    return text.split("Refill it with: ")[1]
+
+
 @pytest.mark.parametrize(
     ("conflict", "width", "dates", "span", "command"),
     [
@@ -64,42 +123,76 @@ def _q(script: Path, text: str, *words: str) -> str:
         ("append", "2D", "told", ("2026.09.13", "2026.09.15"), False),
     ],
 )
-def test_the_printed_refill_leaves_every_day_as_it_was(
-    tmp_path, monkeypatch, conflict, width, dates, span, command
-):
-    hdb, status = tmp_path / "data" / "hdb", tmp_path / "data" / "status"
-    hdb.mkdir(parents=True)
-    status.mkdir()
-    monkeypatch.setenv("UQF_STATUS_DIR", str(status))
-    paths = dataclasses.replace(default_paths(), torqdata=tmp_path / "data")
-
-    def fill(start: str, end: str, how: str) -> None:
-        said = _q(tmp_path / "w.q", WORKER, str(hdb), start, end, how, width, dates)
-        assert "RAN" in said, said
-
-    def rows() -> str:
-        return _q(tmp_path / "r.q", ROWS, *(str(d) for d in sorted(hdb.glob("2*"))))
-
-    fill(span[0], span[1], conflict)
-    before = rows()
+def test_the_printed_refill_leaves_every_day_as_it_was(site, conflict, width, dates, span, command):
+    site.fill(span[0], span[1], conflict, width, dates)
+    before = site.rows()
     assert DAY in before, before
-    plan = replay.ReplayPlan(tmp_path, hdb, tmp_path / "s.q", 24100, ("demo_deals",), None, day=DAY)
-    claims = replay_tables._claims(paths, plan)
-    commands, by_hand = replay_refills.refills(paths, claims, DAY)
+    commands, by_hand = site.replay()
     assert (len(commands), len(by_hand)) == ((1, 0) if command else (0, 1)), (commands, by_hand)
-    replay_tables.withdraw(paths, dataclasses.replace(plan, claims=tuple(claims)))
-    shutil.rmtree(hdb / DAY)
-    if not command:
-        assert "it appended" in by_hand[0] and "twice" in by_hand[0]
-        assert "on the days around" in by_hand[0] or "on 2026.09.14 twice" in by_hand[0]
-        return
-    words = shlex.split(commands[0])
-    given = {
-        f: words[words.index(f) + 1] for f in words if f in ("--from", "--to", "--on-conflict")
-    }
-    start, end = (re.sub("T.*", "", given[f]).replace("-", ".") for f in ("--from", "--to"))
-    fill(start, end, given.get("--on-conflict", "own"))
-    assert rows() == before
+    site.follow(commands[0] if command else _upsert_of(by_hand[0]), width, dates)
+    assert site.rows() == before
+
+
+def test_an_uncovered_window_of_the_run_is_not_appended_again(site):
+    """A1: a stopped forced run recorded no dates, its re-run did. The 12th's claim goes too,
+    and the re-run's command took its whole range, the 12th with it, again."""
+    site.fill("2026.09.12", "2026.09.13", "append", dates="untold")
+    site.fill("2026.09.12", "2026.09.15", "append")
+    before = site.rows()
+    commands, by_hand = site.replay()
+    assert (len(commands), len(by_hand)) == (1, 1)
+    for command in commands:
+        site.follow(command)
+    assert site.rows() == before
+    site.follow(_upsert_of(by_hand[0]))
+    assert site.rows() == before
+
+
+def test_a_second_replay_does_not_repeat_the_first_ones_windows(site):
+    """A2: two-day windows, and the 15th replayed before the 13th was refilled."""
+    site.fill("2026.09.13", "2026.09.17", "append", "2D")
+    before = site.rows()
+    first, second = site.replay("2026.09.13"), site.replay("2026.09.15")
+    for commands, by_hand in (second, first):
+        for command in (*commands, *map(_upsert_of, by_hand)):
+            site.follow(command, "2D")
+    assert site.rows() == before
+
+
+def test_rows_no_refill_brings_back_are_never_told_to_go(site):
+    """B: "clear those days first" deleted the live stack's rows of them for good."""
+    site.fill("2026.09.12", "2026.09.15", "append", dates="untold")
+    site.live("2026.09.12", "2026.09.14")
+    before = site.rows()
+    assert "900" in before
+    commands, by_hand = site.replay()
+    assert commands == () and len(by_hand) == 1
+    site.follow(_upsert_of(by_hand[0]))
+    assert site.rows() == before
+
+
+@pytest.mark.parametrize(
+    ("declared", "writer"),
+    [(("upsert", False), None), (("append", True), None), (("upsert", True), {"forced": True})],
+    ids=["no key", "a worker that appends", "the forced writer"],
+)
+def test_without_upsert_only_the_backfills_own_rows_are_to_be_removed(
+    tmp_path, monkeypatch, declared, writer
+):
+    run = {"worker": "w", "range_from": "2026-09-12", "range_to": "2026-09-15",
+           "source_version": "v1"}  # fmt: skip
+    how = [{"label": "on_conflict", "text": "append"}]
+    monkeypatch.setattr(runs, "show", lambda *a, **k: ([run], how))
+    monkeypatch.setattr(replay_refills, "_declared", lambda paths, worker: declared)
+    claim = {"table": "t", "partition": "", "run_id": "1", **run,
+             "ledger": str(tmp_path / "attached" / "desk-0123456789ab"),
+             "touched": ["2026-09-13", "2026-09-14"]}  # fmt: skip
+    commands, (said,) = replay_refills.refills(
+        default_paths(), [claim], DAY, lambda ledger, r: writer
+    )
+    assert commands == () and "job backfill" not in said
+    assert "Remove from 2026.09.14 only the rows this backfill wrote" in said
+    assert "Do NOT delete a whole day" in said
 
 
 def test_a_run_whose_strategy_cannot_be_told_is_taken_to_have_appended(tmp_path, monkeypatch):
