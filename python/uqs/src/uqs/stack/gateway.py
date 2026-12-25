@@ -50,17 +50,23 @@ _AS_TYPED = re.compile(r"^\s*(\.gw\.|\\)")
 _DEFERRED = re.compile(r"^\s*\.gw\.syncexec(j?)\[")
 
 
-def deferred(expr: str, render: tuple[int, int] | None = None, carry: bool = False) -> str | None:
+def deferred(
+    expr: str,
+    render: tuple[int, int] | None = None,
+    carry: bool = False,
+    lite: bool = False,
+) -> str | None:
     """A typed `.gw.syncexec[q;s]` or `.gw.syncexecj[q;s;j]` with the carry or the
     layout moved into its join, the one place a deferred reply still applies them -
     as `expression` does for a routed one. The call becomes a lambda of the same
     arguments, so the rest of the text is left as typed. None when `expr` is not
-    such a call, or there is nothing to move."""
+    such a call, or there is nothing to move. With `lite`, the carry leaves each column's
+    type alone (qjson.CARRY_LITE), as `expression` does."""
     m = _DEFERRED.match(expr)
     if m is None:
         return None
     if carry:
-        outer = qjson.CARRY_INFINITIES
+        outer = qjson.CARRY_LITE if lite else qjson.CARRY_INFINITIES
     elif render is not None:
         outer = stack_render.printer("x", render)
     else:
@@ -172,7 +178,7 @@ def expression(
     #2874), for the same reason; `lite` leaves each column's type alone (qjson.CARRY_LITE).
     """
     if _AS_TYPED.match(expr):
-        if (typed := deferred(expr, render, carry)) is not None:
+        if (typed := deferred(expr, render, carry, lite)) is not None:
             return typed
         if carry:
             return qjson.carried(expr, lite=lite)
@@ -214,6 +220,7 @@ def session(
     prompt: str = "gateway1) ",
     render: Callable[[], tuple[int, int]] | None = None,
     routed: bool = True,
+    carry: bool = False,
 ) -> int:
     """An interactive session on the gateway: read a line, wrap it, send it,
     show the answer - until `\\\\`, `exit`, `quit` or end of input.
@@ -228,6 +235,11 @@ def session(
     every line, so a resized terminal is fitted from the next answer on.
     `routed` False sends each line as typed, for a process that is not the
     gateway (the session `uqs query` opens instead of qcon, #1853).
+    `carry` asks q for each answer in a form kola can decode (what `--render
+    kola` reads): the one road the one-shot query takes, `expression` for a
+    routed line and `carried` or `deferred` for one sent as typed - kola aborts
+    the process on a month column, a char vector in a dictionary or a byte that
+    is not UTF-8.
     @return how many lines were sent
     """
     sent = 0
@@ -246,7 +258,10 @@ def session(
         try:
             size = render() if render else None
             if routed:
-                show(send(expression(text, servers, size)))
+                show(send(expression(text, servers, size, carry=carry, lite=carry)))
+            elif carry:
+                typed = deferred(text, size, True, True)
+                show(send(typed if typed is not None else qjson.carried(text, lite=True)))
             else:
                 show(send(text if size is None else stack_render.wrap(text, size)))
             sent += 1
@@ -286,8 +301,11 @@ def query_session(
 
         def send(expr: str) -> Any:
             answer = conn.sync(expr)
-            return answer if render is None else stack_render.text(answer)
+            return qjson.uncarried(answer) if render is None else stack_render.text(answer)
 
-        return session(send, input, show, fail, servers, prompt, render=render, routed=routed)
+        return session(
+            send, input, show, fail, servers, prompt, render=render, routed=routed,
+            carry=render is None,
+        )  # fmt: skip
     finally:
         conn.disconnect()

@@ -113,7 +113,7 @@ def _show_q(text: str) -> None:
 
 def _show_kola(value: object) -> None:
     """Print a kola-rendered answer as sent: a string result is not Rich markup."""
-    console.print(value, markup=False, highlight=False)
+    console.print(qjson.printable(value), markup=False, highlight=False)
 
 
 def _gateway_session(
@@ -368,7 +368,7 @@ def _ask(
             _die(exc)
         wrap_size = None
         log.debug("routed through the gateway: {}", expr)
-    elif (typed := stack_gateway.deferred(expr, size, carry)) is not None:
+    elif (typed := stack_gateway.deferred(expr, size, carry, lite)) is not None:
         # a .gw.syncexec typed to the gateway defers its reply: the join carries it
         expr, wrap_size = typed, None
     elif carry:
