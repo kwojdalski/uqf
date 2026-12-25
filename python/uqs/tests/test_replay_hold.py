@@ -13,7 +13,7 @@ import pytest
 
 from uqs import paths as stack_paths
 from uqs.paths import UqsError
-from uqs.stack import alive, hdb_migrate, replay, replay_hold, runtime
+from uqs.stack import alive, hdb_migrate, hdb_settle, replay, replay_hold, runtime
 
 HDB = Path("/data/hdb")
 
@@ -37,7 +37,7 @@ def _plan() -> replay.ReplayPlan:
 @pytest.fixture(autouse=True)
 def _nothing_staged(monkeypatch):
     """/data/hdb is no database: what a killed write left in it is test_replay_tables' case."""
-    monkeypatch.setattr(hdb_migrate, "settle_staging", lambda *a: None)
+    monkeypatch.setattr(hdb_settle, "settle_staging", lambda *a: None)
 
 
 @pytest.fixture

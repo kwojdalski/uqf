@@ -55,7 +55,7 @@ from uqs import remedy
 from uqs.interpreter import q_interpreter
 from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths, UqsUsageError
-from uqs.stack import alive, hdb_alter, hdb_migrate, replay_hold, replay_tables, runtime
+from uqs.stack import alive, hdb_alter, hdb_settle, replay_hold, replay_tables, runtime
 from uqs.stack.alive import _command_lines
 from uqs.stack.env import with_interpreter
 from uqs.stack.replay_fence import Env, replayable_days, require_handed_over
@@ -328,7 +328,7 @@ def start(
     said: list[str] = []
 
     def launch() -> subprocess.CompletedProcess[str]:
-        hdb_migrate.settle_staging(paths, q, env, replay.hdb_dir)
+        hdb_settle.settle_staging(paths, q, env, replay.hdb_dir)
         if replay.claims:
             before.update(replay_tables.stamps(replay))
             said.extend([f"refill: {c}" for c in replay.refills] + list(replay.by_hand))

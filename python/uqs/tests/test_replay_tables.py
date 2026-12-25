@@ -23,7 +23,7 @@ from uqs.interpreter import q_interpreter
 from uqs.paths import UqsError, UqsUsageError, default_paths, repo_root
 from uqs.stack import (
     attach_state,
-    hdb_migrate,
+    hdb_settle,
     replay,
     replay_hold,
     replay_refills,
@@ -319,7 +319,7 @@ def test_backfilled_rows_are_deleted_only_when_the_table_is_named(day, monkeypat
 
     monkeypatch.setattr(runtime, "run_torq_sh", launched)
     monkeypatch.setattr(replay_hold, "run", lambda p, h, name, port, launch, **kw: launch())
-    monkeypatch.setattr(hdb_migrate, "settle_staging", lambda *a: None)
+    monkeypatch.setattr(hdb_settle, "settle_staging", lambda *a: None)
     replay.start(day.paths, plan)
     # withdrawn before tpreplay1 starts, whole; the claim of a table not replayed stays
     assert seen == [{("fx_markout", DAY)}]

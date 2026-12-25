@@ -415,7 +415,7 @@ def test_start_passes_the_flags_through_torq_sh_extras(monkeypatch):
     monkeypatch.setattr(runtime, "run_torq_sh", started)
     monkeypatch.setattr(replay.replay_hold, "held", lambda paths, hdb: contextlib.nullcontext([0]))
     monkeypatch.setattr(replay.replay_hold.alive, "running", lambda paths, base_port=None: set())
-    monkeypatch.setattr(replay.hdb_migrate, "settle_staging", lambda *a: None)
+    monkeypatch.setattr(replay.hdb_settle, "settle_staging", lambda *a: None)
     plan = replay.ReplayPlan(
         log_dir=Path(TPLOGS),
         hdb_dir=Path(HDB),
