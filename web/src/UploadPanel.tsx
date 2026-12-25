@@ -480,15 +480,23 @@ export function UploadPanel({
                           type="button"
                           data-activity="files.upload.remove"
                           aria-label={`Remove ${item.relative}`}
-                          onClick={() =>
+                          onClick={() => {
                             setItems((all) =>
                               withoutItem(
                                 all,
                                 item.id,
                                 current.current.destination ?? directory,
                               ),
+                            );
+                            // nothing left to confirm: an empty push would
+                            // cost retention a restorable one
+                            if (
+                              !current.current.items.some(
+                                (i) => i.status === "queued",
+                              )
                             )
-                          }
+                              setConfirming(false);
+                          }}
                         >
                           Remove
                         </button>

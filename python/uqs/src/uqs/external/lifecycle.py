@@ -49,7 +49,7 @@ from uqs import state
 from uqs.liveness import process_state
 from uqs.logger import get_logger
 from uqs.paths import UqsError
-from uqs.process_stop import stop_pids
+from uqs.process_stop import send_session, stop_pids
 
 log = get_logger()
 
@@ -158,13 +158,8 @@ def _record_pid(pid_path: Path, pid: int, identity: str) -> None:
 
 def _abandon(process: subprocess.Popen[bytes], grace: float) -> None:
     """Stop `process`, a start that went no further: SIGTERM, then SIGKILL after `grace`."""
-    if process.poll() is not None:
-        return
-    process.terminate()
-    try:
-        process.wait(timeout=grace)
-    except subprocess.TimeoutExpired:
-        process.kill()
+    if process.poll() is None:
+        stop_pids([process.pid], kill=True, grace=grace, send=send_session)
 
 
 def _require_settled(
@@ -421,7 +416,9 @@ class DetachedProcess:
             # dead pid is still reported as stopped, as the recorders always did.)
             self.pid_path.unlink(missing_ok=True)
             return None
-        [done] = stop_pids([pid], kill=kill, grace=STOP_GRACE_SECONDS, running=self._alive)
+        [done] = stop_pids(
+            [pid], kill=kill, grace=STOP_GRACE_SECONDS, running=self._alive, send=send_session
+        )
         if not done.gone:
             raise UqsError(
                 f"{self.label}: pid {pid} is still running {STOP_GRACE_SECONDS:g}s after "

@@ -43,7 +43,14 @@ def test_runtime_settings_ints_are_strict(bad):
 
 @pytest.mark.parametrize(
     "field,bad",
-    [("file_count", True), ("file_count", "1"), ("total_bytes", True), ("total_bytes", 2**64)],
+    [
+        ("file_count", True),
+        ("file_count", "1"),
+        # an empty push would cost retention a restorable one
+        ("file_count", 0),
+        ("total_bytes", True),
+        ("total_bytes", 2**64),
+    ],
 )
 def test_config_push_open_ints_are_strict_and_bounded(field, bad):
     body = {"config_dir": "shared/config", "file_count": 1, "total_bytes": 1, "confirmed": True}

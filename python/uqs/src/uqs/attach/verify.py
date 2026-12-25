@@ -100,7 +100,10 @@ def _tickerplant(
     if op is not None and op.ownership == SHARED:
         # without it the creator's detach would remove a table this attachment publishes to
         out.append(
-            Check(f"{who}: {t} lists {att.name} among its users", live.listed_user(p, t, att.name))
+            Check(
+                f"{who}: {t} lists {att.name} among its users",
+                live.listed_user(p, t, att.name, m.token),
+            )
         )
     return out
 

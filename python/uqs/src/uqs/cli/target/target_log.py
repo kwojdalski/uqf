@@ -112,7 +112,7 @@ def log_(
             "diff": e.get("diff"),
             "hash": e.get("hash"),
         }
-        for n, e in found[len(found) - limit :][::-1]
+        for n, e in found[::-1][:limit]
     ]
     try:
         changes = _sorted_items(

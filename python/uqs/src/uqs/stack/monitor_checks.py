@@ -82,7 +82,7 @@ def write_monitor_config(
     f = io.StringIO()
     writer = csv.DictWriter(
         f, fieldnames=FIELDS, delimiter="|", lineterminator="\n", quoting=csv.QUOTE_NONE,
-        quotechar=None,
+        quotechar=None, extrasaction="ignore",  # a site row's trailing `|`, as TorQ's 0: reads it
     )  # fmt: skip
     writer.writeheader()
     writer.writerows([*held, *added])

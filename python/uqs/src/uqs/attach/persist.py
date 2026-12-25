@@ -54,7 +54,7 @@ SEPARATOR_NOTE = (
 )
 
 
-def _sha(text: str) -> str:
+def sha(text: str) -> str:
     return hashlib.sha256(text.encode(*CODEC)).hexdigest()
 
 
@@ -168,13 +168,24 @@ def render_uses(name: str, token: str, tables: tuple[str, ...], separated: bool 
     )
 
 
+def rendering(
+    att: Attachment, token: str, specs: tuple[TableSpec, ...], uses: bool
+) -> tuple[str, Callable[[bool], str]]:
+    """(marker name, text given the separator flag) of the block for `specs`: the `+uses`
+    one with `uses`."""
+    if uses:
+        names = tuple(s.name for s in specs)
+        return uses_name(att.name), lambda sep: render_uses(att.name, token, names, sep)
+    return att.name, lambda sep: render(att.name, token, specs, sep)
+
+
 def present(where: str | File, name: str) -> bool:
     """Whether the file holds `name`'s block."""
     text = _file(where).read()
     return text is not None and block_text.locate(text, name) is not None
 
 
-def _separated(block_lines: list[str]) -> bool:
+def has_separator(block_lines: list[str]) -> bool:
     return any(block_text.bare(line) == SEPARATOR_NOTE for line in block_lines)
 
 
@@ -190,17 +201,17 @@ def _file(where: str | File) -> File:
     return LocalFile(str(_real(where))) if isinstance(where, str) else where
 
 
-def _as_written(
+def as_written(
     name: str, rendered: Callable[[bool], str], file: File, text: str, span: tuple[int, int]
 ) -> BlockRecord | None:
     """The record of `name`'s block at `span` of `text`, when it is the block
     `rendered` gives; None for any other - another token's, or an edited one."""
     found = text[span[0] : span[1]]
-    separated = _separated(block_text.split_lines(found))
+    separated = has_separator(block_text.split_lines(found))
     if found != rendered(separated):
         return None
     return BlockRecord(
-        file.path, _sha(block_text.outside_all(text)), _sha(found), separated, name, file.process
+        file.path, sha(block_text.outside_all(text)), sha(found), separated, name, file.process
     )
 
 
@@ -215,18 +226,20 @@ def _write(name: str, token: str, rendered: Callable[[bool], str], file: File) -
         )
     span = block_text.locate(text, name)
     if span is not None:
-        record = _as_written(name, rendered, file, text, span)
+        record = as_written(name, rendered, file, text, span)
         if record is None:
             raise AttachmentError(
-                f"{file.label} already holds a different uqs-attach block for {name}; "
-                "remove it by hand or with `uqs job attachment remove`, then run "
-                "`uqs job attachment add` again"
+                f"{file.label} already holds a different uqs-attach block for {name}: it was "
+                "edited, or another attachment of that name wrote it (its token differs). "
+                "Restore it as it was written, then run `uqs job attachment add` again; if it "
+                "is another's, remove this attachment and add it under another name, and once the "
+                "tickerplant has restarted add it under that name again"
             )
         return record
     _, others = block_text.blocks(text)
     if others:
         # The newline question was answered when the first of them went in: copy the answer.
-        separated = _separated(others)
+        separated = has_separator(others)
         if not text.endswith("\n"):
             raise AttachmentError(
                 f"{file.label} ends without a newline after another attachment's block; "
@@ -240,8 +253,8 @@ def _write(name: str, token: str, rendered: Callable[[bool], str], file: File) -
     file.append(text, lead + block, name, token)
     return BlockRecord(
         file.path,
-        _sha(block_text.outside_all(text + lead)),
-        _sha(block),
+        sha(block_text.outside_all(text + lead)),
+        sha(block),
         separated,
         name,
         file.process,
@@ -279,27 +292,21 @@ def left(
     """What a write whose outcome was never learned left in the file (#2905), read
     and not written: the record of the block for `specs` - the `+uses` one with
     `uses` - as `write` reports it when the file holds exactly that block, None
-    when it holds no block of that name. Any other block under the name (another
-    token's, or an edited one) is refused: it is not this write's to record."""
+    when it holds none under that name and token (another token's is another machine's
+    attachment of the same name). An edited one is refused: not this write's to record."""
     file = _file(where)
-    name = uses_name(att.name) if uses else att.name
-
-    def rendered(separated: bool) -> str:
-        if uses:
-            return render_uses(att.name, token, tuple(s.name for s in specs), separated)
-        return render(att.name, token, specs, separated)
-
+    name, rendered = rendering(att, token, specs, uses)
     text = file.read()
     if text is None:
         raise AttachmentError(f"{file.label} does not exist")
-    span = block_text.locate(text, name)
+    span = block_text.written_by(text, name, token)
     if span is None:
         return None
-    record = _as_written(name, rendered, file, text, span)
+    record = as_written(name, rendered, file, text, span)
     if record is None:
         raise AttachmentError(
-            f"{file.label} holds a uqs-attach block for {name} that is not the one this "
-            "attachment writes: it carries another token, or was edited"
+            f"{file.label} holds a uqs-attach block for {name} that is not as this "
+            "attachment writes it: it was edited"
         )
     return record
 
@@ -316,27 +323,36 @@ def problems(
     `file` is where the record says it is: the path here unless a tickerplant
     changed it (schema_files.file_of)."""
     file = file or LocalFile(record.path)
-    return _problems(record, record.block or att.name, file.label, file.read())
+    return _problems(record, record.block or att.name, token, file.label, file.read())
 
 
-def _problems(record: BlockRecord, name: str, label: str, text: str | None) -> list[str]:
+def _problems(
+    record: BlockRecord, name: str, token: str, label: str, text: str | None
+) -> list[str]:
     if text is None:
         return [f"{label} no longer exists"]
     span = block_text.locate(text, name)
     if span is None:
         return [f"the uqs-attach block for {name} is gone from {label}"]
+    if block_text.written_by(text, name, token) is None:
+        return [
+            f"the block for {name} in {label} is another machine's attachment's of the same name "
+            "(its token differs), and this one's is gone"
+        ]
     found = []
-    if _sha(text[span[0] : span[1]]) != record.block_sha:
+    if sha(text[span[0] : span[1]]) != record.block_sha:
         found.append(f"the block in {label} was edited")
-    if _sha(block_text.outside_all(text)) != record.outside_sha:
+    if sha(block_text.outside_all(text)) != record.outside_sha:
         found.append(f"{label} was changed outside the block since it was applied")
     return found
 
 
-def is_gone(record: BlockRecord, att: Attachment, file: File | None = None) -> bool:
-    """True when the file is there and holds no block for the attachment."""
+def is_gone(record: BlockRecord, att: Attachment, token: str, file: File | None = None) -> bool:
+    """True when the file is there and holds no block of the attachment's own."""
     text = (file or LocalFile(record.path)).read()
-    return text is not None and block_text.locate(text, record.block or att.name) is None
+    return text is not None and (
+        block_text.written_by(text, record.block or att.name, token) is None
+    )
 
 
 def remove(
@@ -351,12 +367,12 @@ def remove(
     file = file or LocalFile(record.path)
     name = record.block or att.name
     text = file.read()
-    if found := _problems(record, name, file.label, text):
+    if found := _problems(record, name, token, file.label, text):
         raise AttachmentError("; ".join(found))
     assert text is not None  # _problems says so otherwise
     start, end = block_text.locate(text, name) or (0, 0)
     rest = text[:start] + text[end:]
     # A record from before the note line existed says it in `added_newline` instead.
-    separated = _separated(block_text.split_lines(text[start:end])) or record.added_newline
+    separated = has_separator(block_text.split_lines(text[start:end])) or record.added_newline
     trim = separated and not block_text.blocks(rest)[1] and rest.endswith("\n")
     file.cut(text, (start, end), trim, name, token)

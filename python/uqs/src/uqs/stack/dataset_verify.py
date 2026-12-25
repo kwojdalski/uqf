@@ -149,7 +149,7 @@ def verify(
             )
         except subprocess.TimeoutExpired:
             raise UqsError(f"verify {dataset}: no result after {timeout:g}s") from None
-    found = [line[len(_MARK) :] for line in result.stdout.splitlines() if line.startswith(_MARK)]
+    found = [line[len(_MARK) :] for line in result.stdout.split("\n") if line.startswith(_MARK)]
     if result.returncode != 0 or not found:
         raise UqsError(
             f"the verification did not run:\n{(result.stdout + result.stderr).strip()[-1500:]}"

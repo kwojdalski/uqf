@@ -802,8 +802,8 @@ def test_a_transient_user_a_restart_forgot_is_refused_and_holds_the_creator_back
     said = " ".join(str(refused.value).split())
     assert f"is the publisher of attachment pb-b, and {TABLE} is still registered on stp1" in said
     assert (
-        "no longer lists pb-b among the users: the tickerplant restarted and forgot this "
-        "attachment's use" in said
+        "record does not show that this pb-b has joined: the tickerplant has restarted since, "
+        "or an older uqs recorded it" in said
     )
     assert "Re-apply with `uqs job attachment add pb-b` to join again. Nothing was started." in said
 
@@ -927,6 +927,7 @@ def test_forget_consumer_detaches_past_a_consumer_removed_for_good_and_only_by_n
     with pytest.raises(AttachmentError, match="no_such_proc.*nothing to forget"):
         detach_(b, fake, state, forget=frozenset({"no_such_proc"}))
     del fake.procs[fake.named("rdb1")["port"]]
+    fake.named("stp1")["subscribers"][TABLE] -= 1  # its handle closed with it
     fake.refresh_discovery()
     with pytest.raises(AttachmentError, match="rdb1 is not in the stack's discovery"):
         detach_(b, fake, state)
@@ -1226,7 +1227,7 @@ def test_a_schema_file_changed_outside_the_block_refuses_the_reversal(world):
 
     result = refused(world, outside)
     assert "changed outside the block" in reasons(result)
-    assert "edit the block out by hand" in reasons(result)
+    assert "add pb-uat --no-start`" in reasons(result)
 
 
 def test_a_consumer_that_cannot_be_reached_refuses_the_reversal_naming_it(world):

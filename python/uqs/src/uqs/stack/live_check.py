@@ -169,7 +169,7 @@ def _one(q, paths, source, window, settings, env, left, runner, clock) -> dict:
             ms = int((clock() - started) * 1000)
             return _failed(source, "timeout", f"no answer within {left:.1f}s", ms)
     ms = int((clock() - started) * 1000)
-    lines = [ln for ln in (r.stdout or "").splitlines() if ln.startswith("{")]
+    lines = [ln for ln in (r.stdout or "").split("\n") if ln.startswith("{")]
     try:
         result = json.loads(lines[-1])
     except IndexError, ValueError:

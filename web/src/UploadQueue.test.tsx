@@ -237,3 +237,18 @@ it("queues a file held back as a duplicate once the file it duplicated is remove
     screen.getByRole("button", { name: "Upload 1 file…" }),
   ).not.toBeDisabled();
 });
+
+it("closes the confirmation when the last queued file is removed", () => {
+  panel(vi.fn());
+  choose([file("a.csv"), file("b.csv")]);
+  fireEvent.click(screen.getByRole("button", { name: "Upload 2 files…" }));
+  fireEvent.click(screen.getByRole("button", { name: "Remove a.csv" }));
+  expect(
+    screen.getByRole("group", { name: "Confirm upload" }),
+  ).toHaveTextContent("Upload 1 file");
+  fireEvent.click(screen.getByRole("button", { name: "Remove b.csv" }));
+  expect(screen.queryByRole("group", { name: "Confirm upload" })).toBeNull();
+  expect(
+    screen.getByRole("button", { name: "Upload 0 files…" }),
+  ).toBeDisabled();
+});

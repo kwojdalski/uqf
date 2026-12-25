@@ -107,3 +107,25 @@
     .qetl.source.sources[`demo_deals;`ready]:keep;
     .qunit.assertEquals[count c`failures;3;"each of the three windows failed its readiness"];
     .qunit.assertTrue[(::)~c`rows;"and no rows, so nothing can pass on them"]};
+
+/ The capture runs a worker's publish guard and pin for real: in the real status directory that wrote the fitted
+/ model snapshots of a fixture, and without the pin (which init does) the markout guards failed on config_unpinned.
+.qt.qetl.verify.capture.test_the_guard_runs_pinned_in_a_throwaway_directory_and_writes_nothing_here:{[t]
+    before:.qetl.verify.tree hsym `$.qetl.job.bounded.state.lock_dir[];
+    c:{[w] .qetl.verify.capture_bounded[w;2026.09.17D00:00:00.000000000;2026.09.18D00:00:00.000000000]} each `hdb_flow_segment_backfill`hdb_fx_markout_wide_backfill;
+    .qunit.assertEquals[c@\:`failures;(();());"the guards pass: the model and the configuration were pinned"];
+    .qunit.assertEquals[.qetl.verify.tree hsym `$.qetl.job.bounded.state.lock_dir[];before;"the real status directory is as it was"];
+    .qunit.assertEquals[getenv`UQF_STATUS_DIR;"build/test-status";"and it is the one in force"]};
+
+/ The pin marks the ids it stored in the throwaway directory as verified; a later real run in the same q would then publish rows
+/ naming models that were never stored. The other two workers that pin a snapshot have this case in their own suites.
+.qt.qetl.verify.capture.test_the_verified_snapshot_ids_are_as_they_were_after_a_pin:{[t]
+    before:.qetl.snapshot.verified;
+    c:.qetl.verify.capture_bounded[`hdb_flow_segment_backfill;2026.09.17D00:00:00.000000000;2026.09.18D00:00:00.000000000];
+    .qunit.assertEquals[c`failures;();"the guard passes"];
+    .qunit.assertEquals[.qetl.snapshot.verified;before;"no id of the throwaway store is trusted afterwards"];
+    / a coverage trial runs the worker's real init and run through the same helper, which a throw may also end
+    mark:{[id] .qetl.snapshot.verified::.qetl.snapshot.verified,id};
+    .qetl.verify.in_scratch_dir[mark;enlist `scratch_only];
+    .qunit.assertThrows[.qetl.verify.in_scratch_dir[{[mark;id] mark id; '"boom"}];(mark;`scratch_only);"boom";"the error still arrives"];
+    .qunit.assertEquals[.qetl.snapshot.verified;before;"nor one recorded by any other scratch run"]};

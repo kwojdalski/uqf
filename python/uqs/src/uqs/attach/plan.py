@@ -14,6 +14,7 @@ from pathlib import Path
 
 from uqs.attach import (
     apply_schema,
+    block_swap,
     durability,
     native,
     overrides,
@@ -23,7 +24,7 @@ from uqs.attach import (
 )
 from uqs.attach.config import DURABLE, Attachment
 from uqs.attach.findings import Finding, blockers
-from uqs.attach.manifest import DONE, EXISTING, RETAINED, Manifest, Op
+from uqs.attach.manifest import CREATED, DONE, EXISTING, RETAINED, SHARED, Manifest, Op
 from uqs.attach.preflight_persistence import RUNTIME_ONLY_CODES
 from uqs.attach.remote import Ipc
 from uqs.attach.topology import Observation, Proc, observe, probe_dir
@@ -45,6 +46,9 @@ class Plan:
     native: dict = field(default_factory=dict)
     #: the blocks apply removes: a durable attachment replaced as --transient (#2762)
     unblocks: list[Op] = field(default_factory=list)
+    #: what apply does to this attachment's own blocks that list other tables than they
+    #: should now (apply_schema.planned), as rows of `changes`
+    restated: list[dict] = field(default_factory=list)
 
     @property
     def ok(self) -> bool:
@@ -119,7 +123,9 @@ class Plan:
         # (durability.py, #2763): with only adopted tables there is no schema-file change
         ownership = durability.ownership_now(att, probe, self.token)
         blocked = [t.name for t in att.tables if ownership[t.name] != EXISTING]
-        if att.persist in DURABLE and blocked:
+        if self.restated:
+            steps += self.restated
+        elif att.persist in DURABLE and blocked:
             path = probe_dir(probe, "schemafile")
             by = f"{tp.procname if tp else 'the tickerplant'} appends" * (
                 att.persist == "remote-schema-file"
@@ -351,8 +357,19 @@ def build(att: Attachment, ipc: Ipc, root: Path, facts: preflight.Facts | None =
     # a durable attachment replaced as --transient: its blocks go, unless published (#2762)
     held = facts.token and Manifest.exists(att.name, facts.state_dir)
     m = Manifest.load(att.name, facts.state_dir) if held else None
+    if m is not None:
+        # as apply will find them, in this copy only: the plan writes nothing
+        block_swap.adopt(att, m, ipc, {p.procname: p for p in obs.procs()}, save=False)
     unblocks = apply_schema.unwanted(m, att)
     if refused := apply_schema.after_publication(att, unblocks, obs, ipc, facts.host):
         found, unblocks = found + refused, []
+    restated: list[dict] = []
+    if att.persist in DURABLE and m is not None and obs.tickerplant and obs.tickerplant.up:
+        owns = durability.ownership_now(att, obs.tickerplant.probe or {}, facts.token)
+        want = {
+            op: ",".join(t.name for t in att.tables if owns[t.name] == kind)
+            for op, kind in (("schema_block", CREATED), ("schema_uses", SHARED))
+        }
+        restated = apply_schema.planned(m, att, obs.tickerplant, want)
     found, problems = overrides.evaluate(att.overrides, found)
-    return Plan(att, obs, found, port, facts.token, problems, changes, preview, unblocks)
+    return Plan(att, obs, found, port, facts.token, problems, changes, preview, unblocks, restated)

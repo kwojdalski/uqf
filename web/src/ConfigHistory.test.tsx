@@ -469,3 +469,32 @@ it("previews a restore with services:read, and confirms one only with services:w
   expect(confirm).toHaveTextContent("does not include services:write");
   expect(calls.filter((c) => c.startsWith("restore"))).toEqual([]);
 });
+
+it("reads what each file is now again after a restore", async () => {
+  let restored = false;
+  const { ops } = fakeOps();
+  const { restore } = ops;
+  ops.restore = (...args) => {
+    restored = true;
+    return restore(...args);
+  };
+  ops.show = async () => ({
+    ...DETAIL,
+    push: {
+      ...DETAIL.push,
+      files: [file({ now: restored ? "before" : "after" })],
+    },
+  });
+  view(ops);
+  const region = await showPush();
+  expect(region).toHaveTextContent("as the push left it");
+  fireEvent.click(within(region).getByRole("button", { name: "Restore…" }));
+  fireEvent.click(
+    await screen.findByRole("button", { name: /Confirm restore of 2 files/ }),
+  );
+  await waitFor(() =>
+    expect(
+      screen.getByRole("region", { name: `Push ${PUSH}` }),
+    ).toHaveTextContent("as before the push"),
+  );
+});

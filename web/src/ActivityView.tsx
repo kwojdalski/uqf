@@ -163,6 +163,7 @@ export function ActivityView() {
   function apply(next: Filters, trigger = triggerOf()) {
     setDraft(next);
     setApplied(next);
+    setError(""); // it was about a draft that is no longer shown
     // The filter's shape, not its text: a target someone typed may be anything.
     record("submit", "activity.filter", {
       trigger,
@@ -180,7 +181,6 @@ export function ActivityView() {
         validateWindow(draft.since, draft.until, "us");
       else if (draft.since) validateTime(draft.since, "us");
       else if (draft.until) validateTime(draft.until, "us");
-      setError("");
       apply(draft);
     } catch (failure) {
       setError((failure as Error).message);

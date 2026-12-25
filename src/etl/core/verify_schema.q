@@ -84,7 +84,7 @@
 / @return a table producer, mode (`stream, `bounded or `reaction), source, key_cols (the
 /   row key, from the producer or else its source; read it as `(),`, since a table
 /   column of one-symbol lists comes back as atoms), declared (the output schema its
-/   declaration states, or (::))
+/   declaration states, or (::)) and spares (1b for a worker declaring spare_by)
 / @eg .qetl.verify.producers[`demo_deals]`mode  ->  `stream`bounded
 .qetl.verify.producers:{[dataset]
     keep:.qetl.dag.jobs;
@@ -94,20 +94,43 @@
     streams:names inter .qetl.job.stream.defined[];
     workers:names inter .qetl.job.bounded.defined[];
     others:names except streams,workers;
-    srow:{[j]
+    srow:{[dataset;j]
         d:.qetl.job.stream.def j;
         p:$[`poll in key d; d`poll; ()!()];
         src:$[`source in key p; p`source; `];
-        `producer`mode`source`key_cols`declared!(j;`stream;src;.qetl.verify.key_of[$[`row_key in key p; p`row_key; `symbol$()];src];
-            $[null d`transform; (::); .qetl.transform.output_schema d`transform])};
+        `producer`mode`source`key_cols`declared`spares!(j;`stream;src;.qetl.verify.key_of[$[`row_key in key p; p`row_key; `symbol$()];src];
+            $[null d`transform; (::); .qetl.verify.stream_declared[dataset;d;.qetl.transform.output_schema d`transform]];0b)};
     brow:{[w]
         c:.qetl.job.bounded.def w;
-        `producer`mode`source`key_cols`declared!(w;`bounded;c`source;.qetl.verify.key_of[c`target_key;c`source];
-            .qetl.transform.output_schema c`transform)};
-    orow:{[j] `producer`mode`source`key_cols`declared!(j;`reaction;`;`symbol$();(::))};
-    rows:(srow each streams),(brow each workers),orow each others;
-    flip `producer`mode`source`key_cols`declared!(
-        `symbol$rows@\:`producer; `symbol$rows@\:`mode; `symbol$rows@\:`source; rows@\:`key_cols; rows@\:`declared)}
+        `producer`mode`source`key_cols`declared`spares!(w;`bounded;c`source;.qetl.verify.key_of[c`target_key;c`source];
+            .qetl.transform.output_schema c`transform;0<count ((),c`spare_by) except `)};
+    orow:{[j] `producer`mode`source`key_cols`declared`spares!(j;`reaction;`;`symbol$();(::);0b)};
+    rows:(srow[dataset] each streams),(brow each workers),orow each others;
+    flip `producer`mode`source`key_cols`declared`spares!(
+        `symbol$rows@\:`producer; `symbol$rows@\:`mode; `symbol$rows@\:`source; rows@\:`key_cols; rows@\:`declared; rows@\:`spares)}
+
+/ Private: what a stream job's declared transform output stands for in `dataset`, as the framework
+/ publishes it: nothing (::) when the transform describes another of the job's outputs (it
+/ describes the first, as a bare table returned by normalize does); a Kafka mapping's payload with
+/ the provenance the framework appends (the mapping never returns it); and never the generated
+/ columns, which .u.upd stamps and a transform shared with a bounded twin may carry for the HDB.
+/ @private
+.qetl.verify.stream_declared:{[dataset;d;schema]
+    if[not dataset=first d`outputs; :(::)];
+    if[not dataset in .qetl.plant.names[]; :schema];
+    pub:.qetl.plant.published dataset;
+    mi:.qetl.kafka.message_index;
+    s:$[mi in cols schema;
+        schema,'((.qetl.kafka.coordinates,.qetl.kafka.row_index,.qetl.kafka.receipt) inter cols pub)#0#pub;
+        schema];
+    s:(cols[s] except mi)#s;
+    if[not mi in cols schema; :(cols[s] except (.qetl.verify.destination dataset)`generated)#s];
+    / a mapping's columns sit in the destination's slots, in the order the mapping gives them (a reorder is reported), and
+    / one the destination does not take follows them (an extra is reported); the framework's own projection is not applied
+    o:cols pub;
+    pay:cols[schema] except mi;
+    o:@[o;where o in pay;:;pay inter o];
+    ((o where o in cols s),pay except o)#s}
 
 / The destination a dataset lands in: the plant's table of that name.
 / @param dataset the dataset, a symbol
@@ -211,11 +234,14 @@
             raze {[d;p;k] .qetl.verify.finding[p;d;k;`key;"a key column the destination takes";"not a destination column";`declared]}[d;(pr`producer) i] each bad;
             .qetl.verify.no_findings[]]}[want;gen;dataset;producers] each til count producers;
     / (), because a table column of one-symbol lists comes back as atoms
+    / a worker that spares the other partitions of the dataset (spare_by) replaces its own whole dates: its key names its own
+    / rows, which no other producer's rows are compared with, so it is not held to theirs
     kc:(),/:producers`key_cols;
-    ks:{asc x} each kc where 0<count each kc;
+    judged:(0<count each kc) and not producers`spares;
+    ks:{asc x} each kc where judged;
     if[1<count distinct ks;
         out,:.qetl.verify.finding[`;dataset;`;`key;"one row key for the dataset";
-            "; " sv {string[x]," keys on ",", " sv string y}'[producers[`producer] where 0<count each kc;ks];`declared]];
+            "; " sv {string[x]," keys on ",", " sv string y}'[producers[`producer] where judged;ks];`declared]];
     out}
 
 \d .

@@ -127,6 +127,112 @@ def test_a_failed_attach_leaves_the_subscriptions_exactly_as_they_were(q_binary,
     assert rows(after) == rows(before)
 
 
+def test_a_refused_retry_leaves_the_table_ours_and_removable(q_binary, tmp_path):
+    """What Manifest.finish keeps a step's ownership on: with no tickerplant handle the
+    retry is refused, our record is still on the table, and consumer_detach takes it out."""
+    (tmp_path / "detach.q").write_text(source("consumer_detach") + "\n")
+    first, again, owned, removed, held = run_q(
+        q_binary,
+        tmp_path,
+        "delete from `.sub.SUBSCRIPTIONS where procname=`stp2;"
+        f"out attach {req()};.sub.pc[::;0i];H:0#H;out attach {req()};"
+        "out .uqfattach.owned`L;"
+        f'detach:value "\\n" sv read0 hsym `$"{tmp_path}/detach.q";'
+        f"out detach {req(dry_run=False)};out `L in tables[];",
+    )
+    assert json.loads(first)["status"] == "created"
+    assert json.loads(again) == {"status": "refused", "detail": "no tickerplant connection"}
+    assert json.loads(owned)["token"] == "tok"
+    assert json.loads(removed) == {"status": "removed", "problems": []}
+    assert held is False
+
+
+def test_a_name_two_machines_use_is_left_only_by_its_last_token(q_binary, tmp_path):
+    """Users are plain names. Joining records "name token" too, so one machine's leave does
+    not take out the name another machine's attachment still uses."""
+    (tmp_path / "leave.q").write_text(source("ledger_leave") + "\n")
+
+    def leave(*tokens: str) -> str:
+        return f"out leave {qstr({'table': 'L', 'attachment': 'pb-uat', 'tokens': tokens})};"
+
+    answers = run_q(
+        q_binary,
+        tmp_path,
+        "delete from `.sub.SUBSCRIPTIONS where procname=`stp2;"
+        f'leave:value "\\n" sv read0 hsym `$"{tmp_path}/leave.q";'
+        f"attach {req(token='owner', attachment='pb-c')};"
+        f"attach {req(token='m1')};attach {req(token='m2')};attach {req(token='m2')};"
+        "out .uqfattach.owned`L;" + leave("m1") + leave("lost", "m2"),
+    )
+    record, first, last = (json.loads(a) for a in answers)
+    assert record["users"] == ["pb-uat"]
+    assert record["joined"] == ["pb-uat m1", "pb-uat m2"]
+    assert first == {"status": "left", "users": ["pb-uat"]}
+    assert last == {"status": "left", "users": []}
+
+
+def test_a_name_read_from_a_uses_block_is_left_only_by_that_blocks_attachment(q_binary, tmp_path):
+    """After a restart the name is there with no token; the block's own attachment says
+    "uses". Another of the same name that joined and leaves does not take it out."""
+    (tmp_path / "leave.q").write_text(source("ledger_leave") + "\n")
+
+    def leave(token: str, **extra: Any) -> str:
+        request = {"table": "L", "attachment": "pb-uat", "tokens": [token]} | extra
+        return f"out leave {qstr(request)};"
+
+    def ledger(joined: list[str], created: str = "persisted") -> str:
+        record = {"token": "c", "attachment": "pb-c", "created": created,
+                  "users": ["pb-uat"], "joined": joined}  # fmt: skip
+        return (
+            f".uqfattach.owned:enlist[`L]!enlist {qstr(record)};"
+            '.uqfattach.uses:enlist[`L]!enlist enlist "pb-uat";'
+        )
+
+    answers = run_q(
+        q_binary,
+        tmp_path,
+        f'leave:value "\\n" sv read0 hsym `$"{tmp_path}/leave.q";'
+        + ledger(["pb-uat m1"]) + leave("m1") + leave("m2", uses=True)
+        + ledger(["pb-uat m1"]) + leave("m2", uses=True) + leave("m1")
+        # registered since the restart: the block's name never reached this record
+        + ledger(["pb-uat m1"], "2026.12.25D00:00:00") + leave("m1"),
+    )  # fmt: skip
+    kept, gone = ["pb-uat"], []
+    assert [json.loads(a)["users"] for a in answers] == [kept, gone, kept, gone, gone]
+
+
+@pytest.mark.parametrize(
+    ("users", "joined", "own_user", "problem"),
+    [
+        (["pb-uat"], [], True, ""),
+        (["pb-uat"], [], False, "pb-uat"),
+        (["pb-uat"], ["pb-uat tok"], True, ""),
+        (["pb-uat"], ["pb-uat other"], True, "pb-uat"),
+        (["pb-uat", "pb-c"], ["pb-uat tok", "pb-uat2 x"], True, "pb-c"),
+    ],
+)
+def test_the_plant_ignores_the_creators_name_only_when_told_and_not_joined_elsewhere(
+    q_binary, tmp_path, users, joined, own_user, problem
+):
+    (tmp_path / "unregister.q").write_text(source("stp_unregister") + "\n")
+    record = {"token": "tok", "attachment": "pb-uat", "users": users, "joined": joined}
+    request = {"table": "L", "token": "tok", "empty_size": 8, "expect_subscribers": 0,
+               "dry_run": True} | ({"own_user": True} if own_user else {})  # fmt: skip
+    (answer,) = run_q(
+        q_binary,
+        tmp_path,
+        f"{LEDGER};currlog:([tbl:`$()]logname:`$();handle:`int$());"
+        ".stplg.msgcount:enlist[`L]!enlist 0;.stpps.subrequestall:enlist[`L]!enlist ();"
+        f'.stplg.kdbtplog:hsym `$"{tmp_path}/none";'
+        f'unregister:value "\\n" sv read0 hsym `$"{tmp_path}/unregister.q";'
+        f".uqfattach.owned:enlist[`L]!enlist {qstr(record)};out unregister {qstr(request)};",
+    )
+    assert json.loads(answer) == {
+        "status": "refused" if problem else "dry_run",
+        "problems": [f"used by attachment(s) {problem}"] if problem else [],
+    }
+
+
 def test_a_held_table_without_a_subscription_is_answered_subscribed(q_binary, tmp_path):
     """#1459: rdb1 holds L (one row) but no live subscription for it. Attaching
     subscribes it and says so - not `existing` - and reports it added L to

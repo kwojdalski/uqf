@@ -182,3 +182,20 @@ def test_a_generic_null_inside_a_dictionary_or_list_is_a_null_token_not_text(tmp
     for expr in ("`a`b!(::;1)", "(1;::)"):
         text = _carried_text(tmp_path, expr)
         assert qjson.NULL in text and "::" not in text, (expr, text)
+
+
+def test_a_list_of_numbers_is_no_formula_and_a_list_of_text_still_is(tmp_path):
+    """[-1.0, 2.0] exported as "'-1.0, 2.0" and [1.0] as 1.0 (hunt 1225)."""
+    out = tmp_path / "x.csv"
+    lists = {
+        "n": [[-1.0, None, 2.0]],
+        "i": [[-3]],
+        "j": [["-9007199254740993", "1"]],  # longs past 2^53, which q sends as text
+        "t": [["-1+cmd", "2"]],
+        "u": [["-1", "=1+1"]],
+        "v": [["-1", "2|cmd"]],
+    }
+    table_export.export_table(pl.DataFrame(lists), out)
+    assert out.read_text().splitlines()[1] == (
+        '"-1.0, , 2.0",-3,"-9007199254740993, 1","\'-1+cmd, 2","\'-1, =1+1","\'-1, 2|cmd"'
+    )
