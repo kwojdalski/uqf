@@ -11,8 +11,10 @@ from __future__ import annotations
 
 import json
 import os
+import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -749,3 +751,76 @@ def test_a_server_found_through_a_declared_targets_history_keeps_its_launch_sett
     assert (r.name, r.launch_mode, r.launch_python, r.connect_timeout) == (
         "src", "source", "/opt/py/bin/python", 30,
     )  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "daemon",
+    ["nohup sleep 60 >/dev/null 2>&1 &", "(sleep 60; :) >/dev/null 2>&1 &"],
+    ids=["a program", "a subshell"],
+)
+def test_nothing_the_profile_leaves_running_holds_ssh_s_output(server, monkeypatch, daemon):
+    """The login shell held ssh's stdout on fd 3, so what its profile started - ssh-agent,
+    any daemon - did too, and `uqs --target` printed its answer and never returned."""
+    pid = server / "pid"
+    profile = f'echo "Last login: banner"\n{daemon}\necho $! > "{pid}"\n'
+    (server / ".bash_profile").write_text(profile)
+    monkeypatch.setenv("HOME", str(server))
+    monkeypatch.setenv("TMPDIR", str(server))
+    try:
+        done = _run("uat", ["summary"], timeout=20)
+    finally:
+        os.kill(int(pid.read_text()), signal.SIGTERM)
+    assert done.stdout.splitlines() == ["release=r7 cwd=r7", "[summary]"]
+    assert "Last login: banner" in done.stderr
+    assert not list(server.glob("tmp.*")), "and the pipe's directory is gone"
+
+
+def test_a_server_with_nowhere_for_the_pipe_still_runs_the_command(server, monkeypatch):
+    (server / "bin" / "mktemp").write_text("#!/bin/sh\nexit 1\n")
+    (server / "bin" / "mktemp").chmod(0o755)
+    monkeypatch.setenv("FAKE_EXIT", "3")
+    done = _run("uat", ["summary"], input="")
+    assert done.returncode == 3 and "[summary]" in done.stdout
+    assert "no temporary directory" in done.stderr, "a --json document may not be alone"
+
+
+def test_the_command_ends_when_ssh_goes_away(server):
+    """Its reader gone, a writer gets SIGPIPE: `logs -f` must not run on for ever."""
+    (server / "srv/releases/r7/.venv/bin/uqs").write_text(
+        "#!/bin/bash\nwhile :; do echo line; sleep 0.05; done\n"
+    )
+    remote = control.remote_command(control.remote_for("uat", Path(".")), ["logs", "-f"])
+    with subprocess.Popen(["bash", "-c", remote], stdout=subprocess.PIPE) as p:
+        assert p.stdout and p.stdout.readline() == b"line\n"
+        p.stdout.close()
+        p.wait(20)
+
+
+@pytest.mark.parametrize("signum", [signal.SIGTERM, signal.SIGHUP])
+def test_a_command_ended_early_leaves_no_pipe_behind(server, monkeypatch, signum):
+    """Ended during the profile, and during the command."""
+    monkeypatch.setenv("HOME", str(server))
+    monkeypatch.setenv("TMPDIR", str(server / "t"))
+    monkeypatch.setenv("PATH", f"/usr/bin:/bin:{os.environ['PATH']}")  # macOS's own mktemp aside
+    (server / "t").mkdir()
+    (server / "bin/mktemp").write_text('#!/bin/sh\nmkdir "$TMPDIR/d" && echo "$TMPDIR/d"\n')
+    (server / "bin/mktemp").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{server / 'bin'}:{os.environ['PATH']}")
+    ready = server / "ready"
+    wait = f'touch "{ready}"; sleep 1\n'
+    uqs = server / "srv/releases/r7/.venv/bin/uqs"
+    remote = control.remote_command(control.remote_for("uat", Path(".")), ["summary"])
+    for profile, command in ((wait, "#!/bin/bash\n"), ("", f"#!/bin/bash\n{wait}")):
+        ready.unlink(missing_ok=True)
+        (server / ".bash_profile").write_text(profile)
+        uqs.write_text(command)
+        with subprocess.Popen(["bash", "-c", remote], stdout=subprocess.DEVNULL) as p:
+            deadline = time.monotonic() + 15
+            while not ready.exists() and time.monotonic() < deadline:
+                time.sleep(0.02)
+            assert ready.exists()
+            if command.endswith("sleep 1\n"):
+                assert not list((server / "t").iterdir()), "gone as soon as it is open"
+            p.send_signal(signum)
+            p.wait(15)
+        assert not list((server / "t").iterdir())

@@ -930,3 +930,50 @@ def test_prune_leaves_a_push_being_planned_even_when_it_has_no_lock_file(root):
     finally:
         os.close(spfd)
         os.close(hfd)
+
+
+def _age(root: Path, push_id: str, seconds: int) -> None:
+    """The push as it would be `seconds` after its last file."""
+    import time
+
+    path = _history(root) / push_id / MANIFEST
+    manifest = json.loads(path.read_text())
+    at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - seconds))
+    manifest["created"] = at
+    for entry in manifest["files"]:
+        entry["at"] = at
+    path.write_text(json.dumps(manifest))
+
+
+def test_a_push_nobody_closed_is_restored_once_idle_and_can_write_no_more(root):
+    """Its browser or its uqs was killed: a restore said "close it first", and nothing
+    closes it. The restore does, so the push cannot write over what was restored."""
+    live = root / "shared/config/a.csv"
+    live.write_text("good\n")
+    push_id = _open(root)
+    assert _put(root, push_id, "shared/config/a.csv", b"bad\n", overwrite=True)["ok"]
+    fields = {"restores": push_id, "push_id": remote_files.new_push_id(), "confirmed": True}
+    early = _ask(root, "restore", **fields)
+    assert early["error"] == "refused" and "restore it in" in early["detail"]
+
+    _age(root, push_id, remote_helper.PUSH_IDLE_SECONDS + 1)
+    plan = _ask(root, "restore", restores=push_id, dry_run=True)
+    assert plan["ok"] and _manifest(root, push_id)["closed"] is None, "a plan writes nothing"
+    done = _ask(root, "restore", **fields)
+    assert done["ok"] and live.read_text() == "good\n"
+    assert _manifest(root, push_id)["closed"]
+    # the push was only slow after all: it is told, and changes nothing
+    late = _put(root, push_id, "shared/config/b.csv", b"late\n")
+    assert late["error"] == "refused" and "is closed" in late["detail"]
+    assert not (root / "shared/config/b.csv").exists()
+
+
+@pytest.mark.parametrize("stamp", ["not a time", None, "2999-01-01T00:00:00Z"])
+def test_a_clock_never_keeps_a_push_from_being_restored(root, stamp):
+    push_id = _open(root)
+    assert _put(root, push_id, "shared/config/a.csv", b"a")["ok"]
+    path = _history(root) / push_id / MANIFEST
+    manifest = json.loads(path.read_text())
+    manifest["created"] = manifest["files"][0]["at"] = stamp
+    path.write_text(json.dumps(manifest))
+    assert _ask(root, "restore", restores=push_id, dry_run=True)["ok"]

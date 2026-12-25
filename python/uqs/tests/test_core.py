@@ -3261,3 +3261,25 @@ def test_the_symlinked_data_dir_refusal_advises_a_match_that_takes_tplogs(tmp_pa
     assert advised, str(refused.value)
     taken = sorted(e.name for e, _s in stack_clean.clean_targets(paths, advised.group(1)))
     assert taken == sorted(e.name for e in target.iterdir()) and "tplogs" in taken
+
+
+def test_two_refused_rows_never_block_each_other_s_repair(fake_paths):
+    """Each row's `config set` and `unset` was refused by the other row, each naming the
+    other's command: only a hand edit got out."""
+    rows = "procname,field,value\ndiscovery1,extras, -a\nstp1,extras, -b\n"
+    fake_paths.overrides_path.parent.mkdir(parents=True, exist_ok=True)
+    fake_paths.overrides_path.write_text(rows)
+    with pytest.raises(UqsError) as refused:
+        stack_procs.list_process_names(fake_paths)
+    said = str(refused.value)  # both at once, so what it prints can be followed
+    assert (
+        "`uqs config unset discovery1 extras`" in said and "`uqs config unset stp1 extras`" in said
+    )
+    with pytest.raises(UqsError, match="spaces|space"):
+        stack_procs.set_process_config(
+            fake_paths, "discovery1", "extras", " -c"
+        )  # judged itself, still
+    process_unset.unset_process_config(fake_paths, "discovery1", ["extras"])
+    stack_procs.set_process_config(fake_paths, "stp1", "extras", "-b")
+    assert fake_paths.overrides_path.read_text() == "procname,field,value\nstp1,extras,-b\n"
+    assert "discovery1" in stack_procs.list_process_names(fake_paths)

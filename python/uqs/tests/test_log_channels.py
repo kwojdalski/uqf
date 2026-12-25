@@ -14,6 +14,7 @@ import signal
 import threading
 import time
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -441,3 +442,71 @@ def test_a_log_that_appears_after_following_began_is_followed(paths, monkeypatch
     threading.Thread(target=start_hdb1, daemon=True).start()
     log_follow.follow_logs(paths, "rdb1 hdb1")
     assert shown[-1] == "hdb1 started"
+
+
+def _crashes(paths) -> list[Path]:
+    """rdb1 logs on etl, then errors; hdb1 logs on other at that instant; zdb1 only crashed."""
+    files = {
+        "err_rdb1.log": _line(1, "rdb1", "ERROR", "etl", "mine") + "\n'type\n",
+        "out_hdb1.log": _line(1, "hdb1", "ERROR", "other", "theirs") + "\n",
+        "err_zdb1.log": "'rank\n",
+    }
+    for name, text in files.items():
+        (paths.log_dir / name).write_text(text)
+    return [paths.log_dir / name for name in files]
+
+
+def test_a_crash_line_is_on_its_own_process_s_channel(paths):
+    """It followed whichever process logged last before it, once all were merged."""
+    files = _crashes(paths)
+    assert _messages(logs._recent_records(files, 20, None, ("etl",))) == ["mine", "'type", "'rank"]
+    assert _messages(logs._recent_records(files, 20, None, ("other",))) == ["theirs", "'rank"]
+
+
+def test_a_followed_crash_line_is_on_its_own_file_s_channel(paths, monkeypatch, stop_follow):
+    """`logs -f --channel` hid every line with no channel of its own."""
+    files = _crashes(paths)
+    for f in files:
+        f.write_text("")
+    shown = stop_follow(monkeypatch, 3)
+
+    def crash():
+        rdb1, hdb1, zdb1 = files
+        for f, text in (
+            (rdb1, _line(2, "rdb1", "ERROR", "etl", "mine")),
+            (hdb1, _line(2, "hdb1", "ERROR", "other", "theirs") + "\n'hidden"),
+            (rdb1, "'type"),
+            (zdb1, "'rank"),
+        ):
+            with f.open("a") as out:
+                out.write(text + "\n")
+
+    log_follow.follow_files(files, None, before=crash, channels=("etl",))
+    assert sorted(shown) == ["'rank", "'type", "mine"]
+
+
+def test_a_line_with_no_level_goes_with_the_file_s_last_record_before_the_follow(
+    paths, monkeypatch, stop_follow
+):
+    """hdb1 last logged on another channel: its error, first after the history, was shown."""
+    files = [paths.log_dir / "out_rdb1.log", paths.log_dir / "out_hdb1.log"]
+    files[0].write_text(_line(1, "rdb1", "ERROR", "storage", "mine") + "\n")
+    files[1].write_text(_line(1, "hdb1", "ERROR", "ipc", "theirs") + "\n")
+    shown = stop_follow(monkeypatch, 2)
+    real = log_follow.follow_files
+
+    def follow_files(_present: Any, *args: Any, **kwargs: Any) -> None:
+        def crash():
+            with files[1].open("a") as out:
+                out.write("'hidden\n")
+            time.sleep(0.5)  # hdb1's line has been read by now, or is read after rdb1's
+            with files[0].open("a") as out:
+                out.write("'type\n")
+
+        given: dict[str, Any] = {**kwargs, "awaited": None, "before": crash}
+        real(files, *args, **given)
+
+    monkeypatch.setattr(log_follow, "follow_files", follow_files)
+    monkeypatch.setattr(logs, "_expected_log_files", lambda *_a: files)
+    log_follow.follow_logs(paths, "rdb1 hdb1", channels=["storage"])
+    assert shown == ["mine", "'type"]

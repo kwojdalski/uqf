@@ -14,8 +14,9 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 
 from uqs.paths import UqsError, UqsPaths
@@ -28,18 +29,24 @@ from uqs.stack import logs
 MAX_QUEUED_LINES = 10_000
 
 
-def _pump(stream: Any, out_queue: Any, done: threading.Event, procname: str = "-") -> None:
-    """Move `stream`'s lines into `out_queue`, each with the process it is of, waiting
+def _pump(stream: Any, out_queue: Any, done: threading.Event, stem: str = "-") -> None:
+    """Move `stream`'s lines into `out_queue`, each with its file's name, waiting
     while it is full - until `done`, so a pump blocked on a full queue still ends with
     the command."""
     for line in stream:
         while True:
             try:
-                out_queue.put((procname, line), timeout=0.2)
+                out_queue.put((stem, line), timeout=0.2)
                 break
             except queue.Full:
                 if done.is_set():
                     return
+
+
+def _ends_on(f: Path, channels: tuple[str, ...]) -> bool:
+    """Whether *f*'s last record is on the channels: where a line with no level goes next."""
+    last = [r for r in logs._file_records(f, 200) if not r.get("unleveled")] if channels else []
+    return not last or logs._on_channels(last[-1], channels)
 
 
 def follow_logs(
@@ -74,6 +81,7 @@ def follow_logs(
         awaited=[f for f in expected if f not in files],
         history=lambda: logs._recent_records(files, lines, min_level, chosen),
         channels=chosen,
+        shown={f.stem: _ends_on(f, chosen) for f in files},
         await_seconds=None,  # a log that has not appeared is waited for as long as it takes
     )
 
@@ -145,7 +153,9 @@ def follow_files(
     parse: Callable[[str], dict[str, str] | None] = logs.parse_or_keep,
     channels: tuple[str, ...] = (),
     await_seconds: float | None = AWAIT_LOG_SECONDS,
+    shown: Mapping[str, bool] = MappingProxyType({}),
 ) -> None:
+    """`shown` is, by file, whether the last record already in it is on the channels."""
     log = logs.log_sink()
     line_queue: queue.Queue[tuple[str, str]] = queue.Queue(maxsize=MAX_QUEUED_LINES)
     tails: list[subprocess.Popen[bytes]] = []
@@ -169,10 +179,8 @@ def follow_files(
         # lines end at "\n" only: text=True would also break them at a bare "\r" (#3404)
         assert tail.stdout is not None  # PIPE
         lines = io.TextIOWrapper(tail.stdout, encoding="utf-8", errors="replace", newline="\n")
-        # the process the file is of, for a line that carries none (q's error, its caret)
-        procname = path.stem.split("_", 1)[-1]
         threading.Thread(
-            target=_pump, args=(lines, line_queue, done, procname), daemon=True
+            target=_pump, args=(lines, line_queue, done, path.stem), daemon=True
         ).start()
         threading.Thread(target=_await_ready, args=(tail.stderr, ready), daemon=True).start()
         return ready
@@ -196,18 +204,23 @@ def follow_files(
 
     try:
         for rec in history() if history is not None else []:
-            if logs._on_channels(rec, channels):
-                logs.emit(log, rec, min_level)
+            logs.emit(log, rec, min_level)  # `history` chose the channels
         if before is not None:
             before()
         if awaited:
             threading.Thread(target=await_new, args=(list(awaited),), daemon=True).start()
+        on = dict(shown)
         while True:
-            procname, line = line_queue.get()
+            stem, line = line_queue.get()
             rec = parse(line)
             if rec is not None and rec.get("unleveled") and rec["procname"] == "-":
-                rec["procname"] = procname
-            if rec is not None and logs._on_channels(rec, channels):
+                # the process the file is of: q's error and its caret carry none
+                rec["procname"] = stem.split("_", 1)[-1]
+            if rec is None:
+                continue
+            if not rec.get("unleveled"):  # one of those goes with the record before it
+                on[stem] = logs._on_channels(rec, channels)
+            if on.get(stem, True):
                 logs.emit(log, rec, min_level)
     except KeyboardInterrupt:
         pass

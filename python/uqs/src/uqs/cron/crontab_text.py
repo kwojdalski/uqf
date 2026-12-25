@@ -6,6 +6,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from uqs.cron.entries import Entry
 from uqs.paths import UqsError
 
 BEGIN = "# >>> uqs cron (managed by `uqs cron install`; edit with `uqs cron`, not by hand) >>>"
@@ -49,3 +50,27 @@ def printable(text: str) -> str:
     """`text` as read (`read`) made fit to print: a byte that was not UTF-8, kept as a
     surrogate for the write back, shown as the replacement character."""
     return text.encode("utf-8", errors="surrogateescape").decode("utf-8", errors="replace")
+
+
+_DAYS = "Sun Mon Tue Wed Thu Fri Sat".split()
+
+
+def in_words(e: Entry) -> str:
+    """The schedule said plainly where it is simple - `06:10, Mon-Fri, UTC` - else the fields."""
+    m, h, dom, mon, dow = e.cron.split()
+    if not (m.isdigit() and h.isdigit()):
+        return f"{e.cron}, {e.tz}"
+    days = []
+    if "/" in dow:  # a step's digits are a count, not days (#3181)
+        days.append(f"weekdays {dow}")
+    elif dow != "*":
+        dow = re.sub(r"\b(\d)-\1\b", r"\1", dow)  # 0-0 is one day, not `Sun-Sun`
+        days.append(re.sub(r"\d", lambda d: _DAYS[int(d.group()) % 7], dow))
+    if dom != "*":
+        # cron runs a line restricting both a day of month and of week on either, not both -
+        # but a field that starts with `*` (`*/2`) makes it both
+        both = " and " if dom.startswith("*") or dow.startswith("*") else " or "
+        days = [both.join([*days, f"day {dom}"])]
+    if mon != "*":
+        days.append(f"month {mon}")
+    return ", ".join([f"{int(h):02d}:{int(m):02d}", *(days or ["every day"]), e.tz])

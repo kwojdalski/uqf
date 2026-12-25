@@ -981,3 +981,19 @@ def test_attach_output_masks_what_stack_redact_masks():
     )
     assert not any(s in out for s in ("hunter2", "hunter3", "hunter4")), out
     assert "db1:5010:svc:***" in out and "kafka://svc:***@b" in out
+
+
+def test_an_empty_ssh_clears_the_saved_one_only_when_asked_to_replace(world):
+    """`--ssh ''` is the only thing that takes a saved destination off; without --replace it
+    is an unset $HOST."""
+    given = new(world, "--consumer", "rdb1", "--ssh", "me@box", "--yes", "--no-start")
+    assert run("add", *given).exit_code == 0
+    assert config.load("pb-uat").stack.ssh == "me@box"
+    refused = run("add", "pb-uat", "--ssh", "", "--yes", "--no-start")
+    assert refused.exit_code == 2 and config.load("pb-uat").stack.ssh == "me@box"
+    assert "add --replace" in " ".join(world.errors)
+    blank = run("add", "pb-uat", "--replace", "--ssh", " ", "--yes", "--no-start")
+    assert blank.exit_code == 2
+    result = run("add", "pb-uat", "--replace", "--ssh", "", "--yes", "--no-start")
+    assert result.exit_code == 0, result.output
+    assert config.load("pb-uat").stack.ssh == ""

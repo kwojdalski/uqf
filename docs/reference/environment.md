@@ -288,7 +288,8 @@ setting an option declares a variable for resolves in one order:
    pid file.
 2. **The environment** --- `UQF_TP_CREDENTIAL`, `UQF_KAFKA_BROKERS`,
    `UQF_KAFKA_TOPICS`, `DATABENTO_API_KEY`. On a deployed server, put a secret
-   in `shared/config/secrets.env`, which `deploy.env` sources for every process.
+   in `shared/config/secrets.env`, which `deploy.env` reads for every process:
+   in single quotes ([credentials on a server](../guides/sidecar-bundles.md)).
 3. **The declared default** --- for the credential, the starter pack's sample
    `feed` login, labelled DEMO wherever it appears. It works against an
    unchanged stack only because the vendored sample access list accepts it, and

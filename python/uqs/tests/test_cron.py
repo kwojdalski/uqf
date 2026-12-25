@@ -16,7 +16,7 @@ from typer.testing import CliRunner
 
 from uqs import cli
 from uqs.cli.cron import cron as cli_cron
-from uqs.cron import check, crontab, entries, guard, runs, schedule
+from uqs.cron import check, crontab, crontab_env, entries, guard, runs, schedule
 from uqs.paths import UqsError
 
 runner = CliRunner()
@@ -745,3 +745,47 @@ def test_a_crontab_line_is_printed_as_written_never_as_markup(fake_crontab, cron
         assert said.exit_code == 0, said.output
         shown = " ".join(said.output.split())
         assert line in shown and line + "\\" not in shown, argv
+
+
+def test_a_shell_that_lacks_a_carried_variable_says_nothing_about_the_line(
+    fake_crontab, cron_dir, monkeypatch
+):
+    """Installed with UQS_DATA_ROOT, read from a shell without it: the line was "stale", and
+    the `uqs cron install` that advised took the variable off, so the entry ran elsewhere."""
+    for name in {*crontab_env.CARRIED} - {"UQS_ATTACH_DIR"}:  # that one places the entries
+        monkeypatch.delenv(name, raising=False)
+    entries.save({DEALS.name: DEALS})
+    with monkeypatch.context() as here:
+        here.setenv("UQS_DATA_ROOT", "/srv/100% mine")
+        assert runner.invoke(cli.app, ["cron", "install"]).exit_code == 0
+    installed = fake_crontab.read_text()
+    assert "UQS_DATA_ROOT='/srv/100\\% mine' " in installed
+
+    def findings() -> list[dict]:
+        return json.loads(runner.invoke(cli.app, ["cron", "status", "--json"]).output)["findings"]
+
+    assert findings() == []
+    assert runner.invoke(cli.app, ["cron", "install"]).exit_code == 0
+    assert fake_crontab.read_text() == installed
+    # one that has another value says so, as a difference and not as a stale line
+    monkeypatch.setenv("UQS_DATA_ROOT", "/other")
+    [found] = findings()
+    assert found["kind"] == "environment" and "/other here" in found["message"]
+    assert (
+        "UQS_DATA_ROOT=/other " in runner.invoke(cli.app, ["cron", "install", "--dry-run"]).output
+    )
+    # and set to nothing, as the help says, takes it off
+    monkeypatch.setenv("UQS_DATA_ROOT", "")
+    [found] = findings()
+    assert found["kind"] == "environment" and "set to nothing here" in found["message"]
+    assert runner.invoke(cli.app, ["cron", "install"]).exit_code == 0
+    assert "UQS_DATA_ROOT" not in fake_crontab.read_text()
+
+
+def test_a_value_the_checkout_s_file_gives_is_no_difference():
+    """direnv exports .envrc's value and the line carries it; uqs loads it and it does not."""
+    filed = crontab_env.Shell(filed={"QHOME": "/kx"})
+    assert filed.differs({}) == filed.differs({"QHOME": "/kx"}) == []
+    assert filed.onto({}) == () and filed.onto({"QHOME": "/kx"}) == (("QHOME", "/kx"),)
+    # the file changed: the line's older value would outrank it
+    assert filed.differs({"QHOME": "/old"}) and filed.onto({"QHOME": "/old"}) == ()
