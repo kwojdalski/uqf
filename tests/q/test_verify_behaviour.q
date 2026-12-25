@@ -149,3 +149,12 @@
     system"rm -rf ",.qetl.job.bounded.state.shell_word root;
     .qunit.assertEquals[r;2;"the function ran"];
     .qunit.assertEquals[kept;11b;"the directory before the space is untouched, the sandbox itself removed"]};
+
+/ A coverage trial left its ledger (and the memory manager's copy of the dataset) in the process, so the next
+/ worker's check was refused as a live process and `uqs job check` of a dataset with two workers printed no report.
+.qt.qetl.verify.behaviour.test_a_second_workers_check_is_not_refused_by_the_first_ones_trial:{[t]
+    before:tables `.;
+    a:.qetl.verify.check_coverage[`demo_deals_backfill;.qt.qetl.verify.behaviour.from;.qt.qetl.verify.behaviour.to;3];
+    b:.qetl.verify.check_coverage[`demo_deals_backfill;.qt.qetl.verify.behaviour.from;.qt.qetl.verify.behaviour.to;3];
+    .qunit.assertEquals[(a`status;b`status);`PASS`PASS;"both runs report"];
+    .qunit.assertEquals[tables `.;before;"the trial leaves no table of its own"]};

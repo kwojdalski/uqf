@@ -139,6 +139,7 @@
     ns:(.qetl.job.bounded.def worker)`ns;
     spec:`source_version`range_from`range_to!(`verify;range_from;range_to);
     fx:getenv`UQF_FIXTURE_WRITES;
+    had:tables `.;
     / the sandbox is the one place a fixture's rows may be written; a string,
     / not the char atom "1", which KDB-X's setenv refuses with 'type (#1891)
     setenv[`UQF_FIXTURE_WRITES;enlist"1"];
@@ -148,7 +149,11 @@
     r2:.[pass;(ns;spec);{[e] (`failed;e)}];
     .qetl.io.use_default saved;
     setenv[`UQF_FIXTURE_WRITES;fx];
-    (r1;r2;count select from .qetl.coverage.ledger[] where superseded_at=.qetl.coverage.still_current;1b)}
+    held:count select from .qetl.coverage.ledger[] where superseded_at=.qetl.coverage.still_current;
+    / the tables the trial made (the ledger, the memory manager's copy of the dataset) are this check's own state: leave none, or the
+    / next worker's check is refused as a live process, or finds the last one's rows and schema
+    ![`.;();0b;(tables `.) except had];  / not a query: drops this trial's own tables
+    (r1;r2;held;1b)}
 
 / Coverage recording: a real run over the range, in a sandbox status directory, covers
 / every window it planned, publishes what a capture returned, and a second run over the

@@ -92,7 +92,7 @@
     live:where lo<hi;
     gaps:gaps_of'[lo live;hi live];
     covered:days[live] where 0=count each gaps;
-    @[`.qetl.job.bounded.days.seen;worker;:;enlist `planned`covered`days`starts!(days[live] except covered;covered;days live;lo live)];
+    @[`.qetl.job.bounded.days.seen;worker;:;enlist `planned`covered`days`starts!(days except covered;covered;days live;lo live)];
     if[count covered; .qetl.log.ch.info[`coverage;"days already covered at this source_version - skipped";
         (enlist[`worker]!enlist worker),enlist[`days]!enlist .qetl.job.bounded.days.words covered]];
     $[count live; raze gaps; ([] range_from:`timestamp$(); range_to:`timestamp$())]}

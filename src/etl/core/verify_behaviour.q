@@ -34,13 +34,13 @@
     ([] behaviour:enlist name; mode:enlist mode; producer:enlist producer; status:enlist status; reason:enlist reason; evidence:enlist evidence)}
 
 / Run a function with UQF_STATUS_DIR pointing at a fresh directory, and remove it after.
+/ Not guarded: callers that must refuse a live process (in_sandbox) say so themselves.
 / @param f the function
 / @param args its arguments, a list
 / @return what f returned
 / @throws error when f does, after the environment is restored and the directory removed
-/ @eg .qetl.verify.in_sandbox[{[x] x+1};enlist 1]
-.qetl.verify.in_sandbox:{[f;args]
-    .qetl.verify.require_isolated[];
+/ @private
+.qetl.verify.in_scratch_dir:{[f;args]
     was_dir:getenv`UQF_STATUS_DIR;
     dir:first system"mktemp -d";
     setenv[`UQF_STATUS_DIR;dir];
@@ -49,6 +49,16 @@
     system"rm -rf ",.qetl.job.bounded.state.shell_word dir;
     if[(0h=type r) and `sandbox_failed~first r; 'last r];
     r}
+
+/ Run a function with UQF_STATUS_DIR pointing at a fresh directory, and remove it after.
+/ @param f the function
+/ @param args its arguments, a list
+/ @return what f returned
+/ @throws error when this is not a throwaway q, or when f throws, after the environment is restored and the directory removed
+/ @eg .qetl.verify.in_sandbox[{[x] x+1};enlist 1]
+.qetl.verify.in_sandbox:{[f;args]
+    .qetl.verify.require_isolated[];
+    .qetl.verify.in_scratch_dir[f;args]}
 
 / What the sandboxed recorder was handed, as (table; rows).
 .qetl.verify.sent:([] tbl:`symbol$(); n:`long$())

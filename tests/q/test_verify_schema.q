@@ -129,3 +129,24 @@
     .qunit.assertEquals[count .qetl.verify.key_findings[`trades_copy;p];0;"time is in the rows it writes"];
     s:update mode:`stream from p;
     .qunit.assertEquals[(.qetl.verify.key_findings[`trades_copy;s])`column;enlist `time;"but not in a stream's"]};
+
+/ A Kafka mapping returns message_index and the payload (the framework appends the provenance), a job's one declared transform
+/ describes its first output only, and a transform shared with a bounded twin may carry the plant's own `time`: none of
+/ them is a defect in what the job publishes. A column really missing or really extra still is.
+.qt.qetl.verify.schema.test_a_decoders_declared_output_is_held_as_the_framework_publishes_it:{[t]
+    d:first exec declared from .qetl.verify.producers[`order_events] where producer=`dropcopy_decoder;
+    f:{[d] .qetl.verify.schema_findings[`p;`order_events;d;`declared]};
+    .qunit.assertEquals[count f d;0;"payload plus appended provenance fits the destination"];
+    .qunit.assertEquals[exec column from f ![d;();0b;enlist `price];enlist `price;"a missing payload column is found"];
+    .qunit.assertEquals[exec column from f update bogus:1f from d;enlist `bogus;"an extra column is found"]};
+
+.qt.qetl.verify.schema.test_a_jobs_declared_transform_describes_its_first_output_only:{[t]
+    p:{[ds] first exec declared from .qetl.verify.producers[ds] where producer=`order_lifecycle} each `order_lifecycle`order_open;
+    .qunit.assertEquals[(cols p 0) inter `time`final_status;enlist `final_status;"the stamped time is not declared of a stream"];
+    .qunit.assertTrue[(::)~p 1;"the second output has no declared shape to compare"];
+    .qunit.assertEquals[count .qetl.verify.schema_findings[`p;`order_lifecycle;p 0;`declared];0;"order_lifecycle fits"]};
+
+.qt.qetl.verify.schema.test_workers_that_spare_each_others_partitions_may_key_differently:{[t]
+    p:.qetl.verify.producers `executions;
+    .qunit.assertEquals[exec spares from p where producer=`hdb_executions_rebuild_backfill;enlist 1b;"the rebuild declares spare_by"];
+    .qunit.assertEquals[count .qetl.verify.key_findings[`executions;p];0;"its own key is not held to the others'"]};

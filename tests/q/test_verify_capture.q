@@ -107,3 +107,12 @@
     .qetl.source.sources[`demo_deals;`ready]:keep;
     .qunit.assertEquals[count c`failures;3;"each of the three windows failed its readiness"];
     .qunit.assertTrue[(::)~c`rows;"and no rows, so nothing can pass on them"]};
+
+/ The capture runs a worker's publish guard and pin for real: in the real status directory that wrote the fitted
+/ model snapshots of a fixture, and without the pin (which init does) the markout guards failed on config_unpinned.
+.qt.qetl.verify.capture.test_the_guard_runs_pinned_in_a_throwaway_directory_and_writes_nothing_here:{[t]
+    before:.qetl.verify.tree hsym `$.qetl.job.bounded.state.lock_dir[];
+    c:{[w] .qetl.verify.capture_bounded[w;2026.09.17D00:00:00.000000000;2026.09.18D00:00:00.000000000]} each `hdb_vol_fit_backfill`hdb_fx_markout_wide_backfill;
+    .qunit.assertEquals[c@\:`failures;(();());"the guards pass: the model and the configuration were pinned"];
+    .qunit.assertEquals[.qetl.verify.tree hsym `$.qetl.job.bounded.state.lock_dir[];before;"the real status directory is as it was"];
+    .qunit.assertEquals[getenv`UQF_STATUS_DIR;"build/test-status";"and it is the one in force"]};
