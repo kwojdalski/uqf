@@ -11,6 +11,7 @@ qdata,parseEnvValue,function,1,v
 qdata,pqModule,function,1,
 qetl.alog,append,function,2,path t
 qetl.alog,clear,function,1,path
+qetl.alog,damage,function,1,s
 qetl.alog,max_tail,value,,
 qetl.alog,new_rows,function,2,state t
 qetl.alog,scan,function,1,path

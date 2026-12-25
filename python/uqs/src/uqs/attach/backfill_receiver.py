@@ -221,7 +221,7 @@ def import_spool(
             f"the import was stopped before the spool's end; import {spool} again for the rest "
             f"(what it committed is not written twice). See {log}"
         )
-    lines = [ln for ln in log.read_text().split("\n") if ln.startswith(IMPORT_LINE)]
+    lines = [ln for ln in log.read_text(errors="replace").split("\n") if ln.startswith(IMPORT_LINE)]
     if not lines:
         raise UqsError(f"the import reported nothing (exit {code}); see {log}")
     return {

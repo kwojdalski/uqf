@@ -180,7 +180,9 @@ def filesystem_of(path: Path) -> str:
             # octal escape (\040, \011, \012, \134): decode it to match `path` (#2305).
             rows = [
                 (re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), fields[1]), fields[2])
-                for fields in (line.split() for line in MOUNTS.read_text().splitlines())
+                for fields in (
+                    line.split() for line in MOUNTS.read_text(errors="surrogateescape").splitlines()
+                )
                 if len(fields) >= 3
             ]
         else:

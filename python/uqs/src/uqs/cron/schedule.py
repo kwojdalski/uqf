@@ -297,7 +297,7 @@ def host_zone(localtime: Path | None = None, timezone_file: Path | None = None) 
     _, found, key = target.partition("zoneinfo/")
     if not (found and key):
         try:
-            key = timezone_file.read_text().strip() if timezone_file else ""
+            key = timezone_file.read_text(errors="replace").strip() if timezone_file else ""
         except OSError:
             key = ""
         key = key or _zone_holding(localtime) or ""

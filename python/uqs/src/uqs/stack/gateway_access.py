@@ -160,7 +160,11 @@ def hdb_tables(paths: UqsPaths) -> set[str]:
         return set()
     par = paths.hdb_dir / "par.txt"
     roots = (
-        [paths.hdb_dir / ln.strip() for ln in par.read_text().splitlines() if ln.strip()]
+        [
+            paths.hdb_dir / ln.strip()
+            for ln in par.read_text(errors="surrogateescape").splitlines()
+            if ln.strip()
+        ]
         if par.is_file()
         else [paths.hdb_dir]
     )

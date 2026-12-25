@@ -122,7 +122,7 @@ def _probe(paths: UqsPaths, plan: ReplayPlan, named: tuple[str, ...]) -> dict[st
 def _holds_day(hdb_dir: Path, day: str) -> bool:
     """Whether the HDB has a partition for `day`, in its root or a par.txt segment."""
     par = hdb_dir / "par.txt"
-    lines = par.read_text().split("\n") if par.is_file() else []
+    lines = par.read_text(errors="surrogateescape").split("\n") if par.is_file() else []
     segments = [hdb_dir / ln.strip() for ln in lines if ln.strip()]
     return any((root / day).exists() for root in [hdb_dir, *segments])
 

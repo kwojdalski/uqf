@@ -52,7 +52,7 @@ def q_timestamp(when: datetime | None) -> str:
 
 
 def text(said: Any) -> str:
-    return said.decode() if isinstance(said, bytes) else str(said)
+    return said.decode(errors="replace") if isinstance(said, bytes) else str(said)
 
 
 def settle(
