@@ -344,6 +344,7 @@ def receivers_under(root: Path) -> list[int]:
         ["ps", "-A", "-ww", "-o", "pid=,stat=,command="],
         capture_output=True,
         text=True,
+        errors="surrogateescape",  # any process may hold bytes that are not UTF-8
         timeout=30,
         check=True,
     )
