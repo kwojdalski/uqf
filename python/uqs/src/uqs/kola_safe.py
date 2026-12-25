@@ -35,7 +35,11 @@ UTF8_WALK = (
 def trapped(expr: str) -> str:
     """`expr` as q text that evaluates it as typed at a prompt and signals an error's text
     made valid UTF-8: an error text holding a byte that is not UTF-8 would abort kola, and
-    with it the whole process (the carry's own trap, without its carry)."""
+    with it the whole process (the carry's own trap, without its carry). A gateway call is
+    sent as typed: its reply is deferred, so no trap sees its error, and TorQ's permissions
+    know the call by its name, not inside a lambda."""
+    if expr.lstrip().startswith(".gw.syncexec"):
+        return expr
     quoted = (
         expr.replace("\\", "\\\\")
         .replace('"', '\\"')
