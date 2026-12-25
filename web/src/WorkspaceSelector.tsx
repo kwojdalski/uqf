@@ -49,8 +49,9 @@ function useWorkspaceProbe(allowed: boolean) {
       (cadence ?? PROBE_SECONDS) * 1000,
     );
     return () => clearTimeout(timer);
-    // `refresh` is new on every render, and does the same each time
-  }, [refused, cadence]);
+    // `refresh` is new on every render, and does the same each time; `error` is
+    // new on every failure, so one React batches with its retry still re-arms
+  }, [refused, cadence, error]);
   return status;
 }
 
