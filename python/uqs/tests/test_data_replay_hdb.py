@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import os
+import signal
 import socket
 import subprocess
 import sys
@@ -377,6 +378,41 @@ def test_a_stop_file_stops_between_batches_and_the_named_from_sends_exactly_the_
     assert got["ok"] is True and got["received"] == 24, "nothing twice and nothing missed"
 
 
+@pytest.mark.parametrize(
+    ("sig", "group"),
+    [(signal.SIGTERM, False), (signal.SIGHUP, False), (signal.SIGINT, True)],
+)
+def test_a_signalled_uqs_stops_its_q_and_names_what_sends_the_rest(
+    q, hdb, target, tmp_path, sig, group
+):
+    """A SIGTERM to the uqs pid ended uqs and left the q publishing history into the
+    plant, to the end when no progress line was asked for."""
+    argv = ["data", "replay", "--into-tickerplant", "--hdb", str(hdb), "--from", "2026-11-17",
+            "--to", "2026-11-17T00:00:12Z", "--port", str(target.port), "--progress-every", "0",
+            "--apply", "--yes", "--json"]  # fmt: skip
+    run = subprocess.Popen(  # noqa: S603
+        [sys.executable, "-c", "from uqs.launch import main; main()", *argv, "--speed", "2"],
+        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        cwd=ROOT, start_new_session=True,
+    )  # fmt: skip
+    sent, deadline = target.log.stat().st_size, time.monotonic() + 60
+    while target.log.stat().st_size == sent:
+        assert run.poll() is None and time.monotonic() < deadline, run.communicate()
+        time.sleep(0.05)
+    os.killpg(run.pid, sig) if group else os.kill(run.pid, sig)
+    out, err = run.communicate(timeout=60)
+    assert run.returncode == 130, out + err
+    doc = json.loads(out)
+    assert (doc["state"], doc["reason"]) == ("stopped", "interrupted by a signal")
+    assert received(q, hdb, target, tmp_path) == doc["total_rows"] < 24, "the q sent no more"
+    resume = datetime.strptime(doc["resume_from"][:26], "%Y.%m.%dD%H:%M:%S.%f")
+    end = DAY1 + timedelta(seconds=12)
+    engine.apply(_paths(tmp_path), req_for(hdb, target, start=resume.replace(tzinfo=UTC), end=end))
+    got = verify(q, hdb, target, tmp_path, BOOK, TRADES, lo='2026.11.17D00:00:00',
+                 hi='2026.11.17D00:00:12')  # fmt: skip
+    assert got["ok"] is True and got["received"] == 24, "nothing twice and nothing missed"
+
+
 def test_a_stop_time_that_has_passed_stops_before_the_first_row(q, hdb, target, tmp_path):
     res = engine.apply(
         _paths(tmp_path), req_for(hdb, target, stop_at=datetime(2020, 1, 1, tzinfo=UTC))
@@ -642,6 +678,17 @@ def test_a_dry_run_against_a_target_that_is_down_exits_1_without_the_rerun_hint(
         "--into-tickerplant", "--hdb", str(hdb), "--date", "2026-11-17", "--port", port, "--json"
     )
     assert j.exit_code == 1 and json.loads(j.stdout)["ok"] is False
+
+
+def test_a_partition_with_no_row_in_range_has_no_first_and_last(q, hdb, target, tmp_path):
+    """min and max of no event were planned as "0W .. -0W"."""
+    late = DAY1 + timedelta(hours=20)
+    req = req_for(hdb, target, start=late, end=late + timedelta(hours=1))
+    rows = engine.plan(_paths(tmp_path), req)["rows"]
+    assert [(r["rows"], r["first"], r["last"]) for r in rows] == [(0, "", "")] * 2
+    r = cli("--into-tickerplant", "--hdb", str(hdb), "--port", str(target.port),
+            "--from", late.isoformat(), "--to", req.end.isoformat())  # fmt: skip
+    assert "crypto_book: 0 rows\n" in r.stdout, r.output
 
 
 def test_a_range_that_holds_no_row_plans_none(q, hdb, tmp_path):

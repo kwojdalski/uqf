@@ -333,8 +333,10 @@
 
 / ------------------------------------------------------------------ the run
 
-/ Why the run should stop before the next column: the stop file exists, or the stop time has come. "" otherwise.
+/ Why the run should stop before the next column: uqs was signalled (UQF_STOP_FILE,
+/ python/uqs/src/uqs/stack/q_child.py), the stop file exists, or the stop time has come. "" otherwise.
 .qcmpo.stop_reason:{[c]
+    if[count s:getenv`UQF_STOP_FILE; if[.qcmpo.exists s; :"interrupted by a signal"]];
     if[count c`stopfile; if[.qcmpo.exists c`stopfile; :"the stop file ",(c`stopfile)," exists"]];
     if[not null c`stopat; if[.z.p>=c`stopat; :"the stop time has passed"]];
     ""}

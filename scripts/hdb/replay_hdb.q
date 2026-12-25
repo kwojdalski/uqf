@@ -201,7 +201,9 @@
 .qrph.part_rows:{[d;lo;hi;tn]
     if[not .qrph.present[tn;d]; :()];
     k:.qrph.keys[tn;d;lo;hi];
-    enlist `partition`table`rows`first`last!(string d;string tn;count k 0;.qrph.stamp min k 0;.qrph.stamp max k 0)}
+    / min and max of no event are infinities, which are no stamp
+    span:$[count k 0; .qrph.stamp each (min;max)@\:k 0; ("";"")];
+    enlist `partition`table`rows`first`last!(string d;string tn;count k 0;span 0;span 1)}
 
 / The plan: per partition and table, the rows in range and their event span. Reads the key
 / columns only, and publishes nothing.
@@ -220,9 +222,10 @@
     / no partition or no table in range is no row: rows is then the empty list, which has no `rows (OPSSCR-5)
     `hdb`speed`partitions`rows`total_rows!(1_string .qrph.root;c`speed;string ds;rows;$[count rows; sum rows`rows; 0])}
 
-/ Why the run should stop before the next batch: the stop file exists, or the stop time has
-/ come. "" otherwise.
+/ Why the run should stop before the next batch: uqs was signalled (UQF_STOP_FILE,
+/ python/uqs/src/uqs/stack/q_child.py), the stop file exists, or the stop time has come. "" otherwise.
 .qrph.stop_reason:{[c]
+    if[count s:getenv`UQF_STOP_FILE; if[not ()~key hsym `$s; :"interrupted by a signal"]];
     if[count c`stopfile; if[not ()~key hsym `$c`stopfile; :"the stop file ",(c`stopfile)," exists"]];
     if[not null c`stopat; if[.z.p>=c`stopat; :"the stop time has passed"]];
     ""}
@@ -290,7 +293,7 @@
     / paced either way; only a boundary that can be resumed from - own, and no later partition holding an earlier
     / event (Q2) - is waited out with an eye on a stop
     if[(0=count why) and boundary and 0<c`speed;
-        asked:(0<count c`stopfile) or not null c`stopat;
+        asked:(0<count getenv`UQF_STOP_FILE) or (0<count c`stopfile) or not null c`stopat;
         why:.qrph.wait[$[own and asked and not .qrph.later[c;d]<ek s; c; @[c;`stopfile`stopat;:;("";0Np)]];due]];
     if[count why; .qrph.halt:`stopped; .qrph.reason:why; .qrph.resume:.qrph.floor_us ek s; :()];
     if[0<c`speed; .qrph.maxlag|:0|.z.p-due];

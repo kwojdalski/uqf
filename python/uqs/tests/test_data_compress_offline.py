@@ -16,6 +16,7 @@ runs the real main, so everything between the hooks is the code under test.
 from __future__ import annotations
 
 import json
+import signal
 import subprocess
 from datetime import date, timedelta
 from pathlib import Path
@@ -27,9 +28,10 @@ from typer.testing import CliRunner
 import uqs.cli.entry  # noqa: F401 - registers every command on the app
 from uqs.cli.common import shared
 from uqs.cli.common.shared import app
-from uqs.cli.data import compress_offline, hdb_scope
+from uqs.cli.data import compress_offline, compress_offline_show, hdb_scope
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import hdb_compress_offline as engine
+from uqs.stack import q_child
 
 ROOT = Path(__file__).resolve().parents[3]
 DAYS = [date(2026, 11, 17), date(2026, 11, 18), date(2026, 11, 19), date(2026, 11, 20)]
@@ -199,6 +201,31 @@ def test_a_codec_is_checked_in_the_file_it_wrote_not_assumed(q, hdb, tmp_path):
     assert res["state"] == "completed"
     after = snapshot(q, hdb, tmp_path)
     assert set(algs(after, "2026.11.17", "deal_a").values()) == {1}
+
+
+def test_a_signal_ends_the_run_before_the_next_column_and_waits_for_the_q(
+    q, hdb, tmp_path, monkeypatch
+):
+    """A SIGTERM to uqs alone left the q rewriting the HDB, its claims held; a Ctrl-C
+    ended the q in the middle of a swap."""
+    before = snapshot(q, hdb, tmp_path)
+    monkeypatch.setattr(
+        compress_offline_show, "progress", lambda row: signal.raise_signal(signal.SIGTERM)
+    )
+    hooked(monkeypatch, tmp_path, '.qcmpo.hook[`copied]:{[c] system "sleep 0.5"};')
+    r = offline(hdb, tmp_path, "--apply", "--yes", "--quiesced")
+    assert r.exit_code == 130, r.output
+    assert "interrupted by a signal" in r.output
+    after = snapshot(q, hdb, tmp_path)
+    assert values(after) == values(before)
+    assert 1 <= sum(a > 0 for part in ("deal_a", "deal_n") for d in ("2026.11.17", "2026.11.18")
+                    for a in algs(after, d, part).values()) <= 2  # fmt: skip
+    assert not list(tmp_path.glob("hdb.write.claims/c.*")), "and its claims are given up"
+    monkeypatch.undo()
+    monkeypatch.setenv("QCMD", str(q[1]))
+    activity_db(tmp_path, monkeypatch)
+    again = engine.apply(_paths(tmp_path), req_for(hdb, tmp_path))
+    assert again["state"] == "completed" and values(snapshot(q, hdb, tmp_path)) == values(before)
 
 
 def test_a_range_that_holds_no_partition_completes_with_nothing_to_do(q, hdb, tmp_path):
@@ -751,7 +778,7 @@ def test_a_q_that_dies_after_converting_columns_reports_them_and_its_exit_code(
             code = super().wait(*a, **k)
             return 137 if "apply" in list(cast(Any, self.args)) else code  # the plan runs first
 
-    monkeypatch.setattr(engine.subprocess, "Popen", Killed)
+    monkeypatch.setattr(q_child.subprocess, "Popen", Killed)
     run = offline(hdb, tmp_path, "--apply", "--yes", "--quiesced", "--json")
     assert run.exit_code == 1, run.output
     doc = json.loads(run.stdout)

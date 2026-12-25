@@ -441,8 +441,9 @@ TorQ counts it. With a range the policy's minimum age is set aside, and
 `--older-than` alone bounds the age. The newest partition is never compressed: a
 range that ends on it (`--to`, `--date`) is refused, and a selection with no end
 of its own (`--older-than`, `--from` or `--days` alone) leaves it out.
-`--stop-file FILE` and `--stop-at TIME` (with its timezone) end the run cleanly
-before the next column; `--reserve-bytes` is the free space to keep. The codec
+`--stop-file FILE`, `--stop-at TIME` (with its timezone), a Ctrl-C and a SIGTERM
+end the run cleanly before the next column (a second signal, two seconds or more
+later, ends it at once); `--reserve-bytes` is the free space to keep. The codec
 must be one this q can write: `gzip` and `qipc` on KDB-X and PeachQ, `snappy`
 where its library is present. An unsupported one is refused by name, never
 replaced by gzip. A nested column is written in KX's `c` and `c#` layout or the
@@ -457,10 +458,11 @@ verified again. A column already at the target is skipped, so a rerun resumes.
 Only one column's backup exists at a time: it is deleted once its install is
 journaled, so nothing here keeps the original.
 
-The run ends `completed`, `stopped` (a stop file or time; exit 0), `failed` (a
-column could not be done, the source untouched; exit 1) or `recovery-required`.
-The first failure ends the run. The journal, one file per column under
-`--tmp-dir`, is written by temp file, fsync and rename before each step.
+The run ends `completed`, `stopped` (a stop file or time, exit 0; a signal, exit
+130), `failed` (a column could not be done, the source untouched; exit 1) or
+`recovery-required`. The first failure ends the run. The journal, one file per
+column under `--tmp-dir`, is written by temp file, fsync and rename before each
+step.
 
 `recovery-required` means a run died between moving a source to its backup and
 installing the copy. Nothing repairs it for you. `--report`, and the next
@@ -651,9 +653,10 @@ refused, since the rows would become that stack's history. Point it at a scratch
 runtime: `uqs data sample` copies a slice of an HDB, and a runtime on another
 base port takes it.
 
-`--stop-file FILE` and `--stop-at TIME` end the run cleanly between batches,
-never inside a tie, and print the command to resume it: `--from` is the first
-event not sent, so the rest is sent exactly once. A stop waits for an event
+`--stop-file FILE`, `--stop-at TIME`, a Ctrl-C and a SIGTERM end the run cleanly
+between batches, never inside a tie, and print the command to resume it:
+`--from` is the first event not sent, so the rest is sent exactly once. A second
+signal, two seconds or more later, ends it at once. A stop waits for an event
 whose own date is the partition it is filed in, since `--from` reads from the
 partition of its date: a row filed just across midnight is sent before the run
 stops. A lost connection ends the run the same way, but the batch in flight may

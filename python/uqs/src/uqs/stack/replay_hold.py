@@ -86,21 +86,28 @@ class Interrupts:
 
 
 @contextlib.contextmanager
-def interrupts_held() -> Iterator[Interrupts]:
-    """Take _STOPS for the block, and raise one KeyboardInterrupt after it if any came. One
-    that is ignored (nohup's SIGHUP) stays so, and off the main thread none is taken."""
-    interrupts = Interrupts()
+def signals_taken(handler: Callable[[int, object], None]) -> Iterator[None]:
+    """`handler` in place of whatever took _STOPS, for the block."""
     before = {}
     if threading.current_thread() is threading.main_thread():
         before = {s: signal.getsignal(s) for s in _STOPS}
     taken = {s: was for s, was in before.items() if was not in (signal.SIG_IGN, None)}
     try:
         for s in taken:
-            signal.signal(s, interrupts)
-        yield interrupts
+            signal.signal(s, handler)
+        yield
     finally:
         for s, was in taken.items():
             signal.signal(s, was)
+
+
+@contextlib.contextmanager
+def interrupts_held() -> Iterator[Interrupts]:
+    """Take _STOPS for the block, and raise one KeyboardInterrupt after it if any came. One
+    that is ignored (nohup's SIGHUP) stays so, and off the main thread none is taken."""
+    interrupts = Interrupts()
+    with signals_taken(interrupts):
+        yield interrupts
     if interrupts.pressed:
         raise KeyboardInterrupt
 
