@@ -92,7 +92,10 @@
             m[`recover][`hun;2026.01.02D00:00;2026.01.03D00:00];
             .qunit.assertEquals[.qt.qetl.io.unclaimed.held root;asc til[40],$[at=`swapped_in; 1010 1011 1012; ()];string[at],": every row, once"];
             .qunit.assertEquals[count each key each hsym `$(.qetl.io.staging[root],"/"),/:("old/2026.01.02";"new/2026.01.02";"swap");0 0 0;string[at],": and nothing is left in staging"]}[root;x 1] each `live_retired`swapped_in;
-        .qunit.assertEquals[key hsym `$1_string[root],"/2026.01.02";enlist `hun;"nor beside the table"];
+        / an append to a finished date takes its attribute off, one file over another
+        x[1][`write][`hun;.qt.qetl.io.unclaimed.rows[50;2]];
+        .qunit.assertEquals[.qt.qetl.io.unclaimed.held root;asc til[40],50 51 1010 1011 1012;"and it is appended to"];
+        .qunit.assertEquals[key hsym `$1_string[root],"/2026.01.02";enlist `hun;"nothing is left beside the table"];
         `.qetl.io.swap_script set script} each 01b;};
 
 / A writer that has a file of the partition open writes into the retired copy: with that copy deleted its rows were gone.

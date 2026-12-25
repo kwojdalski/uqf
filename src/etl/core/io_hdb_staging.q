@@ -106,7 +106,7 @@
 / Private: the swap's file work, one perl process so nothing of ours is between its steps. `stand DIR`: how a directory
 / stands - every file's name, size, inode and time, digested, for a wide table's list is longer than an argument may be -
 / or absent. `out LIVE NEW OLD REC WAS` retires a partition that stands as WAS ("any": whatever is there), `in` moves the
-/ staged table where there is none, `swap` is both. `settle` and `judge` (which changes nothing) are described above.
+/ staged table where there is none, `swap` is both. `settle` is described above.
 / `standfile` and `over FILE NEW WAS` are the same for one column. A partition on another filesystem (a par.txt segment) is
 / copied to a hidden name beside it and renamed there, so it too appears whole or not at all.
 / @private
@@ -124,13 +124,15 @@
     "rec(st($o),ino($n),ino($l));rename($l,$aside)||return \"failed: $!\";if(st($aside)ne$is){my $b=back($aside);gone($o) if $b eq \"changed\";return $b}gone($aside);\"ok\"}";
     "sub in{return \"begun\" if -e $l;return \"ok\" if rename($n,$l);return -e $l?\"begun\":\"failed: $!\" if !far;";
     "return \"failed: cannot copy $n\" if !cpr($n,$aside);if(open(my $f,\"<\",$r)){my @a=split / /,<$f>;rec($a[0],ino($aside),0)}rename($aside,$l)?\"ok\":\"begun\"}";
-    "sub settle{my $act=shift;return \"none\" if !-e $o;if(!-e $l){return \"parked\" if !$act;";
+    "sub settle{return \"none\" if !-e $o;if(!-e $l){";
     "return rename($o,$l)||far&&cpr($o,$aside)&&rename($aside,$l)&&!gone($o)?do{unlink $r;\"restored\"}:\"failed: $!\"}";
     "my @a=(\"\",0,0);if(open(my $f,\"<\",$r)){@a=split / /,<$f>}";
     "my $i=ino($l);my $v=$a[1]==$i?(st($o)eq$a[0]?\"landed\":\"late\"):$a[2]==$i?\"landed\":\"undecided\";";
-    "if($act&&$v eq \"landed\"){gone($n);rename($o,$n);gone($n,$r,$aside)}$v}";
-    "print $do eq \"stand\"?st($l):$do eq \"standfile\"?line($l,\"\"):$do eq \"over\"?(line($l,\"\")ne$o?\"changed\":rename($n,$l)?\"ok\":\"failed: $!\"):";
-    "$do eq \"out\"?out():$do eq \"in\"?in():$do eq \"judge\"?settle(0):$do eq \"settle\"?settle(1):do{my $x=out();$x eq \"ok\"?in():$x}")
+    "if($v eq \"landed\"){gone($n);rename($o,$n);gone($n,$r,$aside)}$v}";
+    "sub over{return \"changed\" if line($l,\"\")ne$o;return \"ok\" if rename($n,$l);return \"failed: $!\" if !far;$aside=$l;$aside=~s{([^/]+)/[^/]+$}{.uqf-$1};";
+    "return \"failed: cannot copy $n\" if !cpr($n,$aside);return \"changed\" if line($l,\"\")ne$o;rename($aside,$l)?\"ok\":\"failed: $!\"}";
+    "print $do eq \"stand\"?st($l):$do eq \"standfile\"?line($l,\"\"):$do eq \"over\"?over():";
+    "$do eq \"out\"?out():$do eq \"in\"?in():$do eq \"settle\"?settle():do{my $x=out();$x eq \"ok\"?in():$x}")
 
 / Private: run it; its one word, or line, and "" when the call itself failed.
 / @private
@@ -386,8 +388,9 @@
     / a date that cannot be decided keeps everything it has, and is refused when it is written (align_part); the others go on
     done:{[root;target;d] @[.qetl.io.settle[root;;target];"D"$string d;{[e] if[not e like "*has two copies*"; 'e]; 0b}]}[root;target] each under "old";
     / the staged copy goes last: until the retired one is settled it says a swap was under way
-    {[root;s;target;d] .qetl.io.sh["rm -rf";(s,"/new/",string[d],"/",string target;.qetl.io.part_path[root;"D"$string d;`$".uqf-",string target])]}[root;s;target] each (under "new") except under "old";
-    {[s;target;d] .qetl.io.sh["rm -rf";s,"/strip/",string[d],"/",string target]}[s;target] each under "strip";
+    clear:{[root;s;target;kind;d] .qetl.io.sh["rm -rf";(s,"/",kind,"/",string[d],"/",string target;.qetl.io.part_path[root;"D"$string d;`$".uqf-",string target])]}[root;s;target];
+    clear["new"] each (under "new") except under "old";
+    clear["strip"] each under "strip";
     sum "j"$done}
 
 / Private: name, at a table's next write, each copy of it kept in quarantine because another process wrote to it late: once a
