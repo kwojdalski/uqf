@@ -326,7 +326,10 @@ def detach(
             help="Name a consumer process removed from the stack for good: this attachment "
             "stops being listed as its user without the process being asked, so its users "
             "ledger is not edited. Repeatable; never all consumers. Refused for a process the "
-            "stack's discovery still lists or this attachment does not use",
+            "stack's discovery still lists or this attachment does not use, and while the "
+            "tickerplant has more subscribers to the table than the processes that answer. A "
+            "consumer that still runs but lost both discovery and its tickerplant cannot be "
+            "told from one that is gone: check that the process is stopped",
         ),
     ] = None,
     yes: YesOpt = False,

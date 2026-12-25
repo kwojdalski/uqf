@@ -77,3 +77,22 @@ def test_a_cut_that_cannot_write_its_backup_says_nothing_was_changed(q, tmp_path
     assert "the backup could not be written" in r["detail"] and "nothing was changed" in r["detail"]
     assert "the old bytes are in" not in r["detail"], "no backup exists to point at"
     assert schema.read_text() == base + BLOCK
+
+
+def test_a_cut_with_bytes_replaces_the_block_where_it_stands(q, tmp_path):
+    """One request holds the old block out and the new one in (a cut and an append left a
+    file with neither in between); anything but one whole block of that name is refused."""
+    schema, new = tmp_path / "schema.q", BLOCK.replace("a:`long$()", "a:`long$();b:`float$()")
+    base, after = "x:1\n", "/ BEGIN uqs-attach b2 tok2\ny:2\n/ END uqs-attach b2"  # no newline
+    schema.write_text(base + BLOCK + after)
+    md5 = hashlib.md5(schema.read_bytes(), usedforsecurity=False).hexdigest()
+    cut = {"action": "cut", "expect": md5, "block": "b1", "token": "tok1",
+           "start": len(base), "end": len(base + BLOCK), "trim": False}  # fmt: skip
+    for bad in ("", new[:-1], new + "z:1\n", new.replace("tok1", "tok9"), new + new):
+        r = ask(q, tmp_path, schema, cut | {"bytes": bad.encode().hex()})
+        assert (r["status"], r["detail"]) == ("refused", "not exactly one whole uqs-attach block")
+        assert schema.read_text() == base + BLOCK + after
+    r = ask(q, tmp_path, schema, cut | {"bytes": new.encode().hex()})
+    assert r["status"] == "cut", r
+    assert schema.read_text() == base + new + after
+    assert sorted(f.name for f in tmp_path.glob("schema.q*")) == ["schema.q"]

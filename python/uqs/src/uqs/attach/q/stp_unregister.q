@@ -21,7 +21,7 @@
 / directory are ever deleted. A removal that fails part way reports which
 / steps did not complete; each step is safe to repeat.
 / .
-/ @param req JSON {"table", "token", "empty_size", "expect_subscribers", "dry_run"}
+/ @param req JSON {"table", "token", "empty_size", "expect_subscribers", "dry_run", "own_user"?, "tokens"?}
 / @return JSON {"status": "removed"|"absent"|"refused"|"dry_run"|"partial", "problems": [...]}
 {[req]
  r:.j.k $[10h=type req;req;string req];
@@ -45,7 +45,15 @@
  if[gone;:.j.j `status`problems!("absent";())];
  problems:();
  problems,:$[t in key own;$[tok~own[t]`token;();enlist "the ownership record is another attachment's"];enlist "no ownership record for the table"];
- problems,:$[t in key own;$[`users in key own t;$[count own[t]`users;enlist "used by attachment(s) ",", " sv own[t]`users;()];()];()];
+ us:$[t in key own;$[`users in key own t;(),own[t]`users;()];()];
+ / with "own_user" the creator's name came from its own +uses block, read by a restart - unless another
+ / machine's attachment of that name joined too, under its own token
+ if[(count us) and `own_user in key r;
+  nm:own[t]`attachment;
+  jo:$[`joined in key own t;(),own[t]`joined;()] except (nm," "),/:$[`tokens in key r;r`tokens;enlist tok];
+  same:$[count jo;any (nm," ")~/:(1+count nm)#'jo;0b];
+  if[not same;us:us except enlist nm]];
+ problems,:$[count us;enlist "used by attachment(s) ",", " sv us;()];
  problems,:$[t in tables[];$[count value t;enlist "the table holds buffered rows";()];()];
  problems,:$[0<0^g[`.stplg.msgcount;()!()] t;enlist "messages were published to it";()];
  problems,:raze {[esz;f] $[esz=@[hcount;f;-1];();enlist "log ",(string f)," is not the empty header"]}[esz]each logs;

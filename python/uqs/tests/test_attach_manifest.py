@@ -277,7 +277,7 @@ def test_writing_adds_the_block_and_leaves_everything_else_byte_for_byte(att, sc
     record = persist.write(att, "tok123", SPECS, str(schema))
     text = schema.read_text()
     assert text.startswith(before) and block_text.outside(text, "pb-uat") == before
-    assert record.outside_sha == persist._sha(before) and not record.added_newline
+    assert record.outside_sha == persist.sha(before) and not record.added_newline
     assert schema.stat().st_mode & 0o777 == 0o640, "the file's permissions are kept"
 
 
@@ -291,7 +291,7 @@ def test_writing_twice_adds_one_block(att, schema):
 def test_a_block_naming_the_old_commands_is_refused(att, schema):
     """Blocks written before #1885 name `uqs job attach apply|detach`, which never
     existed. Such a block is not the attachment's own any more (#2723): applying
-    refuses it, naming the commands that take it away and plan it again."""
+    refuses it, and never advises deleting what may define a published table."""
     new = persist.render("pb-uat", "tok123", SPECS)
     old = new.replace(
         "`uqs job attachment add` (#1424); `uqs job attachment remove` removes it.",
@@ -302,8 +302,8 @@ def test_a_block_naming_the_old_commands_is_refused(att, schema):
     before = schema.read_text()
     with pytest.raises(
         AttachmentError,
-        match=r"already holds a different uqs-attach block for pb-uat; remove it by hand or "
-        r"with `uqs job attachment remove`, then run `uqs job attachment add` again",
+        match=r"already holds a different uqs-attach block for pb-uat: it was edited, or "
+        r"another attachment.*Restore it as it was written, then run `uqs job attachment add`",
     ):
         persist.write(att, "tok123", SPECS, str(schema))
     assert schema.read_text() == before, "nothing rewritten"
