@@ -62,7 +62,9 @@ def test_one_that_is_gone_owns_nothing(tmp_path, state, monkeypatch):
 def test_a_receiver_of_an_older_uqs_is_known_by_its_start_line(state, monkeypatch):
     line = f"q scripts/jobs/attached_receiver.q -journal {state}/remote_journal -writers a"
     monkeypatch.setattr(alive, "_command_lines", lambda timeout: [(4242, line)])
-    with pytest.raises(AttachmentError, match="process 4242 .* started by an older uqs"):
+    with pytest.raises(
+        AttachmentError, match="process 4242 .* started just now, or by an older uqs"
+    ):
         journal_owner.refuse_while_held(state, then="import again")
     journal_owner.refuse_while_held(state.parent / "a1-ffffffffffff", then="import again")
 

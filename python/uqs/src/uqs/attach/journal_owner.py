@@ -43,7 +43,7 @@ def claim(state_dir: Path, record: dict[str, Any], until: datetime) -> None:
 
 
 def refuse_while_held(state_dir: Path, *, then: str, but: int | None = None) -> None:
-    """Raise while a receiver or an import, other than process `but`, works on the journal."""
+    """Raise while a receiver or an import works on the journal; `but`: the one claiming it now."""
     held = journal_owner(state_dir)
     if held is not None and (but is None or held.get("pid") != but):
         raise AttachmentError(
@@ -54,16 +54,18 @@ def refuse_while_held(state_dir: Path, *, then: str, but: int | None = None) -> 
             f"(`uqs job receiver stop --attachment {held.get('attachment', '?')}`), then {then}. "
             "Nothing was changed."
         )
+    if but is not None:
+        return  # start lines were asked before it started; two starting would refuse each other
     # one of an older uqs left no record here; ps failing leaves the answer above
     lines: list[tuple[int, str]] = []
     with contextlib.suppress(UqsError):
         lines = alive._command_lines(10)  # noqa: SLF001 - the one process listing
     for pid, line in lines:
-        if pid != but and f" -journal {state_dir / JOURNAL} " in f"{line} ":
+        if f" -journal {state_dir / JOURNAL} " in f"{line} ":
             raise AttachmentError(
                 f"process {pid} is a receiver or an import working on {state_dir / JOURNAL}, "
-                "started by an older uqs from another attach root ($UQS_ATTACH_DIR). Stop it "
-                f"from there, then {then}. Nothing was changed."
+                "started just now, or by an older uqs, from another attach root "
+                f"($UQS_ATTACH_DIR). Stop it from there, then {then}. Nothing was changed."
             )
 
 
