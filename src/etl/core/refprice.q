@@ -392,7 +392,8 @@
     a:`order`sym`clock!(o;sym;clock);
     .qetl.source.mapped_call[h;{[a]
         o:.qetl.mapped.order_of a`order;
-        ds:desc $[()~.qetl.mapped.store; $[count .Q.PV; .Q.PV; .qetl.mapped.dates[2000.01.01;2999.12.31]]; .qetl.mapped.dates[2000.01.01;2999.12.31]];
+        pv:$[()~.qetl.mapped.store; @[{.Q.PV};::;()]; ()];
+        ds:desc $[count pv; pv; .qetl.mapped.dates[2000.01.01;2999.12.31]];
         i:0; r:0Np;
         while[(i<count ds) and null r;
             ps:.qetl.mapped.win.market_parts[o;ds i;ds i];
