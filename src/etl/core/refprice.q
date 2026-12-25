@@ -417,9 +417,19 @@
 / @private
 .qetl.refprice.nulls:{[n] ([] bid:n#0n; ask:n#0n; mid:n#0n)}
 
-/ Private: refuse books of the instrument that are all on another clock than the definition's.
+/ Private: whether the definition's instrument has had a book on the definition's clock before an instant, in all the reader holds -
+/ a live reader also says whether it has seen one since it started (`clocked`). A venue on the clock that is only quiet in a window is
+/ not a clock that matches nothing.
 / @private
-.qetl.refprice.off_clock:{[d;r]
+.qetl.refprice.seen:{[d;reader;to_t]
+    if[$[`clocked in key reader; reader`clocked; 0b]; :1b];
+    $[to_t>2000.01.01D; 0<count (reader[`events][enlist d`sym;`all;d`clock;2000.01.01D;to_t])`source_time; 0b]}
+
+/ Private: refuse books of the instrument that are all on another clock than the definition's - when none of its books before `to_t`
+/ was ever on the clock: where the clock only went quiet for the window, the window has no price, as every other quiet window.
+/ @private
+.qetl.refprice.off_clock:{[d;r;reader;to_t]
+    if[.qetl.refprice.seen[d;reader;to_t]; :()];
     .qetl.refprice.refuse[d`name;string[r`rule_id]," found books of ",string[d`sym]," on another clock but none on its clock ",string[d`clock],": a definition reads one clock - declare the books' clock in the spec (`clock), or name venues that are on it"]}
 
 / Private: the price under a window method, over some venues, from books on the definition's clock. Where no venue gives a price,
@@ -430,7 +440,7 @@
     spec:`method`window`tau`stale`venues`clock!(r`method;r`window;r`tau;r`stale;venues;d`clock);
     w:reader[`windows][spec;syms;times];
     if[0=count w;
-        if[n and count reader[`windows][@[spec;`clock;:;`];syms;times]; .qetl.refprice.off_clock[d;r]];
+        if[n and count reader[`windows][@[spec;`clock;:;`];syms;times]; .qetl.refprice.off_clock[d;r;reader;1+max times]];
         :.qetl.refprice.nulls n];
     comb:.qetl.reference.combines r`combine;
     sides:comb[w`tid;([] bid:w`bid; ask:w`ask);n];
@@ -444,7 +454,7 @@
     v:.qetl.refprice.variant_name[d`name;r`rule_id;fallback];
     a:(reader[`variants][enlist v;r`stale;syms;times;d`clock]) v;
     p:a`same;
-    if[(all null p`mid) and any not null (a`any)`mid; .qetl.refprice.off_clock[d;r]];
+    if[(all null p`mid) and any not null (a`any)`mid; .qetl.refprice.off_clock[d;r;reader;1+max times]];
     p}
 
 / The price of a rule at instants: the method's, over the rule's venues; where that is null and the rule declares a fallback,
@@ -480,7 +490,7 @@
     ev:{[d;reader;f;t;v;clock] asc distinct (reader[`events][enlist d`sym;v;clock;f;t])`source_time}[d;reader;from_t;to_t];
     v:$[`all~r`venues; `all; distinct (r`venues),r`fallback];
     if[0=count ev[v;d`clock];
-        if[count ev[v;`]; .qetl.refprice.off_clock[d;r]];
+        if[count ev[v;`]; .qetl.refprice.off_clock[d;r;reader;to_t]];
         :`timestamp$()];
     if[(`all~r`venues) or 0=count r`fallback; :ev[v;d`clock]];
     own:ev[r`venues;d`clock];
@@ -589,11 +599,11 @@
 / @param name a defined reference price
 / @param start the instant output begins at (everything before it is a backfill's)
 / @param shape a table of the books the buffer holds, with every column the definition's variants declare
-/ @return a dictionary: name, buffer, done (rule_id -> instant)
+/ @return a dictionary: name, buffer, done (rule_id -> instant), clocked (whether a book on the definition's clock has arrived)
 / @eg (.qetl.refprice.live.start[.qetl.refprice.demo[];2026.09.17D00:00:00;.qetl.mapped.arrange[`sym`venue`source_time;0#([] sym:`symbol$(); venue:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$())]])`name  ->  `refprice_demo
 .qetl.refprice.live.start:{[name;start;shape]
     d:.qetl.refprice.def name;
-    `name`buffer`done!(name;shape;((d`rules)`rule_id)!(count d`rules)#start)}
+    `name`buffer`done`clocked!(name;shape;((d`rules)`rule_id)!(count d`rules)#start;0b)}
 
 / Take new books into a live state: the buffer is re-arranged and trimmed to what the rules can still read.
 / @param st the state
@@ -615,6 +625,8 @@
         kept:kept,(cols b)#0!?[older;();(k,`nb`na)!k,((null;`bid);(null;`ask));()];  / not a query: the in-memory buffer, grouped
     ];
     st[`buffer]:.qetl.mapped.arrange[.qetl.mapped.market_order[];kept];
+    d:.qetl.refprice.def st`name;
+    st[`clocked]:(st`clocked) or any (books[`clock]=d`clock) and books[`sym]=d`sym;
     st}
 
 / Produce what is final through an instant: for each rule, the rows of [its done, upto), a throttled rule only through the last
@@ -625,7 +637,7 @@
 / @eg count ((.qetl.refprice.live.step[.qetl.refprice.live.start[.qetl.refprice.demo[];2026.09.17D00:00:00;.qetl.mapped.arrange[`sym`venue`source_time;0#([] sym:`symbol$(); venue:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$())]];2026.09.17D00:00:10])`rows)  ->  0
 .qetl.refprice.live.step:{[st;upto]
     d:.qetl.refprice.def st`name;
-    reader:.qetl.refprice.memory st`buffer;
+    reader:(.qetl.refprice.memory st`buffer),enlist[`clocked]!enlist st`clocked;
     one:{[d;reader;upto;acc;i]
         r:(d`rules) i;
         done:(acc`state)[`done] r`rule_id;

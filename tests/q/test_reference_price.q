@@ -68,6 +68,28 @@
     .qunit.assertEquals[(last .qt.qpipe.job.reference_price.published[])`source_time;.qt.qpipe.job.reference_price.at 12;"later, the book at :12 is final"]};
 
 / The first book a definition sees arrives a few milliseconds after the instant it is for; the job was running then, so that instant is its own.
+/ A definition that refuses does not stop the ones after it: each is produced, and the refusal is raised once they are.
+.qt.qpipe.job.reference_price.test_one_definitions_refusal_does_not_stop_the_others:{[t]
+    rule:([] days:enlist `all; from:enlist 00:00; to:enlist 24:00; venues:enlist `all; method:enlist `best_top; window:enlist 0D; every:enlist 0D; stale:enlist 0D00:00:10);
+    .qetl.refprice.define[`bad_ref;`sym`rules!(`BTC;rule)];
+    .qetl.refprice.define[`good_ref;`sym`clock`rules!(`BTC;`receipt;rule)];
+    .qpipe.job.reference_price.on_batch[`market_data;update clock:`receipt from .qt.qpipe.job.reference_price.books ((`x;1;100f;102f);(`y;3;101f;103f))];
+    `.qt.qpipe.job.reference_price.clock set .qt.qpipe.job.reference_price.at 10.25;
+    .qunit.assertThrows[.qpipe.job.reference_price.on_timer;::;"refprice: bad_ref: r1 found books of BTC on another clock*";"the refusal is still raised"];
+    p:.qt.qpipe.job.reference_price.published[];
+    .qunit.assertEquals[(distinct p`definition;p`source_time);(enlist `good_ref;.qt.qpipe.job.reference_price.at 1 3);"and the definition after it is produced"]};
+
+/ A venue on the clock that goes quiet while another clock ticks is no refusal in a live definition: the clock has been seen.
+.qt.qpipe.job.reference_price.test_a_quiet_clock_after_a_book_on_it_is_not_refused_live:{[t]
+    .qt.qpipe.job.reference_price.define[];
+    .qpipe.job.reference_price.on_batch[`market_data;.qt.qpipe.job.reference_price.books enlist (`x;1;100f;102f)];
+    `.qt.qpipe.job.reference_price.clock set .qt.qpipe.job.reference_price.at 10.25;
+    .qpipe.job.reference_price.on_timer[];
+    .qpipe.job.reference_price.on_batch[`market_data;update clock:`receipt from .qt.qpipe.job.reference_price.books enlist (`y;30;101f;103f)];
+    `.qt.qpipe.job.reference_price.clock set .qt.qpipe.job.reference_price.at 40.25;
+    .qpipe.job.reference_price.on_timer[];
+    .qunit.assertEquals[(.qt.qpipe.job.reference_price.published[])`source_time;enlist .qt.qpipe.job.reference_price.at 1;"the quiet clock gives no price and no refusal"]};
+
 .qt.qpipe.job.reference_price.test_the_first_book_is_priced_though_it_arrives_after_its_instant:{[t]
     .qt.qpipe.job.reference_price.define[];
     `.qt.qpipe.job.reference_price.clock set .qt.qpipe.job.reference_price.at[0]+0D00:00:00.010;

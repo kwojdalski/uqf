@@ -264,6 +264,41 @@ def _needed_elsewhere(
     return users, unread
 
 
+def _heir(name: str, path: str, table: str, state_dir: Path | None) -> tuple[Manifest, Op] | None:
+    """The first other attachment with a settled use of the rows for `table` in `path`: it
+    takes them over when `name` detaches, so a detach is never refused for rows the user
+    holds the plant's tables against (each blocking the other for good, #3714)."""
+    from uqs.attach import config
+
+    for other in config.names(state_dir):
+        if other == name or not Manifest.exists(other, state_dir):
+            continue
+        try:
+            om = Manifest.load(other, state_dir)
+        except AttachmentError:
+            continue  # `_needed_elsewhere` names it as its own blocker
+        if om.state in ("rolled_back", "detached"):
+            continue
+        for o in om.operations:
+            if o.op in SORT_OPS and (o.process, o.table, o.status) == (path, table, DONE):
+                return om, o
+    return None
+
+
+def _hand_over(op: Op, heir: tuple[Manifest, Op], state_dir: Path | None) -> None:
+    """Pass the ownership of `op`'s rows to the heir: its record becomes the creator's, with
+    the creator's post, so its own detach removes them when it is the last."""
+    from uqs.attach import config
+
+    om, o = heir
+    with config.locked(om.attachment, state_dir):
+        om = Manifest.load(om.attachment, state_dir)
+        o = om.find(o.op, o.process, o.table) or o
+        o.ownership, o.post = CREATED, dict(op.post)
+        o.note = "the creator detached: its rows are this attachment's to remove"
+        om.save()
+
+
 def _reads_here(r: Reader, att: Attachment, host: Host | None) -> bool:
     """Whether `r`'s sort.csv is on this machine, where every file this attachment changes
     is: the same path on another machine is another file (sort_plan.assess's rule)."""
@@ -303,6 +338,8 @@ def blockers(
                 for p in removal_problems(op.post, op.table)
             ]
             users, unread = _needed_elsewhere(att.name, op.process, op.table, state_dir)
+            if _heir(att.name, op.process, op.table, state_dir) is not None:
+                users = []  # revert hands the rows to one of them
             for user in users:
                 out.append(
                     (
@@ -347,11 +384,22 @@ def blockers(
 
 def revert(
     att: Attachment, obs: Observation, ipc: Ipc, m: Manifest, op: Op, backup_dir: Path,
-    host: Host | None = None,
+    host: Host | None = None, state_dir: Path | None = None,
 ) -> list[tuple[str, str, str, str, str]]:  # fmt: skip
     """Remove `op`'s rows, reload every process reading the file, and confirm the
-    live rules match the file - only then is `op` reverted."""
+    live rules match the file - only then is `op` reverted. Rows another attachment uses
+    are not removed: they pass to it, and it removes them when it is the last."""
     steps: list[tuple[str, str, str, str, str]] = []
+    if not op.post.get("removed") and (
+        heir := _heir(m.attachment, op.process, op.table, state_dir)
+    ):
+        _hand_over(op, heir, state_dir)
+        m.finish(
+            op,
+            RETAINED,
+            note=f"rows kept: attachment {heir[0].attachment} uses them and owns them now",
+        )
+        return [("sort_rows", op.process, op.table, "handed over", heir[0].attachment)]
     if not op.post.get("removed"):
         # journaled first: a retry after a kill between the file and the record finds
         # its own work (sort_file.remove), not rows an operator took out

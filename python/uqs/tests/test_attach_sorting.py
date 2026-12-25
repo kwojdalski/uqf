@@ -630,7 +630,11 @@ def test_detach_refuses_when_the_operator_added_rows_for_the_table(world):
     assert any("besides the ones this attachment added" in b.reason for b in result.blockers)
 
 
-def test_detach_keeps_rows_another_attachment_relies_on(world):
+def test_detach_hands_rows_another_attachment_relies_on_to_it(world):
+    """Two attachments that share a sorted table could refuse each other's removal for
+    good: one owned the sort.csv rows, the other the plant's tables, each used by the
+    other. The creator's detach keeps the rows and hands them over; the user, now their
+    owner, removes them when it is the last."""
     fake, make, state, csv = world
     att = make()
     apply_(att, fake, state)
@@ -639,12 +643,18 @@ def test_detach_keeps_rows_another_attachment_relies_on(world):
     )
     other.operations.append(Op(1, "sort_rows", str(csv), TABLE, "done", "existing"))
     other.save()
-    config.save(make("other-att", folder="b2"), state)
+    other_att = make("other-att", folder="b2")
+    config.save(other_att, state)
     text = csv.read_text()
     result = detach_(att, fake, state)
-    assert result.outcome == "refused"
-    assert any("relied on by attachment other-att" in b.reason for b in result.blockers)
-    assert csv.read_text() == text
+    assert result.outcome == "rolled_back"
+    assert csv.read_text() == text, "the rows stay: the other attachment still sorts by them"
+    mine = Manifest.load("pb-uat", state).find("sort_rows", str(csv), TABLE)
+    assert mine is not None and mine.status == "retained"
+    theirs = Manifest.load("other-att", state).find("sort_rows", str(csv), TABLE)
+    assert theirs is not None and theirs.ownership == "created" and theirs.post == mine.post
+    assert detach_(other_att, fake, state).outcome == "rolled_back"
+    assert csv.read_text() == ORIGINAL and live(fake, "sort1") == []
 
 
 def test_a_failed_reload_during_detach_is_partial_and_a_retry_finishes(world):

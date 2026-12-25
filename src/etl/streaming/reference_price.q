@@ -69,10 +69,14 @@
 / do - the books will not be redelivered, so a failed publish must not also lose them.
 .qpipe.job.reference_price.on_timer:{[]
     upto:.qpipe.job.reference_price.now[]-.qpipe.job.reference_price.lateness;
-    {[upto;name]
-        r:.qetl.refprice.live.step[first .qpipe.job.reference_price.live name;upto];
-        .qpipe.job.reference_price.live[name]:enlist r`state;
-        if[count r`rows; .qpipe.job.reference_price.publish[`reference_price;r`rows]]}[upto] each key .qpipe.job.reference_price.live;
+    / one definition's refusal is its own: the others are produced this tick, and the refusals are raised after them
+    errs:{[upto;name]
+        @[{[upto;name]
+            r:.qetl.refprice.live.step[first .qpipe.job.reference_price.live name;upto];
+            .qpipe.job.reference_price.live[name]:enlist r`state;
+            if[count r`rows; .qpipe.job.reference_price.publish[`reference_price;r`rows]];
+            ""}[upto];name;{[e] e}]}[upto] each key .qpipe.job.reference_price.live;
+    if[count bad:errs where 0<count each errs; 'first bad];
     }
 
 \d .
