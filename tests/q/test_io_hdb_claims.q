@@ -452,5 +452,7 @@
     root:`$":",(first system"mktemp -d"),"/hdb"; reg:.qetl.io.hdb_claims root; w:.qetl.job.bounded.state.shell_word reg;
     system "mkdir -p ",w,"; chmod 000 ",w;
     r:@[.qetl.io.register_entries[;"c"];reg;{[e] e}];
+    at:.z.p; r2:@[.qetl.io.claim_record[reg;`$"tk/*";`write;"c"];.z.i;{[e] e}]; took:.z.p-at;
     system "chmod 755 ",w;
-    .qunit.assertEquals[r like "cannot list *";1b;"refused, naming it"]};
+    .qunit.assertEquals[(r;r2) like\: "cannot list *";11b;"refused, naming it"];
+    .qunit.assertTrue[took<0D00:00:02;"after one look of a second, not ten"]};

@@ -199,6 +199,25 @@
         .qunit.assertEquals[()~key hsym `$(neg count "/rtdeals")_.qetl.io.part_path[root;2026.01.03;`rtdeals];1b;"an empty one brings no date back"];
         .qunit.assertEquals[count each key each hsym `$.qetl.io.staging[root],/:("/old/2026.01.02";"/old/2026.01.03";"/new/2026.01.03");0 0 0;"nothing is left in staging"]} each 01b;};
 
+/ Judged by its first column alone, a damaged copy that still had rows was taken for an emptied one, and deleted.
+.qt.qetl.retention.test_a_damaged_retired_copy_with_rows_is_never_deleted:{[t]
+    short:{[f;n;p] f:hsym `$p,"/",f; f 1: n#read1 f};
+    damage:(`$("first column empty";"first column gone";"no .d";".d lists nothing"))!(
+        {[p] c:first get hsym `$p,"/.d"; f:hsym `$p,"/",string c; f set 0#get f};
+        {[p] hdel hsym `$p,"/",string first get hsym `$p,"/.d"};
+        {[p] hdel hsym `$p,"/.d"};
+        {[p] (hsym `$p,"/.d") set `symbol$()});
+    / each returns a function of the copy's path
+    damage,:(`$"first column cut to ",/:string 0 8 16)!{[short;n] {[short;n;p] short[string first get hsym `$p,"/.d";n;p]}[short;n]}[short] each 0 8 16;
+    damage,:(`$".d cut to ",/:string 0 8)!{[short;n] short[".d";n]}[short] each 0 8;
+    {[nm;f]
+        root:.qt.qetl.retention.hdb[]; d:2026.01.02; live:.qetl.io.part_path[root;d;`rtdeals]; old:.qetl.io.staged[root;`old;d;`rtdeals];
+        .qetl.io.sh["mkdir -p";.qetl.io.staging[root],"/old/",string d]; .qetl.io.sh["mv";(live;old)]; .qetl.io.sh["rm -rf";(neg count "/rtdeals")_live];
+        / the last column holds the rows still
+        f old; n:count key hsym `$old;
+        @[.qetl.io.settle[root;d;];`rtdeals;{[e] e}];
+        .qunit.assertEquals[(count key hsym `$live)|count key hsym `$old;n;string[nm],": kept, file for file"]}'[key damage;value damage];};
+
 / Stopped while the retired copy was being deleted, it left half of it under `old`, which was put back as the partition.
 .qt.qetl.retention.test_a_removal_stopped_half_way_through_the_delete_does_not_come_back:{[t]
     root:.qt.qetl.retention.hdb[];

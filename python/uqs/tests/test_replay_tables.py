@@ -692,7 +692,35 @@ def test_coverage_another_run_withdrew_meanwhile_stays_withdrawn(started, window
     # over the replayed window itself, the newer run may have overwritten the rows
     assert left == {(DAY, "v2" if window == DAY else "v1"),
                     ("2026.12.05", "v1" if window == DAY else "v2")}  # fmt: skip
-    assert ("was withdrawn - " in log_text()) == (window == DAY)
+    # nothing was deleted, so no refill is given: one that appends would store the rows twice
+    assert "was withdrawn - " not in log_text()
+    assert ("the replay deleted no row of quote" in log_text()) == (window == DAY)
+
+
+def test_a_receiver_started_during_the_replay_keeps_its_journal(started, attached, log_text):
+    """It read the journal as it started and writes it whole: what was put back under it was lost,
+    and nobody was told that the same spool would be stored twice."""
+    day = attached
+    batch = "\nput[`day_batch;`quote;`append;2026.12.02D00;2026.12.03D00];"
+    _claimed(day, day.state, THE_DAY + "\n" + JOURNAL_Q + batch)
+    day.pin()
+    plan = _settle(day, "quote", replace_backfilled=["quote"])
+    owner = day.state / "remote_journal.owner.json"
+
+    def launch() -> str:
+        owner.write_text(json.dumps({"pid": os.getpid(), "host": socket.gethostname()}))
+        raise UqsError("the launcher is not executable")
+
+    with pytest.raises(UqsError):
+        day.start(plan, launch)
+    assert _batches(day) == {"day_batch": "superseded"}
+    said = log_text()
+    assert "takes 1 batch(es) of quote for deleted" in said
+    owner.unlink()
+    script = day.tmp / "put_back.q"  # and what it says to run, as it is printed
+    script.write_text("system " + said.split("in the uqf checkout: system ")[1].split("exit 0")[0])
+    _q(script)
+    assert _batches(day) == {"day_batch": "committed"}
 
 
 def test_a_delete_that_is_refused_leaves_the_compression_where_its_recovery_looks(day):

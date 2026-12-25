@@ -24,7 +24,7 @@
 / Private: `key` of a directory that another process may remove: () once it is gone, which PeachQ's `key` throws 'io over as
 / it goes. One that is there and cannot be read is an error, never "nothing in it".
 / @private
-.qetl.job.bounded.state.listed:{[dir] w:.z.p+0D00:00:01; while[10h=type r:@[{key hsym `$x};dir;{[e] e}]; if[.z.p>w; '"cannot list ",dir," (",r,")"]]; r}
+.qetl.job.bounded.state.listed:{[dir] w:.z.p+0D00:00:01; while[10h=type r:@[{key hsym `$x};dir;{[e] e}]; if[.z.p>w; '"cannot list ",dir," (",r,")"]; @[system;"sleep 0.02";::]]; r}
 
 / mkdir -p, unless `key` finds the directory: each `system` forks this process (#2729).
 / @return dir, a directory as a string

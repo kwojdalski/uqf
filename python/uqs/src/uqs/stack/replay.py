@@ -369,8 +369,15 @@ def start(
         )
     finally:  # however it ended: the claims are gone, so the rows are to be backfilled again
         gone = {c["table"] for c in done.claims}
-        for text in (x for table, x in replay.told if table in gone):
+        for text in (x for table, x in replay.told if table in gone - done.kept):
             log.warning("coverage of replaced backfilled rows was withdrawn - {}", text)
+        for table in sorted(gone & done.kept):
+            log.warning(
+                "the replay deleted no row of {} for {}, but coverage of it stays withdrawn: "
+                "another run filed coverage over the same window meanwhile, or it could not be put "
+                "back. Look which rows are there before you refill any: a backfill that appends "
+                "would store them twice", table, replay.day,
+            )  # fmt: skip
 
 
 def own_readers(paths: UqsPaths, replay: ReplayPlan) -> list[dict]:

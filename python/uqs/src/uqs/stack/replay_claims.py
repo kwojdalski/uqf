@@ -13,22 +13,27 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import replay_tables
 from uqs.stack.backfill_status import JOURNAL, journal_owner
 from uqs.stack.replay_plan import ReplayPlan
 from uqs.stack.replay_refills import attachment_of
 
+log = get_logger()
+
 
 @dataclass
 class Withdrawal:
     """What `withdraw` withdrew for a replay, filled in as it goes, for `put_back` to undo:
-    the claims, each table's directory as it was, and each journal's batches."""
+    the claims, each table's directory as it was, and each journal's batches; then `kept`, the
+    tables whose rows are all still there."""
 
     since: datetime = field(default_factory=lambda: datetime.now(UTC))
     claims: tuple[dict[str, Any], ...] = ()
     before: dict[str, tuple[int, int] | None] = field(default_factory=dict)
     batches: dict[Path, list[dict[str, Any]]] = field(default_factory=dict)
+    kept: set[str] = field(default_factory=set)
 
 
 _JOURNAL_PATH = f'.qetl.job.bounded.state.lock_dir[],"/{JOURNAL}"'
@@ -99,10 +104,24 @@ def put_back(paths: UqsPaths, plan: ReplayPlan, done: Withdrawal) -> None:
     receiver's batches first: a run stopped in between leaves rows nothing claims, which a
     receiver still answers as written. `done.claims` keeps those that stay withdrawn."""
     now = _stamps(plan)
-    kept = {t for t, was in done.before.items() if now[t] == was}
+    kept = done.kept = {t for t, was in done.before.items() if now[t] == was}
     for state, batches in done.batches.items():
         ids = [str(b["batch_id"]) for b in batches if b["target"] in kept]
-        if ids and all(map(_BATCH_ID.fullmatch, ids)):
+        if not ids or not all(map(_BATCH_ID.fullmatch, ids)):
+            continue
+        if held := journal_owner(state):  # it read the journal as it started, and writes that back
+            log.warning(
+                "a receiver or an import (pid {} on {}) has started since the replay did, and "
+                "takes {} batch(es) of {} for deleted, though their rows are still there: sent or "
+                "imported again under append they are stored twice. Do not send them again before "
+                "you have stopped it and run in q, in the uqf checkout: "
+                'system "l src/init.q"; system "l src/etl/init.q"; '
+                '.qetl.io.remote.put_back["{}";`$" " vs "{}"]; exit 0',
+                held.get("pid", "?"), held.get("host", "?"), len(ids),
+                ", ".join(sorted({str(b["target"]) for b in batches} & kept)),
+                state / JOURNAL, " ".join(ids),
+            )  # fmt: skip
+        else:
             replay_tables._ledger_q(
                 paths, plan, state,
                 f"{{[ds;d] ([] n:enlist .qetl.io.remote.put_back[{_JOURNAL_PATH};"

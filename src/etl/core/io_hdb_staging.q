@@ -167,7 +167,7 @@
     / the date was removed since: an emptied table goes with it, and rows go back into a date of their own - the next finish
     / fills in the tables it lacks
     if[()~key hsym `$dd:(neg 1+count string t)_p 0;
-        if[0~@[{count get hsym `$x,"/",string first get hsym `$x,"/.d"};p 2;{[e] 1}]; .qetl.io.drop_retired p; :0b];
+        if[@[.qetl.io.part_empty;p 2;{[e] 0b}]; .qetl.io.drop_retired p; :0b];
         .qetl.io.sh["mkdir -p";dd]];
     r:.qetl.io.swap_step (enlist "settle"),p;
     if[r~"undecided"; .qetl.io.refuse_undecided[root;d;t]];
