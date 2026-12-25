@@ -10,8 +10,9 @@
 / Every login that is not one of the starter pack's (every process user and
 / admin, read as handlers/pmusers.q reads them) may only subscribe: .u.sub,
 / and TorQ's subscription path (.sub.subscribe asks tptype, then tablelist,
-/ then subdetails), each with symbol arguments only. HTTP and websockets are
-/ refused to them. Process logins are untouched.
+/ then subdetails), each with symbol arguments only. HTTP, websockets and
+/ console text (qcon's, which q hands to .z.pi) are refused to them. Process
+/ logins are untouched.
 / .
 / Loaded with the other handlers, after TorQ's own and after pmusers.q (whose
 / .pm.accesslogins it uses), so it wraps the handlers outermost.
@@ -60,8 +61,8 @@
     f m}
 
 / Refuse u, a subscriber, a way in that is not IPC; anyone else goes to f.
-.uqf.subscriber.nohttp:{[f;u;x]
-    if[not u in .uqf.subscriber.full; '"subscriber: ",string[u]," may not use HTTP or websockets"];
+.uqf.subscriber.ipconly:{[f;u;x]
+    if[not u in .uqf.subscriber.full; '"subscriber: ",string[u]," may only use IPC, not HTTP, websockets or the console"];
     f x}
 
 / Not where the site authenticates its own way (UQF_SITE_AUTH, #1847): it has
@@ -70,5 +71,5 @@ if[(`segmentedchainedtickerplant~@[value;`.proc.proctype;`]) and not (enlist"1")
     .uqf.subscriber.full:distinct (`;.z.u),first each .pm.accesslogins hsym`$getenv[`KDBAPPCONFIG],"/passwords/accesslist.txt";
     .dotz.set[`.z.pg;{[f;m] .uqf.subscriber.call[f;.z.u;m]} @[value;.dotz.getcommand`.z.pg;{{[x]}}]];
     .dotz.set[`.z.ps;{[f;m] .uqf.subscriber.call[f;.z.u;m]} @[value;.dotz.getcommand`.z.ps;{{[x]}}]];
-    {[h] .dotz.set[h;{[f;x] .uqf.subscriber.nohttp[f;.z.u;x]} @[value;.dotz.getcommand h;{{[x]}}]]} each `.z.ph`.z.pp`.z.ws;
+    {[h] .dotz.set[h;{[f;x] .uqf.subscriber.ipconly[f;.z.u;x]} @[value;.dotz.getcommand h;{{[x]}}]]} each `.z.ph`.z.pp`.z.ws`.z.pi;
     .lg.o[`subscribers;"logins outside the access list may only subscribe: ",string[count .uqf.subscriber.full]," full logins"]]

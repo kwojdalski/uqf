@@ -132,8 +132,8 @@ system "l scripts/jobs/attached_lib.q";
 
 / The receiver's gate closes every handler that evaluates text, not .z.pg alone: q's default .z.ph
 / `value`d an HTTP GET's query, so the writer ran any q - `system` included - over HTTP.
-.qt.qetl.attached_receiver.test_the_gate_refuses_http_and_websockets:{[t]
-    hs:`.z.pg`.z.ps`.z.ph`.z.pp`.z.pm`.z.ws;
+.qt.qetl.attached_receiver.test_the_gate_refuses_every_other_way_in:{[t]
+    hs:`.z.pg`.z.ps`.z.ph`.z.pp`.z.pm`.z.ws`.z.pq;
     was:{@[get;x;{[e] ::}]} each hs;
     .qdev.receiver.gate[];
     g:hs!get each hs;
@@ -143,5 +143,6 @@ system "l scripts/jobs/attached_lib.q";
     .qunit.assertThrows[g`.z.pp;(q;()!());"attached_receiver: HTTP requests are refused";"HTTP POST"];
     .qunit.assertThrows[g`.z.pm;(`PUT;q;()!());"attached_receiver: HTTP requests are refused";"other HTTP methods"];
     .qunit.assertThrows[g`.z.ws;q;"attached_receiver: websocket messages are refused";"websockets"];
+    .qunit.assertThrows[g`.z.pq;q;"attached_receiver: console messages are refused";"console text"];
     .qunit.assertThrows[g`.z.ps;q;"attached_receiver: asynchronous messages are refused";"async"];
     .qunit.assertThrows[g`.z.pg;q;"attached_receiver: not an entry point";"sync, not an entry point"]};
