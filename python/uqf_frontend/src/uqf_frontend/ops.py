@@ -18,6 +18,7 @@ from typing import Any
 import polars as pl
 
 from uqf_frontend.routes.common import _wire
+from uqs import kola_safe
 
 #: What to add to a time the process wrote with `.proc.cp[]` to get UTC, as a
 #: q expression yielding a timespan (#3502).
@@ -54,6 +55,19 @@ def _in_utc(table: str) -> str:
     )
 
 
+def _text_safe(program: str, arguments: int = 0) -> str:
+    """The q program *program* with its answer made valid UTF-8 (`kola_safe.UTF8_WALK`): the one
+    road for every view whose rows can hold text a client wrote - a query, an error. kola
+    aborts the WHOLE frontend on a byte that is not UTF-8 (exit 134, nothing catches it), and
+    needs no hostile client for one: TorQ's logusage stores a long query as its first 15
+    BYTES, which cuts a UTF-8 letter in two. *arguments* is the lambda's arity, 0 for an
+    expression."""
+    if not arguments:
+        return f"{kola_safe.UTF8_WALK}[{program}]"
+    names = ";".join(f"a{i}" for i in range(arguments))
+    return f"{{[w;{names}] w {program}[{names}]}}[{kola_safe.UTF8_WALK}]"
+
+
 #: Pending and running queries on the gateway, with the status it derives
 #: from a null submittime. Read on the gateway itself.
 #:
@@ -63,7 +77,7 @@ def _in_utc(table: str) -> str:
 #: every query this frontend causes. kola cannot decode a general list in a
 #: column ("Not supported nested list - k type 0"), so the view failed exactly
 #: while queries were pending: the same trap SERVERS avoids below.
-QUEUE = _in_utc("update query:{$[10h=type x;x;-3!x]} each query from .gw.getqueue[]")
+QUEUE = _text_safe(_in_utc("update query:{$[10h=type x;x;-3!x]} each query from .gw.getqueue[]"))
 
 #: Registered backend handles and their up/in-use state.
 #:
@@ -74,7 +88,7 @@ QUEUE = _in_utc("update query:{$[10h=type x;x;-3!x]} each query from .gw.getqueu
 #: Dropping that one column is what makes the rest of the table readable -
 #: the alternative is the whole view failing because of a field no ops
 #: dashboard displays anyway.
-SERVERS = _in_utc("delete attributes from 0!.gw.servers")
+SERVERS = _text_safe(_in_utc("delete attributes from 0!.gw.servers"))
 
 #: Currently connected clients, as the GATEWAY sees them.
 #:
@@ -87,7 +101,7 @@ SERVERS = _in_utc("delete attributes from 0!.gw.servers")
 #: listed every client that had ever connected, and a handle q had since
 #: reused appeared once per past owner. Only the latest row per handle, and
 #: only handles still open (`.z.W`), are connected now.
-CLIENTS = _in_utc("0!select by clienth from .gw.clients where clienth in key .z.W")
+CLIENTS = _text_safe(_in_utc("0!select by clienth from .gw.clients where clienth in key .z.W"))
 
 #: Clients connected to ONE process, from TorQ's own per-process client table.
 #:
@@ -128,7 +142,7 @@ CLIENTS = _in_utc("0!select by clienth from .gw.clients where clienth in key .z.
 #: its own cleanup. The timestamp columns are UTC (`UTC_SHIFT`).
 PROCESS_CLIENTS = (
     "$[`clients in key `; "
-    + _in_utc("delete w from select from 0!.clients.clients where not null w")
+    + _text_safe(_in_utc("delete w from select from 0!.clients.clients where not null w"))
     + "; ()]"
 )
 
@@ -137,9 +151,12 @@ PROCESS_CLIENTS = (
 #: `.usage.usage` is per-process with no fleet-wide rollup, so this is
 #: fanned out by :class:`uqf_frontend.fleet.Fleet` and merged here.
 #: `time` is UTC (`UTC_SHIFT`): `.usage.usage.time` is `.proc.cp[]`.
-USAGE = f"""{{[lim]
+USAGE = _text_safe(
+    f"""{{[lim]
   r:`time xdesc update time:time+{UTC_SHIFT} from .usage.usage;
-  $[lim>0; lim sublist r; r]}}"""
+  $[lim>0; lim sublist r; r]}}""",
+    1,
+)
 
 #: Rows newer than a watermark, oldest first - the usage capture query.
 #:
@@ -169,7 +186,8 @@ USAGE = f"""{{[lim]
 #: older than the watermark, which this does not repair: capture.py asks for an
 #: overlap before the watermark on a day the clock changes and leaves out the rows
 #: it already holds (#3516).
-USAGE_SINCE = f"""{{[since;lim]
+USAGE_SINCE = _text_safe(
+    f"""{{[since;lim]
   r:`time xasc select from .usage.usage where ("j"$time)>since;
   r:update time_ns:"j"$time from r;
   o:{UTC_SHIFT};
@@ -177,7 +195,9 @@ USAGE_SINCE = f"""{{[since;lim]
   t:r[`time_ns] lim;
   can_trim:any (r[`time_ns]>since+1)&r[`time_ns]<t;
   update time:time+o from
-    $[can_trim; select from r where time_ns<t; select from r where time_ns<=t]}}"""
+    $[can_trim; select from r where time_ns<t; select from r where time_ns<=t]}}""",
+    2,
+)
 
 #: What a process can say about itself over IPC.
 #:

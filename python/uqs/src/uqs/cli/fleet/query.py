@@ -18,7 +18,7 @@ from typing import Annotated
 
 import typer
 
-from uqs import qjson, remedy
+from uqs import kola_safe, qjson, remedy
 from uqs.cli.common import completion
 from uqs.cli.common.choices import ChoiceOpt
 from uqs.cli.common.concepts import target_opt
@@ -315,6 +315,7 @@ def query(
     _ask(expr, routed, host, port, user, passwd, servers, render, export, as_json=as_json)
 
 
+@kola_safe.told_on_panic(_die)
 def _ask(
     expr: str | None,
     routed: bool,

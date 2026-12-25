@@ -27,6 +27,7 @@ from uqf_frontend.errors import (
     ValidationFailed,
 )
 from uqf_frontend.pool import HandlePool, close_handle
+from uqs import kola_safe
 
 #: The text the vendored TorQ gateway (lib/torq/code/processes/gateway.q)
 #: sends a client when an EOD reload refuses or fails its query - surfaced as
@@ -269,6 +270,15 @@ class KolaGateway:
         except Exception as exc:
             _close(q)
             raise _classify(exc) from exc
+        except BaseException as exc:
+            _close(q)
+            if kola_safe.kola_panic(
+                exc
+            ):  # pyo3's PanicException: a BaseException `Exception` misses
+                raise GatewayAnswerUnreadable(
+                    f"the gateway's answer could not be represented: {exc}"
+                ) from None
+            raise
         self._checkin(q, address)
         return result
 

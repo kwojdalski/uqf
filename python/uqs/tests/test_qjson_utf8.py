@@ -10,7 +10,7 @@ from pathlib import Path
 
 from test_json_reports import needs_q, q_interpreter
 
-from uqs import qjson
+from uqs import kola_safe, qjson
 
 REPO = Path(__file__).resolve().parents[3]
 
@@ -56,3 +56,30 @@ def test_the_three_utf8_routines_agree(tmp_path):
     qjson_out, default_out, browse_out = done.stdout.strip().splitlines()
     assert "\\357\\277\\275" in qjson_out, qjson_out
     assert qjson_out == default_out == browse_out
+
+
+@needs_q
+def test_the_walk_repairs_text_at_any_depth_and_leaves_the_rest_alone(tmp_path):
+    """UTF8_WALK is the road for a program whose answer holds text a client wrote: a table's text
+    column, a dictionary's value and a list in a list are made valid UTF-8, and an answer with no
+    such text comes back as it was."""
+    script = tmp_path / "w.q"
+    script.write_text(
+        f"w:{kola_safe.UTF8_WALK};\n"
+        'bad:"c"$99 97 102 233; good:"c"$99 97 102 195 169;\n'
+        "t:([] n:1 2; q:(bad;good); s:`a`b);\n"
+        "r:w t; -1 .Q.s1 (r`n;r`q;r`s);\n"
+        "d:w `a`b!(bad;(good;enlist bad)); -1 .Q.s1 d;\n"
+        "k:w ([k:1 2] q:(bad;good)); -1 .Q.s1 k;\n"
+        "p:([] n:1 2; s:`a`b); -1 .Q.s1 (w p)~p;\n"
+        "-1 .Q.s1 w 42; exit 0\n"
+    )
+    done = subprocess.run(
+        [str(q_interpreter()), str(script), "-q"], capture_output=True, text=True, timeout=60
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+    lines = done.stdout.splitlines()
+    assert lines[0] == '(1 2;("caf\\357\\277\\275";"caf\\303\\251");`a`b)', lines
+    assert "caf\\357\\277\\275" in lines[1] and "caf\\351" not in lines[1], lines
+    assert "caf\\357\\277\\275" in lines[2], lines
+    assert lines[3:5] == ["1b", "42"], lines

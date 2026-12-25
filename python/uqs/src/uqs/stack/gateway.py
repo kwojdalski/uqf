@@ -14,7 +14,7 @@ import re
 from collections.abc import Callable
 from typing import Any
 
-from uqs import qjson
+from uqs import kola_safe, qjson
 from uqs.paths import UqsError
 from uqs.stack import render as stack_render
 
@@ -265,7 +265,9 @@ def session(
             else:
                 show(send(text if size is None else stack_render.wrap(text, size)))
             sent += 1
-        except Exception as exc:  # kola's own exception types, and UqsError
+        except BaseException as exc:  # kola's own exception types, UqsError, and its panic
+            if not (isinstance(exc, Exception) or kola_safe.kola_panic(exc)):
+                raise
             fail(str(exc))
 
 
@@ -300,7 +302,8 @@ def query_session(
     try:
 
         def send(expr: str) -> Any:
-            answer = conn.sync(expr)
+            with kola_safe.kola_panics(UqsError):  # one line's answer kola cannot hold
+                answer = conn.sync(expr)
             return qjson.uncarried(answer) if render is None else stack_render.text(answer)
 
         return session(
