@@ -129,6 +129,14 @@ some other writer left uncompressed must still be caught.
 - TorQ's `.cmp` skips a file already compressed, whatever it was compressed
   with. `.qtorq.compress.plan` shows that as `action = skip`, so `--report` and
   `--apply` count a `both` partition as done.
+- On PeachQ `.cmp` cannot swap a nested column of one simple type, such as a
+  string column or a book's price ladder: it moved the column's file and not its
+  `#` file, and neither q could read the pair. The age pass and `data compress`
+  now leave such a column uncompressed and name it;
+  `uqs data compress --offline` compresses it. KDB-X is not affected. To repair
+  a column an earlier release damaged, stop the readers and, in the partition's
+  table directory, move `<column>_kdbtempzip#` over `<column>#`: no value was
+  lost.
 - A `write` table never reaches the age pass. `.cmp` has no row meaning "leave
   this table alone": algorithm 0 *decompresses* what the writer compressed, so
   the generated CSV instead gives the table a `minage` of 36500 days, which no

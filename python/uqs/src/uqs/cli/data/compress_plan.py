@@ -320,6 +320,13 @@ def show(doc: dict[str, Any]) -> None:
             )
     for h in doc.get("held") or []:
         console.print(f"[yellow]held       {h['dataset']} {h['date']}: still being written[/]")
+    if kept := sorted({
+        f"{p['table']}.{c}" for p in doc.get("partitions") or [] for c in p.get("kept") or []
+    }):  # fmt: skip
+        console.print(
+            f"[yellow]kept       {', '.join(kept)}: left uncompressed - this q's nested columns "
+            "are not ones TorQ's .cmp can swap; --offline compresses them[/]"
+        )
     rows = stack_compress.by_table(doc.get("partitions") or [])
     if rows:
         t = Table(box=None, pad_edge=False)

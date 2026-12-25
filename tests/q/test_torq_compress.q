@@ -175,6 +175,40 @@
     .qunit.assertEquals[count .qtorq.compress.apply[root;off;365];0;"count .qtorq.compress.apply[root;off;365] is 0"];
     ::}
 
+/ Strings, a float ladder and empty strings: nested columns PeachQ types 87h, 86h.. where KDB-X says 77h. .cmp moves the compressed
+/ hash file into place for 77h alone, so on PeachQ the column was left compressed over its old hash file and nothing could read it.
+.qt.qtorq.compress.test_a_nested_column_cmp_would_strand_is_left_as_it_was:{[t]
+    root:`$":",first system"mktemp -d";
+    n:20000;
+    tab:([] id:string til n; ladder:{(x;x+1)*1.5} each til n; note:n#enlist ""; px:n#1.5);
+    d:` sv root,(`$string .z.D-30),`fills`;
+    d set tab;
+    conf:.qt.qtorq.compress.conf[root;.qt.qtorq.compress.default_rows[]];
+    nested:`id`ladder`note;
+    strands:.qetl.io.on_peachq;
+    p:.qtorq.compress.plan[root;conf;365];
+    .qunit.assertEquals[asc exec column from .qtorq.compress.kept p;asc $[strands; nested; `symbol$()];"the plan says which columns it keeps, none on KDB-X"];
+    / a row handed to apply as `compress is judged again there
+    r:.qtorq.compress.apply_plan update action:`compress from p;
+    .qunit.assertEquals[asc r`column;asc $[strands; enlist `px; nested,`px];"every other column is compressed"];
+    path:{[d;c] hsym `$(-1_1_string d),"/",string c}[d];
+    .qunit.assertEquals[{[path;tab;c] (get path c)~tab c}[path;tab] each cols tab;1111b;"and every column reads back as it was written"];
+    .qunit.assertTrue[not any (string key hsym `$-1_1_string d) like "*_kdbtempzip*";"with nothing left beside them"];
+    .qunit.assertEquals[count .qtorq.compress.apply[root;conf;365];0;"a second run changes nothing"]}
+
+/ Decompressing is safe on both: a compressed nested column is 77h on PeachQ too.
+.qt.qtorq.compress.test_a_compressed_nested_column_is_decompressed_with_its_values:{[t]
+    root:`$":",first system"mktemp -d";
+    v:string til 20000;
+    dir:(1_string root),"/",(string .z.D-30),"/fills/";
+    system "mkdir -p ",dir;
+    f:hsym `$dir,"id";
+    (f;17;2;6) set v;
+    (hsym `$dir,".d") set enlist `id;
+    r:.qtorq.compress.apply[root;.qt.qtorq.compress.conf[root;enlist "default,10,default,0,17,0"];365];
+    .qunit.assertEquals[r`action;enlist `decompress;"it is decompressed"];
+    .qunit.assertEquals[(get f)~v;1b;"with every value"]}
+
 / A file already compressed with another algorithm is skipped by TorQ, not recompressed.
 .qt.qtorq.compress.test_a_file_compressed_with_another_algorithm_is_skipped:{[t]
     root:.qt.qtorq.compress.hdb[];
