@@ -27,8 +27,10 @@ def _plan() -> replay.ReplayPlan:
         hdb_dir=HDB,
         schema_file=Path("/data/schema.q"),
         base_port=6050,
-        tables=(),
+        tables=("quote",),
         plant=None,
+        day="2026.09.24",
+        day_in_hdb=False,
     )
 
 

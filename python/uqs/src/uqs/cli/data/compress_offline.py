@@ -31,6 +31,7 @@ from uqs.cli.data.hdb_scope import resolve, tables_given
 from uqs.paths import UqsError, UqsUsageError
 from uqs.stack import compress as stack_compress
 from uqs.stack import hdb_compress_offline as engine
+from uqs.stack import q_child
 
 OfflineOpt = Annotated[
     bool,
@@ -392,5 +393,7 @@ def run(a: Args) -> None:
         emit({**out, "dry_run": False})
     else:
         compress_offline_show.print_result(out)
+    if res["signalled"]:
+        raise typer.Exit(code=q_child.EXIT_INTERRUPTED)
     if not out["ok"]:
         raise typer.Exit(code=1)

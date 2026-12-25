@@ -34,6 +34,16 @@
     .qunit.assertTrue[not 2026.09.13 in r`source_date;"the Sunday fill, one day late, is read by the window of its day"];
     .qunit.assertTrue[not 2026.09.14 in r`source_date;"a same-day fill"]};
 
+/ d > skew + 0Nd is true: a fill with no source_time read as late, on no day, and `uqs job stranded` died on the null.
+.qt.qetl.stranded_fills.test_a_fill_with_no_source_time_is_not_counted:{[t]
+    r:`$":build/test-stranded-nulls";
+    system"rm -rf build/test-stranded-nulls";
+    (` sv r,`2026.09.14,`executions,`) set ([] source_time:(0Np;2026.09.11D18:00;0Np); size:1 2 3);
+    (` sv r,`2026.09.15,`executions,`) set ([] source_time:2#0Np; size:4 5);
+    got:.qetl.stranded.of_table[r;`executions;1;2026.09.01;2026.09.30];
+    system"rm -rf build/test-stranded-nulls";
+    .qunit.assertEquals[(got`source_date;got`n);(enlist 2026.09.11;enlist 1);"the late one alone; a partition of nulls holds nothing"]};
+
 .qt.qetl.stranded_fills.test_a_wider_skew_leaves_nothing_stranded_and_the_range_bounds_arrival:{[t]
     root:.qt.qetl.stranded_fills.root;
     .qunit.assertEquals[count .qetl.stranded.of_table[root;`executions;3;2026.09.01;2026.09.30];0;"3 days of skew read all of them"];

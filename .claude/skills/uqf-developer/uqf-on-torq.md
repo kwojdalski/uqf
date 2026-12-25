@@ -157,7 +157,7 @@ defined there before anything publishes to it (`uqf-etl-framework.md` section
   every pipeline row), `torq_stream.q`, `torq_backfill.q`, `torq_tap.q` (tap1, a
   debug tap), `torq_compress.q`/`torq_compress_survey.q` (over `.cmp`),
   `torq_metatables.q` (DQE adapter), `uqs_catalog.q`, the `uqs_*_config.q`
-  loaders, `uqs_row_ids.q`.
+  loaders, `uqs_row_ids.q`, `uqs_replay_clean.q` (tpreplay1).
 - The full list with ports and edges is the generated
   `docs/reference/processes.md` (23 vendored + 44 uqf); the prose is
   `docs/architecture/stack.md`; each process's card is `docs/services/`.

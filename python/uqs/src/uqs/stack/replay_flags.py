@@ -45,9 +45,9 @@ def replay_flags(
     `tplogdir` on the way into `getlogdir`, while `schemafile` is loaded with
     `system "l ",string ...` - which a leading colon would break.
 
-    `tablelist` is left off entirely for a whole-log replay rather than passed
-    as `all`: TorQ's default IS `` `all ``, and a switch that restates a
-    default is one more thing that can disagree with it.
+    `tables` None leaves `tablelist` off, which is TorQ's `` `all ``: under it the day's
+    WHOLE partition is deleted, so only a day the HDB lacks is replayed that way
+    (stack/replay_tables.py). An empty list is refused, never read as all.
     """
     flags = [
         "-.replay.tplogdir",
@@ -57,7 +57,9 @@ def replay_flags(
         "-.replay.schemafile",
         _checked("the schema file", str(schema_file)),
     ]
-    if tables:
+    if tables is not None:
+        if not tables:
+            raise UqsError("no tables to replay: what the log holds was not established")
         flags.append("-.replay.tablelist")
         flags.extend(_checked("a table name", table) for table in tables)
     return flags

@@ -127,7 +127,11 @@
         data:(cols[data] except `date)#data;
         days:.qetl.io.scoped_day_of data`time;
         `.qdev.attached.forced_dates set distinct .qdev.attached.forced_dates,distinct days;
-        sum {[call;root;target;data;days;d] call (.qdev.attached.forced_append;root;d;target;data where days=d)}[call;root;target;data;days] each distinct days}[call;root;bounds;partition_col];
+        n:sum {[call;root;target;data;days;d] call (.qdev.attached.forced_append;root;d;target;data where days=d)}[call;root;target;data;days] each distinct days;
+        / the window's claim records the dates written, as the HDB writer's does (.qetl.io.touched_since). Under no root of this
+        / process: forced_sort finishes them on the writer
+        `.qetl.io.touched upsert ([] hdb_root:count[distinct days]#`; dt:distinct days; tbl:count[distinct days]#target);
+        n}[call;root;bounds;partition_col];
     `write`write_keyed`finish!(
         {[w;target;batch] w[target;batch;enlist[`on_conflict]!enlist `append]}[write];
         write;

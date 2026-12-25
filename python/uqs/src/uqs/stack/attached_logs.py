@@ -23,7 +23,7 @@ from pathlib import Path
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import follow as follower
 from uqs.stack import log_follow, logs, runs
-from uqs.stack.backfill_status import IMPORT_SUFFIX, STATE_SUBDIR
+from uqs.stack.backfill_status import IMPORT_SUFFIX, RECEIVER_SUFFIX, STATE_SUBDIR
 
 #: <attachment>-<12 hex digits>: a destination's state directory (uqs.attach.backfill.identity_of)
 _STATE = re.compile(r"^(?P<attachment>.+)-(?P<identity>[0-9a-f]{12})$")
@@ -32,8 +32,6 @@ _RUN = re.compile(r"^(?P<worker>.+)-(?P<stamp>\d{8}T\d{12})\.log$")
 #: `.qetl.log`'s line outside TorQ: time|level|id|message (src/etl/core/log.q); the id is the
 #: channel, or an older line's worker or component
 _FIELDS = ("time", "loglevel", "id", "message")
-#: What a receiver's run is named after: `<dataset>.receiver`.
-RECEIVER_SUFFIX = ".receiver"
 
 
 @dataclass(frozen=True)

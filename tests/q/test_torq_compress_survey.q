@@ -146,6 +146,15 @@
     .qunit.assertEquals[distinct s[`sample]`rows;enlist 1000;"of the rows asked for"];
     .qunit.assertEquals[s[`config]`table;`default`trade;"TorQ's own rows, as .cmp read them"]}
 
+/ The plan's policy lines are read off the survey's config: it was the scoped copy, so with --table a table with no row
+/ of its own read "declared", and with --date every table's minage was 0.
+.qt.qtorq.compress.survey.test_the_survey_answers_with_the_policy_not_the_runs_scope:{[t]
+    root:.qt.qtorq.compress.survey.hdb[];
+    policy:.qtorq.compress.config .qt.qtorq.compress.survey.conf[root];
+    .qunit.assertEquals[.qt.qtorq.compress.survey.survey[root;`quote;0;()]`config;policy;"quote named: no row is made up for it"];
+    .qunit.assertEquals[.qt.qtorq.compress.survey.survey[root;();0;2#.z.D-20]`config;policy;"a day named: the minage is the policy's"];
+    .qunit.assertEquals[.qt.qtorq.compress.survey.survey[root;();25;()]`config;policy;"and under --older-than"]}
+
 .qt.qtorq.compress.survey.test_the_dry_run_shows_exactly_the_days_named:{[t]
     root:.qt.qtorq.compress.survey.hdb[];
     p:.qt.qtorq.compress.survey.survey[root;();0;2#.z.D-20]`partitions;

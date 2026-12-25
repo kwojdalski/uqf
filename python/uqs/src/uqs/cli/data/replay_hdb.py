@@ -29,6 +29,7 @@ from uqs.cli.common.vocabulary import duration
 from uqs.cli.data.compress_offline import parse_stop_at
 from uqs.cli.data.hdb_scope import tables_given
 from uqs.paths import UqsError, UqsUsageError
+from uqs.stack import q_child
 from uqs.stack import replay_hdb as engine
 
 FromHdbOpt = Annotated[
@@ -246,7 +247,8 @@ def show_plan(doc: dict[str, Any]) -> None:
     for finding in t["findings"]:
         say(f"           refused: {finding}")
     for r in doc["partitions"]:
-        say(f"  {r['partition']}  {r['table']}: {r['rows']:,} rows, {r['first']} .. {r['last']}")
+        span = f", {r['first']} .. {r['last']}" if r["rows"] else ""  # no event, no span
+        say(f"  {r['partition']}  {r['table']}: {r['rows']:,} rows{span}")
     say(f"total      {doc['total_rows']:,} rows would be published into {t['host']}:{t['port']}")
 
 
@@ -360,5 +362,7 @@ def run(a: Args) -> None:
         emit({**out, "dry_run": False})
     else:
         print_result(out)
+    if res["signalled"]:
+        raise typer.Exit(code=q_child.EXIT_INTERRUPTED)
     if not out["ok"]:
         raise typer.Exit(code=1)

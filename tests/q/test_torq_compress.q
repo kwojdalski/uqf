@@ -149,6 +149,64 @@
     .qunit.assertEquals[read1 each `$string[` sv p,`tags],/:("#";"##");h0;"read1 each `$string[` sv p,`tags],/:(\"#\";\"##\") is h0"];
     ::}
 
+/ Rows that share one copy of a string (one fill's id per horizon): -19! writes the hash file laid out anew, the
+/ values equal, and the raw bytes read as a corruption - the run stopped after its first partition.
+.qt.qtorq.compress.test_a_text_column_whose_rows_share_their_strings_compresses:{[t]
+    root:`$":",first system"mktemp -d";
+    ids:raze 5#'enlist each {"ord-",string x} each 3000?1000000000;
+    d:` sv root,(`$string .z.D-30),`fills`;
+    d set ([] fill_id:ids; move:count[ids]#1.5);
+    raw:read1 h:hsym `$(1_string root),"/",string[.z.D-30],"/fills/fill_id#";
+    r:.qtorq.compress.apply[root;.qt.qtorq.compress.conf[root;.qt.qtorq.compress.default_rows[]];365];
+    .qunit.assertEquals[asc r`column;`fill_id`move;"both columns are converted"];
+    .qunit.assertTrue[not raw~read1 h;"although the hash file's bytes are not what they were"];
+    .qunit.assertEquals[(get ` sv d,`fill_id)~ids;1b;"with every value"]}
+
+/ A hash file damaged after .cmp's own check is still refused, whether the column then reads other values or none.
+.qt.qtorq.compress.test_a_hash_file_with_other_values_is_refused:{[t]
+    `.qt.qtorq.compress.real_hash set .cmp.hashfilecheck;
+    msg:{[damage]
+        root:`$":",first system"mktemp -d";
+        d:` sv root,(`$string .z.D-30),`fills`;
+        d set ([] note:string til 30000);
+        `.cmp.hashfilecheck set {[damage;c;f;sf]
+            .qt.qtorq.compress.real_hash[c;f;sf];
+            if[`note=last ` vs f; h:hsym `$string[f],"#"; h 1: damage read1 h]}[damage];
+        .[{.qtorq.compress.apply[x;y;365]; ""};(root;.qt.qtorq.compress.conf[root;.qt.qtorq.compress.default_rows[]]);{x}]
+        } each ({@[x;count[x]-3;:;0x7a]};{10#x});
+    `.cmp.hashfilecheck set .qt.qtorq.compress.real_hash;
+    .qunit.assertTrue[all (msg like "qtorq.compress: 1 file(s) were not brought to their target state*") and msg like "*/fills/note*";"named: ",.Q.s1 msg]}
+
+/ The error for a column that was swapped and no longer reads said TorQ "kept the original": an operator then deleted the leftover hash
+/ file, which holds the only good copy. Here .cmp's move of the hash file is lost, as PeachQ's column types once lost it, and the old one
+/ is cut short: KDB-X does not fail on every mismatched pair, it can crash.
+.qt.qtorq.compress.test_a_swapped_column_that_does_not_read_is_not_called_kept:{[t]
+    root:`$":",first system"mktemp -d";
+    d:` sv root,(`$string .z.D-30),`fills`;
+    d set ([] note:string til 20000);
+    was:(.cmp.hashfilecheck;.qtorq.compress.strands);
+    `.cmp.hashfilecheck set {[c;f;sf] h:hsym `$string[f],"#"; h 1: 10#read1 h};
+    `.qtorq.compress.strands set {[f] 0b};
+    msg:.[{.qtorq.compress.apply[x;y;365]; ""};(root;.qt.qtorq.compress.conf[root;.qt.qtorq.compress.default_rows[]]);{x}];
+    `.cmp.hashfilecheck set was 0;
+    `.qtorq.compress.strands set was 1;
+    .qunit.assertTrue[not msg like "*kept the original*";"it was not: ",msg];
+    .qunit.assertTrue[msg like "*note_kdbtempzip#";"and the file that repairs it is named: ",msg]}
+
+/ PeachQ read a mapped column from its start for every run of rows the check digests: quadratic, minutes on a day of fills.
+/ A late run costs what an early one does.
+.qt.qtorq.compress.test_the_check_reads_each_run_of_rows_once:{[t]
+    f:hsym `$(first system"mktemp -d"),"/c";
+    f set 400000#enlist "abc";
+    rows:.qtorq.compress.digest_rows;
+    `.qtorq.compress.digest_rows set 50;
+    t0:.z.p; got:.qtorq.compress.digests f; took:.z.p-t0;
+    `.qtorq.compress.digest_rows set rows;
+    .qunit.assertEquals[(count got;got 0);(8001;400000);"the count, then a digest per run"];
+    .qunit.assertEquals[last got;md5 "c"$-8!50#enlist "abc";"the last run whole, with nothing past the end"];
+    .qunit.assertTrue[not got~.qtorq.compress.digests f;"at another run length they differ"];
+    .qunit.assertTrue[took<0D00:00:03;"in time that does not grow with the offset: ",string took]}
+
 .qt.qtorq.compress.test_applying_twice_changes_nothing:{[t]
     root:.qt.qtorq.compress.hdb[];
     conf:.qt.qtorq.compress.conf[root;.qt.qtorq.compress.default_rows[]];

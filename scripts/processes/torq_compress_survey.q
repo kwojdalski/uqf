@@ -280,7 +280,8 @@ if[`use_no_lock in key `.qetl.io; .qetl.io.use_no_lock .Q.opt .z.x];
         bytes_written:sum after where action<>`skip
         by table, partition, age, status from p;
     parts:update early:age<policy_minage from parts;
-    `config`held`partitions`sample`ratios!(.cmp.compressioncsv;u;`partition xasc parts;est 1;est 0)}
+    / the policy as it is written, not .cmp.compressioncsv: that holds this run's scoped copy, whose rows and minages answer for the scope
+    `config`held`partitions`sample`ratios!(.qtorq.compress.config conf;u;`partition xasc parts;est 1;est 0)}
 
 / Run one partition of a selection: its rows of .qtorq.compress.selected through
 / .qtorq.compress.apply_held - less any table whose partition is still being written,

@@ -16,7 +16,6 @@ from __future__ import annotations
 import difflib
 import getpass
 import hashlib
-import io
 import json
 import socket
 import tomllib
@@ -26,6 +25,7 @@ from pathlib import Path
 from uqs import state, toml_blocks
 from uqs.deploy import target_file, targets
 from uqs.deploy.config import DeployError
+from uqs.toml_blocks import lines_of
 
 #: Entry kinds that are not `uqs target <verb>` commands.
 OUTSIDE = "edited outside uqs"
@@ -72,19 +72,11 @@ def append(root: Path, entries: list[dict]) -> None:
     state.append_lines(log_path(root), [json.dumps(e, sort_keys=True) for e in entries])
 
 
-def _lines(text: str) -> list[str]:
-    """The file's lines, split at newlines only: str.splitlines also breaks at
-    form feeds, U+2028 and other separators, which are not line ends in TOML,
-    so a value holding one was shown cut in two and every later hunk was
-    off by one (V06)."""
-    return io.StringIO(text, newline="\n").readlines()
-
-
 def unified_diff(before: str, after: str, path: Path) -> str:
     return "".join(
         difflib.unified_diff(
-            _lines(before),
-            _lines(after),
+            lines_of(before),
+            lines_of(after),
             f"{path.name} (before)",
             f"{path.name} (after)",
         )

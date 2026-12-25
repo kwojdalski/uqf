@@ -174,7 +174,7 @@ def line_of(text: str, table: str, key: str | None = None) -> int | None:
     (an inline table, say)."""
     parts = [re.escape(p) for p in table.split(".")]
     header = re.compile(r"^\s*\[\s*" + r"\s*\.\s*".join(parts) + r"\s*\]\s*(#.*)?$")
-    lines = text.splitlines()
+    lines = text.split("\n")  # not splitlines: U+2028 ends no line of TOML
     start = next((i for i, ln in enumerate(lines) if header.match(ln)), None)
     if start is None or key is None:
         return None if start is None else start + 1

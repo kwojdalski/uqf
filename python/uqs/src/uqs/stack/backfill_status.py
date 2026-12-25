@@ -29,6 +29,9 @@ RESULT_PREFIX = "RESULT "
 #: What a spool import's worker name ends in (`<dataset>.receiver-import`): it logs an `IMPORT`
 #: line and no RESULT, so it is no worker's run and has no outcome to read.
 IMPORT_SUFFIX = ".receiver-import"
+#: What a receiver's own log is named for (`<dataset>.receiver`): it serves writers until it is
+#: stopped, so it too has no outcome, and a normal stop is not a run that died.
+RECEIVER_SUFFIX = ".receiver"
 
 
 def result_line(log: Path) -> dict[str, Any]:
@@ -91,7 +94,7 @@ def _latest_logs(state: Path) -> dict[str, Path]:
     latest: dict[str, Path] = {}
     for log in sorted((state / "logs").glob("*.log"), key=lambda p: p.name):
         worker = log.stem.rpartition("-")[0] or log.stem
-        if not worker.endswith(IMPORT_SUFFIX):
+        if not worker.endswith((IMPORT_SUFFIX, RECEIVER_SUFFIX)):
             latest[worker] = log
     return latest
 
