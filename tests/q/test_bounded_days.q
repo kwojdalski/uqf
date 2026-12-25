@@ -165,3 +165,36 @@ system "l scripts/jobs/attached_lib.q";
     .qt.qetl.job.bounded.days.run .qt.qetl.job.bounded.days.three;
     f:exec text from .qetl.run.meta_table[] where label=`dates;
     .qunit.assertEquals[last f;"2026.09.11 2026.09.13 2026.09.15";"what a rerun command replays as --date"]};
+
+/ A named day the plan's end clips away was dropped from the status text: "days completed" named the one done and the
+/ other said nothing, so a reader could not tell it was never attempted.
+.qt.qetl.job.bounded.days.test_a_named_day_the_clip_removes_is_listed_as_not_completed:{[t]
+    w:`demo_deals_backfill;
+    .qetl.job.bounded.days.use[w;.qt.qetl.job.bounded.days.opts ("2026.09.11";"2026.09.20")];
+    gaps:{[l;h] ([] range_from:enlist l; range_to:enlist h)};
+    plan:.qetl.job.bounded.days.remaining[w;gaps;{`timestamp$x};.qt.qetl.job.bounded.days.d 1;.qt.qetl.job.bounded.days.d 3];
+    text:.qetl.job.bounded.days.why[w;plan;(enlist `windows_completed)!enlist 1];
+    .qetl.job.bounded.days.use[w;()!()];
+    .qunit.assertEquals[count plan;1;"only the day inside the range is planned"];
+    .qunit.assertEquals[text;("days completed: 2026.09.11";"days not completed: 2026.09.20 - the same command finishes them");"the clipped day is named"]};
+
+/ A run that ends idle did not say which named days were never done, and a run given only days after the range's end
+/ died with a bare 'type: the note's default dictionary had an atom key.
+.qt.qetl.job.bounded.days.test_an_idle_run_names_the_days_it_did_not_do:{[t]
+    future:string .z.d+5;
+    words:(future;"2026.09.11";"2026.09.11";"2026.09.12");
+    r1:.qt.qetl.job.bounded.days.run words;
+    .qpipe.job.demo_deals_backfill.cleanup[];
+    r2:.qt.qetl.job.bounded.days.run words;
+    s:.j.k first read0 hsym `$.qetl.status.file_path `demo_deals_backfill;
+    .qpipe.job.demo_deals_backfill.cleanup[];
+    .qunit.assertEquals[(r1`state;r2`state);`completed`idle;"the second run finds nothing to do"];
+    .qunit.assertEquals[s`error;"days already covered: 2026.09.11 2026.09.12; days not completed: ",future," - the same command finishes them";"and says both"]};
+
+.qt.qetl.job.bounded.days.test_only_future_days_end_idle_not_in_a_type_error:{[t]
+    future:string .z.d+5;
+    r:.qt.qetl.job.bounded.days.run enlist future;
+    s:.j.k first read0 hsym `$.qetl.status.file_path `demo_deals_backfill;
+    .qpipe.job.demo_deals_backfill.cleanup[];
+    .qunit.assertEquals[r`state;`idle;"idle"];
+    .qunit.assertEquals[s`error;"days not completed: ",future," - the same command finishes them";"naming the day"]};

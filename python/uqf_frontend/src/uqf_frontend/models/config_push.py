@@ -19,7 +19,8 @@ class ConfigPushOpenRequest(ConfirmedRequest):
 
     model_config = STRICT_REQUEST
     config_dir: str = Field(description="the directory pushed to, relative to dest")
-    file_count: int = Field(strict=True, ge=0, le=500)
+    #: At least one: retention may remove a restorable push to make room.
+    file_count: int = Field(strict=True, ge=1, le=500)
     total_bytes: int = Field(strict=True, ge=0, le=MAX_PUSH_BYTES)
 
     @model_validator(mode="before")

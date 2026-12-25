@@ -6,6 +6,9 @@ check and HDB write is replaced by a stand-in.
 
 from __future__ import annotations
 
+import subprocess
+from types import SimpleNamespace
+
 import pytest
 import typer
 from plain_cli import PlainRunner
@@ -13,10 +16,12 @@ from plain_cli import PlainRunner
 from uqs import cli
 from uqs.cli.common import shared
 from uqs.cli.common.vocabulary import span_seconds
+from uqs.cli.config import sources
 from uqs.cli.connector import attach_output
 from uqs.cli.connector.connector_logs import line_record
 from uqs.cli.cron.cron import parse_run
 from uqs.cli.data import hdb_scope
+from uqs.cli.job import regenerate
 from uqs.external import crypto
 from uqs.paths import UqsError
 from uqs.stack import live_check
@@ -163,3 +168,37 @@ def test_tail_lines_splits_on_newline_only(tmp_path):
     f = tmp_path / "x.log"
     f.write_bytes(b"one\ntwo\x0cstill two\nthree\n")  # U4: a form feed is not a line end
     assert follow.tail_lines(f, 2) == ["two\x0cstill two", "three"]
+
+
+@pytest.mark.parametrize(
+    ("line", "level", "message"),
+    [
+        ("2026-12-01T10:00:00Z INFO -5 bps slippage", "INFO", "-5 bps slippage"),
+        ("2026-12-01T10:00:00Z -5 bps slippage", None, "-5 bps slippage"),
+        ("2026-12-01 10:00:00,123 - INFO - -5 bps", "INFO", "-5 bps"),
+        ("[2026-12-01 10:00:00] - started", None, "started"),
+        ("2026-12-01T10:00:00Z -EURUSD fell", None, "-EURUSD fell"),
+        # Python logging's asctime-levelname-message, dashes glued on
+        ("2026-12-01 10:00:00,123-INFO-msg", "INFO", "msg"),
+        ("2026-12-01 10:00:00,123-[INFO]-x", "INFO", "x"),
+        ("2026-12-01T10:00:00Z -INFO- x", "INFO", "x"),
+        ("2026-12-01T10:00:00Z--INFO x", "INFO", "x"),
+        ("2026-12-01T10:00:00Z INFO -", "INFO", ""),
+        ("2026-12-01T10:00:00Z INFO ---", "INFO", ""),
+    ],
+)
+def test_logs_json_keeps_a_messages_leading_minus(line, level, message):
+    rec = line_record(line)
+    assert (rec["level"], rec["message"]) == (level, message)
+
+
+def test_what_a_generator_a_file_or_an_error_said_is_printed_not_read_as_markup(monkeypatch):
+    """Each raised MarkupError at `[/var/x]`, and dropped `[red]` (hunt 1225)."""
+    said = "see [/var/x] [red] C:\\"  # Rich's escape() doubles a last backslash
+    refused = subprocess.CompletedProcess([], 1, "", said)
+    assert said + "\n" in _printed(regenerate._report, ("derive.py",), refused)
+    monkeypatch.setattr(sources.source_settings, "describe", lambda *_: (said, [{
+        "source": "s", "transport": "odbc", "origin": said, "secret_env": "", "problems": [said],
+    }]))  # fmt: skip
+    shown = _printed(sources.sources_show, SimpleNamespace(invoked_subcommand=None))
+    assert shown.count(said) == 3 and said + "\\" not in shown

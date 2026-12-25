@@ -204,7 +204,7 @@ def import_spool(
     finally:
         with config.locked(attachment, attach_root):
             backfill_owner.release(attachment, name, attach_root, pid=proc.pid)
-    lines = [ln for ln in log.read_text().splitlines() if ln.startswith(IMPORT_LINE)]
+    lines = [ln for ln in log.read_text().split("\n") if ln.startswith(IMPORT_LINE)]
     if not lines:
         raise UqsError(f"the import reported nothing (exit {proc.returncode}); see {log}")
     return {

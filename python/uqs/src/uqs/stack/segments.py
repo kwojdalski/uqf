@@ -164,7 +164,7 @@ def run(
             )
         except subprocess.TimeoutExpired:
             raise UqsError(f"reading flow segmentation: no answer after {TIMEOUT}s") from None
-    found = [line[len(_MARK) :] for line in done.stdout.splitlines() if line.startswith(_MARK)]
+    found = [line[len(_MARK) :] for line in done.stdout.split("\n") if line.startswith(_MARK)]
     if not found:
         text = (done.stdout + done.stderr).strip()
         raise UqsError(f"reading flow segmentation failed:\n{text[-1500:]}")

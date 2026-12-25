@@ -7,11 +7,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from uqs.deploy import kafka, python_runtime
+from uqs.deploy import kafka, left_running, python_runtime
 from uqs.deploy.artifact import Artifact
 from uqs.deploy.config import (
     REPLACE_PY,
-    REPORT,
     SECRETS,
     SHA256_PY,
     SMOKE_MARKER,
@@ -24,7 +23,7 @@ from uqs.deploy.config import (
     shared_config_lines,
 )
 from uqs.deploy.remote import diagnostic, document, q, script
-from uqs.deploy.report import Report
+from uqs.deploy.report import Report, write_lines
 from uqs.deploy.selection import Selection, smoke_args, verify_command
 from uqs.deploy.soak import Soaking
 from uqs.logger import get_logger
@@ -361,16 +360,22 @@ class Deployment(Soaking):
             raise DeployError(
                 "ports", f"the release's port check failed (exit {r.returncode}): {said}"
             ) from None
-        raise DeployError("ports", f"ports the profile needs are already in use: {what}")
+        raise DeployError(
+            "ports",
+            f"ports the profile needs are already in use: {what}{left_running.holding(self)}",
+        )
 
-    def activate(self, rid: str) -> None:
-        self.run(
-            "activate",
-            "moving current to the new release",
+    def activate(self, rid: str, deployed: dict | None = None) -> None:
+        """Move `current` to `rid`. `deployed`, a push's report, becomes the release's
+        in the same step, after the move: a push killed here never leaves one that
+        says deployed while `current` names another release."""
+        move = [
             f"ln -sfn releases/{q(rid)} {q(self.cfg.dest)}/.current.new",
             f"python3 -c {q(REPLACE_PY)} {q(self.cfg.dest)}/.current.new {q(self.current)}",
-            fenced=True,
-        )
+        ]
+        if deployed is not None:
+            move = write_lines(f"{self.releases}/{rid}", deployed, *move)
+        self.run("activate", "moving current to the new release", *move, fenced=True)
 
     def write_report(self, release: str | None, report: Report, *, required: bool = False) -> None:
         """The report into the release. `required` before activation: the next
@@ -378,15 +383,11 @@ class Deployment(Soaking):
         one must never become `current`. Afterwards a failed write is logged."""
         if release is None:
             return
-        body = json.dumps(report.as_dict(), indent=2)
         try:
             self.run(
                 "report" if required else (report.stage or "report"),
                 "writing the report",
-                f"cat > {q(release)}/{REPORT}.new <<'DEPLOYREPORT'",
-                body,
-                "DEPLOYREPORT",
-                f"python3 -c {q(REPLACE_PY)} {q(release)}/{REPORT}.new {q(release)}/{REPORT}",
+                *write_lines(release, report.as_dict()),
             )
         except DeployError as exc:
             if required:

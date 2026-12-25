@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Annotated, Any
 
 import typer
+from rich.text import Text
 from typer._click.exceptions import ClickException
 
 from uqs import remedy
@@ -226,7 +227,7 @@ def add(
         if dry_run:
             if as_json:
                 return emit(doc)
-            console.print(f"{name}: {e.cron} {e.tz} - uqs {e.run} (next {nexts[0].isoformat()})")
+            console.print(Text(f"{name}: {e.cron} {e.tz} - uqs {e.run} (next {doc['next_run']})"))
             console.print(safety.dry_run_note())
             return
         with entries.locked():  # read again: another add may have saved since (#3253)
@@ -238,7 +239,7 @@ def add(
         _die(exc)
     if as_json:
         return emit(doc | {"file": str(file)})
-    console.print(f"saved {name} in {file}: next run {nexts[0].isoformat()}")
+    console.print(f"saved {name} in {file}: next run {nexts[0].isoformat()}", markup=False)
     console.print(f"{remedy.command('cron install')} puts it in the crontab")
 
 
@@ -308,7 +309,7 @@ def install(dry_run: safety.DryRunOpt = False, as_json: InstallJson = False) -> 
               "findings": [vars(f) for f in orphans]})  # fmt: skip
         return
     for f in orphans:
-        console.print(f"[yellow]{f.message}[/]: {f.line}", highlight=False)
+        console.print(Text.assemble((f.message, "yellow"), f": {f.line}"))
     if not planned.changed:
         console.print("the crontab already holds these entries: nothing written")
         if dry_run:
@@ -395,5 +396,5 @@ def status(as_json: StatusJson = False) -> None:
         code = "-" if r["last_exit_code"] is None else r["last_exit_code"]
         console.print(f"{r['entry']}: {r['state']} (last {when}, exit {code})", highlight=False)
     for f in found:
-        console.print(f"[yellow]{f.kind}[/]: {f.message}" + (f"\n  {f.line}" if f.line else ""),
-                      highlight=False)  # fmt: skip
+        said = f.message + (f"\n  {f.line}" if f.line else "")
+        console.print(Text.assemble((f.kind, "yellow"), f": {said}"))

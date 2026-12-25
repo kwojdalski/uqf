@@ -73,8 +73,7 @@ def deploy_history(
         or _same_host(target, e.get("ssh"))
     ]
     rows = [
-        {"default": i in defaults, **{k: e.get(k) for k in _KEYS}}
-        for i, e in reversed(found[len(found) - limit :])
+        {"default": i in defaults, **{k: e.get(k) for k in _KEYS}} for i, e in found[::-1][:limit]
     ]
     try:
         rows = _sorted_items(rows, sort, reverse, (*_KEYS, "default"), _TITLES)

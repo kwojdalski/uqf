@@ -12,7 +12,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { ApiError, request, writeToken } from "./api/client";
 import { mockWholeApi } from "./testing/activityFixtures";
@@ -26,6 +26,7 @@ import {
   selectWorkspace,
 } from "./workspace";
 import { WorkspaceSelector } from "./WorkspaceSelector";
+import { WriteTokenField } from "./WriteToken";
 
 afterEach(() => {
   resetWorkspace();
@@ -369,5 +370,84 @@ describe("what reads the local stack only says so under a target", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("the header's probe recovers by itself", () => {
+  const CONNECTED = {
+    target: "prod-a",
+    connection: "ssh tunnel",
+    access: "read-only",
+    ssh: "d@p",
+    endpoints: [],
+    poll_seconds: 40,
+  };
+  /** /workspace answered by `reply`, called with the credential sent. */
+  function probes(reply: (auth?: string) => ReturnType<typeof answer>) {
+    const sent: (string | undefined)[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string, init: RequestInit) => {
+        if (path !== "/workspace") return answer({ workspaces: [] });
+        const auth = (init.headers as Record<string, string>).Authorization;
+        sent.push(auth);
+        return reply(auth);
+      }),
+    );
+    return sent;
+  }
+  const pass = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  const badge = () => screen.getAllByRole("status")[0];
+
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it("probes again at once for a new token, not once per key", async () => {
+    const sent = probes((auth) =>
+      auth === "Bearer tok"
+        ? answer(CONNECTED, 200, "prod-a")
+        : answer({ error: "WriteTokenRequired", detail: "needs it" }, 401),
+    );
+    selectWorkspace("prod-a");
+    render(
+      <>
+        <WorkspaceSelector />
+        <WriteTokenField activity="services.token" purpose="x" />
+      </>,
+    );
+    await pass(0);
+    expect(badge()).toHaveTextContent("Unavailable");
+    for (const value of ["t", "to", "tok"])
+      fireEvent.change(screen.getByLabelText("Write token"), {
+        target: { value },
+      });
+    await pass(1000);
+    expect(badge()).toHaveTextContent("Connected");
+    expect(sent).toEqual([undefined, "Bearer tok"]);
+  });
+
+  it("asks again at the server's cadence after a 502, and no sooner", async () => {
+    let down = false;
+    const sent = probes(() =>
+      down
+        ? answer({ error: "TargetUnavailable", detail: "no tunnel" }, 502)
+        : answer(CONNECTED, 200, "prod-a"),
+    );
+    selectWorkspace("prod-a");
+    render(<WorkspaceSelector />);
+    await pass(0);
+    down = true;
+    await pass(40_000);
+    expect(badge()).toHaveTextContent("Unavailable");
+    await pass(40_000);
+    expect(sent).toHaveLength(3); // still down: asked again, once
+    down = false;
+    await pass(39_000);
+    expect(sent).toHaveLength(3);
+    await pass(1_000);
+    expect(badge()).toHaveTextContent("Connected");
   });
 });

@@ -478,3 +478,16 @@ def test_a_pair_change_waits_for_one_in_progress(tmp_path, qhome):
         "previous": "testodbc-1.0",
         "versions": ["testodbc-1.0", "testodbc-2.0"],
     }
+
+
+def test_relative_paths_install_what_loads_from_any_directory(tmp_path, qhome, monkeypatch):
+    """The overlay's links dangled and env.sh held for one directory only (hunt 1225)."""
+    pkg = _package(tmp_path)
+    _approve(tmp_path / "odbc", pkg)
+    monkeypatch.chdir(tmp_path)
+    version = odbc_home.install(Path("odbc"), pkg, Path(qhome.name))
+    monkeypatch.chdir("/")
+    assert (version / "qhome" / "q.k").read_text() == "k"
+    assert (version / "qhome" / "l64" / "q").read_text() == "binary"
+    assert f"export QHOME={tmp_path / 'odbc'}/" in (version / odbc_home.ENV_FILE).read_text()
+    assert f"Driver={version}/" in (version / "etc" / "odbcinst.ini").read_text()

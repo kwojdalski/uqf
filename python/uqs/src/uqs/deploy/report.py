@@ -9,9 +9,11 @@ and a report is only ever written as `ssh`."""
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 
-from uqs.deploy.config import redact
+from uqs.deploy.config import REPLACE_PY, REPORT, redact
+from uqs.deploy.remote import q
 from uqs.stack.converted import ATTEMPT_VAR
 
 
@@ -64,8 +66,56 @@ class Report:
     #: observed version and what the server provides (deploy/components.py)
     components: dict[str, dict] = field(default_factory=dict)
 
+    #: when `current` moved to the release: a report from before it was recorded says
+    #: `deployed` from just before the move, so without it that word is no proof (`settled`)
+    activated_at: str | None = None
+
     def as_dict(self) -> dict:
         return dict(self.__dict__)
+
+
+def write_lines(release: str, body: dict, *between: str) -> list[str]:
+    """Shell lines writing `body` as `release`'s report, in one rename; `between`
+    runs once the text is on disk and before it becomes the report."""
+    new = f"{q(release)}/{REPORT}.{'moving' if between else 'new'}"
+    return [
+        f"cat > {new} <<'DEPLOYREPORT'",
+        json.dumps(body, indent=2),
+        "DEPLOYREPORT",
+        *between,
+        f"python3 -c {q(REPLACE_PY)} {new} {q(release)}/{REPORT}",
+    ]
+
+
+def settled(data: dict, *, was_current: bool, never: bool = False) -> dict:
+    """A read report whose status agrees with `current` (deploy2 #5).
+
+    Unfinished at `activate`, and the release is or `was_current`: the move landed,
+    and the server stopped before the report, or the push could not read it back
+    and wrote `failed` - so it is deployed. `deployed` of a release proven `never`
+    to have been current is `running` at `activate`, as a push killed there now
+    leaves it. With no proof either way, what the report says."""
+    status, stage = data.get("status"), data.get("stage")
+    if status in ("running", "failed") and stage == "activate" and was_current:
+        return {**data, "status": "deployed", "stage": "done", "error": ""}
+    if status == "deployed" and never:
+        return {**data, "status": "running", "stage": "activate"}
+    return data
+
+
+def never_current(data: dict, current: str | None, now: dict | None) -> bool:
+    """Whether the report `data` says `deployed` of a release that never was: an older
+    uqs wrote the word before the move, and could be killed there. Proven when it was
+    replacing the very release that is still `current`, whose report `now` records no
+    rollback to it since."""
+    if data.get("status") != "deployed" or data.get("activated_at") or not (current and now):
+        return False
+    if data.get("previous_release") != current:
+        return False
+    # seconds, as every uqs writes both: a rollback in the same one proves nothing
+    returned = str(now.get("rolled_back_at") or "")[:19]
+    replacing = str((data.get("downtime") or {}).get("stopped_at") or "")[:19]
+    return not now.get("rolled_back_from") or bool(returned and returned < replacing)
 
 
 #: The key the ssh destination had before #2123, in reports still on servers.

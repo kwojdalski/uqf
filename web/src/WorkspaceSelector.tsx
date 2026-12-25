@@ -6,11 +6,54 @@
  * other read. A target that cannot be reached is shown as an error naming it:
  * the views stay empty rather than showing the local stack in its place.
  */
-import { useEffect } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { noteResource } from "./activity";
+import { writeToken } from "./api/client";
 import type { Workspaces, WorkspaceStatus } from "./api/services";
 import { useCapabilities } from "./capabilities";
 import { useResource } from "./useResource";
 import { LOCAL, selectWorkspace, useWorkspace } from "./workspace";
+
+/** How often a refused probe is made again before any answer has said: the
+ *  server's POLL_SECONDS["workspace"], held equal by test_workspaces.py. */
+export const PROBE_SECONDS = 30;
+/** A typed token is probed with once typing has paused, not per key. */
+const TOKEN_PAUSE_MS = 500;
+
+/** Whether this workspace can be reached now. Unlike the views, which stop at
+ *  a refusal, the header has no Refresh: it asks again at the server's cadence
+ *  after any failure, and at once for a new write token. */
+function useWorkspaceProbe(allowed: boolean) {
+  const target = useWorkspace() !== LOCAL;
+  const typed = useSyncExternalStore(writeToken.subscribe, writeToken.get);
+  const [token, setToken] = useState(typed);
+  useEffect(() => {
+    const timer = setTimeout(() => setToken(typed), TOKEN_PAUSE_MS);
+    return () => clearTimeout(timer);
+  }, [typed]);
+  const status = useResource<WorkspaceStatus>(
+    allowed ? "/workspace" : null,
+    undefined,
+    true,
+    target && token ? `Bearer ${token}` : undefined,
+  );
+  const { error, loading, cadence, refresh } = status;
+  const refused = Boolean(error && !error.transient && !loading);
+  useEffect(() => {
+    if (!refused) return;
+    const timer = setTimeout(
+      () => {
+        noteResource("poll", "/workspace");
+        refresh();
+      },
+      (cadence ?? PROBE_SECONDS) * 1000,
+    );
+    return () => clearTimeout(timer);
+    // `refresh` is new on every render, and does the same each time; `error` is
+    // new on every failure, so one React batches with its retry still re-arms
+  }, [refused, cadence, error]);
+  return status;
+}
 
 /** Which workspace a result came from, beside the result itself. */
 export function TargetLabel({ target }: { target?: string }) {
@@ -31,7 +74,7 @@ export function WorkspaceSelector() {
     if (access.known && !allowed) selectWorkspace(LOCAL);
   }, [access.known, allowed]);
   const list = useResource<Workspaces>(allowed ? "/workspaces" : null);
-  const status = useResource<WorkspaceStatus>(allowed ? "/workspace" : null);
+  const status = useWorkspaceProbe(allowed);
   const known = list.data?.workspaces ?? [];
   const chosen = known.find((item) => item.target === workspace);
   const state = !allowed

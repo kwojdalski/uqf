@@ -28,7 +28,7 @@
 
 / key -> (kind; lowest value; highest value; what the value is).
 .qetl.settings.rules:(`T`g`retry_max_attempts`retry_base_delay_ms`retry_max_delay_ms`webhook_timeout_ms`hdb_lock_wait_seconds)!(
-    (`qopt;0;0W;"a whole number of seconds, 0 for none");
+    (`qopt;0;2147483647;"a whole number of seconds, 0 for none, at most 2147483647 (q takes an int)");
     (`qopt;0;1;"0 or 1");
     (`cfg;1;0W;"a whole number, 1 or more");
     (`cfg;0;0W;"a whole number of milliseconds");
