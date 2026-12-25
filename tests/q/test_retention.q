@@ -578,3 +578,24 @@
     .qetl.retention.define[`rt_typo_table;`kind`root`table`dataset`horizon!(`hdb_partitions;root;`rtdealz;`rtdeals_ds;30D)];
     lines:.qt.support.captured_log[0b;{.qetl.retention.run[`rt_typo_table;.qt.qetl.retention.as_at;()!()]}];
     .qunit.assertTrue[any {x like "*no partition of the root holds the table*"} each lines[;2];"a warning names it"]};
+
+/ --- a day another writer replaces whole (`uqs data replay`) -------------
+
+.qt.qetl.retention.test_a_replaced_day_withdraws_every_claim_whose_rows_it_held:{[t]
+    root:`:/no/such/hdb;
+    day:2026.01.03;
+    stage:{[ds;v;f;t;w] .qetl.coverage.stage_written[ds;`;v;`timestamp$f;`timestamp$t;4;w]};
+    stage[`rtdeals_ds;`v1;day-1;day+2;(day-1)+til 3];    / over the day and its neighbors
+    stage[`rtdeals_ds;`v2;day-1;day;(day-1;day)];        / the day before's window, whose rows reach into the day
+    stage[`rtdeals_ds;`v3;day-1;day;enlist day-1];       / the day before alone
+    stage[`other_ds;`v1;day;day+1;enlist day];           / another table's
+    c:.qetl.retention.claims_on[root;enlist `rtdeals_ds;day];
+    .qunit.assertEquals[asc c`source_version;`v1`v2;"the claims over the day and the one that wrote into it"];
+    .qunit.assertEquals[count .qetl.retention.claims_on[root;`rtdeals_ds`other_ds;day];3;"for each dataset asked"];
+    .qunit.assertEquals[.qetl.retention.withdraw_on[root;`rtdeals_ds;day];2;"both are withdrawn"];
+    left:select dataset,source_version,range_from,range_to from .qetl.coverage.read_disk[] where superseded_at=.qetl.coverage.still_current;
+    v1:`range_from xasc select range_from,range_to from left where source_version=`v1, dataset=`rtdeals_ds;
+    .qunit.assertEquals[v1;([] range_from:`timestamp$(day-1;day+1); range_to:`timestamp$(day;day+2));"cut at the day: its neighbors are still claimed"];
+    .qunit.assertEquals[exec asc source_version from left where dataset=`rtdeals_ds, not source_version=`v1;enlist `v3;"the reaching claim went whole, the other stayed"];
+    .qunit.assertEquals[count select from left where dataset=`other_ds;1;"another table's claim is untouched"];
+    .qunit.assertEquals[.qetl.retention.withdraw_on[root;`rtdeals_ds;day];0;"and there is nothing left to withdraw"]};

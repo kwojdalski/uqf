@@ -233,6 +233,7 @@
 .qt.qf.util.namespaces.writes_into[`.cmp]:"TorQ's compression namespace - scripts/processes/uqs_compression_config.q sets .cmp.inputcsv there before compress.q reads it (#2152).";
 .qt.qf.util.namespaces.writes_into[`.sort]:"TorQ's end-of-day sort - scripts/processes/uqs_row_ids.q wraps .sort.sorttab in the wdb, the sort process and the sort workers, to number market_data's rows once the sort has fixed their order (#2288).";
 .qt.qf.util.namespaces.writes_into[`.wdb]:"TorQ's WDB - scripts/processes/uqs_hdb_fence.q wraps .wdb.savetables and .wdb.endofdaysort in the wdb and the sort process, to run TorQ's own HDB writes inside uqf's coordinator (#3076).";
+.qt.qf.util.namespaces.writes_into[`.os]:"TorQ's file operations - scripts/processes/uqs_replay_clean.q wraps .os.deldir in tpreplay1, so emptying a day one of its tables has no partition in does not end the replay half-way.";
 .qt.qf.util.namespaces.writes_into[`.pc]:"scripts/portable/checks/status_intervals.q's own helpers - a check that runs on a 4.0 build and so cannot use the prefix convention's tooling.";
 
 / Private: the top segment of a namespace, `.qpipe.job.cross -> `.qpipe.

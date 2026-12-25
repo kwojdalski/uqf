@@ -22,7 +22,7 @@ from uqs import paths as stack_paths
 from uqs.cli.data import replay as cli_replay
 from uqs.paths import UqsError, UqsUsageError
 from uqs.runtimes import RUNTIMES
-from uqs.stack import replay, replay_logs, runtime
+from uqs.stack import replay, replay_logs, replay_tables, runtime
 from uqs.stack.replay_flags import replay_flags
 
 runner = PlainRunner()
@@ -46,6 +46,17 @@ SCTP1 = (
 )
 
 HDB1 = f"q /repo/lib/torq/torq.q -stackid 6050 -proctype hdb -procname hdb1 -T 60 -load {HDB}"
+
+
+@pytest.fixture(autouse=True)
+def settled(monkeypatch):
+    """What the log holds, told without a log or a q: test_replay_tables.py reads real ones."""
+
+    def settle(paths, plan, **kw):
+        tables = plan.tables or ("quote", "trade")
+        return replace(plan, tables=tables, named=bool(plan.tables), day="2026.09.24")
+
+    monkeypatch.setattr(replay_tables, "settle", settle)
 
 
 @pytest.fixture
@@ -254,10 +265,10 @@ def test_the_flags_are_the_switches_tickerlogreplay_reads():
     ]
 
 
-def test_a_whole_log_replay_passes_no_tablelist_at_all():
-    """TorQ's default IS `all`, and a switch that restates a default is one
-    more thing that can disagree with it."""
-    assert "-.replay.tablelist" not in replay_flags(Path(TPLOGS), Path(HDB), Path(SCHEMA))
+def test_no_table_at_all_is_refused_rather_than_read_as_every_table():
+    """TorQ's default is `all`, which deletes the whole partition."""
+    with pytest.raises(UqsError, match="no tables to replay"):
+        replay_flags(Path(TPLOGS), Path(HDB), Path(SCHEMA), [])
 
 
 def test_named_tables_are_each_their_own_word():
@@ -356,6 +367,7 @@ def test_each_part_of_the_plan_is_credited_to_where_it_came_from(fleet, tmp_path
         ("hdb", "--hdb"),
         ("schema", "stp1 (pid 100)"),
         ("base port", "-stackid"),
+        ("day", "the log's file names"),
         ("tables", "--table"),
     ]
 
@@ -408,8 +420,10 @@ def test_start_passes_the_flags_through_torq_sh_extras(monkeypatch):
         hdb_dir=Path(HDB),
         schema_file=Path(SCHEMA),
         base_port=6050,
-        tables=(),
+        tables=("quote",),
         plant=None,
+        day="2026.09.24",
+        day_in_hdb=False,
     )
     replay.start(stack_paths.default_paths(), plan)
     assert seen["args"][:3] == ["start", "tpreplay1", "-extras"]
@@ -444,15 +458,15 @@ def test_apply_asks_and_without_a_terminal_refuses_naming_yes(monkeypatch, log_t
     monkeypatch.setattr(replay, "start", _explode)
     result = runner.invoke(cli.app, ["data", "replay", *AIMED, "--apply"])
     assert result.exit_code == 1
-    assert "emptying them first in the partitions it touches? - there is no terminal" in (
-        log_text()
-    )
+    said = log_text()
+    assert "deleting each one's 2026.09.24 partition first? Rows there that are not" in said
+    assert "there is no terminal" in said
 
 
 def test_apply_a_no_starts_nothing(monkeypatch, terminal):
     monkeypatch.setattr(replay, "start", _explode)
     result = runner.invoke(cli.app, ["data", "replay", *AIMED, "--apply"], input="n\n")
-    assert result.exit_code == 1 and "Replay every table in the log into" in result.output
+    assert result.exit_code == 1 and "Replay quote, trade into" in result.output
 
 
 def test_the_command_exits_with_what_the_replay_exited_with(monkeypatch):

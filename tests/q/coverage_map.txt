@@ -1129,6 +1129,7 @@ src/etl/core/retention.q	.qetl.retention.apply_hdb	test_retention.q
 src/etl/core/retention.q	.qetl.retention.apply_ledger	test_retention.q
 src/etl/core/retention.q	.qetl.retention.apply_uptime	test_retention.q
 src/etl/core/retention.q	.qetl.retention.candidate	test_retention.q
+src/etl/core/retention.q	.qetl.retention.claims_on	test_retention.q
 src/etl/core/retention.q	.qetl.retention.claims_over	test_retention.q
 src/etl/core/retention.q	.qetl.retention.decl_of	test_retention.q
 src/etl/core/retention.q	.qetl.retention.declared	test_retention.q
@@ -1147,6 +1148,7 @@ src/etl/core/retention.q	.qetl.retention.record	test_retention.q
 src/etl/core/retention.q	.qetl.retention.record_path	test_retention.q
 src/etl/core/retention.q	.qetl.retention.run	test_retention.q
 src/etl/core/retention.q	.qetl.retention.withdraw	test_retention.q
+src/etl/core/retention.q	.qetl.retention.withdraw_on	test_retention.q
 src/etl/core/rolling.q	.qetl.job.stream.at_rolling	test_job_shell_consistency.q,test_rolling.q,test_stream_job.q
 src/etl/core/rolling.q	.qetl.job.stream.rolling.compute	test_docstring_examples.q,test_every_worker_runs.q,test_hdb_order_quality_backfill.q,test_job_output_contracts.q,test_order_outcomes.q,test_order_quality.q,test_replay_equivalence.q,test_rolling.q,test_stream_job.q,test_transform.q
 src/etl/core/rolling.q	.qetl.job.stream.rolling.day_start	test_hdb_order_quality_backfill.q,test_job_output_contracts.q,test_order_quality.q,test_replay_equivalence.q,test_rolling.q,test_stream_job.q

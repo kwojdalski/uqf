@@ -1315,6 +1315,7 @@ qetl.refprice,window_methods,value,,
 qetl.refprice.live,add,function,2,st books
 qetl.refprice.live,start,function,3,name start shape
 qetl.refprice.live,step,function,2,st upto
+qetl.retention,claims_on,function,3,root ds d
 qetl.retention,declared,function,1,
 qetl.retention,decls,dict,,
 qetl.retention,define,function,2,name decl
@@ -1325,6 +1326,7 @@ qetl.retention,plan,function,2,name as_of
 qetl.retention,plan_cols,value,,
 qetl.retention,record_schema,value,,
 qetl.retention,run,function,3,name as_of opts
+qetl.retention,withdraw_on,function,3,root ds d
 qetl.run,attach,function,1,
 qetl.run,begin,function,2,worker spec
 qetl.run,close_orphans,function,1,worker

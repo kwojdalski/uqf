@@ -574,8 +574,8 @@ compression, end of day or another writer can corrupt a partition.
 ## Replaying a tickerplant log
 
 `data replay` runs TorQ's `tickerlogreplay`, the `tpreplay1` process. A replay
-empties the tables it replays, in the partitions it touches, before it writes
-them.
+deletes each table it replays from the day's partition before it writes it, so
+rows there that are not in the log are lost.
 
 ```bash
 uqs data replay                                                   # the plan; runs nothing
@@ -587,6 +587,26 @@ and schema are read from the running plant, and the database from the hdb
 process on the same stack. To replay a log after its stack has stopped, give
 `--tplogdir`, `--schema-file` and `--hdb` yourself. `uqs data replay PROC` picks
 the plant when more than one is up with a log of its own.
+
+It replays the tables you name with `--table`, or every table the log has rows
+of; the plan lists them. No other table is touched: a table the plant knows but
+logged nothing for keeps its partition, and so does one only a backfill wrote.
+Before anything starts it refuses a name the log has no rows of, a table the
+schema file does not define, a torn or missing log file, and a log whose tables
+cannot be told. A gzipped log is replayed on Linux only.
+
+A table can hold both logged rows and rows a backfill published. When the
+coverage ledger claims rows of it for that day, the replay is refused until you
+name it:
+
+```bash
+uqs data replay --date 2026-09-22 --replace-backfilled quote --apply
+```
+
+That deletes the backfilled rows, withdraws their coverage and prints the
+`uqs job backfill` command that puts them back; run it after the replay. Rows
+the ledger does not record, such as those of `data seed`, are lost without a
+warning beyond the question `--apply` asks.
 
 The replay holds the HDB root exclusively until `tpreplay1` has finished, so no
 backfill, compression or end of day writes beside it. It is refused, naming the
