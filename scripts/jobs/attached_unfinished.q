@@ -31,8 +31,9 @@
         $[1=count distinct v[;0]; (string[first v[;0]],"|","," sv string v[;1];(base,"/.d";base,"/",string first c)); ()]} each ks;
     at:where 0<count each look;
     if[0=count at; :count[ks]#`];
-    files:" " sv .qetl.job.bounded.state.shell_word each raze look[at][;1];
-    ids:2 cut system "stat -c %i:%.9Y ",files," 2>/dev/null || stat -f %i:%Fm ",files;
+    / a hundred partitions at a time: Linux takes 128 KiB in one shell command, which a few years of days pass
+    ids:2 cut raze {[fs] files:" " sv .qetl.job.bounded.state.shell_word each fs;
+        system "stat -c %i:%.9Y ",files," 2>/dev/null || stat -f %i:%Fm ",files} each 200 cut raze look[at][;1];
     @[count[ks]#`;at;:;`${[l;i] l,"|","," sv i}'[look[at][;0];ids]]}
 
 / Private: the note's file, "" for a journal kept in memory.

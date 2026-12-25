@@ -204,3 +204,12 @@ system "l scripts/jobs/attached_unfinished.q";
     .qt.qetl.attached_unfinished.killed_at[d;`on_taking;0b];
     .qdev.receiver.begin_note[x 1;`time];
     .qunit.assertEquals[(.qdev.receiver.requeue[];.qdev.receiver.left_unsorted[]);(0;enlist "2026.01.02 sdeals");"the day is still named"]};
+
+/ Hunt 1225: every noted partition went into one `stat` command, too long for the shell after a few years of days, so the
+/ import that wrote them, and every later one, ended in 'os before it reported.
+.qt.qetl.attached_unfinished.test_years_of_noted_days_are_looked_at_in_more_than_one_command:{[t]
+    x:.qt.qetl.attached_unfinished.native[];
+    k:([] hdb_root:enlist x 1; dt:enlist 2026.01.03; tbl:enlist `sdeals);
+    one:.qdev.receiver.left_as k;
+    .qunit.assertFalse[null first one;"the partition is there"];
+    .qunit.assertEquals[.qdev.receiver.left_as 4000#k;4000#one;"and reads the same four thousand times over"]};
