@@ -239,7 +239,7 @@
         / comes off here and finish sorts and puts it back. A declared rule's other attributes (s#time, say) would
         / refuse the append the same way, so every column of the rule loses its own.
         .qetl.io.strip_attribute[root;d;target] each (get ` sv .Q.par[root;d;target],`.d) inter $[count r:.qetl.io.declared_rule[target]; key r; `sym];
-        .[{[root;d;target;part;rows] .qetl.io.append_begin[root;d;target;pre:.qetl.io.part_rows[root;d;target];count rows]; part upsert rows; .qetl.io.append_end[root;d;target]; .qetl.io.realign[root;d;target;pre;(get ` sv .Q.par[root;d;target],`.d)#rows]};(root;d;target;part;rows);{[root;d;target;part;rows;e]
+        .[{[root;d;target;part;rows] .qetl.io.append_begin[root;d;target;.qetl.io.part_rows[root;d;target];count rows]; part upsert rows; .qetl.io.append_end[root;d;target]};(root;d;target;part;rows);{[root;d;target;part;rows;e]
               / PeachQ's xasc leaves a string column of a finished date as 77h, which its splayed upsert refuses ('nyi):
               / the date is rewritten from a copy instead, staged and swapped in as a keyed write is
               if[not (.qetl.io.on_peachq) and "nyi"~e; 'e];

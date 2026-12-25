@@ -316,7 +316,6 @@ if[not @[{use`kx.os; 1b};::;{0b}];
         fail "staging a table stopped (",e,") - the target is as it was"}];
 {[part;table_name]
     .[.qetl.io.swap;(dst_root;part;table_name;"any"); / overwriting was asked for
-
         {[part;table_name;e]
             / a retired copy whose live table is missing goes back (sweep_staging)
             @[.qetl.io.sweep_staging[dst_root];table_name;{[e] (::)}];

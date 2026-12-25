@@ -28,7 +28,7 @@
         if[(s=name) and .qt.qetl.io.unclaimed.wrote<times;
             .qt.qetl.io.unclaimed.native[root;1010+10*.qt.qetl.io.unclaimed.wrote]; `.qt.qetl.io.unclaimed.wrote set .qt.qetl.io.unclaimed.wrote+1]}[root;name;times];
     r:@[f;::;{[e] e}];
-    `.qetl.io.step set {[name] (::)};
+    `.qetl.io.step set .qetl.io.no_step;
     r}
 
 / The ids the date holds, ascending - refused as a test failure when a row's columns are not its own.
@@ -42,7 +42,7 @@
     asc t`id}
 
 .qt.qetl.io.unclaimed.setUp_quick:{[] `.qetl.io.touched set 0#.qetl.io.touched; `.qetl.io.rewrite_pauses set 0 0 0f}
-.qt.qetl.io.unclaimed.tearDown_release:{[] `.qetl.io.rewrite_pauses set 0.05 0.2 0.5; `.qetl.io.step set {[name] (::)}}
+.qt.qetl.io.unclaimed.tearDown_release:{[] `.qetl.io.rewrite_pauses set 0.05 0.2 0.5; `.qetl.io.step set .qetl.io.no_step}
 
 .qt.qetl.io.unclaimed.finish:{[root;m;ignored] `.qetl.io.touched upsert (root;.qt.qetl.io.unclaimed.day;`hun); m[`finish][::]}
 
@@ -54,37 +54,59 @@
         .qunit.assertEquals[.qt.qetl.io.unclaimed.held root;asc til[40],1010 1011 1012;string[name],": every row of both"];
         .qunit.assertEquals[attr get hsym `$.qetl.io.part_path[root;.qt.qetl.io.unclaimed.day;`hun],"/sym";`p;"and the date is sorted, by a second attempt"]} each `staged`sorted;};
 
-/ between the two renames the append finds no table, and begins one of its own where the replacement is to go
-.qt.qetl.io.unclaimed.test_rows_appended_between_the_renames_join_the_date:{[t]
-    x:.qt.qetl.io.unclaimed.fresh[]; root:x 0;
-    .qt.qetl.io.unclaimed.beside[root;`live_retired;1;.qt.qetl.io.unclaimed.finish[root;x 1]];
-    .qunit.assertEquals[.qt.qetl.io.unclaimed.held root;asc til[40],1010 1011 1012;"every row of both"];
-    .qunit.assertEquals[key hsym `$.qetl.io.staging[root],"/quarantine/2026.01.02";`symbol$();"nothing is left aside"]};
+/ An error's text, or the result as text.
+.qt.qetl.io.unclaimed.text:{[f] @[{[f] -3!f[]};f;{[e] e}]}
 
-/ The same with our process killed there: the next write took the other writer's table for the replacement, and deleted the
-/ parked date - every row but the appended ones.
-.qt.qetl.io.unclaimed.test_a_date_parked_by_a_kill_and_begun_by_another_process_is_joined:{[t]
-    x:.qt.qetl.io.unclaimed.fresh[]; root:x 0;
-    `.qetl.io.step set {[s] if[s=`live_retired; '"killed"]};
-    @[.qt.qetl.io.unclaimed.finish[root;x 1];::;{[e] e}];
-    `.qetl.io.step set {[name] (::)}; `.qetl.io.touched set 0#.qetl.io.touched;
-    .qt.qetl.io.unclaimed.native[root;1010];
-    (x 1)[`recover][`hun;2026.01.02D00:00;2026.01.03D00:00];
-    .qunit.assertEquals[.qt.qetl.io.unclaimed.held root;asc til[40],1010 1011 1012;"every row of both"];
-    / with no replacement staged the live table is the one that landed, or a removed date begun again
-    .qetl.io.sh["mkdir -p";.qetl.io.staging[root],"/old/2026.01.02"]; .qetl.io.sh["cp -R";(.qetl.io.part_path[root;.qt.qetl.io.unclaimed.day;`hun];.qetl.io.staged[root;`old;.qt.qetl.io.unclaimed.day;`hun])];
-    .qetl.io.restore_retired[root;`hun];
-    .qunit.assertEquals[.qt.qetl.io.unclaimed.held root;asc til[40],1010 1011 1012;"and the parked copy goes"]};
+/ What each copy of the date holds, live then retired, by id.
+.qt.qetl.io.unclaimed.both:{[root] {asc get hsym `$x,"/id"} each (.qetl.io.part_path[root;.qt.qetl.io.unclaimed.day;`hun];.qetl.io.staged[root;`old;.qt.qetl.io.unclaimed.day;`hun])}
 
-/ a writer refused half way through that: its one column cannot be matched to the date's others, and is kept
-.qt.qetl.io.unclaimed.test_half_an_append_between_the_renames_is_kept_aside_and_named:{[t]
+/ Between the two renames the append finds no table, and begins one of its own. Nothing can tell later which rows are
+/ whose, so nothing is joined or deleted, in the run it happens to or - our process killed there - in the next: the next
+/ write took the other writer's table for the replacement and deleted the retired date, every row but the appended ones.
+.qt.qetl.io.unclaimed.test_a_table_begun_between_the_renames_is_kept_beside_the_date_and_every_write_refused:{[t]
+    {[killed]
+        x:.qt.qetl.io.unclaimed.fresh[]; root:x 0;
+        `.qetl.io.step set {[root;killed;s] if[s=`live_retired; .qt.qetl.io.unclaimed.native[root;1010]; if[killed; '"killed"]]}[root;killed];
+        r:.qt.qetl.io.unclaimed.text .qt.qetl.io.unclaimed.finish[root;x 1];
+        `.qetl.io.step set .qetl.io.no_step; `.qetl.io.touched set 0#.qetl.io.touched;
+        if[not killed; .qunit.assertEquals[r like "hdb: hun on 2026.01.02 has two copies, *";1b;"the finish says so"]];
+        (x 1)[`recover][`hun;2026.01.02D00:00;2026.01.03D00:00];
+        e:.[x[1]`write;(`hun;.qt.qetl.io.unclaimed.rows[50;2]);{[e] e}];
+        .qunit.assertEquals[e like "hdb: hun on 2026.01.02 has two copies, *";1b;"a write to the date is refused"];
+        .qunit.assertThrows[.qetl.io.retire[root;.qt.qetl.io.unclaimed.day];`hun;"hdb: hun on 2026.01.02 has two copies, *";"nor is it removed"];
+        .qunit.assertEquals[.qt.qetl.io.unclaimed.both root;(1010 1011 1012;til 40);"both copies are whole"]} each 01b;};
+
+/ Our own replacement landed and only the deleting of the retired copy was lost: joined to it, the day was doubled.
+.qt.qetl.io.unclaimed.test_a_kill_after_the_replacement_landed_neither_doubles_nor_loses_the_date:{[t]
+    {[far]
+        x:.qt.qetl.io.unclaimed.fresh[]; root:x 0;
+        script:.qetl.io.swap_script;
+        / a rename between the staging area and the root fails as it does between two filesystems
+        if[far; `.qetl.io.swap_script set "BEGIN{*CORE::GLOBAL::rename=sub{my($x,$y)=@_;if(($x=~/staging/)!=($y=~/staging/)){$!=18;return 0}CORE::rename($x,$y)}}",script];
+        {[root;m;at]
+            `.qetl.io.step set {[at;s] if[s=at; '"killed"]}[at];
+            .qunit.assertEquals[.qt.qetl.io.unclaimed.text .qt.qetl.io.unclaimed.finish[root;m];"killed";string[at],": killed there"];
+            `.qetl.io.step set .qetl.io.no_step; `.qetl.io.touched set 0#.qetl.io.touched;
+            / another process appends to it in the meantime
+            if[at=`swapped_in; .qt.qetl.io.unclaimed.native[root;1010]];
+            m[`recover][`hun;2026.01.02D00:00;2026.01.03D00:00];
+            .qunit.assertEquals[.qt.qetl.io.unclaimed.held root;asc til[40],$[at=`swapped_in; 1010 1011 1012; ()];string[at],": every row, once"];
+            .qunit.assertEquals[count each key each hsym `$(.qetl.io.staging[root],"/"),/:("old/2026.01.02";"new/2026.01.02";"swap");0 0 0;string[at],": and nothing is left in staging"]}[root;x 1] each `live_retired`swapped_in;
+        .qunit.assertEquals[key hsym `$1_string[root],"/2026.01.02";enlist `hun;"nor beside the table"];
+        `.qetl.io.swap_script set script} each 01b;};
+
+/ A writer that has a file of the partition open writes into the retired copy: with that copy deleted its rows were gone.
+.qt.qetl.io.unclaimed.test_rows_written_into_a_retired_copy_are_kept_and_named_by_every_run:{[t]
     x:.qt.qetl.io.unclaimed.fresh[]; root:x 0;
-    `.qetl.io.step set {[root;s] if[s=`live_retired; (hsym `$.qetl.io.part_path[root;.qt.qetl.io.unclaimed.day;`hun],"/id") upsert 7 8 9; `.qetl.io.step set {[s] (::)}]}[root];
-    r:@[.qt.qetl.io.unclaimed.finish[root;x 1];::;{[e] e}];
+    `.qetl.io.step set {[root;s] if[s=`swapped_in; (hsym `$.qetl.io.staged[root;`old;.qt.qetl.io.unclaimed.day;`hun],"/id") upsert 7 8 9]}[root];
+    .qt.qetl.io.unclaimed.finish[root;x 1][];
+    `.qetl.io.step set .qetl.io.no_step;
     kept:key hsym `$q:.qetl.io.staging[root],"/quarantine/2026.01.02";
-    .qunit.assertEquals[r like "*rows another process appended while it was being swapped are in *";1b;"refused, naming where they are"];
-    .qunit.assertEquals[(count kept;get hsym `$q,"/",string[first kept],"/id");(1;7 8 9);"they are there"];
-    .qunit.assertEquals[.qt.qetl.io.unclaimed.held root;til 40;"and the date is as it was"]};
+    .qunit.assertEquals[-3#get hsym `$q,"/",string[first kept],"/id";7 8 9;"they are there"];
+    .qunit.assertEquals[.qt.qetl.io.unclaimed.held root;til 40;"and the date is whole"];
+    / another process, at its first look at the table, names it too
+    `.qetl.io.named_kept set `symbol$(); .qetl.io.restore_retired[root;`hun];
+    .qunit.assertEquals[.qetl.io.named_kept;`$(q,"/"),/:string kept;"the next run names it"]};
 
 / a writer that never pauses is not outrun: the rows matter more than the order
 .qt.qetl.io.unclaimed.test_a_date_that_keeps_changing_is_left_whole_and_unsorted:{[t]
@@ -113,21 +135,6 @@
     root:`$":",first system"mktemp -d"; m:.qetl.io.hdb[root;`time];
     .qt.qetl.io.unclaimed.beside[root;`staged;1;{[m;x] m[`write][`hun;.qt.qetl.io.unclaimed.rows[0;4]]}[m]];
     .qunit.assertEquals[.qt.qetl.io.unclaimed.held root;asc til[4],1010 1011 1012;"both writers' rows"]};
-
-/ Two appends in place lose nothing, but one column took the other's rows before ours and the next after them.
-.qt.qetl.io.unclaimed.test_an_append_that_crossed_ours_is_lined_up_again:{[t]
-    x:.qt.qetl.io.unclaimed.fresh[]; root:x 0; p:.qetl.io.part_path[root;.qt.qetl.io.unclaimed.day;`hun];
-    ours:.Q.en[root;.qt.qetl.io.unclaimed.rows[100;2]]; theirs:.Q.en[root;.qt.qetl.io.unclaimed.rows[200;3]];
-    {[p;ours;theirs;c] f:hsym `$p,"/",string c; f set (`#get f),$[not c=`k; ours[c],theirs c; theirs[c],ours c]}[p;ours;theirs] each cols ours;
-    .qunit.assertThrows[.qt.qetl.io.unclaimed.held;root;"crossed rows";"as the two writers left it"];
-    .qunit.assertEquals[.qetl.io.realign[root;.qt.qetl.io.unclaimed.day;`hun;40;ours];1b;"seen"];
-    .qunit.assertEquals[.qt.qetl.io.unclaimed.held root;asc til[40],100 101 200 201 202;"and every row is whole again"];
-    / of two columns' values that repeat, one is settled by its neighbors and the other, at the end, by nothing
-    .qunit.assertEquals[.qetl.io.placed[(1 2 3 1 9;`a`b`c`a`b;7 8 9 6 5);(enlist 0;0 3;enlist 0);2];0 0 0;"its neighbors agree"];
-    .qunit.assertEquals[.qetl.io.placed[(1 2 3 1 9;`a`b`c`a`b);(enlist 0;0 3);2];0 0N;"nothing decides, so it is not guessed"];
-    .qunit.assertEquals[.qetl.io.placed[(1 2 3 1;`a`a`a`a);(enlist 1;0 1 2);2];1 0;"any place gives the same"];
-    n:.qetl.io.part_rows[root;.qt.qetl.io.unclaimed.day;`hun];
-    .qunit.assertEquals[.qetl.io.realign[root;.qt.qetl.io.unclaimed.day;`hun;n-2;ours];0b;"ours come last, so a second look finds nothing"]};
 
 / Taking p# off a column rewrote its file under whoever was appending to it.
 .qt.qetl.io.unclaimed.test_an_attribute_comes_off_without_dropping_what_was_appended:{[t]

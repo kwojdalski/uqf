@@ -78,7 +78,6 @@
 \l src/etl/core/io_manager.q
 \l src/etl/core/io_hdb.q
 \l src/etl/core/io_hdb_staging.q
-\l src/etl/core/io_hdb_date.q
 \l src/etl/core/io_hdb_window.q
 \l src/etl/core/io_hdb_claims.q
 \l src/etl/core/io_hdb_stream.q
