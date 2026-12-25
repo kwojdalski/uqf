@@ -853,7 +853,7 @@ sub_check_roll:{[hooks]
     want:.qetl.job.stream.plant_day job;
     if[(null want) or now<=want; :0b];
     missed:" " sv string want+til now-want;
-    why:"missed the end of day of ",missed," while cut off from its tickerplant: the rows logged on those days and the state they carried are not applied. ",.qetl.job.stream.gap_advice[job;want;now],". Until then it publishes no carry snapshot and moves no end-of-day marker";
+    why:"missed the end of day of ",missed," while cut off from its tickerplant: the rows logged on those days and the state they carried are not applied. ",.qetl.job.stream.gap_advice[job],". Until then it publishes no carry snapshot and moves no end-of-day marker";
     .qetl.log.ch.err[`ipc;"resubscribed after the plant rolled - ",why;`job`expected_day`plant_day!(job;want;now)];
     .qetl.stream_health.gap[job;why];
     .qtorq.sub_gap_day[job]:now;
