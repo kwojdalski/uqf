@@ -917,3 +917,14 @@
     .qt.support.captured_log[0b] {[nm;t0;x] .qt.qetl.job.stream.rolling.ns[nm;`evaluate] t0}[nm;t0];
     .qunit.assertEquals[distinct (.qt.qetl.job.stream.rolling.published[])`k;enlist `a;"the good key is published, the bad one left out"];
     .qunit.assertEquals[.qt.qetl.job.stream.rolling.ns[nm;`last_as_of];t0;"and the point is done"]};
+
+/ The refill a roll's hole advises ends where the longest window is covered again, on the grid, and points at `uqs job gaps` for the rest:
+/ a stream process loads only its own job, so it knows no twin (and no --from, which the gaps list gives).
+.qt.qetl.job.stream.rolling.test_the_advised_refill_ends_where_the_longest_window_is_covered_again:{[t]
+    c:.qetl.job.stream.rolling.refill_advice;
+    a:c[`order_quality;2026.01.05D00:00];
+    .qunit.assertTrue[0<count ss[a;"`uqs job gaps order_quality --last 7d`"];"the pointer"];
+    .qunit.assertTrue[0<count ss[a;"2026-01-05T01:00:00 or later"];"the roll's own instant: the hour after it"];
+    a:c[`order_quality;2026.01.05D00:10:23.500000000];
+    .qunit.assertTrue[0<count ss[a;"2026-01-05T02:00:00 or later"];"a clock time, off the hour: put on the hour"];
+    .qunit.assertTrue[0=count ss[a;"--from"];"no start is named"]};

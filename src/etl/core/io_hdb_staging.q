@@ -370,7 +370,18 @@
     .qetl.io.sh["mkdir -p";"/" sv -1_"/" vs m];
     run:`current_run in key `.qetl.coverage;
     g:$[run; .qetl.coverage.current_run[]; 0Ng];
-    .qetl.job.bounded.state.durable_lines[m;enlist (" " sv string `long$(pre;n;.z.p))," ",string g]; m}
+    / the fifth field names the partition it speaks of (part_identity): a rebuilt date is another partition
+    id:.qetl.io.part_identity .qetl.io.part_path[root;d;t];
+    .qetl.job.bounded.state.durable_lines[m;enlist (" " sv string `long$(pre;n;.z.p))," ",string[g]," ",id]; m}
+
+/ Private: the identity of the partition at `base`: the inode of its directory, and the inode and modification time of its .d. An append
+/ writes the columns in place and touches neither, but a replay or a rebuild that deletes the date and writes it anew
+/ gives both new ones. "-" when they cannot be read - which never equals a recorded identity, so a doubt keeps the rows.
+/ @private
+.qetl.io.part_identity:{[base]
+    w:.qetl.job.bounded.state.shell_word each (base;base,"/.d");
+    r:@[system;"((stat -c %i ",w[0]," && stat -c %i:%.9Y ",w[1],") || (stat -f %i ",w[0]," && stat -f %i:%Fm ",w[1],")) 2>/dev/null";{[e] ()}];
+    $[2=count r; ":" sv r; "-"]}
 
 / Private: the append finished (or its partition was rewritten whole): drop its marker, durably.
 / @private
@@ -389,9 +400,10 @@
     ln:@[read0;hsym `$m;{[e] ()}];
     if[(0=count ln) or not 10h=type first ln; :()];
     w:" " vs first ln;
-    if[4<>count w; :()];
+    / four fields (an older marker, no identity) or five
+    if[not count[w] in 4 5; :()];
     v:"J"$3#w;
-    $[(any null v) or any v<0; (); v,enlist "G"$w 3]}
+    $[(any null v) or any v<0; (); (v,enlist "G"$w 3),$[5=count w; enlist w 4; ()]]}
 
 / Private: does the append marker `ai` (from append_intent) prove that the rows past its `pre` are an unacknowledged append's? It was
 / written before now (a future time is garbage), and what would show the append finished - its OWN claim - is absent. The append's
@@ -401,8 +413,12 @@
 / that found no rows there would refuse every retry for good. A marker with no run (a writer outside a run) is voided by any claim over
 / the date recorded since: nothing says which is its own.
 / @private
-.qetl.io.marker_proves:{[t;d;ai]
-    if[4<>count ai; :0b];
+.qetl.io.marker_proves:{[t;d;ai;base]
+    if[not count[ai] in 4 5; :0b];
+    / the marker speaks of the partition it was written for: a date rebuilt since (a replay) is another, and its rows are kept
+    if[(5=count ai) and not (ai 4)~.qetl.io.part_identity base;
+        .[{.qetl.log.ch.warn[`storage;"an append marker belongs to a partition that has been replaced since: kept every row, dropped the marker";`table`date!(x;y)]};(t;d);::];
+        :0b];
     ts:`timestamp$ai 2;
     if[ts>.z.p; :0b];
     led:.qetl.io.read_ledger[];
@@ -486,7 +502,7 @@
     / a column that cannot be mapped (PeachQ reads a nested column whose data is short as corrupt) cannot be cut from its first rows either
     ai:.qetl.io.append_intent[root;d;t];
     if[any null n; .qetl.io.refuse_unreadable[t;d;base;c;n;count ai]];
-    proven:$[2<count ai; (min[n]>=ai 0) and (max[n]<=ai[0]+ai 1) and .qetl.io.marker_proves[t;d;ai]; 0b];
+    proven:$[2<count ai; (min[n]>=ai 0) and (max[n]<=ai[0]+ai 1) and .qetl.io.marker_proves[t;d;ai;base]; 0b];
     if[proven;
         if[(max n)>ai 0; lc:c where n>ai 0; q:.qetl.io.keep_torn[root;d;t;base;ai 0;lc]; .qetl.io.cut_to[base;ai 0;lc]; .qetl.io.log_trim[t;d;c;n;ai 0;q]];
         .qetl.io.append_end[root;d;t];

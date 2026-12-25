@@ -652,6 +652,7 @@ qetl.job.stream,drain,function,2,table_name mask
 qetl.job.stream,end_of_day,function,1,dt
 qetl.job.stream,evict,function,2,table_name mask
 qetl.job.stream,for_procname,function,1,procname
+qetl.job.stream,gap_advice,function,1,job
 qetl.job.stream,gap_unsubscribed,function,2,dt job
 qetl.job.stream,handler,function,1,job
 qetl.job.stream,hdb_handle,function,1,
@@ -709,6 +710,7 @@ qetl.job.stream,tolerant,function,4,job h t x
 qetl.job.stream,transport_keys,value,,
 qetl.job.stream,trapping,value,,
 qetl.job.stream,unrestored,dict,,
+qetl.job.stream,unsubscribed_days,dict,,
 qetl.job.stream,unwired,function,1,job
 qetl.job.stream,watch_subscription,function,2,job tr
 qetl.job.stream,wire,function,2,job publisher

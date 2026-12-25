@@ -68,6 +68,7 @@ def test_the_root_is_held_from_before_the_start_until_the_replay_is_gone(steps):
         ("start", "tpreplay1", None),
         ("handover", HDB, None),
         ("wait", "tpreplay1", 6050),
+        ("handover", HDB, None),
         ("release", HDB, None),
     ]
 
@@ -138,7 +139,7 @@ def test_a_ctrl_c_does_not_give_up_the_hold_while_the_replay_still_writes(monkey
         replay.start(stack_paths.default_paths(), _plan())
     assert seen == [
         "acquire", "running True", "handover",
-        "running True", "running True", "running False", "release",
+        "running True", "running True", "running False", "handover", "release",
     ]  # fmt: skip
     assert "tpreplay1 is still writing the HDB" in log_text()
 
@@ -172,7 +173,7 @@ def test_a_ctrl_c_while_processes_are_listed_keeps_the_hold(steps, monkeypatch, 
     with pytest.raises(KeyboardInterrupt):
         replay.start(stack_paths.default_paths(), _plan())
     assert [s[0] for s in steps] == [
-        "acquire", "start", "up", "handover", "interrupted", "up", "gone", "release",
+        "acquire", "start", "up", "handover", "interrupted", "up", "gone", "handover", "release",
     ]  # fmt: skip
     assert "tpreplay1 is still writing the HDB" in log_text()
 
@@ -206,7 +207,15 @@ def test_a_sigterm_or_a_closed_terminal_during_the_wait_keeps_the_hold(
     monkeypatch.setattr(replay_hold.time, "sleep", nap)
     with pytest.raises(KeyboardInterrupt):
         replay.start(stack_paths.default_paths(), _plan())
-    assert [s[0] for s in steps] == ["acquire", "start", "handover", "nap", "nap", "release"]
+    assert [s[0] for s in steps] == [
+        "acquire",
+        "start",
+        "handover",
+        "nap",
+        "nap",
+        "handover",
+        "release",
+    ]
 
 
 def test_a_nohup_sighup_stays_ignored():
@@ -237,7 +246,7 @@ def test_an_empty_listing_a_ctrl_c_cut_short_is_not_the_replays_end(steps, monke
     with pytest.raises(KeyboardInterrupt):
         replay.start(stack_paths.default_paths(), _plan())
     assert [s[0] for s in steps] == [
-        "acquire", "start", "up", "handover", "cut short", "up", "gone", "release",
+        "acquire", "start", "up", "handover", "cut short", "up", "gone", "handover", "release",
     ]  # fmt: skip
 
 
@@ -270,7 +279,7 @@ def test_a_ctrl_c_between_the_launch_and_the_wait_keeps_the_hold(steps, monkeypa
     monkeypatch.setattr(hdb_migrate, "_write_lock", write_lock)
     with pytest.raises(KeyboardInterrupt):
         replay.start(stack_paths.default_paths(), _plan())
-    assert [s[0] for s in steps] == ["acquire", "start", "handover", "wait", "release"]
+    assert [s[0] for s in steps] == ["acquire", "start", "handover", "wait", "handover", "release"]
     assert signal.getsignal(signal.SIGINT) is signal.default_int_handler
 
 
@@ -315,7 +324,7 @@ def test_a_ctrl_c_during_the_launch_waits_for_the_replay_before_releasing(steps,
     monkeypatch.setattr(runtime, "run_torq_sh", interrupted)
     with pytest.raises(KeyboardInterrupt):
         replay.start(stack_paths.default_paths(), _plan())
-    assert [s[0] for s in steps] == ["acquire", "start", "handover", "wait", "release"]
+    assert [s[0] for s in steps] == ["acquire", "start", "handover", "wait", "handover", "release"]
 
 
 def _replay_logs(tmp_path):
@@ -337,7 +346,9 @@ def test_a_replay_that_died_while_loading_is_refused_not_reported_done(monkeypat
     died at startup reported `ok: true`. Its log must say the replay completed."""
     paths, alias = _replay_logs(tmp_path)
     _log_run(alias, "out_tpreplay1_1.log", "INFO replay complete\n")  # an earlier run's
-    monkeypatch.setattr(replay_hold, "held", lambda paths, hdb: contextlib.nullcontext())
+    monkeypatch.setattr(
+        replay_hold, "held", lambda paths, hdb: contextlib.nullcontext([os.getpid()])
+    )
     monkeypatch.setattr(alive, "running", lambda paths, base_port=None: set())
     monkeypatch.setattr(alive, "instances", lambda paths, base_port=None: {})
 
@@ -375,7 +386,15 @@ def test_the_stacks_hdb_readers_are_reloaded_under_the_hold_after_the_replay(ste
         ),
     )
     replay.start(stack_paths.default_paths(), _plan())
-    assert [s[0] for s in steps] == ["acquire", "start", "handover", "wait", "reload", "release"]
+    assert [s[0] for s in steps] == [
+        "acquire",
+        "start",
+        "handover",
+        "wait",
+        "handover",
+        "reload",
+        "release",
+    ]
     assert ("reload", 6050, None) in steps
 
 
@@ -383,7 +402,7 @@ def test_a_reader_serving_another_directory_is_left_alone(steps, monkeypatch):
     monkeypatch.setattr(replay, "running_hdb_dir", lambda base_port: Path("/elsewhere/hdb"))
     monkeypatch.setattr(replay.hdb_alter, "reload_own_readers", _no_reload)
     replay.start(stack_paths.default_paths(), _plan())
-    assert [s[0] for s in steps] == ["acquire", "start", "handover", "wait", "release"]
+    assert [s[0] for s in steps] == ["acquire", "start", "handover", "wait", "handover", "release"]
 
 
 def _no_reload(*a, **k):
@@ -417,7 +436,8 @@ def test_the_hold_is_handed_to_the_replay_that_writes_and_released_as_its(steps,
     assert calls == [
         ("acquire", None, None),
         ("handover", me, 4242),
-        ("release", 4242, None),
+        ("handover", 4242, me),
+        ("release", me, None),
     ]
 
 
@@ -444,3 +464,60 @@ def test_a_ctrl_c_ends_a_launch_that_waits_for_the_stack(steps, monkeypatch):
     with pytest.raises(KeyboardInterrupt):
         replay.start(stack_paths.default_paths(), _plan())
     assert [s[0] for s in steps] == ["acquire", "wait", "release"]
+
+
+@pytest.fixture(params=["kdbx", "peachq"])
+def real_q(request, monkeypatch):
+    """The real lock.q, run under each q this repo supports."""
+    binary = Path(request.getfixturevalue(request.param))
+    monkeypatch.setenv("QCMD", str(binary))
+    if request.param == "kdbx":
+        monkeypatch.setenv("QHOME", str(Path.home() / ".kx"))
+    return binary
+
+
+def test_the_hold_is_back_with_uqs_while_the_finish_check_and_the_reload_run(
+    real_q, tmp_path, monkeypatch
+):
+    """A hold recorded to tpreplay1's pid dies with it: from its exit until the release any writer
+    breaks it as stale and writes while the readers reload (the real lock.q, a real process)."""
+    paths = stack_paths.default_paths()
+    hdb = tmp_path / "hdb"
+    hdb.mkdir()
+    proc = subprocess.Popen(["sleep", "1.5"], start_new_session=True)  # stands in for tpreplay1
+    monkeypatch.setattr(alive, "running", lambda paths, base_port=None: set())
+    monkeypatch.setattr(
+        alive,
+        "instances",
+        lambda paths, base_port=None: {"tpreplay1": [proc.pid]} if proc.poll() is None else {},
+    )
+    monkeypatch.setattr(replay_hold, "confirm_finished", lambda *a, **k: None)
+    env = replay_hold.with_interpreter(paths)
+    q = replay_hold.q_interpreter(env)
+    assert q is not None
+    outcome: list[str] = []
+
+    def reload() -> list[dict]:
+        # another writer, at the moment the readers reload: it must find the root held
+        try:
+            hdb_migrate._write_lock(paths, q, env, "acquire", hdb, wait_s=0, op="a writer")
+        except UqsError as exc:
+            outcome.append(str(exc))
+        else:
+            outcome.append("WROTE while the readers reload")
+            hdb_migrate._write_lock(paths, q, env, "release", hdb)
+        return []
+
+    try:
+        replay_hold.run(
+            paths,
+            hdb,
+            "tpreplay1",
+            19000,
+            lambda: subprocess.CompletedProcess([], 0, "", ""),
+            reload,
+        )
+    finally:
+        proc.kill()
+        proc.wait()
+    assert len(outcome) == 1 and "held" in outcome[0].lower(), outcome
