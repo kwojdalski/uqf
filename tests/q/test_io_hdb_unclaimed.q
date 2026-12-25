@@ -69,12 +69,63 @@
         `.qetl.io.step set {[root;killed;s] if[s=`live_retired; .qt.qetl.io.unclaimed.native[root;1010]; if[killed; '"killed"]]}[root;killed];
         r:.qt.qetl.io.unclaimed.text .qt.qetl.io.unclaimed.finish[root;x 1];
         `.qetl.io.step set .qetl.io.no_step; `.qetl.io.touched set 0#.qetl.io.touched;
-        if[not killed; .qunit.assertEquals[r like "hdb: hun on 2026.01.02 has two copies, *";1b;"the finish says so"]];
+        if[not killed; .qunit.assertEquals[r like "hdb: hun on 2026.01.02 has two copies. *";1b;"the finish says so"]];
         (x 1)[`recover][`hun;2026.01.02D00:00;2026.01.03D00:00];
         e:.[x[1]`write;(`hun;.qt.qetl.io.unclaimed.rows[50;2]);{[e] e}];
-        .qunit.assertEquals[e like "hdb: hun on 2026.01.02 has two copies, *";1b;"a write to the date is refused"];
-        .qunit.assertThrows[.qetl.io.retire[root;.qt.qetl.io.unclaimed.day];`hun;"hdb: hun on 2026.01.02 has two copies, *";"nor is it removed"];
+        .qunit.assertEquals[e like "hdb: hun on 2026.01.02 has two copies. *";1b;"a write to the date is refused"];
+        .qunit.assertThrows[.qetl.io.retire[root;.qt.qetl.io.unclaimed.day];`hun;"hdb: hun on 2026.01.02 has two copies. *";"nor is it removed"];
         .qunit.assertEquals[.qt.qetl.io.unclaimed.both root;(1010 1011 1012;til 40);"both copies are whole"]} each 01b;};
+
+/ A date left in two copies: another process began a table in the gap ("theirs"), or an older uqs died before it deleted the
+/ retired copy, and left no record ("ours").
+.qt.qetl.io.unclaimed.in_two:{[root;live]
+    d:.qt.qetl.io.unclaimed.day; l:.qetl.io.part_path[root;d;`hun]; o:.qetl.io.staged[root;`old;d;`hun];
+    .qetl.io.sh["mkdir -p";.qetl.io.staging[root],"/old/2026.01.02"]; .qetl.io.sh["cp -Rp";(l;o)];
+    if[live=`theirs; .qetl.io.sh["rm -r";l]; .qt.qetl.io.unclaimed.native[root;1010]];
+    (l;o)}
+
+/ One such date stopped `uqs data alter` and `check --apply` over the whole root: they load no logger, and its missing
+/ name was thrown on as if the date could not be read.
+.qt.qetl.io.unclaimed.test_a_date_in_two_copies_does_not_stop_a_tool_that_loads_no_logger:{[t]
+    x:.qt.qetl.io.unclaimed.fresh[]; root:x 0; .qt.qetl.io.unclaimed.in_two[root;`ours];
+    err:.qetl.log.ch.err; `.qetl.log.ch.err set {[channel;msg;ctx] '".qetl.log.ch.err"};
+    r:@[.qetl.io.restore_every_retired;root;{[e] e}];
+    `.qetl.log.ch.err set err;
+    .qunit.assertEquals[r;0;"the others go on"]};
+
+/ The way out the refusal prints, to the letter: moved back over a live table, the retired one landed inside it.
+.qt.qetl.io.unclaimed.test_the_way_out_of_two_copies_works_as_it_is_written:{[t]
+    {[live]
+        x:.qt.qetl.io.unclaimed.fresh[]; root:x 0;
+        p:.qt.qetl.io.unclaimed.in_two[root;live]; l:p 0; o:p 1;
+        e:.[x[1]`write;(`hun;.qt.qetl.io.unclaimed.rows[50;2]);{[e] e}];
+        .qunit.assertEquals[e like "*If the live one has every row, delete the retired one; if not, move the live one aside, add the rows only it has to the retired one, and move that back. Retired: *";1b;"it says how"];
+        $[live=`ours; .qetl.io.sh["rm -r";o];
+          [.qetl.io.sh["mv";(l;aside:(1_string root),".aside")];
+           (hsym `$o,"/") upsert select from get hsym `$aside,"/";
+           .qetl.io.sh["mv";(o;l)]]];
+        x[1][`write][`hun;.qt.qetl.io.unclaimed.rows[50;2]];
+        .qunit.assertEquals[.qt.qetl.io.unclaimed.held root;asc til[40],50 51,$[live=`ours; (); 1010 1011 1012];string[live],": every row, and it is written again"]} each `ours`theirs;};
+
+/ A relative link leads nowhere once it is renamed, so its table was refused every time as written to by another process.
+.qt.qetl.io.unclaimed.test_a_table_directory_that_is_a_relative_link_is_rewritten_where_it_points:{[t]
+    x:.qt.qetl.io.unclaimed.fresh[]; root:x 0; l:.qetl.io.part_path[root;.qt.qetl.io.unclaimed.day;`hun];
+    real:(1_string root),".real"; .qetl.io.sh["mv";(l;real)];
+    .qetl.io.sh["ln -s";("../../",last["/" vs 1_string root],".real";l)];
+    x[1][`write][`hun;.qt.qetl.io.unclaimed.rows[50;2]]; x[1][`finish][::];
+    .qunit.assertEquals[.qt.qetl.io.unclaimed.held root;asc til[40],50 51;"written and finished"];
+    .qunit.assertEquals[(attr get hsym `$real,"/sym";first system "readlink ",l);(`p;"../../",last["/" vs 1_string root],".real");"where the link points, and it still does"]};
+
+/ On another volume the date is deleted once it is copied to staging: with that copy gone by then, it was the last one.
+.qt.qetl.io.unclaimed.test_a_date_on_another_volume_is_not_deleted_when_its_copy_is_gone:{[t]
+    x:.qt.qetl.io.unclaimed.fresh[]; root:x 0;
+    script:.qetl.io.swap_script;
+    `.qetl.io.swap_script set "BEGIN{*CORE::GLOBAL::rename=sub{my($x,$y)=@_;if(($x=~/staging/)!=($y=~/staging/)){$!=18;return 0}my $r=CORE::rename($x,$y);if($y=~/uqf-/&&!-e \"$ARGV[4].once\"){mkdir \"$ARGV[4].once\";system(\"rm\",\"-rf\",$ARGV[3])}$r}}",script;
+    `.qetl.io.step set {[s] if[s=`live_retired; '"killed"]};
+    r:.qt.qetl.io.unclaimed.text .qt.qetl.io.unclaimed.finish[root;x 1];
+    `.qetl.io.step set .qetl.io.no_step; `.qetl.io.swap_script set script; `.qetl.io.touched set 0#.qetl.io.touched;
+    (x 1)[`recover][`hun;2026.01.02D00:00;2026.01.03D00:00];
+    .qunit.assertEquals[(r;.qt.qetl.io.unclaimed.held root);("killed";til 40);"every row"]};
 
 / Our own replacement landed and only the deleting of the retired copy was lost: joined to it, the day was doubled.
 .qt.qetl.io.unclaimed.test_a_kill_after_the_replacement_landed_neither_doubles_nor_loses_the_date:{[t]

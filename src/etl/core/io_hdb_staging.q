@@ -108,10 +108,12 @@
 / or absent. `out LIVE NEW OLD REC WAS` retires a partition that stands as WAS ("any": whatever is there), `in` moves the
 / staged table where there is none, `swap` is both. `settle` is described above.
 / `standfile` and `over FILE NEW WAS` are the same for one column. A partition on another filesystem (a par.txt segment) is
-/ copied to a hidden name beside it and renamed there, so it too appears whole or not at all.
+/ copied to a hidden name beside it and renamed there, so it too appears whole or not at all. One that is a symbolic link is
+/ swapped where the link points: a relative link leads nowhere once it is renamed.
 / @private
 .qetl.io.swap_script:raze (
     "use integer;eval{require Time::HiRes};my $s=Time::HiRes->can(\"stat\")||sub{stat(shift)};my($do,$l,$n,$o,$r,$w)=@ARGV;";
+    "if(-l $l){require Cwd;$l=Cwd::realpath($l)}";
     "sub line{my($p,$k)=@_;my @a=$s->($p);sprintf(\"%s %s %s %.6f;\",$k,@a[1,7,9])}";
     "sub st{my $d=shift;opendir(my $h,$d) or return \"absent\";my $x=5381;";
     "for my $k(sort grep{!/^\\.\\.?$/}readdir $h){$x=($x^$_)*1099511628211 for unpack(\"C*\",line(\"$d/$k\",$k))}\"h$x\"}";
@@ -121,7 +123,7 @@
     "sub back{-e $l||!rename($_[0],$l)?\"begun\":\"changed\"}";
     "sub out{my $is=st($l);return \"changed\" if $w ne \"any\"&&$is ne $w;return \"ok\" if !-e $l;rec($is,ino($n),ino($l));";
     "if(rename($l,$o)){return st($o)eq$is?\"ok\":back($o)}return \"failed: $!\" if !far;return \"failed: cannot copy $l\" if !cpr($l,$o);";
-    "rec(st($o),ino($n),ino($l));rename($l,$aside)||return \"failed: $!\";if(st($aside)ne$is){my $b=back($aside);gone($o) if $b eq \"changed\";return $b}gone($aside);\"ok\"}";
+    "my $k=st($o);rec($k,ino($n),ino($l));rename($l,$aside)||return \"failed: $!\";if(st($aside)ne$is||st($o)ne$k){my $b=back($aside);gone($o) if $b eq \"changed\";return $b}gone($aside);\"ok\"}";
     "sub in{return \"begun\" if -e $l;return \"ok\" if rename($n,$l);return -e $l?\"begun\":\"failed: $!\" if !far;";
     "return \"failed: cannot copy $n\" if !cpr($n,$aside);if(open(my $f,\"<\",$r)){my @a=split / /,<$f>;rec($a[0],ino($aside),0)}rename($aside,$l)?\"ok\":\"begun\"}";
     "sub settle{return \"none\" if !-e $o;if(!-e $l){";
@@ -150,12 +152,17 @@
 / @private
 .qetl.io.changed_text:" changed while it was being rewritten - another process writes to it without a claim"
 
+/ Private: name copies kept aside, in the log - or on stderr in a tool that loads none (scripts/hdb/alter.q, fill.q, seed.q,
+/ sym.q), where the missing logger's own error stopped the whole run.
+/ @private
+.qetl.io.log_kept:{[msg;kept] .[{.qetl.log.ch.err[x;y;z]};(`storage;msg;kept);{[msg;kept;e] -2 msg,raze {" ",string[x],"=",", " sv string (),y}'[key kept;value kept];}[msg;kept]];}
+
 / Private: what a date is refused with when its two copies cannot be told apart: the way out first, for q cuts an error short.
 / @private
 .qetl.io.refuse_undecided:{[root;d;t]
     p:.qetl.io.swap_paths[root;d;t];
-    msg:"hdb: ",string[t]," on ",string[d]," has two copies, and nothing here can tell which rows are whose: add the rows only the live one holds to the retired one, move that back, and delete what is left in staging - live ",(p 0),", retired ",p 2;
-    .qetl.log.ch.err[`storage;"a date is in two copies and is not written until a person has put them together";`table`date`live`retired`staged!(t;d),`$p 0 2 1];
+    msg:"hdb: ",string[t]," on ",string[d]," has two copies. If the live one has every row, delete the retired one; if not, move the live one aside, add the rows only it has to the retired one, and move that back. Retired: ",p 2;
+    .qetl.io.log_kept["a date is in two copies and is not written until a person has put them together";`table`date`live`retired`staged!(t;d),`$p 0 2 1];
     'msg}
 
 / Private: deal with what an earlier swap of this date's table left retired (A RETIRED COPY, above). Called under the
@@ -172,7 +179,7 @@
         q:(.qetl.io.staging[root]),"/quarantine/",string[d],"/",string[t],".late.",string "j"$.z.p;
         .qetl.io.sh["mkdir -p";(.qetl.io.staging[root]),"/quarantine/",string d];
         .qetl.io.sh["mv";(p 2;q)];
-        .qetl.log.ch.err[`storage;"another process wrote to a partition after it was replaced: the old copy, with those rows, is kept beside the HDB";`table`date`kept!(t;d;`$q)]];
+        .qetl.io.log_kept["another process wrote to a partition after it was replaced: the old copy, with those rows, is kept beside the HDB";`table`date`kept!(t;d;`$q)]];
     if[not any r~/:("restored";"landed";"late"); '"hdb: cannot settle ",(p 2)," (",r,")"];
     r~"restored"}
 
@@ -403,7 +410,7 @@
     kept:raze {[q;target;d] k:key hsym `$q,"/",string d; `$(q,"/",string[d],"/"),/:string k where string[k] like string[target],".late.*"}[q;target] each key hsym `$q;
     kept:kept except .qetl.io.named_kept;
     .qetl.io.named_kept,:kept;
-    if[count kept; .qetl.log.ch.err[`storage;"copies with rows another process wrote after their partition was replaced are waiting beside the HDB";`table`kept!(target;kept)]];}
+    if[count kept; .qetl.io.log_kept["copies with rows another process wrote after their partition was replaced are waiting beside the HDB";`table`kept!(target;kept)]];}
 
 / Private: sweep_staging for one table at the start of a write, flush, finish
 / or retire, not only at a run's start (#2496).
