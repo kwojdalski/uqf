@@ -41,12 +41,14 @@ class ReplayPlan:
     origins: tuple[str, str, str, str] = GIVEN
     #: What stack/replay_tables.py settled: the log's day (None until it has), whether the
     #: operator named the tables, whether the HDB holds the day, the coverage claims
-    #: the replay withdraws, and what refills them.
+    #: the replay withdraws, and the commands that refill them.
     day: str | None = None
     named: bool = True
     day_in_hdb: bool = True
     claims: tuple[dict[str, Any], ...] = ()
     refills: tuple[str, ...] = ()
+    #: What to do for the claims no command puts back safely (replay_tables.refills).
+    by_hand: tuple[str, ...] = ()
 
     def flags(self) -> list[str]:
         """tpreplay1's switches. TorQ's own default, every table of the schema, only for a day

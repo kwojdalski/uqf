@@ -610,9 +610,12 @@ uqs data replay --date 2026-09-22 --replace-backfilled quote --apply
 For an attached stack's database the ledger is the attachment's; if the
 attachment is gone, the replay can only warn. The option deletes the backfilled
 rows, withdraws every claim over them whole, and prints the `uqs job backfill`
-command that puts them back; run it after the replay. Rows the ledger does not
-record, such as those of `data seed`, are lost without a warning beyond the
-question `--apply` asks.
+command that puts them back; run it after the replay. A backfill that appended
+is not printed as a command when it wrote other days too: repeating it would
+store their rows twice, so the replay names the range and says what to clear
+first. The refill of an attached stack that needs an `--override` also needs a
+`--reason` from you. Rows the ledger does not record, such as those of
+`data seed`, are lost without a warning beyond the question `--apply` asks.
 
 The replay holds the HDB root exclusively until `tpreplay1` has finished, so no
 backfill, compression or end of day writes beside it. It is refused, naming the
@@ -660,15 +663,18 @@ base port takes it.
 `--stop-file FILE`, `--stop-at TIME`, a Ctrl-C, a SIGTERM and a closed terminal
 end the run cleanly between batches, never inside a tie, and print the command
 to resume it: `--from` is the first event not sent, so the rest is sent exactly
-once. A second signal, two seconds or more later, ends it at once. A stop waits
-for an event whose own date is the partition it is filed in, since `--from`
-reads from the partition of its date: a row filed just across midnight is sent
-before the run stops. A lost connection ends the run the same way, but the batch
-in flight may have been stored and is then sent again; a connection lost at a
-row filed across midnight names no resume point. Order is exact within a date
-partition and partition order across them: a row belongs to the partition of its
-plant `time`, and a `source_time` just across midnight is not moved. It replays
-recorded data as it is: it adds no gaps, bursts or crossed books.
+once. A second signal, two seconds or more later, ends it at once. After a
+SIGKILL of `uqs` nobody prints the resume point: take the latest `source_time`
+the run sent from the target's tables, and resume with `--from` there; the rows
+of that one instant are sent again. A stop waits for an event whose own date is
+the partition it is filed in, since `--from` reads from the partition of its
+date: a row filed just across midnight is sent before the run stops. A lost
+connection ends the run the same way, but the batch in flight may have been
+stored and is then sent again; a connection lost at a row filed across midnight
+names no resume point. Order is exact within a date partition and partition
+order across them: a row belongs to the partition of its plant `time`, and a
+`source_time` just across midnight is not moved. It replays recorded data as it
+is: it adds no gaps, bursts or crossed books.
 
 ## Checking a dataset's producers
 

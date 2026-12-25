@@ -378,6 +378,17 @@ def test_a_stop_file_stops_between_batches_and_the_named_from_sends_exactly_the_
     assert got["ok"] is True and got["received"] == 24, "nothing twice and nothing missed"
 
 
+def test_a_q_behind_a_wrapper_is_not_taken_for_orphaned(q, hdb, target, tmp_path, monkeypatch):
+    """QCMD may be a script that does not exec: the q's parent is then the script, and a run
+    that looked for uqs there stopped at once, "ok", having done nothing."""
+    wrapper = tmp_path / "q-wrapper.sh"
+    wrapper.write_text(f'#!/bin/sh\n"{q[1]}" "$@"\n')
+    wrapper.chmod(0o755)
+    monkeypatch.setenv("QCMD", str(wrapper))
+    res = engine.apply(_paths(tmp_path), req_for(hdb, target, end=DAY1 + timedelta(seconds=12)))
+    assert (res["state"], sum(res["rows"].values())) == ("completed", 24), res
+
+
 @pytest.mark.parametrize(
     ("sig", "group"),
     [(signal.SIGTERM, False), (signal.SIGHUP, False), (signal.SIGINT, True)],

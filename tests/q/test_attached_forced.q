@@ -211,6 +211,15 @@ system "l scripts/jobs/attached_lib.q";
     .qunit.assertEquals[r;2;"both rows written"];
     .qunit.assertEquals[0<count each key each .Q.par[.qt.qetl.attached_forced.root;;`deals] each 2026.11.05 2026.11.06;11b;"one partition each: the 17:30 row is the next native day's"]};
 
+/ A forced window's claim records the dates it wrote: with none, every claim within a day of a replayed partition was withdrawn, and
+/ the forced writer only appends, so refilling the others stored their rows twice.
+.qt.qetl.attached_forced.test_a_write_reports_the_dates_it_wrote:{[t]
+    seen:count .qetl.io.touched;
+    m:.qt.qetl.attached_forced.manager[];
+    m[`write][`deals;.qt.qetl.attached_forced.rows 2026.09.11D08:00:00.000000000 2026.09.10D08:00:00.000000000 2026.09.11D09:00:00.000000000];
+    .qunit.assertEquals[.qetl.io.touched_since seen;2026.09.10 2026.09.11;"each date once"];
+    .qunit.assertEquals[exec distinct hdb_root from seen _ .qetl.io.touched;enlist `;"under no root this process would finish"]};
+
 / --- null and infinite times (hunt 1218 P1) ------------------------------------
 
 .qt.qetl.attached_forced.test_a_null_or_infinite_time_is_refused_before_anything_is_written:{[t]

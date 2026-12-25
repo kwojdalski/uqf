@@ -320,7 +320,7 @@ def start(
 
     def launch() -> subprocess.CompletedProcess[str]:
         replay_tables.withdraw(paths, replay)
-        withdrawn.extend(replay.refills)
+        withdrawn.extend([f"refill: {c}" for c in replay.refills] + list(replay.by_hand))
         return runtime.run_torq_sh(
             paths,
             ["start", REPLAY_PROCNAME, "-extras", *flags],
@@ -339,8 +339,8 @@ def start(
             reload=lambda: own_readers(paths, replay),
         )
     finally:  # however it ended: the claims are gone, so the rows are to be backfilled again
-        for command in withdrawn:
-            log.warning("coverage of replaced backfilled rows was withdrawn - refill: {}", command)
+        for said in withdrawn:
+            log.warning("coverage of replaced backfilled rows was withdrawn - {}", said)
 
 
 def own_readers(paths: UqsPaths, replay: ReplayPlan) -> list[dict]:

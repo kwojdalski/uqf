@@ -15,7 +15,7 @@ reaches both at once - a Ctrl-Z and the `fg` after it, a SIGSTOP or a SIGKILL of
 
 A SIGKILL of the uqs pid alone cannot be passed on, and nothing but another SIGKILL ends a q
 that has the rest blocked. So the q is told uqs's pid (`<STOP_VAR's file>.parent`) and stops at
-its next safe point once that is no longer its parent (scripts/hdb/stop_signal.q).
+its next safe point once that process is gone (scripts/hdb/stop_signal.q).
 """
 
 from __future__ import annotations

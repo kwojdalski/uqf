@@ -197,6 +197,17 @@ def _skip_most_on_peachq(engine: str, act) -> None:
         pytest.skip("run on KDB-X")
 
 
+def _wrapped(tmp: Path, binary: Path, act) -> str:
+    """QCMD for `act`: for a killed uqs a wrapper that does not exec, so the q's parent is not
+    uqs, and outlives it."""
+    if act is not kill_of_uqs_alone:
+        return str(binary)
+    wrapper = tmp / "q-wrapper.sh"
+    wrapper.write_text(f'#!/bin/sh\n"{binary}" "$@"\n')
+    wrapper.chmod(0o755)
+    return str(wrapper)
+
+
 def _act(job: Job, act, working, changed) -> None:
     try:
         _until(lambda: job.read() and working(), "the q never started its work")
@@ -226,7 +237,8 @@ def test_no_replay_outlives_its_uqs(q, tmp_path, act):  # noqa: F811 - the fixtu
             "2026-11-17", "--to", "2026-11-19", "--port", str(target.port), "--speed", "2",
             "--progress-every", "0.3" if act is term_with_nobody_reading else "0", "--apply",
             "--yes",
-        ], {"PIPED": "1" if act is term_with_nobody_reading else ""})  # fmt: skip
+        ], {"PIPED": "1" if act is term_with_nobody_reading else "",
+            "QCMD": _wrapped(tmp_path, q[1], act)})  # fmt: skip
         size = lambda: target.log.stat().st_size  # noqa: E731
         _act(job, act, lambda: size() > empty, size)
     finally:
@@ -249,7 +261,8 @@ def test_no_compression_outlives_its_uqs(q, tmp_path, act):  # noqa: F811 - the 
         "--from", "2026-11-17", "--to", "2026-11-19", "--tmp-dir", str(tmp_path / "scratch"),
         "--apply", "--yes", "--quiesced",
     ], {"WRAPPER": str(tmp_path / "wrapper.q"),
-        "PIPED": "1" if act is term_with_nobody_reading else ""})  # fmt: skip
+        "PIPED": "1" if act is term_with_nobody_reading else "",
+            "QCMD": _wrapped(tmp_path, q[1], act)})  # fmt: skip
 
     def files():
         return sorted((str(p), p.stat().st_mtime_ns) for p in tmp_path.rglob("hdb/**/*"))

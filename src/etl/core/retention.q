@@ -402,7 +402,7 @@
 / its clock changed - and `touched` is the answer that calendar gave when they were written.
 / @param ds the datasets, which are the tables' names
 / @param d the partition date
-/ @return table dataset, partition, source_version, range_from, range_to, run_id
+/ @return table dataset, partition, source_version, range_from, range_to, run_id, touched (empty: the publish reported no dates)
 / @eg count .qetl.retention.claims_on[enlist `no_such_dataset;2026.09.12]  ->  0
 .qetl.retention.claims_on:{[ds;d]
     cur:.qetl.coverage.still_current;
@@ -419,7 +419,7 @@
         h:select dataset,partition,source_version,range_from,range_to from c where hit;
         hit or {[h;r] any (h[`dataset]=r`dataset) and (h[`partition]=r`partition) and (h[`source_version]=r`source_version) and (h[`range_from]<r`range_to) and h[`range_to]>r`range_from}[h] each c}[c];
     hit:$[count c; grow/[wrote or near and not told]; `boolean$()];
-    `dataset`partition`source_version`range_from`range_to`run_id#select from c where hit}
+    `dataset`partition`source_version`range_from`range_to`run_id`touched#select from c where hit}
 
 / Withdraw claims_on's claims for one dataset, each whole: which of its rows were in the partition is not known, and one withdrawn
 / too much only costs a repeated refill.

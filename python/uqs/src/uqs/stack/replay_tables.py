@@ -23,7 +23,7 @@ import json
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -31,18 +31,15 @@ from typing import Any
 from uqs.interpreter import q_interpreter
 from uqs.logger import get_logger
 from uqs.model import load_plan_q
-from uqs.model.declarations import read_declarations
 from uqs.paths import UqsError, UqsPaths, UqsUsageError
-from uqs.stack import attach_state, rerun, runs
+from uqs.stack import attach_state, runs
 from uqs.stack.attach_config_check import CONFIG_FILE
 from uqs.stack.backfill_status import STATE_SUBDIR
 from uqs.stack.env import with_interpreter
 from uqs.stack.replay_plan import ReplayPlan
+from uqs.stack.replay_refills import WriterOf, attachment_of, refills
 
 log = get_logger()
-
-#: (state directory, ledger run) -> what the run recorded of its writer, or None.
-WriterOf = Callable[[Path, dict[str, Any]], dict[str, Any] | None]
 
 #: Reads a day's logs as tickerlogreplay.q would: the files stpmeta names, by the last part
 #: of each name (a copied directory replays too), dated by the name. One file is read no
@@ -200,13 +197,8 @@ def settle(
             f"not in the log are lost until they are backfilled again. {flags} accepts that, "
             "withdraws the claims and says how to refill them; --table replays the others"
         )
-    return replace(settled, claims=tuple(claims), refills=refills(paths, claims, writer_of))
-
-
-def _attachment(ledger: Path) -> str | None:
-    """The attachment an attached destination's state directory belongs to; None for a
-    runtime's own status directory."""
-    return ledger.name.rpartition("-")[0] if ledger.parent.name == STATE_SUBDIR else None
+    commands, by_hand = refills(paths, claims, day, writer_of)
+    return replace(settled, claims=tuple(claims), refills=commands, by_hand=by_hand)
 
 
 def _pins(state: Path, here: Path) -> bool | None:
@@ -216,7 +208,7 @@ def _pins(state: Path, here: Path) -> bool | None:
     from uqs.stack.replay_hdb import _local  # noqa: PLC0415,PLC2701 - replay_hdb imports replay
 
     try:
-        folder = attach_state.directory(str(_attachment(state)))
+        folder = attach_state.directory(str(attachment_of(state)))
         config = json.loads((folder / CONFIG_FILE).read_text())
         pinned = config["storage"]["hdb_dir"]
         stack = config["stack"]
@@ -283,54 +275,6 @@ def _claims(paths: UqsPaths, plan: ReplayPlan) -> list[dict[str, Any]]:
         for ledger in ours
         for c in _ledger_q(paths, plan, ledger, ".qetl.retention.claims_on")
     ]
-
-
-def _refill(paths: UqsPaths, claim: dict[str, Any], writer_of: WriterOf) -> str | None:
-    """The backfill that puts a withdrawn claim's rows back: its own run's, repeated (coverage
-    skips the windows it still has), else the one worker that fills the table. An attached
-    stack's names the attachment, and the writer it went through, or it would fill this
-    runtime's own HDB."""
-    ledger = Path(claim["ledger"])
-    attach = _attachment(ledger)
-    ran, facts = (
-        runs.show(paths, claim["run_id"], directory=ledger) if _attributed(claim) else ([], [])
-    )
-    writer = writer_of(ledger, ran[0]) if ran and attach else None
-    if ran and (command := rerun.rerun_command(ran[0], attach, writer, facts)):
-        return command
-    workers = [d.name for d in read_declarations(paths.repo_root) if d.dataset == claim["table"]]
-    if len(workers) != 1:
-        return None
-    return rerun.rerun_command({**claim, "worker": workers[0]}, attach)
-
-
-def _slice(claim: dict[str, Any]) -> str:
-    """The partition of its dataset a claim is for, if the dataset has any."""
-    return f" partition {claim['partition']}" if claim["partition"] else ""
-
-
-def _attributed(claim: dict[str, Any]) -> bool:
-    """Whether a claim names the run that made it: what a cut leaves of one has q's null guid."""
-    return bool(str(claim["run_id"] or "").strip("0-"))
-
-
-def refills(
-    paths: UqsPaths,
-    claims: Iterable[dict[str, Any]],
-    writer_of: WriterOf = lambda ledger, run: None,
-) -> tuple[str, ...]:
-    """What puts back the backfilled rows behind `claims`, a command each where one is known.
-    A run is asked for once, however many windows it claimed."""
-    by_run: dict[object, dict[str, Any]] = {}
-    for i, c in enumerate(claims):
-        by_run.setdefault((c["table"], c["run_id"] if _attributed(c) else i), c)
-    said = [
-        _refill(paths, c, writer_of)
-        or f"backfill {c['table']}{_slice(c)} for [{c['range_from']}, {c['range_to']}) "
-        f"at source version {runs.untagged(str(c['source_version']))}"
-        for c in by_run.values()
-    ]
-    return tuple(dict.fromkeys(said))
 
 
 def withdraw(paths: UqsPaths, plan: ReplayPlan) -> None:

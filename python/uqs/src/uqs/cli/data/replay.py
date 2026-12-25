@@ -68,9 +68,11 @@ _NO_ATTACHMENT = (
 )
 
 ReplayJson = json_opt(
-    '{"ok", "plan": [{what, value, from}], "tables", "day", "refills", "start", "applied", '
+    '{"ok", "plan": [{what, value, from}], "tables", "day", "refills", "refill_by_hand", '
+    '"start", "applied", '
     '"exit_code"} - tables is what is emptied and written, refills the commands that put back '
-    "backfilled rows it deletes, exit_code null on the dry run"
+    "backfilled rows it deletes, refill_by_hand what to do for the rows no command puts back "
+    "safely, exit_code null on the dry run"
 )
 
 
@@ -252,6 +254,7 @@ def replay(
         "tables": list(plan.tables),
         "day": plan.day,
         "refills": list(plan.refills),
+        "refill_by_hand": list(plan.by_hand),
         "start": line,
         "applied": False,
         "exit_code": None,
@@ -308,3 +311,5 @@ def _show(plan: stack_replay.ReplayPlan) -> None:
     console.print(rendered)
     for command in plan.refills:  # rows a backfill published that go with the partition
         console.print(f"deletes backfilled rows; refill: {command}", markup=False, highlight=False)
+    for said in plan.by_hand:
+        console.print(f"deletes backfilled rows; {said}", markup=False, highlight=False)

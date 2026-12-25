@@ -203,6 +203,17 @@ def test_a_codec_is_checked_in_the_file_it_wrote_not_assumed(q, hdb, tmp_path):
     assert set(algs(after, "2026.11.17", "deal_a").values()) == {1}
 
 
+def test_a_q_behind_a_wrapper_is_not_taken_for_orphaned(q, hdb, tmp_path, monkeypatch):
+    """QCMD may be a script that does not exec: the q's parent is then the script, and a run
+    that looked for uqs there stopped at once, "ok", having done nothing."""
+    wrapper = tmp_path / "q-wrapper.sh"
+    wrapper.write_text(f'#!/bin/sh\n"{q[1]}" "$@"\n')
+    wrapper.chmod(0o755)
+    monkeypatch.setenv("QCMD", str(wrapper))
+    res = engine.apply(_paths(tmp_path), req_for(hdb, tmp_path))
+    assert res["state"] == "completed" and {r["state"] for r in res["rows"]} == {"converted"}
+
+
 def test_a_signal_ends_the_run_before_the_next_column_and_waits_for_the_q(
     q, hdb, tmp_path, monkeypatch
 ):

@@ -19,7 +19,15 @@ from plain_cli import PlainRunner
 from uqs import cli
 from uqs.interpreter import q_interpreter
 from uqs.paths import UqsError, UqsUsageError, default_paths, repo_root
-from uqs.stack import attach_state, replay, replay_hold, replay_tables, runs, runtime
+from uqs.stack import (
+    attach_state,
+    replay,
+    replay_hold,
+    replay_refills,
+    replay_tables,
+    runs,
+    runtime,
+)
 from uqs.stack.procs import VENDORED_LOAD_OVERLAY
 
 runner = PlainRunner()
@@ -275,7 +283,7 @@ def test_backfilled_rows_are_deleted_only_when_the_table_is_named(day, monkeypat
         _settle(day, "trade", replace_backfilled=["fx_markout"])
 
     plan = _settle(day, replace_backfilled=["quote"])
-    assert [c["table"] for c in plan.claims] == ["quote"] and "backfill quote" in plan.refills[0]
+    assert [c["table"] for c in plan.claims] == ["quote"] and "backfill of quote" in plan.by_hand[0]
 
     def left():
         rows = runs.query(day.paths, LEFT_Q, directory=status, attach=False)
@@ -292,7 +300,7 @@ def test_backfilled_rows_are_deleted_only_when_the_table_is_named(day, monkeypat
     replay.start(day.paths, plan)
     # withdrawn before tpreplay1 starts, whole; the claim of a table not replayed stays
     assert seen == [{("fx_markout", DAY)}]
-    assert "refill: backfill quote for" in log_text()
+    assert "do not repeat the backfill of quote for" in log_text()
     with pytest.raises(UqsError, match="recorded coverage of these tables since the plan"):
         replay.start(day.paths, plan)
 
@@ -345,7 +353,7 @@ def test_every_claim_without_a_run_keeps_its_own_refill(day, monkeypatch):
     ))  # fmt: skip
     plan = _settle(day, "quote", replace_backfilled=["quote"])
     assert len(plan.claims) == 3 and {c["run_id"].strip("0-") for c in plan.claims} == {""}
-    assert len(plan.refills) == 3 and "quote partition EURUSD for [2026-12-02" in plan.refills[0]
+    assert len(plan.by_hand) == 3 and "quote partition EURUSD for [2026-12-02" in plan.by_hand[0]
 
 
 @pytest.fixture
@@ -415,7 +423,7 @@ def test_a_claim_is_withdrawn_whole_whatever_calendar_filed_its_rows(attached, m
     _claimed(attached, attached.state, STAGE.format(start, end))
     attached.pin()
     plan = _settle(attached, "quote", replace_backfilled=["quote"])
-    assert "[2026-12-01T17:00:00.000000000, 2026-12-02T17:00:00.000000000)" in plan.refills[0]
+    assert "[2026-12-01T17:00:00.000000000, 2026-12-02T17:00:00.000000000)" in plan.by_hand[0]
     replay_tables.withdraw(attached.paths, plan)
     gaps = runs.query(
         attached.paths,
@@ -432,9 +440,11 @@ def test_an_attached_claims_refill_names_its_attachment(attached, monkeypatch):
     run = {"worker": "demo_deals_backfill", "range_from": "2026-12-02T00:00:00",
            "range_to": "2026-12-03T00:00:00", "source_version": "v1"}  # fmt: skip
     monkeypatch.setattr(runs, "show", lambda *a, **k: ([run], []))
-    claim = {"table": "demo_deals", "run_id": "1", "ledger": str(attached.state)}
-    (said,) = replay_tables.refills(attached.paths, [claim], lambda ledger, r: {"writer": "wr1"})
+    claim = {"table": "demo_deals", "run_id": "1", "ledger": str(attached.state),
+             "touched": ["2026-12-02"]}  # fmt: skip
+    writer_of = lambda ledger, r: {"writer": "wr1"}  # noqa: E731
+    (said,), _ = replay_refills.refills(attached.paths, [claim], DAY, writer_of)
     assert "--attachment desk" in said and "--writer wr1" in said
     own = {**claim, "ledger": str(attached.tmp / "data" / "status")}
-    (said,) = replay_tables.refills(attached.paths, [own], lambda ledger, r: {"writer": "wr1"})
+    (said,), _ = replay_refills.refills(attached.paths, [own], DAY, writer_of)
     assert "--attachment" not in said and "--writer" not in said
