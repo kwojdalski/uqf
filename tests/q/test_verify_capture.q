@@ -124,4 +124,9 @@
     ws:`hdb_vol_fit_backfill`hdb_exec_benchmark_fit_backfill`hdb_flow_segment_backfill;
     c:{[w] .qetl.verify.capture_bounded[w;2026.09.17D00:00:00.000000000;2026.09.18D00:00:00.000000000]} each ws;
     .qunit.assertEquals[c@\:`failures;(();();());"every guard passes"];
-    .qunit.assertEquals[.qetl.snapshot.verified;before;"no id of the throwaway store is trusted afterwards"]};
+    .qunit.assertEquals[.qetl.snapshot.verified;before;"no id of the throwaway store is trusted afterwards"];
+    / a coverage trial runs the worker's real init and run through the same helper, which a throw may also end
+    mark:{[id] .qetl.snapshot.verified::.qetl.snapshot.verified,id};
+    .qetl.verify.in_scratch_dir[mark;enlist `scratch_only];
+    .qunit.assertThrows[.qetl.verify.in_scratch_dir[{[mark;id] mark id; '"boom"}];(mark;`scratch_only);"boom";"the error still arrives"];
+    .qunit.assertEquals[.qetl.snapshot.verified;before;"nor one recorded by any other scratch run"]};

@@ -51,10 +51,15 @@
 / @private
 .qetl.verify.in_scratch_dir:{[f;args]
     was_dir:getenv`UQF_STATUS_DIR;
+    / snapshots f records are stored in this directory only, so a later real run must not trust their ids.
+    / the name is built, not written: naming the snapshot module here would close a dependency cycle with it
+    vname:`$".qetl.snapshot.","verified";
+    ver:get vname;
     dir:first system"mktemp -d";
     setenv[`UQF_STATUS_DIR;dir];
     r:.[f;args;{[e] (`sandbox_failed;e)}];
     setenv[`UQF_STATUS_DIR;was_dir];
+    vname set ver;
     system"rm -rf ",.qetl.job.bounded.state.shell_word dir;
     if[(0h=type r) and `sandbox_failed~first r; 'last r];
     r}

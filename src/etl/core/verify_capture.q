@@ -134,14 +134,9 @@
     if[opened; .qetl.job.bounded.write_state[worker;`handle;.qetl.job.bounded.connect worker]];
     / the tables the pin and the guard make in this process (the snapshot store) are the capture's own: drop them after.
     / shortcut: a table that already existed keeps what the capture added to it; upgrade if capture ever runs in a live process
-    / the name is built, not written: naming the snapshot module here would close a dependency cycle with it
-    vname:`$".qetl.snapshot.","verified";
     tabs:tables `.;
-    / ids the pin marks as verified are stored in the throwaway directory only: a later real run must not trust them
-    ver:get vname;
     res:.[.qetl.verify.in_scratch_dir;(.qetl.verify.bounded_body;(worker;windows));{[e] (`capture_failed;e)}];
     .qetl.verify.drop_tables (tables `.) except tabs;
-    vname set ver;
     if[opened;
         ((.qetl.source.for_source cfg`source)`close) .qetl.job.bounded.read_state[worker;`handle];
         .qetl.job.bounded.write_state[worker;`handle;0Ni]];
