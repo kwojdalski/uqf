@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from uqs.attach import block_swap, block_text, config, live, persist, retain, schema_files, sorting
+from uqs.attach import block_swap, config, live, persist, retain, schema_files, sorting
 from uqs.attach.config import Attachment, AttachmentError
 from uqs.attach.facts import Host
 from uqs.attach.manifest import CREATED, DONE, PENDING, SHARED, Manifest, Op
@@ -44,22 +44,15 @@ def own_use(att: Attachment, obs: Observation, m: Manifest, ipc: Ipc) -> frozens
     whose +uses block is in the schema file. A file that cannot be read says nothing."""
     tp = obs.tickerplant
     owned = ((tp.probe or {}) if tp else {}).get("owned", {})
-    steps = [o for o in m.operations if o.op == "schema_uses"]
-    tables = {t for o in steps for t in o.table.split(",") if att.name in
-              owned.get(t, {}).get("users", [])
-              and not live.same_name(owned[t], att.name, m.token)}  # fmt: skip
-    if not tables or tp is None:
-        return frozenset()
-    path, process = block_swap.place(max(steps, key=lambda o: o.at))
-    try:
-        text = schema_files.file_of(path, process, ipc, {tp.procname: tp}).read()
-        name = persist.uses_name(att.name)
-        theirs = text is None or (
-            block_text.locate(text, name) and not block_text.written_by(text, name, m.token)
-        )
-    except AttachmentError, OSError:
-        return frozenset()
-    return frozenset() if theirs else frozenset(tables)
+    procs = {tp.procname: tp} if tp else {}
+    return frozenset(
+        t
+        for t, record in owned.items()
+        if att.name in record.get("users", [])
+        and record.get("created") == live.RESTORED  # only a restart reads a block
+        and not live.same_name(record, att.name, m.tokens)
+        and block_swap.own_uses(m, t, ipc, procs)
+    )
 
 
 def drift(
@@ -169,7 +162,7 @@ def _block(att: Attachment, m: Manifest, op: Op, ipc: Ipc, procs: dict[str, Proc
     try:
         file = schema_files.file_of(record.path, record.process, ipc, procs)
         # a block an earlier unblock cut, then was killed before it journaled it: not drift
-        resumed = op.note == retain.REMOVING and persist.is_gone(record, att, file)
+        resumed = op.note == retain.REMOVING and persist.is_gone(record, att, m.token, file)
         problems = [] if resumed else persist.problems(record, att, m.token, specs, file)
     except AttachmentError as exc:  # the tickerplant that holds it cannot be asked
         problems = [str(exc)]
@@ -186,6 +179,9 @@ def _block(att: Attachment, m: Manifest, op: Op, ipc: Ipc, procs: dict[str, Proc
             # an edited one out is safe; add writes it back and records the file as it is
             f"restore the block in {where} as it was written, or take all of it out; then {again}"
             if "was edited" in p
+            else "leave that block; remove the attachment on that machine first (`uqs job "
+            f"attachment remove {att.name}` there), then {again}"
+            if "another machine's" in p
             else again,
         )
         for p in problems
@@ -231,7 +227,10 @@ def _table_state(att: Attachment, m: Manifest, op: Op, proc: Proc, ours: set[str
             Blocker(
                 proc.procname,
                 f"{t} is used by attachment(s) {', '.join(users)}",
-                "detach those first, or keep the table",
+                "detach those first, or keep the table. If one's manifest was lost, or it is "
+                f"gone with its machine: a restart of {proc.procname} forgets a use it only "
+                "holds in memory; on the tickerplant, first take that attachment's `+uses` block "
+                "out of the schema file if it left one, which defines no table",
             )  # fmt: skip
         )
     return out

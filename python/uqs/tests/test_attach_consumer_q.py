@@ -152,8 +152,8 @@ def test_a_name_two_machines_use_is_left_only_by_its_last_token(q_binary, tmp_pa
     not take out the name another machine's attachment still uses."""
     (tmp_path / "leave.q").write_text(source("ledger_leave") + "\n")
 
-    def leave(token: str) -> str:
-        return f"out leave {qstr({'table': 'L', 'attachment': 'pb-uat', 'token': token})};"
+    def leave(*tokens: str) -> str:
+        return f"out leave {qstr({'table': 'L', 'attachment': 'pb-uat', 'tokens': tokens})};"
 
     answers = run_q(
         q_binary,
@@ -162,13 +162,43 @@ def test_a_name_two_machines_use_is_left_only_by_its_last_token(q_binary, tmp_pa
         f'leave:value "\\n" sv read0 hsym `$"{tmp_path}/leave.q";'
         f"attach {req(token='owner', attachment='pb-c')};"
         f"attach {req(token='m1')};attach {req(token='m2')};attach {req(token='m2')};"
-        "out .uqfattach.owned`L;" + leave("m1") + leave("m2"),
+        "out .uqfattach.owned`L;" + leave("m1") + leave("lost", "m2"),
     )
     record, first, last = (json.loads(a) for a in answers)
     assert record["users"] == ["pb-uat"]
     assert record["joined"] == ["pb-uat m1", "pb-uat m2"]
     assert first == {"status": "left", "users": ["pb-uat"]}
     assert last == {"status": "left", "users": []}
+
+
+def test_a_name_read_from_a_uses_block_is_left_only_by_that_blocks_attachment(q_binary, tmp_path):
+    """After a restart the name is there with no token; the block's own attachment says
+    "uses". Another of the same name that joined and leaves does not take it out."""
+    (tmp_path / "leave.q").write_text(source("ledger_leave") + "\n")
+
+    def leave(token: str, **extra: Any) -> str:
+        request = {"table": "L", "attachment": "pb-uat", "tokens": [token]} | extra
+        return f"out leave {qstr(request)};"
+
+    def ledger(joined: list[str], created: str = "persisted") -> str:
+        record = {"token": "c", "attachment": "pb-c", "created": created,
+                  "users": ["pb-uat"], "joined": joined}  # fmt: skip
+        return (
+            f".uqfattach.owned:enlist[`L]!enlist {qstr(record)};"
+            '.uqfattach.uses:enlist[`L]!enlist enlist "pb-uat";'
+        )
+
+    answers = run_q(
+        q_binary,
+        tmp_path,
+        f'leave:value "\\n" sv read0 hsym `$"{tmp_path}/leave.q";'
+        + ledger(["pb-uat m1"]) + leave("m1") + leave("m2", uses=True)
+        + ledger(["pb-uat m1"]) + leave("m2", uses=True) + leave("m1")
+        # registered since the restart: the block's name never reached this record
+        + ledger(["pb-uat m1"], "2026.12.25D00:00:00") + leave("m1"),
+    )  # fmt: skip
+    kept, gone = ["pb-uat"], []
+    assert [json.loads(a)["users"] for a in answers] == [kept, gone, kept, gone, gone]
 
 
 @pytest.mark.parametrize(

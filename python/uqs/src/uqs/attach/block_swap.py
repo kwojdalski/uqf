@@ -42,6 +42,23 @@ def place(op: Op) -> tuple[str, str]:
     return (path if process or not path else str(Path(path).resolve())), process
 
 
+def own_uses(m: Manifest, table: str, ipc: Ipc, procs: dict[str, Proc]) -> bool:
+    """Whether the name a restart read from a `+uses` block into `table`'s users is this
+    attachment's: a step of this manifest lists it, and the block in the file now, if there
+    is one, is not another machine's under the same name. An unreadable file says no."""
+    steps = [o for o in m.operations if o.op == "schema_uses"]
+    if not any(table in o.table.split(",") and o.ownership == SHARED for o in steps):
+        return False
+    try:
+        file = schema_files.file_of(*place(max(steps, key=lambda o: o.at)), ipc, procs)
+        text, name = file.read(), uses_name(m.attachment)
+        if text is None:
+            return False
+        return not block_text.locate(text, name) or bool(block_text.written_by(text, name, m.token))
+    except AttachmentError, OSError:
+        return False
+
+
 def adopt(att: Attachment, m: Manifest, ipc: Ipc, procs: dict[str, Proc], *, save: bool) -> None:
     """Make the manifest list the blocks the schema file holds, where a write landed and
     its journal did not: a kill or a lost answer after a swap.

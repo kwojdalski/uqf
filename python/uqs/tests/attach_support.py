@@ -483,9 +483,9 @@ class FakeStack:
     # ------------------------------------------------ the operations that undo
 
     @staticmethod
-    def _joined_by_others(ledger: dict[str, Any], name: str, token: str) -> bool:
+    def _joined_by_others(ledger: dict[str, Any], name: str, tokens: list[str]) -> bool:
         joined = [j.split(" ") for j in ledger.get("joined", [])]
-        return any(n == name and t != token for n, t in joined)
+        return any(n == name and t not in tokens for n, t in joined)
 
     @staticmethod
     def _join(ledger: dict[str, Any], req: dict[str, Any]) -> None:
@@ -505,7 +505,9 @@ class FakeStack:
             out.append("the ownership record is another attachment's")
         elif ledger is not None and (users := ledger.get("users", [])):
             name = ledger["attachment"]
-            mine = req.get("own_user") and not self._joined_by_others(ledger, name, req["token"])
+            mine = req.get("own_user") and not self._joined_by_others(
+                ledger, name, req.get("tokens", [req["token"]])
+            )
             if users := [u for u in users if u != name or not mine]:
                 out.append("used by attachment(s) " + ", ".join(users))
         if p.get("rows", {}).get(t, 0) > 0:
@@ -584,9 +586,16 @@ class FakeStack:
         if ledger is None:
             return {"status": "absent", "users": []}
         users, name = ledger.get("users", []), req["attachment"]
-        others = [j for j in ledger.get("joined", []) if j != f"{name} {req['token']}"]
+        others = [
+            j for j in ledger.get("joined", []) if j not in [f"{name} {t}" for t in req["tokens"]]
+        ]
+        # what a restart read from +uses blocks, when it made this record
+        read = p.get("uses", {}).get(req["table"], []) if ledger["created"] == "persisted" else []
+        if req.get("uses") and name in read:
+            read.remove(name)
         ledger["joined"] = others
-        if name in users and not self._joined_by_others(ledger, name, req["token"]):
+        others = name in read or self._joined_by_others(ledger, name, req["tokens"])
+        if name in users and not others:
             users.remove(req["attachment"])
         return {"status": "left", "users": users}
 

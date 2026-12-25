@@ -131,6 +131,7 @@ def _fresh(att: Attachment, state_dir: Path | None) -> Manifest:
         # (the old one must not match anything left behind), and the history stays.
         fresh = Manifest.new(att, path)
         fresh.history = [*m.history, *fresh.history]
+        fresh.earlier_tokens = m.tokens
         return fresh
     if set(m.tables) != {t.name for t in att.tables}:
         how = (
@@ -163,10 +164,12 @@ def _in_place(proc: Proc, spec: TableSpec, token: str, consumer: bool) -> bool:
 def _register(m: Manifest, ipc: Ipc, att: Attachment, tp: Proc, spec: TableSpec) -> Step:
     prior = m.done("stp_register", tp.procname, spec.name)
     if prior is not None and _in_place(tp, spec, m.token, False):
-        if prior.ownership == SHARED and not live.listed_user(
+        if prior.ownership == SHARED and not live.joined(
             tp.probe or {}, spec.name, att.name, m.token
         ):
-            pass  # the plant forgot we use it (a restart without our +uses block): join again
+            # the plant forgot we use it, or knows our name only (a restart): join again, so a
+            # detach under the same name on another machine sees that this one is another
+            pass
         elif prior.ownership != CREATED or _mine(tp, spec.name, m.token):
             return Step("stp_register", tp.procname, spec.name, "already")
     probe = tp.probe or {}

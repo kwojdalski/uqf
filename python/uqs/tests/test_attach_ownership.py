@@ -24,6 +24,7 @@ from uqs.attach import (
     block_text,
     config,
     facts,
+    live,
     persist,
     plan,
     resolution,
@@ -496,7 +497,7 @@ def self_user(world, monkeypatch):  # noqa: F811
         mp.setattr(apply_schema, "unblock", lambda *x: (_ for _ in ()).throw(KeyboardInterrupt))
         with pytest.raises(KeyboardInterrupt):
             apply_(a, fake, state)
-    fake.named("stp1")["owned"][TABLE]["users"] = ["pb-a"]
+    fake.named("stp1")["owned"][TABLE] |= {"users": ["pb-a"], "created": "persisted"}
     return a
 
 
@@ -520,6 +521,116 @@ def test_a_table_another_machine_uses_under_the_same_name_is_kept(world, monkeyp
     assert detach_(theirs, fake, m2).outcome == "rolled_back"
     if not own_too:  # with both, the name was one entry and left with M2
         assert not fake.named("stp1")["owned"][TABLE]["users"]
+    assert detach_(a, fake, state).outcome == "rolled_back"
+
+
+def test_a_restart_and_a_re_add_do_not_hide_another_machines_use(world, monkeypatch):  # noqa: F811
+    """The restart kept the name alone, from M1's block, and M2's re-add said "already"
+    without joining: M1's remove dropped the table under it."""
+    fake, make, state, schema, log = world
+    a = self_user(world, monkeypatch)
+    m2 = state.parent / "m2"
+    theirs = dataclasses.replace(a, persist="runtime-only")
+    config.save(theirs, m2)
+    apply_(theirs, fake, m2)
+    record = fake.named("stp1")["owned"][TABLE]
+    record["users"], record["joined"] = ["pb-a"], []  # a restart
+    probe_now = fake.named("stp1")
+    assert live.forgotten(theirs, Manifest.load("pb-a", m2), probe_now) == [TABLE]
+    apply_(theirs, fake, m2)
+    assert record["joined"] == [f"pb-a {Manifest.load('pb-a', m2).token}"]
+    assert live.forgotten(theirs, Manifest.load("pb-a", m2), probe_now) == []
+    assert detach_(a, fake, state).outcome == "refused"
+    assert TABLE in fake.named("stp1")["tables"]
+
+
+def test_a_name_joined_since_the_creators_record_is_not_its_own(world, monkeypatch):  # noqa: F811
+    """No restart read our block (`created` is a time), so the name can only be another's:
+    one an older uqs joined, with no token."""
+    fake, make, state, schema, log = world
+    a = self_user(world, monkeypatch)
+    fake.named("stp1")["owned"][TABLE]["created"] = "2026.12.25D00:00:00"
+    assert detach_(a, fake, state).outcome == "refused"
+
+
+@pytest.mark.parametrize("durable_leaves_first", [False, True])
+def test_two_users_of_one_name_each_hold_the_creator_back(world, durable_leaves_first):  # noqa: F811
+    """M2's name came back from its +uses block at the restart; M1, transient, re-added."""
+    fake, make, state, schema, log = world
+    c, m2, m1 = make("pb-c"), state.parent / "m2", state.parent / "m1"
+    durable = dataclasses.replace(make("pb-a"))
+    transient = dataclasses.replace(durable, persist="runtime-only")
+    config.save(durable, m2)
+    config.save(transient, m1)
+    apply_(c, fake, state)
+    apply_(durable, fake, m2)
+    apply_(transient, fake, m1)
+    tp = fake.named("stp1")  # a restart: the name from the block, no joins
+    tp["owned"][TABLE] |= {"users": ["pb-a"], "joined": [], "created": "persisted"}
+    tp["uses"] = {TABLE: ["pb-a"]}
+    for proc in ("rdb1", "wdb1"):
+        fake.named(proc)["owned"].clear()
+    apply_(transient, fake, m1)
+    order = [(durable, m2), (transient, m1)]
+    for att, where in order if durable_leaves_first else order[::-1]:
+        refused = detach_(c, fake, state)
+        assert refused.outcome == "refused", where
+        assert TABLE in tp["tables"]
+        assert detach_(att, fake, where).outcome == "rolled_back"
+    assert detach_(c, fake, state).outcome == "rolled_back"
+
+
+def test_a_use_left_under_an_earlier_token_goes_with_the_attachment(world):  # noqa: F811
+    """rdb1 was forgotten while it ran, so its ledger kept the first token's join. Added
+    again, the attachment left under its new token only, and the creator never could."""
+    fake, make, state, schema, log = world
+    a, b = make("pb-a"), make("pb-b", runtime_only=True)
+    apply_(a, fake, state)
+    apply_(b, fake, state)
+    rdb1 = fake.procs.pop(fake.named("rdb1")["port"])
+    fake.refresh_discovery()
+    fake.named("stp1")["subscribers"][TABLE] -= 1
+    assert detach_(b, fake, state, forget=frozenset({"rdb1"})).outcome == "rolled_back"
+    fake.add(rdb1)
+    fake.refresh_discovery()
+    fake.named("stp1")["subscribers"][TABLE] += 1
+    apply_(b, fake, state)
+    assert len(rdb1["owned"][TABLE]["joined"]) == 2
+    assert detach_(b, fake, state).outcome == "rolled_back"
+    assert rdb1["owned"][TABLE]["users"] == []
+    assert detach_(a, fake, state).outcome == "rolled_back"
+
+
+def test_a_use_whose_manifest_was_lost_says_how_to_get_out(world):  # noqa: F811
+    fake, make, state, schema, log = world
+    a, b = make("pb-a"), make("pb-b", runtime_only=True)
+    apply_(a, fake, state)
+    apply_(b, fake, state)
+    Manifest.path_for("pb-b", state).unlink()
+    apply_(b, fake, state)
+    assert detach_(b, fake, state).outcome == "rolled_back"
+    refused = detach_(a, fake, state)
+    assert refused.outcome == "refused"
+    assert "manifest was lost" in refused.blockers[0].action
+    assert "a restart of stp1 forgets" in refused.blockers[0].action
+    for proc in ("stp1", "rdb1", "wdb1"):  # as advised
+        fake.named(proc)["owned"][TABLE] |= {"users": [], "joined": []}
+    assert detach_(a, fake, state).outcome == "rolled_back"
+
+
+def test_another_machines_block_is_not_called_edited(world):  # noqa: F811
+    fake, make, state, schema, log = world
+    a = make("pb-a")
+    apply_(a, fake, state)
+    text = block_text.outside(schema.read_text(), "pb-a")
+    other = (TableSpec(SECOND, a.tables[0].columns, ()),)
+    schema.write_text(text + persist.render("pb-a", "0" * 24, other))
+    refused = detach_(a, fake, state)
+    (said,) = [b for b in refused.blockers if b.component == "schema file"]
+    assert "another machine's" in said.reason and "edited" not in said.reason
+    assert "leave that block" in said.action and "take all of it out" not in said.action
+    schema.write_text(text)  # as advised: removed on that machine
+    apply_(a, fake, state)
     assert detach_(a, fake, state).outcome == "rolled_back"
 
 
@@ -565,7 +676,7 @@ def test_a_block_never_written_is_not_settled_by_another_machines(world, monkeyp
             apply_(a, fake, state)
     theirs = persist.render("pb-a", "0" * 24, (TableSpec(SECOND, a.tables[0].columns, ()),))
     schema.write_text(text := schema.read_text() + theirs)
-    with pytest.raises(AttachmentError, match="attach under another name"):
+    with pytest.raises(AttachmentError, match="add it under another name"):
         apply_(a, fake, state)
     assert detach_(a, fake, state).outcome == "rolled_back"
     assert schema.read_text() == text

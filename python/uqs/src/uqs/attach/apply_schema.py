@@ -320,7 +320,7 @@ def unblock(
         if not resumed:
             op.note = REMOVING
             m.save()
-        if not (resumed and persist.is_gone(record, att, file)):
+        if not (resumed and persist.is_gone(record, att, m.token, file)):
             persist.remove(record, att, m.token, specs, file)
     except (OSError, AttachmentError) as exc:
         raise AttachmentError(f"the schema file {record.path}: {exc}") from None

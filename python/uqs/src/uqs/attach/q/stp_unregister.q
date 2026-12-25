@@ -21,7 +21,7 @@
 / directory are ever deleted. A removal that fails part way reports which
 / steps did not complete; each step is safe to repeat.
 / .
-/ @param req JSON {"table", "token", "empty_size", "expect_subscribers", "dry_run", "own_user"?}
+/ @param req JSON {"table", "token", "empty_size", "expect_subscribers", "dry_run", "own_user"?, "tokens"?}
 / @return JSON {"status": "removed"|"absent"|"refused"|"dry_run"|"partial", "problems": [...]}
 {[req]
  r:.j.k $[10h=type req;req;string req];
@@ -50,7 +50,7 @@
  / machine's attachment of that name joined too, under its own token
  if[(count us) and `own_user in key r;
   nm:own[t]`attachment;
-  jo:$[`joined in key own t;(),own[t]`joined;()] except enlist nm," ",tok;
+  jo:$[`joined in key own t;(),own[t]`joined;()] except (nm," "),/:$[`tokens in key r;r`tokens;enlist tok];
   same:$[count jo;any (nm," ")~/:(1+count nm)#'jo;0b];
   if[not same;us:us except enlist nm]];
  problems,:$[count us;enlist "used by attachment(s) ",", " sv us;()];

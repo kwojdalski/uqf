@@ -232,7 +232,8 @@ def _write(name: str, token: str, rendered: Callable[[bool], str], file: File) -
                 f"{file.label} already holds a different uqs-attach block for {name}: it was "
                 "edited, or another attachment of that name wrote it (its token differs). "
                 "Restore it as it was written, then run `uqs job attachment add` again; if it "
-                "is another's, attach under another name"
+                "is another's, remove this attachment and add it under another name, and once the "
+                "tickerplant has restarted add it under that name again"
             )
         return record
     _, others = block_text.blocks(text)
@@ -322,15 +323,22 @@ def problems(
     `file` is where the record says it is: the path here unless a tickerplant
     changed it (schema_files.file_of)."""
     file = file or LocalFile(record.path)
-    return _problems(record, record.block or att.name, file.label, file.read())
+    return _problems(record, record.block or att.name, token, file.label, file.read())
 
 
-def _problems(record: BlockRecord, name: str, label: str, text: str | None) -> list[str]:
+def _problems(
+    record: BlockRecord, name: str, token: str, label: str, text: str | None
+) -> list[str]:
     if text is None:
         return [f"{label} no longer exists"]
     span = block_text.locate(text, name)
     if span is None:
         return [f"the uqs-attach block for {name} is gone from {label}"]
+    if block_text.written_by(text, name, token) is None:
+        return [
+            f"the block for {name} in {label} is another machine's attachment's of the same name "
+            "(its token differs), and this one's is gone"
+        ]
     found = []
     if sha(text[span[0] : span[1]]) != record.block_sha:
         found.append(f"the block in {label} was edited")
@@ -339,10 +347,12 @@ def _problems(record: BlockRecord, name: str, label: str, text: str | None) -> l
     return found
 
 
-def is_gone(record: BlockRecord, att: Attachment, file: File | None = None) -> bool:
-    """True when the file is there and holds no block for the attachment."""
+def is_gone(record: BlockRecord, att: Attachment, token: str, file: File | None = None) -> bool:
+    """True when the file is there and holds no block of the attachment's own."""
     text = (file or LocalFile(record.path)).read()
-    return text is not None and block_text.locate(text, record.block or att.name) is None
+    return text is not None and (
+        block_text.written_by(text, record.block or att.name, token) is None
+    )
 
 
 def remove(
@@ -357,7 +367,7 @@ def remove(
     file = file or LocalFile(record.path)
     name = record.block or att.name
     text = file.read()
-    if found := _problems(record, name, file.label, text):
+    if found := _problems(record, name, token, file.label, text):
         raise AttachmentError("; ".join(found))
     assert text is not None  # _problems says so otherwise
     start, end = block_text.locate(text, name) or (0, 0)

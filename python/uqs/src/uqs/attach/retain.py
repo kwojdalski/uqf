@@ -22,7 +22,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from uqs.attach import durability, persist, schema_files
+from uqs.attach import block_swap, durability, persist, schema_files
 from uqs.attach.apply import Step
 from uqs.attach.config import Attachment, AttachmentError
 from uqs.attach.manifest import (
@@ -164,7 +164,7 @@ def unblock(att: Attachment, m: Manifest, op: Op, ipc: Ipc, procs: dict[str, Pro
     if not resumed:
         op.note = REMOVING
         m.save()
-    if not (resumed and persist.is_gone(record, att, file)):
+    if not (resumed and persist.is_gone(record, att, m.token, file)):
         persist.remove(record, att, m.token, specs, file)
     m.finish(op, REVERTED, note="block removed")
     return Step(op.op, op.process, op.table, "removed", "block removed")
@@ -229,6 +229,7 @@ def leave(
     ipc.call(
         proc.endpoint,
         "ledger_leave",
-        {"table": op.table, "attachment": m.attachment, "token": m.token},
+        {"table": op.table, "attachment": m.attachment, "tokens": m.tokens}
+        | ({"uses": True} if block_swap.own_uses(m, op.table, ipc, procs) else {}),
     )
     return False

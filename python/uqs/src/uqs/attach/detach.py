@@ -128,7 +128,7 @@ def _request(
             "expect_subscribers": expect.get(op.table, 0),
         }
         if op.table in own:
-            req["own_user"] = True
+            req |= {"own_user": True, "tokens": m.tokens}
     return req
 
 

@@ -123,7 +123,15 @@ class Manifest:
     #: previous, at}}. A record, not a marker in the file: `text` is the exact row
     #: it wrote, so an edit by anyone else is seen.
     registrations: dict[str, dict] = field(default_factory=dict)
+    #: the tokens this attachment had before a rollback gave it a new one. A use recorded
+    #: under one can still be in a ledger (a forgotten consumer that ran), and leaves with it.
+    #: Saved only when there is one, so a file without it reads as it always did.
+    earlier_tokens: list[str] = field(default_factory=list)
     path: Path = field(default_factory=Path, repr=False, compare=False)
+
+    @property
+    def tokens(self) -> list[str]:
+        return [self.token, *self.earlier_tokens]
 
     # ----------------------------------------------------------- creation
 
@@ -157,7 +165,9 @@ class Manifest:
                 raise AttachmentError(
                     f"{path}: manifest schema {data['schema']!r} is not {SCHEMA_VERSION}"
                 )
-            if missing := sorted({f.name for f in fields(cls)} - {"path"} - data.keys()):
+            if missing := sorted(
+                {f.name for f in fields(cls)} - {"path", "earlier_tokens"} - data.keys()
+            ):
                 # a field a later uqs added (registrations, #1845): an older file is not read
                 raise AttachmentError(_older(path, name, missing, data))
             ops = [Op(**o) for o in data.pop("operations")]
@@ -171,6 +181,8 @@ class Manifest:
     def save(self) -> None:
         data = asdict(self)
         data.pop("path")
+        if not self.earlier_tokens:
+            data.pop("earlier_tokens")
         data["schema"] = SCHEMA_VERSION
         state.write_atomic(self.path, json.dumps(data, indent=2, sort_keys=True) + "\n")
 

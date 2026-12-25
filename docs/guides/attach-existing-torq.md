@@ -284,6 +284,14 @@ first save.
   written by end of day are only in the tickerplant log, and nothing replays it.
   Let end of day run before you restart, or keep that log and replay it by hand.
 
+Upgrade uqs on every machine that attaches to a stack at the same time. The
+tickerplant lists a table's users by attachment name, and two machines can use
+the same name. A join records which attachment it was, but only since this
+version, so a join made by an older uqs under your own name cannot be told from
+yours. Different names on each machine avoid the question. To rename one, remove
+it, add it under the new name, and after the tickerplant's next restart add it
+under that name again.
+
 A refused detach changes nothing but the stopped publisher, names the manual
 action and cannot be overridden. It refuses while another attachment uses the
 table (read from the tickerplant's ownership record and the other attachments
