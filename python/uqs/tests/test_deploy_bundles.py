@@ -403,7 +403,7 @@ def test_a_secrets_line_that_is_not_name_value_is_refused_by_number(tmp_path, li
     (tmp_path / "again").mkdir()
     _, remote, _ = _deploy(tmp_path / "again", "--live")
     (prepare,) = remote.stage("prepare")
-    assert "secrets.env >/dev/null || exit 1; fi" in prepare, "prepare refuses it first"
+    assert "secrets.env check >/dev/null || exit 1; fi" in prepare, "prepare refuses it first"
 
 
 def test_overrides_config_set_wrote_into_the_current_release_survive_the_next_push(tmp_path):
@@ -546,7 +546,7 @@ def _three_readings(
 ) -> list[tuple[bytes | None, bytes | None, bytes | None, str]]:
     """Each line, read by an installed release, by a shell and by this program: the value
     of A, or None where it is refused or the shell complains; then what this one said."""
-    from uqs.deploy.secrets_env import SECRETS_PY
+    from uqs.deploy.secrets_env import CHECK, SECRETS_PY
 
     found = []
     env = {"PATH": "/nonexistent", "HOME": "/home/svc", "LC_ALL": "en_US.UTF-8"}
@@ -554,7 +554,7 @@ def _three_readings(
         (tmp_path / "s").write_text(line + "\n")
         by_program = []
         for program in (LITERAL_READER, SECRETS_PY):
-            out = subprocess.run([sys.executable, "-c", program, str(tmp_path / "s")],
+            out = subprocess.run([sys.executable, "-c", program, str(tmp_path / "s"), CHECK],
                                  capture_output=True)  # fmt: skip
             script = out.stdout + b'\nprintf %s "$A"'
             value = subprocess.run(["/bin/bash", "-c", script], capture_output=True)
@@ -596,6 +596,36 @@ def test_a_value_the_installed_readers_give_differently_is_refused(tmp_path):
             assert ours == literal == shell, line
     assert all(ours is None for _, _, ours, _ in readings[: len(known)])
     assert sum(ours is not None for _, _, ours, _ in readings) > 25, "and the rest still works"
+
+
+def test_a_line_edited_after_the_push_never_stops_the_release_s_commands(tmp_path):
+    """deploy.env refused it, so `uqs --target` could not even stop the release. It reads
+    what the installed reader before it did, and warns."""
+    warned = {r"A=CORP\svc": r"CORP\svc", "A=a$b": "a$b", "A=two words": "two words",
+              "A=x;y": "x;y", 'A=pa"ss"wd': 'pa"ss"wd'}  # fmt: skip
+    for i, (line, value) in enumerate({**warned, "A='good'": "good"}.items()):
+        (here := tmp_path / str(i)).mkdir()
+        done = _read_secrets(here, f"OK=1\n{line}\n", "A")
+        assert (done.returncode, done.stdout) == (0, value + "|"), (line, done.stderr)
+        assert ("line 2: warning, read as it stands: A's value" in done.stderr) is (line in warned)
+        assert value not in done.stderr
+    unread = _read_secrets(tmp_path, 'A="unclosed\n', "A")
+    assert unread.returncode != 0 and "unclosed" not in unread.stderr
+
+
+def test_deploy_env_reads_any_line_as_the_installed_reader_does(tmp_path):
+    from uqs.deploy.secrets_env import SECRETS_PY
+
+    r = random.Random(7)
+    lines = ["A=" + "".join(r.choice("ab\\$`'\" #;~=&|(") for _ in range(6)) for _ in range(150)]
+    for line in lines:
+        (tmp_path / "s").write_text(line + "\n")
+        old, new = (
+            subprocess.run([sys.executable, "-c", program, str(tmp_path / "s")],
+                           capture_output=True, text=True)
+            for program in (LITERAL_READER, SECRETS_PY)
+        )  # fmt: skip
+        assert (old.returncode, old.stdout) == (new.returncode, new.stdout), (line, new.stderr)
 
 
 def test_a_secret_every_release_reads_the_same_is_read(tmp_path):

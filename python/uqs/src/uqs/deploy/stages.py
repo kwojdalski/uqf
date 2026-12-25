@@ -24,7 +24,7 @@ from uqs.deploy.config import (
 )
 from uqs.deploy.remote import diagnostic, document, q, script
 from uqs.deploy.report import Report, write_lines
-from uqs.deploy.secrets_env import SECRETS_PY
+from uqs.deploy.secrets_env import CHECK, SECRETS_PY
 from uqs.deploy.selection import Selection, smoke_args, verify_command
 from uqs.deploy.soak import Soaking
 from uqs.logger import get_logger
@@ -139,7 +139,8 @@ class Deployment(Soaking):
             "DEPLOYENV",
             # -L: a symlinked file is judged by its target's mode, never the link's 0777
             # a line it cannot read is refused here, by number, not by a later step
-            f"if [ -f {q(secrets)} ]; then python3 -c {q(SECRETS_PY)} {q(secrets)} >/dev/null"
+            f"if [ -f {q(secrets)} ]; then python3 -c {q(SECRETS_PY)} {q(secrets)} {CHECK}"
+            " >/dev/null"
             " || exit 1; fi",
             f'if [ -f {q(secrets)} ] && [ -n "$(find -L {q(secrets)} -perm /077)" ]; then',
             f"  echo {q(f'{secrets} may be read by others - make it owner-only')} >&2; exit 1",

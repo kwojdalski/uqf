@@ -4,17 +4,22 @@ deploy.env runs, which expands and runs nothing.
 Older releases sourced the file, or read it literally: quotes only around a whole value,
 backslashes and `$` as they stand. A line can be right for one of the two and a wrong
 password for the other - `CORP\\svc`, `"p\\$x"` - and nothing in it says which was meant.
-So a value they read differently is refused, by `prepare`, before anything stops. One
-that passes reads the same to this program, to a shell and to every installed release,
-whose own reader is in its deploy.env and is not touched."""
+So `prepare` (CHECK) refuses a value they read differently, before anything stops, and one
+that passes reads the same to every release. deploy.env itself reads such a value
+literally and warns: it was edited after the push, and refusing it there would refuse
+every command on a running release, `stop` and `rollback` among them."""
 
 from __future__ import annotations
 
+#: The second argument that makes SECRETS_PY refuse what releases read differently.
+CHECK = "check"
+
 #: Prints an `export NAME='value'` line per assignment for deploy.env to eval, or names
-#: the line it cannot read and exits 1. `literal` is the older data reader; `shell` is a
-#: shell's reading of the same text, or None where it would expand, run or split it.
+#: the line it cannot read and exits 1. `literal` is the value; `shell` is a shell's
+#: reading of the same text, or None where it would expand, run or split it: another
+#: one is a warning, or with CHECK a refusal.
 #: Blank lines and `#` comments are skipped, `export ` and a ` # comment` dropped. A
-#: refusal names the line and variable, never the value. Bytes that are not UTF-8 go
+#: message names the line and variable, never the value. Bytes that are not UTF-8 go
 #: through as they are, in any locale. Python 3.8+.
 SECRETS_PY = r"""
 import os, re, shlex, sys
@@ -86,10 +91,14 @@ with open(path, encoding="utf-8", errors="surrogateescape") as fh:
         name, text = m.groups()
         value = literal(text)
         if value is None or value != shell(text):
-            refuse(n, "%s's value does not read the same to every release - put it in single "
-                   "quotes, on one line. One that holds a single quote goes in double quotes, "
-                   "and can then hold no double quote, dollar sign, backtick or backslash"
-                   % name)
+            why = ("%s's value does not read the same to every release. Write the password "
+                   "itself, without backslashes added for a shell, in single quotes. One that "
+                   "holds a single quote goes in double quotes; if it also holds a double "
+                   "quote, dollar sign, backtick or backslash, nothing spells it - choose "
+                   "another password" % name)
+            if value is None or sys.argv[2:] == ["check"]:
+                refuse(n, why)
+            sys.stderr.write("%s line %d: warning, read as it stands: %s\n" % (path, n, why))
         lines.append("export %s=%s" % (name, shlex.quote(value)))
 sys.stdout.buffer.write("\n".join(lines + [""]).encode("utf-8", "surrogateescape"))
 """

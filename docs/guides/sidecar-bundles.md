@@ -276,18 +276,19 @@ Credentials never enter an artifact. On the server, put them in
   variable that holds any secret (`uqs config sources`);
 - `secrets.env`: the `NAME=VALUE` lines for those variables. `deploy.env` reads
   it as data and runs nothing in it: blank lines and `#` comments are skipped,
-  and an `export ` prefix is taken off. Put a value in single quotes unless it
-  is plain letters, digits and `_./:=+@%,-`. Older releases sourced this file,
-  or read it without the shell's quoting, so a deployment refuses, by line and
-  variable, a value those two readings give differently: an unquoted `$`,
-  backslash, space or quote, or a `\$` in double quotes. It refuses before it
-  stops anything, and an installed release keeps the reader it came with. A
-  value that holds a single quote goes in double quotes, and can then hold no
-  double quote, `$`, backtick or backslash: no spelling of one that does reads
-  the same to every release, so choose another password. A deployment also
-  refuses the file if others can read it. A bundle's connector presents the
-  tickerplant credential every connector shares: `UQF_TP_CREDENTIAL` here
-  replaces the starter pack's demo login ([connector
+  and an `export ` prefix is taken off. Put a value, without backslashes added
+  for a shell, in single quotes unless it is plain letters, digits and
+  `_./:=+@%,-`. Older releases sourced this file, or read it without the shell's
+  quoting, so a deployment refuses, by line and variable, a value those two
+  readings give differently: an unquoted `$`, backslash, space or quote, or a
+  `\$` in double quotes. It refuses before it stops anything, and an installed
+  release keeps the reader it came with: a line edited after a push is read as
+  it stands, with a warning. A value that holds a single quote goes in double
+  quotes, and can then hold no double quote, `$`, backtick or backslash: no
+  spelling of one that does reads the same to every release, so choose another
+  password. A deployment also refuses the file if others can read it. A bundle's
+  connector presents the tickerplant credential every connector shares:
+  `UQF_TP_CREDENTIAL` here replaces the starter pack's demo login ([connector
   configuration](../reference/environment.md#connector-configuration)).
 
 ODBC sources also need a driver set up: see [ODBC](odbc.md).

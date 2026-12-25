@@ -292,10 +292,14 @@ with open(path, encoding="utf-8", errors="surrogateescape") as fh:
         name, text = m.groups()
         value = literal(text)
         if value is None or value != shell(text):
-            refuse(n, "%s'"'"'s value does not read the same to every release - put it in single "
-                   "quotes, on one line. One that holds a single quote goes in double quotes, "
-                   "and can then hold no double quote, dollar sign, backtick or backslash"
-                   % name)
+            why = ("%s'"'"'s value does not read the same to every release. Write the password "
+                   "itself, without backslashes added for a shell, in single quotes. One that "
+                   "holds a single quote goes in double quotes; if it also holds a double "
+                   "quote, dollar sign, backtick or backslash, nothing spells it - choose "
+                   "another password" % name)
+            if value is None or sys.argv[2:] == ["check"]:
+                refuse(n, why)
+            sys.stderr.write("%s line %d: warning, read as it stands: %s\n" % (path, n, why))
         lines.append("export %s=%s" % (name, shlex.quote(value)))
 sys.stdout.buffer.write("\n".join(lines + [""]).encode("utf-8", "surrogateescape"))
 ' /opt/uqf/shared/config/secrets.env) || { return 1 2>/dev/null || exit 1; }; eval "$_uqf_env"; unset _uqf_env; fi
@@ -370,13 +374,17 @@ with open(path, encoding="utf-8", errors="surrogateescape") as fh:
         name, text = m.groups()
         value = literal(text)
         if value is None or value != shell(text):
-            refuse(n, "%s'"'"'s value does not read the same to every release - put it in single "
-                   "quotes, on one line. One that holds a single quote goes in double quotes, "
-                   "and can then hold no double quote, dollar sign, backtick or backslash"
-                   % name)
+            why = ("%s'"'"'s value does not read the same to every release. Write the password "
+                   "itself, without backslashes added for a shell, in single quotes. One that "
+                   "holds a single quote goes in double quotes; if it also holds a double "
+                   "quote, dollar sign, backtick or backslash, nothing spells it - choose "
+                   "another password" % name)
+            if value is None or sys.argv[2:] == ["check"]:
+                refuse(n, why)
+            sys.stderr.write("%s line %d: warning, read as it stands: %s\n" % (path, n, why))
         lines.append("export %s=%s" % (name, shlex.quote(value)))
 sys.stdout.buffer.write("\n".join(lines + [""]).encode("utf-8", "surrogateescape"))
-' /opt/uqf/shared/config/secrets.env >/dev/null || exit 1; fi
+' /opt/uqf/shared/config/secrets.env check >/dev/null || exit 1; fi
 if [ -f /opt/uqf/shared/config/secrets.env ] && [ -n "$(find -L /opt/uqf/shared/config/secrets.env -perm /077)" ]; then
   echo '/opt/uqf/shared/config/secrets.env may be read by others - make it owner-only' >&2; exit 1
 fi
