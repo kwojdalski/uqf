@@ -36,7 +36,7 @@ log = get_logger()
 #: What the hold records as its operation, for a writer that waits behind it.
 OPERATION = "uqs data replay"
 #: Seconds between looks at whether tpreplay1 is still running.
-POLL_S = 1.0
+POLL_S = 0.2
 #: Seconds an interrupted launch is given for a tpreplay1 torq.sh had just forked to show
 #: as itself in `ps`.
 LAUNCHED_S = 0.5
@@ -150,7 +150,10 @@ def run(
                 try:
                     hand_over(paths, hdb_dir, procname, base_port, holder, interrupts)
                 finally:
-                    wait_until_gone(paths, procname, base_port, interrupts)
+                    try:
+                        wait_until_gone(paths, procname, base_port, interrupts)
+                    finally:
+                        hand_back(paths, hdb_dir, holder)
         if done is None:
             raise KeyboardInterrupt
         if done.returncode == 0:
@@ -199,6 +202,32 @@ def hand_over(
         paths, q, env, "handover", hdb_dir, holder=holder[0], new_holder=pids[-1]
     )
     holder[0] = pids[-1]
+
+
+def hand_back(paths: UqsPaths, hdb_dir: Path, holder: list[int]) -> None:
+    """Take the hold back from the replay that has gone: its owner would be a dead pid, and
+    any writer breaks that as stale - while the finish check and the readers' reload still
+    need the root. The window between the replay's exit and this is the poll and q's start,
+    since lock.q's handover is the only way to move an owner and checks only the record of
+    the old one. A hold already broken is said, not hidden: what follows runs without it."""
+    me = os.getpid()
+    if holder[0] == me:
+        return
+    env = with_interpreter(paths)
+    q = q_interpreter(env)
+    if q is None:
+        return
+    try:
+        hdb_migrate._write_lock(paths, q, env, "handover", hdb_dir, holder=holder[0], new_holder=me)
+    except UqsError as exc:
+        log.warning(
+            "the hold on {} was taken from the replay's pid after it exited ({}): the finish "
+            "check and the readers' reload run without it",
+            hdb_dir,
+            exc,
+        )
+        return
+    holder[0] = me
 
 
 def report_readers(rows: list[dict[str, Any]], base_port: int | None = None) -> None:
