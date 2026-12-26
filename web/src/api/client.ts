@@ -22,22 +22,26 @@ export interface ErrorBody {
   detail: string;
   transient: boolean;
   errors?: { loc: (string | number)[]; msg: string; type?: string }[];
+  /** the answer said nothing of `transient`, so it is not our API's */
+  unmarked?: boolean;
 }
 
 /** Read an error response's body. Anything not in the shape - an answer a
  *  proxy gave, or none - falls back to naming the status, never to "", and is
  *  transient: our API says itself when asking again is no use, and this is not
- *  its answer. */
+ *  its answer. But not a 401 or 403: that proxy wants a sign-in first. */
 export function errorBody(payload: unknown, status: number): ErrorBody {
   const body = (payload ?? {}) as Partial<ErrorBody>;
+  const marked = typeof body.transient === "boolean";
   return {
     error: typeof body.error === "string" ? body.error : "",
     detail:
       typeof body.detail === "string" && body.detail
         ? body.detail
         : `Request failed (${status}).`,
-    transient: typeof body.transient === "boolean" ? body.transient : true,
+    transient: marked ? body.transient! : status !== 401 && status !== 403,
     errors: Array.isArray(body.errors) ? body.errors : undefined,
+    ...(marked ? {} : { unmarked: true }),
   };
 }
 
@@ -50,6 +54,9 @@ export class ApiError extends Error {
     public transient = false,
     public status = 0,
     public error = "",
+    /** Not our API's answer - a proxy's, or none came: nothing says whether
+     *  asking again may help, nor whether the server is still at it. */
+    public unmarked = false,
   ) {
     super(message);
   }
@@ -157,6 +164,9 @@ export async function request<T>(
     throw new ApiError(
       "The API is unavailable or the request timed out.",
       true,
+      0,
+      "",
+      true,
     );
   }
   finished(response.status);
@@ -177,6 +187,7 @@ export async function request<T>(
       failure.transient,
       response.status,
       failure.error,
+      failure.unmarked,
     );
   }
   if (payload === null)

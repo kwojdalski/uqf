@@ -482,6 +482,12 @@ it("keeps the running action and its outcome while another view is open", async 
   fireEvent.click(screen.getByRole("button", { name: /Control/ }));
   expect(await screen.findByText(/rdb1 did not stop/)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "start" })).toBeEnabled();
+  // it says when, since it may be hours old, and can be put away
+  expect(
+    screen.getByText(/Finished \d{4}-\d\d-\d\d \d\d:\d\d:\d\dZ/),
+  ).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+  expect(screen.queryByText(/rdb1 did not stop|Finished/)).toBeNull();
 });
 
 it("offers no liveness that could not be refreshed, and asks again after a proxy's 502", async () => {
@@ -516,4 +522,24 @@ it("offers no liveness that could not be refreshed, and asks again after a proxy
   );
   await tick(5000);
   expect(rdb1()).toHaveTextContent("down");
+});
+
+it("says why the job declarations could not be read, and still offers stop", async () => {
+  const fetcher = mockApi(true);
+  const answered = fetcher.getMockImplementation()!;
+  fetcher.mockImplementation(async (path, options) =>
+    path === "/control"
+      ? ok({
+          writes_enabled: true,
+          lifecycle_actions: ["start", "stop"],
+          settable_fields: [],
+          processes: PROCESSES,
+          declarations_error: "second.q cannot be read",
+          poll_seconds: 5,
+        })
+      : answered(path, options),
+  );
+  await openControl();
+  expect(await screen.findByText("second.q cannot be read")).toBeVisible();
+  expect(screen.getByRole("button", { name: "stop" })).toBeEnabled();
 });

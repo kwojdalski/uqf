@@ -39,12 +39,7 @@ import { ChartsView } from "./ChartsView";
 import { CompareView } from "./CompareView";
 import { FleetConnections, TunnelPanel } from "./TunnelPanel";
 import { TargetLabel, WorkspaceSelector } from "./WorkspaceSelector";
-import {
-  LOCAL,
-  currentWorkspace,
-  useWorkspace,
-  useWorkspaceTarget,
-} from "./workspace";
+import { LOCAL, useWorkspace, useWorkspaceTarget } from "./workspace";
 import { useResource } from "./useResource";
 import { WriteTokenField } from "./WriteToken";
 import { ActivityView } from "./ActivityView";
@@ -349,7 +344,7 @@ function ResourceStatus<T>({
           {resource.error.error === "WriteTokenRequired" && (
             <p>Enter the write token in the Services view, then refresh.</p>
           )}
-          {resource.error.transient && !resource.paused && (
+          {resource.retrying && !resource.paused && (
             <p>Retrying automatically.</p>
           )}
           {resource.data && (
@@ -1491,9 +1486,16 @@ interface ControlRun {
   busy: string;
   result: string;
   error: string;
+  /** When the last one ended, as the pages write times: UTC with its Z. */
+  ended: string;
 }
 type ControlRuns = Record<string, ControlRun>;
-const NO_RUN: ControlRun = { busy: "", result: "", error: "" };
+const NO_RUN: ControlRun = {
+  busy: "",
+  result: "",
+  error: "",
+  ended: "",
+};
 
 function ControlView({
   runs,
@@ -1505,7 +1507,7 @@ function ControlView({
   const access = useCapabilities();
   const status = useResource<ControlStatus>("/control");
   const workspace = useWorkspace();
-  const { busy, result, error } = runs[workspace] ?? NO_RUN;
+  const { busy, result, error, ended } = runs[workspace] ?? NO_RUN;
   // The destructive action awaiting confirmation, if any, and the selection
   // it was opened for: Confirm acts on exactly that (#2009).
   const [confirming, setConfirming] = useState("");
@@ -1589,15 +1591,18 @@ function ControlView({
   async function run(label: string, fn: () => Promise<string>) {
     const note = (run: Partial<ControlRun>) =>
       setRuns((all) => ({ ...all, [workspace]: { ...NO_RUN, ...run } }));
+    const now = () =>
+      `${new Date().toISOString().slice(0, 19).replace("T", " ")}Z`;
     note({ busy: label });
     try {
-      note({ result: await fn() });
+      note({ result: await fn(), ended: now() });
     } catch (err) {
       note({
         error:
-          currentWorkspace() === workspace
-            ? (err as Error).message
-            : `The workspace was changed before ${label} was answered: it may have been carried out.`,
+          (err as Error).name === "AbortError"
+            ? `The workspace was changed before ${label} was answered: it may have been carried out.`
+            : (err as Error).message,
+        ended: now(),
       });
     }
   }
@@ -1683,6 +1688,29 @@ function ControlView({
         </p>
       )}
       {result && <pre className="result">{result}</pre>}
+      {ended && (
+        <p className="note">
+          Finished {ended}{" "}
+          <button
+            type="button"
+            data-activity="control.dismiss"
+            onClick={() => setRuns((all) => ({ ...all, [workspace]: NO_RUN }))}
+          >
+            Dismiss
+          </button>
+        </p>
+      )}
+      {status.data.declarations_error && (
+        <div className="notice error" role="alert">
+          <strong>The job declarations could not be read</strong>
+          <p>{status.data.declarations_error}</p>
+          <p>
+            The processes below are those last read. A start, a restart, a
+            backfill or a config change is refused until this is put right; a
+            stop is not.
+          </p>
+        </div>
+      )}
 
       <div className="panel">
         <WriteTokenField

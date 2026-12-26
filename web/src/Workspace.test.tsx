@@ -433,7 +433,14 @@ describe("the header's probe recovers by itself", () => {
     let down = false;
     const sent = probes(() =>
       down
-        ? answer({ error: "TargetUnavailable", detail: "no tunnel" }, 502)
+        ? answer(
+            {
+              error: "TargetUnavailable",
+              detail: "no tunnel",
+              transient: false,
+            },
+            502,
+          )
         : answer(CONNECTED, 200, "prod-a"),
     );
     selectWorkspace("prod-a");

@@ -33,6 +33,8 @@ export function useResource<T>(
     target?: string;
     updated?: Date;
     cadence?: number;
+    /** Whether the failure in `error` is asked again without the operator. */
+    retrying?: boolean;
   }>({ loading: false });
   useEffect(() => {
     if (!path) {
@@ -90,17 +92,24 @@ export function useResource<T>(
         if (!active) return;
         const failure =
           error instanceof ApiError ? error : new ApiError(String(error));
+        // A body is a query the operator submitted: sent once, unless our API
+        // says that it did not run. The server may still be at one a proxy
+        // gave up on.
+        const again =
+          poll &&
+          failure.transient &&
+          !(failure.unmarked && body !== undefined);
         setState((previous) => ({
           ...previous,
           error: failure,
           target: workspace,
           loading: false,
+          retrying: again,
         }));
-        if (poll && failure.transient && !pausedRef.current) {
-          // An answer that is not our API's (a proxy's page, no type) may be to
-          // a request the server still runs: each such retry waits twice as
+        if (again && !pausedRef.current) {
+          // An answer that is not our API's: each such retry waits twice as
           // long as the last, up to a minute.
-          foreign = failure.status > 0 && !failure.error ? foreign + 1 : 0;
+          foreign = failure.unmarked && failure.status > 0 ? foreign + 1 : 0;
           const wait =
             foreign > 1
               ? Math.max(cadence, Math.min(cadence * 2 ** (foreign - 1), 60))
