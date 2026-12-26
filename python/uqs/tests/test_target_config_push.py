@@ -142,6 +142,20 @@ def test_links_in_a_folder_are_sent_with_their_target_shown_or_refused_by_name(t
     assert "a folder it is in" in refused["loop"] and "a folder it is in" in refused["sub/up"]
 
 
+def test_a_folder_that_cannot_be_read_is_named_not_a_traceback(tmp_path):
+    (tmp_path / "v12" / "private").mkdir(parents=True)
+    (tmp_path / "v12" / "a.csv").write_bytes(b"x")
+    (tmp_path / "v12" / "private").chmod(0)
+    try:
+        items = portal_push.queue(portal_files.expand([tmp_path / "v12"]), "shared/config")
+    finally:
+        (tmp_path / "v12" / "private").chmod(0o755)
+    assert [(i.outcome, i.relative) for i in items] == [
+        ("queued", "v12/a.csv"), ("invalid", "v12/private"),
+    ]  # fmt: skip
+    assert "cannot be read: Permission denied" in items[1].message
+
+
 def test_a_link_is_inside_the_folder_however_its_case_is_spelled(tmp_path):
     folder = tmp_path / "Configs"
     (folder / "sub").mkdir(parents=True)

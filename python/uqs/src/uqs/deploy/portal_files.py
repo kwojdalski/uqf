@@ -32,7 +32,12 @@ def _files(
     folder: Path, below: str, top: Path, within: tuple[Path, ...]
 ) -> Iterator[tuple[Path, str, str]]:
     """`expand`'s entries of one folder of the push `top`, met inside the folders `within`."""
-    for path in sorted(folder.iterdir()):
+    try:
+        entries = sorted(folder.iterdir())
+    except OSError as exc:
+        yield folder, below, f"a folder that cannot be read: {exc.strerror or exc}"
+        return
+    for path in entries:
         relative = f"{below}/{path.name}"
         to = path.resolve()
         if path.is_file():
