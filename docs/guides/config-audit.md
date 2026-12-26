@@ -56,6 +56,12 @@ own tunables, in its own file, beside their definitions:
     `.qpipe.job.cross_arbitrage.notional`.qpipe.job.cross_arbitrage.max_skew];
 ```
 
+A plain assignment is not checked, so a job reads its tunable defensively where
+it uses it: `notional` may be set to any positive number (`5000000` is
+`5000000f`), and any other value is logged and the last usable notional kept. A
+timespan setting (`max_skew`, `max_age`, `max_clock_lead`) set to a plain number
+is nanoseconds, so write `0D00:00:05`, not `5`.
+
 Names must be fully qualified: a bare `` `notional `` would resolve against
 whatever namespace is current when the timer fires, so it is refused.
 

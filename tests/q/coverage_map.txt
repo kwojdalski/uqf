@@ -3201,3 +3201,5 @@ src/etl/core/io_hdb_stream.q	.qetl.io.stream_settle	test_io_hdb_stream.q,test_no
 src/etl/core/io_hdb_stream.q	.qetl.io.stream_drop	test_io_hdb_stream.q,test_normalized_rebuild.q,test_docstring_examples.q
 src/etl/workers/hdb_executions_rebuild_backfill.q	.qpipe.job.hdb_executions_rebuild_backfill.normalizer	test_normalized_rebuild_real.q
 src/etl/workers/hdb_market_data_rebuild_backfill.q	.qpipe.job.hdb_market_data_rebuild_backfill.normalizer	test_normalized_rebuild_real.q
+src/etl/transforms/eq_markout_outputs.q	.qpipe.transform.eq_markout_outputs.shipped_calendar	test_eq_markout.q,test_hdb_eq_markout_backfill.q,test_docstring_examples.q
+src/etl/streaming/cross_arbitrage.q	.qpipe.job.cross_arbitrage.size_now	test_cross_arbitrage.q,test_docstring_examples.q

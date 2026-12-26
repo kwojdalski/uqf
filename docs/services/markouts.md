@@ -208,7 +208,10 @@ the venue is what tells a fill's dataset.
   window readiness (`complete_through`) is unchanged: the last window of a
   session waits until books after it exist, a delay, not a different value. The
   calendar skips NYSE holidays, has no extended hours and is data in the spec,
-  so a site with another declares its own.
+  so a site with another declares its own. A site's own calendar is used exactly
+  as declared, for every date: the NYSE rule extends only the shipped one, so a
+  fill after the last session a site declared is `unavailable`, like any other
+  fill outside every session.
 - **Both clocks are the venue's.** cryptorust's fills recorder sends the venue's
   own time for each fill (`crypto_trades.source_time`, from the exchange's trade
   time). The `executions` normalizer keeps it, on the `venue` clock, where there
@@ -360,7 +363,8 @@ the venue is what tells a fill's dataset.
   `tests/q/test_hdb_eq_markout_backfill.q`: a META sell ten seconds before the
   close is priced at 5s and unavailable at 30s and 1min. The calendar skips NYSE
   holidays, has no extended hours and is data in the spec, so a site with
-  another declares its own. Live readiness does not read the calendar: a fill
+  another declares its own, used exactly as declared: only the shipped calendar
+  is extended past its years. Live readiness does not read the calendar: a fill
   whose furthest horizon falls after the close waits for books that come only at
   the next open, so it is published at `expire_after`, on the books held, and
   recorded in `expired`. Its rows are the twin's (`tests/q/test_eq_markout.q`);

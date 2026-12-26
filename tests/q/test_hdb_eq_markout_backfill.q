@@ -370,3 +370,41 @@
         .qunit.assertEquals[(s`fill_id) where `ok=s`status;("open+1";"near";"close-1";"close");"in session from just after the open to the close itself: ",string d];
         .qunit.assertEquals[exec distinct ref_t1 from live where kind=`total, fill_id like "near", horizon>0D00:00:05;enlist 274f;"a horizon past the close is read on the last book before it: ",string d]
         } each 2026.02.25 2026.11.27 2025.03.05 2025.11.28 2029.06.05};
+
+/ A site's own calendar is the whole of its calendar: New York's sessions were added to it outside 2026-2028, so an always-open site's
+/ horizon was capped at 16:00 New York and a fill it calls closed was priced, live and twin alike.
+.qt.qpipe.job.hdb_eq_markout_backfill.test_a_sites_own_calendar_is_never_extended_with_new_yorks:{[t]
+    saved:.qpipe.transform.eq_markout_outputs.job_spec;
+    r:@[.qt.qpipe.job.hdb_eq_markout_backfill.own_calendar_rows;::;{x}];
+    `.qpipe.transform.eq_markout_outputs.job_spec set saved;
+    if[10h=type r; 'r];
+    / always open: ten seconds before 16:00 New York in 2025, +30s reads the book after 21:00:00 UTC, whose mid is 275
+    .qunit.assertEquals[r`closes;enlist 2035.01.01D00:00:00.000000000;"the one close is the site's own"];
+    .qunit.assertEquals[r`live;r`twin;"the live job and the twin agree, on the books the twin's own probes read"];
+    .qunit.assertEquals[exec ref_t1 from r[`live] where kind=`total;273 275 275f;"+5s before New York's close, +30s and +1min past it"];
+    / the site's calendar ends in 2024: New York trades that day of 2025, the site does not
+    .qunit.assertEquals[distinct exec status from r`ended;enlist `unavailable;"a fill after the site's last session is outside every session"];
+    / and the shipped rule's floor is not the site's
+    .qunit.assertEquals[r`kept;10b;"a fill of 2005 is queued, an infinite stamp is not"];
+    .qunit.assertEquals[r`old;enlist 1b;"and in session, where the shipped calendar refuses it"];
+    .qunit.assertTrue[.qpipe.transform.eq_markout_outputs.shipped_calendar .qpipe.transform.eq_markout_outputs.job_spec;"the shipped spec's calendar is the one extended"]};
+
+/ What the test above compares, with the job's spec set to a site's.
+.qt.qpipe.job.hdb_eq_markout_backfill.own_calendar_rows:{[]
+    site:{[a;b] `.qpipe.transform.eq_markout_outputs.job_spec set @[.qpipe.transform.eq_markout_outputs.job_spec;`sessions;:;([] sym:enlist `; open_time:enlist a; close_time:enlist b)]};
+    site[2000.01.01D00:00:00.000000000;2035.01.01D00:00:00.000000000];
+    `.qt.qpipe.job.hdb_eq_markout_backfill.edge_day set 2025.03.05;
+    `.qt.qpipe.job.hdb_eq_markout_backfill.edge_fills set enlist 3;
+    r:.qt.qpipe.job.hdb_eq_markout_backfill.with_hdb {.qt.qpipe.job.hdb_eq_markout_backfill.edge_query[]};
+    `.qt.qpipe.job.hdb_eq_markout_backfill.edge_fills set til 7;
+    k:`fill_id`horizon`kind;
+    twin:k xasc delete time from .qt.qpipe.job.hdb_eq_markout_backfill.scored `executions`market_data#r;
+    score:{[r] .qetl.transform.apply[`eq_markout_score;`executions`market_data!(r`executions;r`all_books)]};
+    live:k xasc score r;
+    closes:.qpipe.transform.eq_markout_outputs.closes r`executions;
+    old:([] source_time:enlist 2005.06.15D15:00:00.000000000; venue:enlist `XNAS; sym:enlist `AAPL; side:enlist 1; size:enlist 100f; price:enlist 271.5; fill_id:enlist "old"; clock:enlist `venue);
+    kept:.qpipe.transform.eq_markout_outputs.keep old,update source_time:0Wp from old;
+    sp:.qpipe.transform.markout_core.validate[.qpipe.transform.eq_domain.domain;.qpipe.transform.eq_markout_outputs.job_spec];
+    seen:.qpipe.transform.eq_markout_outputs.available[sp;([] sym:enlist `AAPL; t0:old`source_time; t1:0D00:00:05+old`source_time)];
+    site[2020.01.01D00:00:00.000000000;2024.01.01D00:00:00.000000000];
+    `closes`live`twin`ended`kept`old!(closes;live;twin;score r;kept;seen)};
