@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from typing import Any, Protocol, runtime_checkable
 
 from uqf_frontend.config import Settings
-from uqf_frontend.pool import HandlePool, process_of
+from uqf_frontend.pool import HandlePool
 from uqf_frontend.stack import Process
 
 #: At most this many processes are asked at once.
@@ -88,9 +88,10 @@ class KolaFleet:
     #: short enough that a wait and then a timed-out read end within the browser's 45 s.
     OPEN_WAIT = 10.0
 
-    #: Handles open at once on a process other than the gateway: what the stack's connection
-    #: plan keeps free on each (uqs' INBOUND_RESERVE, which a server without a stack root
-    #: does not import). More, and a full process refused the probe and read as down.
+    #: Handles open at once on a process, the gateway included, beside its own
+    #: client's: what the stack's connection plan keeps free on each (uqs'
+    #: INBOUND_RESERVE, which a server without a stack root does not import). More,
+    #: and a full process refused the probe and read as down.
     MAX_OPEN = 2
 
     def __init__(self, settings: Settings) -> None:
@@ -126,8 +127,6 @@ class KolaFleet:
             timeout=self._settings.timeout,
             max_rows=self._settings.max_rows,
         )
-        facts = self._settings.facts()
-        gateway = process_of((host, port)) == process_of((facts.host, facts.port))
         user, password = self._settings.service_login
         # The credential's identity, not the password itself, keys the pool: a
         # handle is never reused across logins.
@@ -137,8 +136,7 @@ class KolaFleet:
             pool=self._pool,
             pool_login=login_id,
             open_wait=self.OPEN_WAIT,
-            # the gateway, which every view asks, has its own client's share
-            max_open=None if gateway else self.MAX_OPEN,
+            max_open=self.MAX_OPEN,
             login=self._settings.service_login,
             login_variable=service_login_variable(self._settings),
             noun="process",

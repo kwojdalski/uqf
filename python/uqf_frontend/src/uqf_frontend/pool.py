@@ -59,19 +59,21 @@ class Budget:
             self._free.notify()
 
 
-#: Every process's budget while some call holds or waits for it, whichever client the
-#: call is of (#3613): weak, so an address nothing asks any more leaves nothing behind.
-_budgets: weakref.WeakValueDictionary[tuple[str, int], Budget] = weakref.WeakValueDictionary()
+#: Every (process, kind of client)'s budget while some call holds or waits for it,
+#: whichever client the call is of (#3613): weak, so an address nothing asks any more
+#: leaves nothing behind.
+_budgets: weakref.WeakValueDictionary[Hashable, Budget] = weakref.WeakValueDictionary()
 _pools: weakref.WeakSet[HandlePool] = weakref.WeakSet()
 _registry = threading.Lock()
 
 
-def budget_of(process: tuple[str, int], limit: int) -> Budget:
-    """The one budget of `process`. The caller keeps the reference while it uses it."""
+def budget_of(share: Hashable, limit: int) -> Budget:
+    """The one budget of `share`, a process and the kind of client asking it. The caller
+    keeps the reference while it uses it."""
     with _registry:
-        budget = _budgets.get(process)
+        budget = _budgets.get(share)
         if budget is None:
-            budget = _budgets[process] = Budget(limit)
+            budget = _budgets[share] = Budget(limit)
         return budget
 
 
