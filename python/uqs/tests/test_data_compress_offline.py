@@ -220,8 +220,11 @@ def test_a_signal_ends_the_run_before_the_next_column_and_waits_for_the_q(
     """A SIGTERM to uqs alone left the q rewriting the HDB, its claims held; a Ctrl-C
     ended the q in the middle of a swap."""
     before = snapshot(q, hdb, tmp_path)
+    # once: a second signal ends the q at once, and a slow machine reports two columns before the
+    # q has seen the first
+    first = [signal.SIGTERM]
     monkeypatch.setattr(
-        compress_offline_show, "progress", lambda row: signal.raise_signal(signal.SIGTERM)
+        compress_offline_show, "progress", lambda row: first and signal.raise_signal(first.pop())
     )
     hooked(monkeypatch, tmp_path, '.qcmpo.hook[`copied]:{[c] system "sleep 0.5"};')
     r = offline(hdb, tmp_path, "--apply", "--yes", "--quiesced")
