@@ -20,7 +20,7 @@ from typer.testing import CliRunner
 from uqf_frontend import remote_helper
 from uqs.cli import app
 from uqs.cli.target import target_config_push
-from uqs.deploy import portal_http, portal_push
+from uqs.deploy import portal_files, portal_http, portal_push
 from uqs.paths import UqsError
 
 SERVICES_TS = Path(__file__).resolve().parents[3] / "web" / "src" / "api" / "services.ts"
@@ -107,7 +107,7 @@ def test_a_path_queued_twice_is_invalid_the_second_time(tmp_path):
     (tmp_path / "a").mkdir()
     (tmp_path / "a" / "x").write_bytes(b"1")
     (tmp_path / "x").write_bytes(b"2")
-    picked = portal_push.expand([tmp_path / "x", tmp_path / "a" / "x"])
+    picked = portal_files.expand([tmp_path / "x", tmp_path / "a" / "x"])
     items = portal_push.queue(picked, "shared/config")
     assert [(i.outcome, i.message) for i in items] == [
         ("queued", ""),
@@ -130,7 +130,7 @@ def test_links_in_a_folder_are_sent_with_their_target_shown_or_refused_by_name(t
         (folder / link).symlink_to(to)
     (folder / "sub" / "up").symlink_to(folder)
     (tmp_path / "live").symlink_to(folder)
-    items = portal_push.queue(portal_push.expand([tmp_path / "live"]), "shared/config")
+    items = portal_push.queue(portal_files.expand([tmp_path / "live"]), "shared/config")
     said = {i.path.removeprefix("shared/config/live/"): i for i in items}
     assert {k: (i.link, i.size) for k, i in said.items() if i.outcome == "queued"} == {
         "alias.csv": ("sub/a.csv", 1), "limits.csv": ("../shared/limits.csv", 2),
@@ -149,7 +149,7 @@ def test_a_link_is_inside_the_folder_however_its_case_is_spelled(tmp_path):
     if not (tmp_path / "CONFIGS").exists():
         pytest.skip("a file system that tells cases apart")
     (folder / "again").symlink_to(tmp_path / "CONFIGS" / "SUB")
-    items = portal_push.queue(portal_push.expand([folder]), "shared/config")
+    items = portal_push.queue(portal_files.expand([folder]), "shared/config")
     assert [(i.outcome, i.relative) for i in items] == [
         ("queued", "Configs/again/a.csv"), ("queued", "Configs/sub/a.csv"),
     ]  # fmt: skip
@@ -157,7 +157,7 @@ def test_a_link_is_inside_the_folder_however_its_case_is_spelled(tmp_path):
 
 def test_into_may_not_leave_shared_config(tmp_path):
     (tmp_path / "x").write_bytes(b"1")
-    picked = portal_push.expand([tmp_path / "x"])
+    picked = portal_files.expand([tmp_path / "x"])
     (item,) = portal_push.queue(picked, portal_push.config_dir("../../etc"))
     assert item.outcome == "invalid" and "'..'" in item.message
 

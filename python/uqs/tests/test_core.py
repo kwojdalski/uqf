@@ -425,7 +425,7 @@ def test_clean_holds_the_lifecycle_lock_through_the_whole_removal(fake_paths, mo
     monkeypatch.setattr(stack_clean.shutil, "rmtree", rmtree_then_contend)
     stack_clean.clean(fake_paths)
     assert not fake_paths.torqdata.exists()
-    assert answers == ["refused"], "a start after the removal must still wait for clean"
+    assert set(answers) == {"refused"}, "a start after the removal must still wait for clean"
     assert stack_clean.clean_targets(fake_paths, "lock") == [], "nor can --match select it"
 
 

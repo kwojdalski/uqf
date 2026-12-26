@@ -49,6 +49,7 @@ from which_support import fake_which
 
 from uqs import cli, runtimes, timefmt
 from uqs import paths as stack_paths
+from uqs.attach import backfill_remote
 from uqs.checks import schema_view
 from uqs.cli.common import json_out, pipelines, safety, shared, sorting, table_browser
 from uqs.cli.fleet import lifecycle, start_warnings
@@ -1678,7 +1679,7 @@ def test_remove_output_passes_its_flags_through(monkeypatch, argv, expected):
     _patch(monkeypatch, stack_clean, "refuse_while_running", result=None)
     rec = _patch(monkeypatch, stack_clean, "clean", result=[])
     assert runner.invoke(cli.app, ["clean", *argv]).exit_code == 0
-    assert rec.calls[-1][1] == {**expected, "lost": []}
+    assert rec.calls[-1][1] == {**expected, "lost": [], "writer_of": backfill_remote.writer_of}
 
 
 @pytest.fixture

@@ -23,7 +23,7 @@ from uqs.cli.common.json_out import emit, json_opt
 from uqs.cli.common.safety import ChangesState, DryRunOpt, YesOpt, dry_run_note
 from uqs.cli.common.shared import EXIT_PARTIAL, EXIT_STOPPED, EXIT_UNKNOWN, _die, console
 from uqs.cli.target.target_config import config_app
-from uqs.deploy import portal_http, portal_push
+from uqs.deploy import portal_files, portal_http, portal_push
 from uqs.paths import UqsError
 
 #: Where the API listens when --api is not given: `uvicorn` as the frontend's
@@ -146,7 +146,7 @@ def push(
     try:
         if not dry_run:
             safety.json_needs_yes(as_json, yes, "push the files")
-        items = portal_push.queue(portal_push.expand(paths), base)
+        items = portal_push.queue(portal_files.expand(paths), base)
         queued = [item for item in items if item.outcome == "queued"]
         if not queued:
             raise UqsError("no file can be uploaded - nothing was sent:\n" + "\n".join(
