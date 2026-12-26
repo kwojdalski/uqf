@@ -506,22 +506,31 @@ class PolicyStore:
         if self.path is None:
             return loaded
         try:
-            stamp = self._stamp(self.path)
-        except OSError as exc:
-            self._reload_failed(exc)
-            return loaded
-        if stamp in (loaded.stamp, self._failed):
-            return loaded
+            if self.last_error is None and self._stamp(self.path) == loaded.stamp:
+                return loaded
+        except OSError:
+            pass  # judged again below, under the lock
         with self._lock:
-            if stamp not in (self._loaded.stamp, self._failed):
-                try:
+            # Stamped under the lock: an earlier look could clear a newer failure.
+            try:
+                stamp = self._stamp(self.path)
+                if stamp == self._loaded.stamp:
+                    # The version in force is back, after one that failed or none (a
+                    # restored backup keeps its mtime): nothing to read, nothing wrong.
+                    if self.last_error is not None:
+                        log.info("access policy %s is the one in force again", self.path)
+                    self._failed = self.last_error = None
+                elif stamp != self._failed:
                     self._loaded = self._read(self.path)
-                    self._failed = None
-                    self.last_error = None
+                    self._failed = self.last_error = None
                     log.info("access policy reloaded from %s", self.path)
-                except (OSError, ValueError) as exc:
-                    self._failed = stamp
-                    self._reload_failed(exc)
+            except ValueError as exc:
+                self._failed = stamp
+                self._reload_failed(exc)
+            except OSError as exc:
+                # The disk's fault, not a version's: whatever is there next is read.
+                self._failed = None
+                self._reload_failed(exc)
             return self._loaded
 
     def _reload_failed(self, exc: Exception) -> None:
