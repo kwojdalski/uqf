@@ -41,8 +41,11 @@ exit 0
 
 def free_port() -> int:
     """A port nothing listens on, never an ephemeral one: an outgoing connection of any process may
-    take one of those before q binds it."""
+    take one of those before q binds it. Nor one with a /tmp/kx.<port> a killed q left behind,
+    beside which PeachQ refuses to listen."""
     for port in random.sample(range(20000, 32000), 100):
+        if Path(f"/tmp/kx.{port}").exists():
+            continue
         with socket.socket() as s:
             try:
                 s.bind(("", port))
