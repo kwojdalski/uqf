@@ -284,12 +284,12 @@
 .qetl.io.remote.holds:{[g;target;batch;opts]
     $[(0=count batch) or not `holds in key g`mgr; enlist `all; (g[`mgr][`holds])[target;batch;opts]]}
 
-/ Private: has a batch committed after this one written into its window - another release's, or one cut otherwise?
-/ The journal is in commit order.
+/ Private: has a batch committed after this one written into its window - another release's, or one cut otherwise? Of
+/ its own partition: a sibling worker's batch writes other rows of the same days. / The journal is in commit order.
 / @private
 .qetl.io.remote.overtaken:{[id]
     j:.qetl.io.remote.journal; k:j[`batch_id]?id; b:j k;
-    0<count select from ((k+1)_j) where attachment=b`attachment, dataset=b`dataset, state in `committed`superseded, range_from<b`range_to, range_to>b`range_from}
+    0<count select from ((k+1)_j) where attachment=b`attachment, dataset=b`dataset, partition=b`partition, state in `committed`superseded, range_from<b`range_to, range_to>b`range_from}
 
 / Private: is a committed batch still in the destination? Then a re-send is a
 / duplicate. Once its rows are removed (retention, retire, by hand) it is

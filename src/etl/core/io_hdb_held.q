@@ -79,6 +79,8 @@
 / there is let in under another dataset or release; under the same one it could not be filled anyway, as its days read covered.
 / .
 / A root with any date in it is taken as mounted: a site's own cleanup may have removed every claimed day of a stack.
+/ shortcut: a run whose key has no claims, a new worker's or another release's, is let in and leaves a date in the mount point,
+/ which lets every later run in; a record in the status directory of the roots this ledger has written would close both.
 / @param root the HDB root, a file symbol
 / @param claimed the dataset, partition and source_version, a list
 / @return the root

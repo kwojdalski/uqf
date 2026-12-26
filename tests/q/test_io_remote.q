@@ -256,6 +256,20 @@
     .qetl.io.retire[root;2026.01.02;`rdeals];
     .qunit.assertEquals[(said;now;send[`v1;old]);(`committed`committed`duplicate;enlist 9e6;`committed);"the newer row stands; with the day gone there is nothing newer to protect"]};
 
+/ A sibling worker's later batch, of another partition of the same days, says nothing of this one's rows: some of them gone are
+/ lost, and are written again.
+.qt.qetl.io.remote.test_a_sibling_partition_s_later_batch_hides_no_loss:{[t]
+    .qt.qetl.io.remote.reset[];
+    root:`$":",first system"mktemp -d";
+    .qt.qetl.io.remote.grant[.qetl.io.hdb[root;`time];`symbol$()];
+    send:{[pt;b] o:.qt.qetl.io.remote.opts[`upsert],enlist[`partition]!enlist pt;
+        .qetl.io.remote.accept[.qetl.io.remote.request_keys!(`uat;`deals;`rdeals;.qetl.io.remote.batch_id[`uat;`deals;`rdeals;o;b];o;b);`]`status};
+    mine:.qt.qetl.io.remote.batch[]; theirs:update sym:`USDJPY`USDCHF from mine;
+    send'[`a`b;(mine;theirs)];
+    p:hsym `$.qetl.io.part_path[root;2026.01.02;`rdeals],"/"; p set select from (select from get p) where not sym=`GBPUSD;
+    .qunit.assertEquals[send[`a;mine];`committed;"part of it is gone, and no batch of its own partition replaced it"];
+    .qunit.assertEquals[asc value exec sym from get p;`s#`EURUSD`GBPUSD`USDCHF`USDJPY;"its lost row is back beside the sibling's"]};
+
 / What the destination holds of a batch, date by date: a corrected row is still there, a missing one is not.
 .qt.qetl.io.remote.test_holds_is_told_by_the_batch_s_own_rows:{[t]
     root:`$":",first system"mktemp -d";

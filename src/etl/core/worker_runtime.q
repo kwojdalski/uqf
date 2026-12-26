@@ -482,10 +482,10 @@
     / a window the publish overwrote is no longer another source_version's (#2846)
     overwrote:$[worker in .qetl.job.bounded.defined[]; .qetl.job.bounded.on_conflict[worker] in `upsert`replace; 0b];
     / ...and its claims go BEFORE the publish writes, so one dying part way leaves an under-claim (#3499); a FIXTURE'S
-    / stays for the publish to retire (#1082). With them any claim of this window recorded while a clock was ahead (withdraw_future)
-    if[not dry; .qetl.coverage.withdraw_future[ds;part;spec`source_version;from_ts;to_ts;0b]; if[overwrote; .qetl.coverage.withdraw_versions[ds;part;distinct (v;.qetl.source.fixture_version v:spec`source_version);from_ts;to_ts]]];
+    / stays for the publish to retire (#1082). With them any recorded while a clock was ahead; an append's go below, once it wrote, or its failure left rows unclaimed
+    if[overwrote and not dry; .qetl.coverage.withdraw_future[ds;part;spec`source_version;from_ts;to_ts;0b]; .qetl.coverage.withdraw_versions[ds;part;distinct (v;.qetl.source.fixture_version v:spec`source_version);from_ts;to_ts]];
     published:.qetl.job.bounded.runtime.commit[dry;`publish_rows;publish;()];
-    rows:$[`done~first published; last published; 0];
+    rows:$[`done~first published; last published; 0]; if[(`done~first published) and not overwrote; .qetl.coverage.withdraw_future[ds;part;spec`source_version;from_ts;to_ts;0b]];
     wrote:$[`done~first published; .qetl.io.touched_since seen; `date$()];
     covered:.qetl.job.bounded.runtime.commit[dry;`publish_coverage;$[overwrote; .qetl.coverage.stage_overwriting; .qetl.coverage.stage_written];
         (ds;part;spec`source_version;from_ts;to_ts;rows;wrote)];
