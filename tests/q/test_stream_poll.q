@@ -457,3 +457,99 @@
         `fetch`normalize`next_cursor`cursor!(.qt.qetl.job.stream.poll.after;{[page] page};{[page] last page`ts};`spt_feed));
         "*poll cursor spt_feed is already advanced by spt_feed - give each feed a cursor of its own*";"the feed sharing it is named"];
     .qunit.assertTrue[not `spt_quote in .qetl.job.stream.defined[];"and nothing was registered"]};
+
+/ --- a row stamped in the future -------------------------------------------
+
+/ A compound feed over `book`, whose saved cursor is (time; id), as demo_deals_feed's is.
+.qt.qetl.job.stream.poll.future:{[rows]
+    `.qt.qetl.job.stream.poll.deals set rows;
+    `.qt.qetl.job.stream.poll.ids set ();
+    adv:.qetl.job.continuous.lexically_after `time`id;
+    .qetl.job.stream.define[`spt_compound;`procname`subscribe_to`outputs`period`poll!(
+        `spt_compound1;`symbol$();enlist `spt_out;0D00:00:01;
+        `fetch`normalize`next_cursor`load`save`advances`start_cursor!(
+            {[adv;c] d:`time`id xasc .qt.qetl.job.stream.poll.deals; d where adv[c] each d}[adv];
+            {[page] page};
+            {[page] `time`id#last page};
+            .qetl.job.continuous.load_cursor_value;
+            .qetl.job.continuous.save_cursor_value;
+            adv;
+            {[instant] `time`id!(instant-1;0W)}))];
+    .qpipe.job.spt_compound.publish:{[t;rows] .qt.qetl.job.stream.poll.ids,:rows`id; count rows};}
+
+/ One deal stamped 2099 moved the saved cursor there: every later deal was passed over, the feed idle and healthy.
+.qt.qetl.job.stream.poll.test_a_row_stamped_in_the_future_holds_back_itself_and_nothing_else:{[t]
+    tick:{[] .qetl.job.stream.tick `spt_compound};
+    .qt.qetl.job.stream.poll.future ([] time:.z.p-0D00:10 0D00:05; id:1 2);
+    tick[];
+    `.qt.qetl.job.stream.poll.deals upsert (2099.01.01D00:00;3);
+    / a source clock a little ahead of ours is not the future
+    `.qt.qetl.job.stream.poll.deals upsert (.z.p+0D00:00:02;4);
+    tick[]; tick[];
+    .qunit.assertEquals[.qt.qetl.job.stream.poll.ids;1 2 4;"every deal but that one, once"];
+    p:.qetl.job.stream.preview[`spt_compound;5];
+    .qunit.assertEquals[(p`state;all p[`held] like/: ("1 row(s) stamped in the future are held back*";"*2099.01.01*"));(`idle;1b);"a preview says what a run would hold back"];
+    said:.j.k first read0 hsym `$.qetl.stream_health.write[`spt_compound;0b];
+    .qunit.assertEquals[(said`failing;said[`last_error] like "1 row(s) stamped in the future*");11b;"and the job's health names it"];
+    / corrected at the source, to after what was published since
+    update time:.z.p+0D00:00:03 from `.qt.qetl.job.stream.poll.deals where id=3;
+    tick[]; tick[];
+    .qunit.assertEquals[.qt.qetl.job.stream.poll.ids;1 2 4 3;"published once it is right, and once"];
+    .qunit.assertEquals[`spt_compound in key .qetl.stream_health.standing;0b;"and the job is well"]};
+
+.qt.qetl.job.stream.poll.test_a_cursor_already_in_the_future_is_refused_until_rewound:{[t]
+    .qt.qetl.job.stream.poll.future ([] time:.z.p-0D00:10 0D00:05; id:1 2);
+    .qetl.job.continuous.save_cursor_value[`spt_compound;`time`id!(2099.01.01D00:00;3)];
+    .qunit.assertThrows[.qetl.job.stream.tick;`spt_compound;"poll: spt_compound's saved cursor*";"not idle"];
+    e:@[.qetl.job.stream.tick;`spt_compound;{[e] e}];
+    .qunit.assertTrue[all e like/: ("*uqs query spt_compound1 *";"*.qetl.job.stream.rewind*");"with the command that moves it"];
+    .qetl.job.stream.rewind[`spt_compound;.z.p-0D00:07];
+    .qetl.job.stream.tick `spt_compound;
+    .qunit.assertEquals[.qt.qetl.job.stream.poll.ids;enlist 2;"the rows from there on"];
+    .qunit.assertThrows[.qetl.job.stream.rewind[`spt_compound;];.z.p+1D;"rewind: the instant must be*";"never forward past now"]};
+
+/ The command was printed in double quotes: a shell ran what its backticks hold, and q was sent a call of nothing.
+.qt.qetl.job.stream.poll.test_the_rewind_command_survives_a_shell:{[t]
+    .qt.qetl.job.stream.poll.future ([] time:enlist .z.p; id:enlist 1);
+    .qetl.job.continuous.save_cursor_value[`spt_compound;`time`id!(2099.01.01D00:00;3)];
+    e:@[.qetl.job.stream.tick;`spt_compound;{[e] e}];
+    cmd:first " - rows after" vs last "Put it back: uqs query " vs e;
+    .qunit.assertEquals[system "printf '%s\\n' ",cmd;("spt_compound1";".qetl.job.stream.rewind[`spt_compound;",string[.z.d-1],"D00:00]");"two words, as q must read them"]};
+
+/ After the upgrade a source that stamps local time was told to rewind, and every deal of the day was published again.
+.qt.qetl.job.stream.poll.test_a_cursor_a_zone_ahead_is_told_of_max_ahead_and_not_to_rewind:{[t]
+    .qt.qetl.job.stream.poll.future ([] time:enlist .z.p; id:enlist 1);
+    .qetl.job.continuous.save_cursor_value[`spt_compound;`time`id!(.z.p+0D01:50;3)];
+    e:@[.qetl.job.stream.tick;`spt_compound;{[e] e}];
+    .qunit.assertTrue[e like "*declare max_ahead in its poll, at least 0D02:00.*";"the offset its cursor shows"];
+    .qunit.assertEquals[count e ss "rewind";0;"and nothing that publishes again"]};
+
+/ A line per poll while a source two hours ahead goes on trading.
+.qt.qetl.job.stream.poll.test_rows_held_back_are_said_once_and_then_by_the_hour:{[t]
+    `.qt.qetl.job.stream.poll.lines set 0; real:.qetl.log.ch.warn;
+    `.qetl.log.ch.warn set {[a;b;c] `.qt.qetl.job.stream.poll.lines set 1+.qt.qetl.job.stream.poll.lines;};
+    {.qetl.stream_health.stand[`spt_loud;x;string[x]," rows"]} each 1+til 20; once:.qt.qetl.job.stream.poll.lines;
+    n:first first .qetl.stream_health.standing `spt_loud;
+    .[`.qetl.stream_health.standing;(`spt_loud;0;3);-;0D01];
+    .qetl.stream_health.stand[`spt_loud;20;"20 rows"]; same:.qt.qetl.job.stream.poll.lines;
+    .qetl.stream_health.stand[`spt_loud;21;"21 rows"]; later:.qt.qetl.job.stream.poll.lines;
+    .qetl.stream_health.clear `spt_loud; .qetl.stream_health.stand[`spt_loud;1;"again"]; again:.qt.qetl.job.stream.poll.lines;
+    `.qetl.log.ch.warn set real; .qetl.stream_health.clear `spt_loud;
+    .qunit.assertEquals[(once;same;later;again;n);1 1 2 3 20;"once, unchanged says nothing, an hour later the change does, and a new one at once; the count is always the latest"]};
+
+/ A timestamp cursor, and how far ahead a source may be said to run.
+.qt.qetl.job.stream.poll.test_max_ahead_admits_a_source_in_another_zones_time:{[t]
+    was:.qt.qetl.job.stream.poll.upstream;
+    `.qt.qetl.job.stream.poll.upstream set ([] ts:.z.p+0D01 0D02; v:1 2f);
+    held:.qetl.job.stream.tick[`spt_feed]`rows;
+    decl:.qt.qetl.job.stream.poll.poll_decl[()!()];
+    decl[`poll]:`fetch`normalize`next_cursor`max_ahead!(.qt.qetl.job.stream.poll.after;{[page] page};{[page] last page`ts};0D03);
+    `.qetl.job.stream.jobs set (enlist `spt_feed) _ .qetl.job.stream.jobs;
+    `.qetl.job.stream.procnames set (enlist `spt_feed1) _ .qetl.job.stream.procnames;
+    .qetl.job.stream.define[`spt_feed;@[decl;`procname;:;`spt_feed1]];
+    .qpipe.job.spt_feed.publish:.qt.qetl.job.stream.poll.record;
+    sent:.qetl.job.stream.tick[`spt_feed]`rows;
+    `.qt.qetl.job.stream.poll.upstream set was;
+    .qunit.assertEquals[(held;sent);0 2;"held by the default, published with it"];
+    decl[`poll;`max_ahead]:5;
+    .qunit.assertThrows[{.qetl.job.stream.define[`spt_broken;x]};decl;"*max_ahead must be a positive timespan*";"a count is not a span"]};

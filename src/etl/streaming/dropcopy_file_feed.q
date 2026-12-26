@@ -43,6 +43,10 @@
 / longer the ones read (#3199): a new file already longer than the old read position is not
 / caught by its size, and its first lines were skipped.
 / .
+/ A FILE THAT IS NOT THERE IS NOT A ROTATED ONE. A share unmounted for one poll read as an empty file, and the whole log
+/ was published again when it came back. While the file is absent the place is kept and the job reads failing (a WARNING
+/ once, and `uqs status`); its size and first bytes decide once it is there again.
+/ .
 / CONFIGURATION is environment only (docs/reference/environment.md): UQF_DROPCOPY_FILE, the log
 / to tail (required: the process does not start without it), and UQF_DROPCOPY_FROM.
 / .
@@ -220,12 +224,36 @@
     ([] topic:n#.qpipe.job.dropcopy_file_feed.topic; partition:n#0j; offset:first_offset+til n; msg_key:n#enlist "";
         broker_time:n#at; payload:lines)}
 
+/ Whether the log is not there, which the job's health then says.
+/ @private
+.qpipe.job.dropcopy_file_feed.missing:{[path]
+    if[not ()~key hsym `$path; :0b];
+    .qetl.stream_health.stand[`dropcopy_file_feed;1;"the drop-copy log ",path," is not there: nothing is read until it is"];
+    1b}
+
+/ Take the place the last run saved for this log, if there is one.
+/ @return whether there was
+/ @private
+.qpipe.job.dropcopy_file_feed.resume:{[path;size]
+    saved:.qpipe.job.dropcopy_file_feed.saved_position[.qpipe.job.dropcopy_file_feed.position_file;path;size];
+    if[0=count saved; :0b];
+    / a position no line was ever published from does not outrank an explicit from=start: the log can still be loaded whole
+    if[((getenv `UQF_DROPCOPY_FROM)~"start") and (0=saved`offset) and null saved`at; :0b];
+    .qpipe.job.dropcopy_file_feed.pos:saved`pos;
+    .qpipe.job.dropcopy_file_feed.offset:saved`offset;
+    .qpipe.job.dropcopy_file_feed.head:saved`head;
+    .qpipe.job.dropcopy_file_feed.retry_at:saved`at;
+    .qetl.log.ch.info[`source;"tailing the drop-copy log from where the last run stopped";`path`pos`offset!(path;saved`pos;saved`offset)];
+    1b}
+
 / One poll: read what the file gained and publish its complete lines.
 / @return the number of lines published
 .qpipe.job.dropcopy_file_feed.poll:{[]
     path:.qpipe.job.dropcopy_file_feed.path;
-    if[0=count path; :0];
+    if[$[0=count path; 1b; .qpipe.job.dropcopy_file_feed.missing path]; :0];
     size:.qpipe.job.dropcopy_file_feed.size path;
+    / a start while the log was away found no place to resume from: look again now it is here
+    if[.qetl.stream_health.clear[`dropcopy_file_feed] and 0=.qpipe.job.dropcopy_file_feed.pos+.qpipe.job.dropcopy_file_feed.offset; .qpipe.job.dropcopy_file_feed.resume[path;size]];
     pos:.qpipe.job.dropcopy_file_feed.pos;
     held:.qpipe.job.dropcopy_file_feed.pending;
     head:.qpipe.job.dropcopy_file_feed.head;
@@ -283,20 +311,12 @@
     if[0=count mode; mode:"end"];
     if[not mode in ("start";"end"); '"dropcopy_file_feed: UQF_DROPCOPY_FROM must be start or end, not ",mode];
     .qpipe.job.dropcopy_file_feed.path:path;
+    .qpipe.job.dropcopy_file_feed.missing path;
     size:.qpipe.job.dropcopy_file_feed.size path;
     f:.qpipe.job.dropcopy_file_feed.position_path[];
     .qpipe.job.dropcopy_file_feed.position_file:f;
     .qpipe.job.dropcopy_file_feed.pending:"";
-    saved:.qpipe.job.dropcopy_file_feed.saved_position[f;path;size];
-    / a position no line was ever published from does not outrank an explicit from=start: the log can still be loaded whole
-    if[count saved; if[(mode~"start") and (0=saved`offset) and null saved`at; saved:()!()]];
-    if[count saved;
-        .qpipe.job.dropcopy_file_feed.pos:saved`pos;
-        .qpipe.job.dropcopy_file_feed.offset:saved`offset;
-        .qpipe.job.dropcopy_file_feed.head:saved`head;
-        .qpipe.job.dropcopy_file_feed.retry_at:saved`at;
-        .qetl.log.ch.info[`source;"tailing the drop-copy log from where the last run stopped";`path`pos`offset!(path;saved`pos;saved`offset)];
-        :()];
+    if[.qpipe.job.dropcopy_file_feed.resume[path;size]; :()];
     .qpipe.job.dropcopy_file_feed.pos:$[mode~"end"; .qpipe.job.dropcopy_file_feed.line_end[path;size]; 0];
     .qpipe.job.dropcopy_file_feed.head:.qpipe.job.dropcopy_file_feed.head_of[path;.qpipe.job.dropcopy_file_feed.pos];
     .qpipe.job.dropcopy_file_feed.save_beginning[];

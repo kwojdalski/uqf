@@ -7,6 +7,8 @@
 \l src/etl/core/status.q
 \l src/etl/core/append_log.q
 \l src/etl/core/run.q
+\l src/etl/core/intervals.q
+\l src/etl/core/materialisation.q
 \l scripts/torqcode/gateway/runs.q
 
 .qt.qtorq.runs.dir:{[] system "mkdir -p build/test-gateway-runs"; (first system "pwd"),"/build/test-gateway-runs"}
@@ -29,7 +31,7 @@
     setenv[`UQF_STATUS_DIR;old];
     .qunit.assertEquals[r`status;`failed`completed;"both runs of demo_a, oldest first"];
     .qunit.assertEquals[count all_;3;"the null symbol is every worker"];
-    .qunit.assertEquals[cols r;.uqf.worker_runs_cols,`dates`clipped_to;"the columns the chart reads"]}
+    .qunit.assertEquals[cols r;.uqf.worker_runs_cols,`covered`dates`clipped_to;"the columns the chart reads"]}
 
 / The facts a chart needs to draw a run over only what it covered: its named days and its clip, from the metadata file
 / and its tail.
@@ -53,7 +55,7 @@
     old:getenv`UQF_STATUS_DIR; setenv[`UQF_STATUS_DIR;.qt.qtorq.runs.dir[],"/none"];
     r:.uqf.worker_runs`demo_a;
     setenv[`UQF_STATUS_DIR;old];
-    .qunit.assertEquals[(count r;cols r);(0;.uqf.worker_runs_cols,`dates`clipped_to);"typed and empty"]}
+    .qunit.assertEquals[(count r;cols r);(0;.uqf.worker_runs_cols,`covered`dates`clipped_to);"typed and empty"]}
 
 .qt.qtorq.runs.test_a_worker_that_is_not_a_symbol_is_refused:{[]
     .qunit.assertThrows[.uqf.worker_runs;"demo_a";"*the worker is a symbol*";"a string"]}
@@ -88,3 +90,48 @@
     system "rm -f ",d,"/etl_run_meta";
     .qunit.assertEquals[(count r;distinct r`dates;distinct r`clipped_to);(n;enlist "2026.09.13";enlist 2026.09.13D00:00);"each run's facts"];
     .qunit.assertTrue[e<0D00:00:01;"linear: it was 7.7 s quadratic"]}
+
+/ An interval as `covered` writes one: nanoseconds since 1970.
+.qt.qtorq.runs.span:{[a;b] "/" sv string `long$(a;b)-1970.01.01D00:00}
+
+/ A run whose claims were withdrawn since - a clean, a replay, a seed - was served with nothing to tell it from one whose rows
+/ are there. Slices are kept apart; a run that found everything covered (idle) has no claims of its own.
+.qt.qtorq.runs.test_a_run_is_covered_where_a_claim_of_its_slice_stands:{[]
+    d:.qt.qtorq.runs.dir[];
+    l:.qt.qtorq.runs.ledger[];
+    (hsym `$d,"/etl_runs") set l;
+    cur:.qetl.coverage.still_current;
+    c:{[r;p;f;t;s] (`ds;p;`v1;f;t;1;f;s;r;`date$())};
+    / demo_a of December: its first day withdrawn as `eu, while `us has that day; demo_b's one day stands in two halves
+    (hsym `$d,"/etl_coverage") set .qetl.coverage.empty_ledger[] upsert (
+        c[l[`run_id] 0;`eu;2026.12.01D00:00;2026.12.02D00:00;2026.12.05D00:00];
+        c[l[`run_id] 0;`eu;2026.12.02D00:00;2026.12.09D00:00;cur];
+        c[l[`run_id] 1;`us;2026.12.01D00:00;2026.12.02D00:00;cur];
+        c[l[`run_id] 2;`eu;2026.06.01D00:00;2026.06.01D12:00;cur];
+        c[l[`run_id] 2;`eu;2026.06.01D12:00;2026.06.02D00:00;cur]);
+    old:getenv`UQF_STATUS_DIR; setenv[`UQF_STATUS_DIR;d];
+    r:.uqf.worker_runs`;
+    (hsym `$d,"/etl_runs") set update run_id:0Ng from l where i=0;
+    idle:last .uqf.worker_runs`demo_a;
+    (hsym `$d,"/etl_coverage") 1: 0x0102;
+    unread:.uqf.worker_runs`;
+    system "rm -f ",d,"/etl_coverage";
+    gone:.uqf.worker_runs`;
+    setenv[`UQF_STATUS_DIR;old];
+    w:.qt.qtorq.runs.span;
+    .qunit.assertEquals[r`covered;("";w[2026.06.01D00:00;2026.06.02D00:00];w[2026.12.02D00:00;2026.12.03D00:00]);
+        "nothing of the failed run; the halves as one; and of the last only the day its own slice still has, to its range's end"];
+    .qunit.assertEquals[idle`covered;w[2026.12.01D00:00;2026.12.03D00:00];"a run with no claims of its own counts every slice's"];
+    .qunit.assertEquals[(unread`covered;gone`covered);(3#enlist enlist "?";3#enlist "");"a ledger that cannot be read is not one that claims nothing"]}
+
+/ A ledger of a few years by the hour, and as many runs.
+.qt.qtorq.runs.test_what_is_covered_is_read_in_linear_time:{[]
+    n:20000; ids:n?0Ng; f:2024.01.01D00:00+0D01*til n;
+    d:.qt.qtorq.runs.dir[];
+    (hsym `$d,"/etl_coverage") set .qetl.coverage.empty_ledger[] upsert flip `dataset`partition`source_version`range_from`range_to`rows_published`recorded_at`superseded_at`run_id`touched!(
+        n#`ds;n#`;n#`v1;f;f+0D01;n#1;f;n#.qetl.coverage.still_current;ids;n#enlist `date$());
+    old:getenv`UQF_STATUS_DIR; setenv[`UQF_STATUS_DIR;d];
+    s:.z.p; r:.uqf.worker_runs_covered ([] run_id:ids; dataset:n#`ds; source_version:n#`v1; range_from:f; range_to:f+0D01); e:.z.p-s;
+    setenv[`UQF_STATUS_DIR;old]; system "rm -f ",d,"/etl_coverage";
+    .qunit.assertEquals[r[`covered] n-1;.qt.qtorq.runs.span[last f;0D01+last f];"each run's own hour"];
+    .qunit.assertTrue[e<0D00:00:02;"20000 runs over as many claims"]}

@@ -55,6 +55,34 @@
     .qetl.stream_health.gapped[job]:enlist reason;
     .qetl.stream_health.record[job;0b;reason]}
 
+/ job -> (how many; why; since when; last logged), enlisted (#1030), of what stands undelivered or unread though no batch is failing now: alerts given up on, rows
+/ stamped in the future, a source file that is gone. Its file says failing, with this reason, until `clear`.
+.qetl.stream_health.standing:(`symbol$())!()
+
+/ Say that something of `job`'s stands in the way of its data, until `clear`. Logged when it is new, and
+/ after that when it has changed, once an hour: the count of rows held back can change at every poll.
+/ @param job the streaming job's name
+/ @param n how many alerts, rows or files it is
+/ @param reason why, a string
+/ @return the reason
+/ @eg .qetl.stream_health.stand[`eg_stand_job;2;"2 alerts not delivered"]  ->  "2 alerts not delivered"
+.qetl.stream_health.stand:{[job;n;reason]
+    was:$[job in key .qetl.stream_health.standing; first .qetl.stream_health.standing job; (0;"";.z.p;0Np)];
+    said:(not (n;reason)~2#was) and (null was 3) or .z.p>=was[3]+0D01;
+    if[said; .qetl.log.ch.warn[`lifecycle;"the job reads failing until this is over";`job`count`reason!(job;n;reason)]];
+    .qetl.stream_health.standing[job]:enlist (n;reason;was 2;$[said; .z.p; was 3]);
+    reason}
+
+/ What stood in the way of `job`'s data is over.
+/ @param job the streaming job's name
+/ @return whether anything stood
+/ @eg .qetl.stream_health.clear `eg_nothing_stands  ->  0b
+.qetl.stream_health.clear:{[job]
+    if[not job in key .qetl.stream_health.standing; :0b];
+    .qetl.log.ch.info[`lifecycle;"over";`job`reason!(job;(first .qetl.stream_health.standing job) 1)];
+    `.qetl.stream_health.standing set (enlist job) _ .qetl.stream_health.standing;
+    1b}
+
 / Per job, the polling pages fetched while the previous page was in doubt
 / (#1651, stream_delivery.q): republished whole as possibly duplicated, or
 / resolved by row key, and the rows each left out or sent again. last_range is a string, as last_error is: every
@@ -99,7 +127,7 @@
     h}
 
 / Write `job`'s file: its counts and whether a batch failed since the last
-/ beat (`failing`). Called by .qetl.uptime.beat, which knows the second.
+/ beat, it is gapped or something stands (`failing`). Called by .qetl.uptime.beat, which knows the second.
 / @param job the streaming job's name
 / @param failing 1b when a batch of the job's failed since the previous beat
 / @return the file's path
@@ -107,7 +135,9 @@
     h:.qetl.stream_health.of[job];
     g:job in key .qetl.stream_health.gapped;
     if[g; h[`failed]:1|h`failed; h[`last_error]:first .qetl.stream_health.gapped job];
-    failing:failing or g;
+    s:(not g) and job in key .qetl.stream_health.standing;
+    if[s; h[`failed`last_error`last_failure_at]:@[3#first .qetl.stream_health.standing job;0;+;h`failed]];
+    failing:failing or g or s;
     dup:.qetl.stream_health.doubts_of[job];
     dir:.qetl.status.status_dir[];
     .qetl.job.bounded.state.ensure_dir dir;

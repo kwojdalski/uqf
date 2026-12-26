@@ -253,3 +253,21 @@
     d:.qpipe.job.alert_sink.dead;
     .qunit.assertEquals[count d;2;"five outages of two breaches leave two rows, not ten"];
     .qunit.assertEquals[exec failed_at from d;2#.qt.qpipe.job.alert_sink.t0+0D00:40;"each its breach's latest failure"]};
+
+/ A webhook that refused everything left the job healthy: its batches were handled, and its alerts reached nobody.
+.qt.qpipe.job.alert_sink.test_undelivered_breaches_read_failing_until_one_is_delivered:{[t]
+    .qt.qpipe.job.alert_sink.ready[];
+    was:getenv `UQF_STATUS_DIR; setenv[`UQF_STATUS_DIR;"build/test-status"]; system "mkdir -p build/test-status";
+    said:{[] .j.k first read0 hsym `$.qetl.stream_health.write[`alert_sink;0b]};
+    base:said[]`failed;
+    `.qt.qpipe.job.alert_sink.failures set 6;
+    .qpipe.job.alert_sink.on_batch[`fx_limit_breach;.qt.qpipe.job.alert_sink.breach `EURUSD`GBPUSD];
+    before:said[]`failing;
+    do[2;.qpipe.job.alert_sink.on_timer[]];
+    during:said[];
+    .qpipe.job.alert_sink.on_batch[`fx_limit_breach;.qt.qpipe.job.alert_sink.breach enlist `USDJPY];
+    after:said[]`failing;
+    setenv[`UQF_STATUS_DIR;was];
+    .qunit.assertEquals[(before;during`failing;after);010b;"not while it is being retried, once it is given up on, and no more after a delivery"];
+    .qunit.assertEquals[during[`failed]-base;2f;"with how many"];
+    .qunit.assertEquals[during`last_error;"2 breach(es) not delivered after 3 attempts, the last: boom";"and the last error"]};

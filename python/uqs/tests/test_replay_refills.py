@@ -439,3 +439,29 @@ def test_a_replacing_seed_withdraws_the_claims_of_the_rows_it_replaces(site, mon
     assert "withdraws 1 coverage claim(s)" in said and "demo_deals: refill: " in said
     seed(overwrite=True)
     assert _covered(site) == ["2026-09-12", "2026-09-14"]
+
+
+def test_a_clean_of_a_table_a_reaction_writes_says_how_to_rebuild_it(site, log_text):
+    """No claim is of it, and the backfill that computed it is idle: the day stayed gone, unsaid."""
+
+    def held() -> list[str]:
+        return sorted(d.parent.name for d in site.hdb.glob("*/deal_positions"))
+
+    site.fill("2026.09.12", "2026.09.15", "own")
+    before = held()
+    assert DAY in before
+    (plan,) = coverage_loss.of_removed(site.paths, [site.hdb / DAY / "deal_positions"])
+    (said,) = plan.said()
+    assert "`uqs clean --match '^status/etl_reactions'`" in said
+    assert "uqs job backfill demo_deals_backfill --from 2026-09-13 --to 2026-09-14 " in said
+    clean.clean(site.paths, f"^hdb/{DAY}/deal_positions$")
+    assert "To rebuild it: " in log_text()
+    site.fill(DAY, "2026.09.14", "own")
+    assert DAY not in held()
+
+    clean.clean(site.paths, "^status/etl_reactions")
+    site.fill(DAY, "2026.09.14", "own")
+    assert held() == before
+    # the rows it reads go too: their own refill computes it
+    plans = coverage_loss.of_removed(site.paths, [site.hdb / DAY])
+    assert not any(p.notes for p in plans)

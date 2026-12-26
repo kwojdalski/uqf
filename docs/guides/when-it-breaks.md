@@ -159,6 +159,10 @@ uqs start <procname>
 
 or `uqs start <procname> -f` to start it and watch its log in the foreground.
 
+If the disk was full, free space first. Each batch the tickerplant could not log
+was refused, and its publisher told: a polling feed fetches the page again by
+itself, and anything else has to send those rows again.
+
 ### 4. Decide what to do about the gap
 
 **Rows the job would have published while it was down are not published when it

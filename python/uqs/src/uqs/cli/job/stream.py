@@ -57,6 +57,7 @@ PreviewJson = json_opt(
     '{"job", "mode", "state": previewed/idle/invalid, "live", "cursor", "next_cursor", '
     '"advances", "fetched", "rows": {table: count}, "sample": {table: [row, ...]}, '
     '"failures": [...], "trace": [{level, source, message}]} - '
+    'with rows stamped in the future, also "held"; '
     'with --last, also "window" and "kept"'
 )
 _JobOpt = job_arg("A polling feed - a streaming job that declares poll", completion.streaming_jobs)
@@ -142,6 +143,8 @@ def preview(
     else:
         cursor = _cursor(r.get("cursor")) or "none - a first run"
         console.print(f"cursor  {escape(cursor)}")  # source data, never markup (CLIB3-15)
+    if held := r.get("held"):
+        console.print(str(held), style="yellow", markup=False)
     if r["state"] == "idle":
         idle = (
             "nothing in the window"

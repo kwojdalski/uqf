@@ -54,12 +54,39 @@ def write_status_file(directory, instance: str, **fields) -> None:
         "reactions_owed": 0, "error": "",
         "updated_at": "2026-11-03T18:00:00.000000000",
         "pid": os.getpid(), "host": socket.gethostname().lower(), "pid_space": "",
-        "run_id": "", "mode": "run", "clipped_to": "", "deadline": "",
+        "run_id": f"file-{instance}", "mode": "run", "clipped_to": "", "deadline": "",
         **fields,
     }  # fmt: skip
     assert set(payload) == set(status.FIELDS)
     path = directory / f"{status.FILENAME_PREFIX}{instance}{status.FILENAME_SUFFIX}"
     path.write_text(json.dumps(payload))
+
+
+#: `covered` of a run whose every claim stands (scripts/torqcode/gateway/runs.q).
+STANDS = "946684800000000000/4102444800000000000"
+
+
+class RunsGateway(FakeGateway):
+    """A FakeGateway serving run ledger rows `ledger`, and one for each status file; the coverage
+    of all of them stands unless a row, or `covered` for the files' runs, says otherwise."""
+
+    def __init__(self, ledger: Sequence[dict] = (), covered: str = STANDS) -> None:
+        super().__init__()
+        self.ledger, self.covered = ledger, covered
+
+    def call(self, program, *args):
+        found = super().call(program, *args)
+        if program != queries.WORKER_RUNS:
+            return found
+        given = [{"covered": STANDS, **run} for run in self.ledger]
+        said = {run["run_id"] for run in given}
+        files = Path(os.environ["UQF_STATUS_DIR"]).glob(f"{status.FILENAME_PREFIX}*")
+        ids = {json.loads(f.read_text())["run_id"] for f in files} - said
+        return given + [
+            {"run_id": i, "worker": "", "status": "completed", "range_from": None,
+             "range_to": None, "covered": self.covered}
+            for i in sorted(ids)
+        ]  # fmt: skip
 
 
 class TableGateway(FakeGateway):
@@ -328,7 +355,7 @@ def test_coverage_heatmap_marks_each_workers_days_by_state(tmp_path, tmp_path_fa
         tmp_path, "cr1", worker="cryptomarkout1", state="failed", error="boom",
         range_from="2026-11-02T00:00:00.000000000", range_to="2026-11-02T12:00:00.000000000",
     )  # fmt: skip
-    c = client(stack_root=_unbootstrapped_root(tmp_path_factory))
+    c = client(RunsGateway(), stack_root=_unbootstrapped_root(tmp_path_factory))
     body = c.post("/charts/backfill_coverage", json={"days": 4, "end": "2026-11-03"}).json()
     heat = body["figure"]["data"][0]
     assert heat["type"] == "heatmap"
@@ -359,7 +386,7 @@ def test_coverage_draws_the_last_run_of_a_day_not_the_worst(
         tmp_path, "fx2", worker="fxmarkout1", state="completed",
         updated_at="2026-11-03T09:00:00.000000000", **window,
     )  # fmt: skip
-    c = client(stack_root=_unbootstrapped_root(tmp_path_factory))
+    c = client(RunsGateway(), stack_root=_unbootstrapped_root(tmp_path_factory))
     body = c.post("/charts/backfill_coverage", json={"days": 2, "end": "2026-11-03"}).json()
     assert body["figure"]["data"][0]["text"] == [["completed", "not covered"]]
 
@@ -383,7 +410,7 @@ def test_coverage_draws_a_clipped_rerun_over_an_older_run(
         range_from="2026-11-02T00:00:00.000000000", range_to="2026-11-02T12:00:00.000000000",
         updated_at="2026-11-04T09:00:00.000000000",
     )  # fmt: skip
-    c = client(stack_root=_unbootstrapped_root(tmp_path_factory))
+    c = client(RunsGateway(), stack_root=_unbootstrapped_root(tmp_path_factory))
     body = c.post("/charts/backfill_coverage", json={"days": 1, "end": "2026-11-02"}).json()
     assert body["figure"]["data"][0]["text"] == [[cell]]
 
@@ -396,7 +423,7 @@ def test_coverage_never_draws_a_dry_run_as_covered(tmp_path, tmp_path_factory, m
         tmp_path, "dr1", worker="fxmarkout1", state="completed", mode="dry_run",
         range_from="2026-11-01T00:00:00.000000000", range_to="2026-11-03T00:00:00.000000000",
     )  # fmt: skip
-    c = client(stack_root=_unbootstrapped_root(tmp_path_factory))
+    c = client(RunsGateway(), stack_root=_unbootstrapped_root(tmp_path_factory))
     body = c.post("/charts/backfill_coverage", json={"days": 4, "end": "2026-11-03"}).json()
     assert body["figure"]["data"][0]["y"] == []
     assert any("dry run" in n for n in body["notes"])
@@ -418,7 +445,7 @@ def test_coverage_draws_a_clipped_run_only_to_where_it_covered(
         range_from="2026-11-01T00:00:00.000000000", range_to="2026-11-04T00:00:00.000000000",
         clipped_to="2026-11-01T00:00:00.000000000",
     )  # fmt: skip
-    c = client(stack_root=_unbootstrapped_root(tmp_path_factory))
+    c = client(RunsGateway(), stack_root=_unbootstrapped_root(tmp_path_factory))
     body = c.post("/charts/backfill_coverage", json={"days": 4, "end": "2026-11-03"}).json()
     heat = body["figure"]["data"][0]
     assert heat["y"] == ["fxmarkout1"]
@@ -446,7 +473,7 @@ def test_coverage_does_not_draw_a_day_a_run_covered_only_part_of_as_completed(
         range_from="2026-11-05T00:00:00.000000000", range_to="2026-11-06T00:00:00.000000000",
         updated_at="2026-11-09T00:00:00.000000000",
     )  # fmt: skip
-    c = client(stack_root=_unbootstrapped_root(tmp_path_factory))
+    c = client(RunsGateway(), stack_root=_unbootstrapped_root(tmp_path_factory))
     body = c.post("/charts/backfill_coverage", json={"days": 5, "end": "2026-11-06"}).json()
     heat = body["figure"]["data"][0]
     assert heat["y"] == ["cryptomarkout1", "fxmarkout1"]
@@ -463,7 +490,7 @@ def test_coverage_leaves_out_workers_past_the_point_limit(tmp_path, tmp_path_fac
             tmp_path, f"w{i}", worker=f"worker{i:02d}",
             range_from="2026-11-01T00:00:00", range_to="2026-11-02T00:00:00",
         )  # fmt: skip
-    c = client(stack_root=_unbootstrapped_root(tmp_path_factory))
+    c = client(RunsGateway(), stack_root=_unbootstrapped_root(tmp_path_factory))
     body = c.post("/charts/backfill_coverage", json={"days": 92}).json()
     assert body["points"] <= body["point_limit"]
     assert body["truncated"] is True
@@ -487,7 +514,7 @@ def test_coverage_refuses_an_end_that_is_no_date_before_any_read(
     monkeypatch.setenv("UQF_STATUS_DIR", str(tmp_path))
     reads: list[object] = []
     monkeypatch.setattr(status, "read_dir", lambda *a: reads.append(a) or ([], []))
-    c = client(stack_root=_unbootstrapped_root(tmp_path_factory))
+    c = client(RunsGateway(), stack_root=_unbootstrapped_root(tmp_path_factory))
     r = TestClient(c.app, raise_server_exceptions=False).post(
         "/charts/backfill_coverage", json=body
     )
@@ -500,7 +527,7 @@ def test_coverage_refuses_an_end_that_is_no_date_before_any_read(
 def test_coverage_draws_the_earliest_end_its_days_fit(tmp_path, tmp_path_factory, monkeypatch):
     """The bound is exact: the window may start on the first day there is."""
     monkeypatch.setenv("UQF_STATUS_DIR", str(tmp_path))
-    c = client(stack_root=_unbootstrapped_root(tmp_path_factory))
+    c = client(RunsGateway(), stack_root=_unbootstrapped_root(tmp_path_factory))
     r = c.post("/charts/backfill_coverage", json={"end": "0001-01-14", "days": 14})
     assert r.status_code == 200, r.text
     assert r.json()["figure"]["layout"]["title"]["text"].endswith("0001-01-01 to 0001-01-14")
@@ -853,7 +880,7 @@ def test_coverage_keeps_a_completed_day_after_the_worker_runs_another_range(
         run("failed", "2026-11-03", "2026-11-04", windows_completed=0, windows_failed=1),
         run("completed", "2026-11-04", "2026-11-06", windows_completed=1),  # clipped: not drawn
     ]
-    gw = FakeGateway({queries.WORKER_RUNS: ledger})
+    gw = RunsGateway(ledger)
     c = client(gw, stack_root=_unbootstrapped_root(tmp_path_factory))
     body = c.post("/charts/backfill_coverage", json={"days": 6, "end": "2026-11-06"}).json()
     assert body["figure"]["data"][0]["text"] == [
@@ -884,7 +911,7 @@ def test_coverage_draws_a_ledger_run_only_to_its_clip_and_over_its_own_days(
                     run_id="00000000-0000-0000-0000-000000000003"),
     ]  # fmt: skip
     c = client(
-        FakeGateway({queries.WORKER_RUNS: ledger}),
+        RunsGateway(ledger),
         stack_root=_unbootstrapped_root(tmp_path_factory),
     )
     body = c.post("/charts/backfill_coverage", json={"days": 6, "end": "2026-11-06"}).json()
@@ -916,7 +943,7 @@ def test_coverage_draws_a_status_files_dated_run_and_live_edge_clip_only_where_i
         )
     ]
     c = client(
-        FakeGateway({queries.WORKER_RUNS: ledger}),
+        RunsGateway(ledger),
         stack_root=_unbootstrapped_root(tmp_path_factory),
     )
     body = c.post("/charts/backfill_coverage", json={"days": 6, "end": "2026-11-06"}).json()
@@ -954,7 +981,7 @@ def test_coverage_says_when_the_run_ledger_cannot_be_read(tmp_path, tmp_path_fac
     gw.raises = GatewayUnavailable("gateway down")
     c = client(gw, stack_root=_unbootstrapped_root(tmp_path_factory))
     body = c.post("/charts/backfill_coverage", json={"days": 3, "end": "2026-11-03"}).json()
-    assert body["figure"]["data"][0]["text"] == [["completed", "completed", "not covered"]]
+    assert body["figure"]["data"][0]["text"] == [["unknown", "unknown", "not covered"]]
     assert any(
         "run ledger could not be read:" in n and "gateway down" not in n for n in body["notes"]
     )
@@ -1023,6 +1050,7 @@ def _ledger(statuses: list[str], **extra) -> pl.DataFrame:
             "range_to": [start + 86400 * 10**9] * n,
             "started_at": [start] * n,
             "ended_at": [start] * n,
+            "covered": [STANDS] * n,
             **extra,
         }
     ).with_columns(pl.col(pl.Int64).cast(pl.Datetime("ns", "UTC")))
@@ -1145,3 +1173,37 @@ def test_coverage_an_older_run_does_not_cover_hours_a_newer_failed_or_running_ru
     inside = (day("09"), day("10"), "2026-12-11" + t % "01", "failed")
     halves = [first, (*second, "2026-12-11" + t % "04"), inside]
     assert _coverage_cells(halves, 1, "2026-12-10") == [["completed"]]
+
+
+@pytest.mark.parametrize(
+    ("covered", "cells", "noted"),
+    [
+        (STANDS, ["completed"] * 3, False),
+        ("1793491200000000000/1793577600000000000 "
+         "1793664000000000000/1793750400000000000",
+         ["completed", "no longer covered", "completed"], False),
+        ("", ["no longer covered"] * 3, False),
+        ("?", ["unknown"] * 3, True),
+        (None, ["unknown"] * 3, True),  # a gateway of an older release does not say
+    ],
+)  # fmt: skip
+def test_a_completed_day_is_drawn_so_only_while_its_coverage_stands(
+    tmp_path, tmp_path_factory, monkeypatch, covered, cells, noted
+):
+    """A day whose rows and claims a clean, a replay, a seed or retention took stayed green."""
+    monkeypatch.setenv("UQF_STATUS_DIR", str(tmp_path))
+    span = {"range_from": "2026-11-01T00:00:00.000000000",
+            "range_to": "2026-11-04T00:00:00.000000000"}  # fmt: skip
+    write_status_file(tmp_path, "w1", worker="file_bf", **span)
+    write_status_file(tmp_path, "w2", worker="stopped_bf", state="failed", **span)
+    ledger = [_ledger_run("completed", "2026-11-01", "2026-11-04", covered=covered)]
+    gw = RunsGateway(ledger, covered=covered)
+    c = client(gw, stack_root=_unbootstrapped_root(tmp_path_factory))
+    body = c.post("/charts/backfill_coverage", json={"days": 3, "end": "2026-11-03"}).json()
+    heat = body["figure"]["data"][0]
+    # the ledger's run and the file's alike; a run that did not finish claims nothing either way
+    assert dict(zip(heat["y"], heat["text"], strict=True)) == {
+        "deals_bf": cells, "file_bf": cells, "stopped_bf": ["failed"] * 3,
+    }  # fmt: skip
+    assert heat["zmax"] == len(charts._CELL_COLOURS) - 1
+    assert any("could not be read" in n for n in body["notes"]) == noted
