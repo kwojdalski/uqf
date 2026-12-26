@@ -146,6 +146,10 @@ scripts/processes/torq_pipeline.q	.qtorq.sub_shape	test_stream_replay_guard.q
 scripts/processes/torq_pipeline.q	.qtorq.sub_start_hwm	test_stream_replay_guard.q
 scripts/processes/torq_pipeline.q	.qtorq.sub_upd	test_stream_replay_guard.q
 scripts/processes/torq_pipeline.q	.qtorq.with_reconnect	test_torq_delivery.q
+scripts/processes/uqs_old_log.q	.qtorq.logshape.changed	test_old_log.q
+scripts/processes/uqs_old_log.q	.qtorq.logshape.differs	test_old_log.q
+scripts/processes/uqs_old_log.q	.qtorq.logshape.of	test_old_log.q
+scripts/processes/uqs_old_log.q	.qtorq.logshape.refuse	test_old_log.q
 src/etl/core/backfill_state.q	.qetl.job.bounded.state.acquire_lock	test_backfill_state.q,test_bounded_batch_read.q,test_bounded_batching.q,test_bounded_stop.q,test_complete_through.q,test_demo_deals_backfill.q,test_duckdb_deals_backfill.q,test_eq_fills_backfill.q,test_event_tape.q,test_every_worker_runs.q,test_fx_markout_characterization.q,test_half_open_windows.q,test_hdb_crypto_book_backfill.q,test_hdb_crypto_markout_backfill.q,test_hdb_crypto_trade_markout_backfill.q,test_hdb_eq_markout_backfill.q,test_hdb_exec_bars_backfill.q,test_hdb_fx_markout_wide_backfill.q,test_hdb_fx_markouts_backfill.q,test_hdb_order_quality_backfill.q,test_hdb_reference_price_backfill.q,test_io_hdb_scoped.q,test_local_source.q,test_once.q,test_react.q,test_rebuild_positions.q,test_verify_behaviour.q,test_verify_report.q
 src/etl/core/backfill_state.q	.qetl.job.bounded.state.break_stale	test_backfill_state.q,test_docstring_examples.q
 src/etl/core/backfill_state.q	.qetl.job.bounded.state.checkpoint_path	test_backfill_state.q,test_bounded_batch_read.q,test_bounded_batching.q,test_bounded_stop.q,test_complete_through.q,test_continuous_state.q,test_demo_deals_backfill.q,test_duckdb_deals_backfill.q,test_eq_fills_backfill.q,test_etl_lifecycle.q,test_event_tape.q,test_every_worker_runs.q,test_fx_markout_characterization.q,test_half_open_windows.q,test_hdb_crypto_book_backfill.q,test_hdb_crypto_markout_backfill.q,test_hdb_crypto_trade_markout_backfill.q,test_hdb_eq_markout_backfill.q,test_hdb_exec_bars_backfill.q,test_hdb_fx_markout_wide_backfill.q,test_hdb_fx_markouts_backfill.q,test_hdb_order_quality_backfill.q,test_hdb_reference_price_backfill.q,test_io_hdb_crash.q,test_io_hdb_scoped.q,test_local_source.q,test_materialisation.q,test_once.q,test_react.q,test_rebuild_positions.q,test_verify_behaviour.q,test_verify_report.q,test_worker_runtime.q
@@ -1530,6 +1534,8 @@ src/etl/core/stream_replay_guard.q	.qetl.job.stream.catching_up	test_bars.q,test
 src/etl/core/stream_replay_guard.q	.qetl.job.stream.next_position	test_bars.q,test_endofday.q,test_kafka_flow.q,test_last_value.q,test_stream_job.q,test_stream_replay_guard.q
 src/etl/core/stream_replay_guard.q	.qetl.job.stream.quarantine	test_endofday.q,test_stream_replay_guard.q
 src/etl/core/stream_replay_guard.q	.qetl.job.stream.tolerant	test_bars.q,test_endofday.q,test_kafka_flow.q,test_last_value.q,test_once.q,test_stream_job.q,test_stream_replay_guard.q
+src/etl/core/stream_replay_guard.q	.qetl.job.stream.as_declared	test_stream_older_log.q,test_docstring_examples.q
+src/etl/core/stream_replay_guard.q	.qetl.job.stream.declared_first	test_stream_older_log.q,test_stream_replay_guard.q
 src/etl/core/stream_replay_guard.q	.qetl.job.stream.watch_subscription	test_stream_replay_guard.q
 src/etl/core/stream_replay_guard.q	.qetl.job.stream.gap_unsubscribed	test_torq_pipeline.q
 src/etl/core/stream_replay_guard.q	.qetl.job.stream.gap_advice	test_torq_pipeline.q
@@ -2624,6 +2630,8 @@ src/etl/streaming/dropcopy_file_feed.q	.qpipe.job.dropcopy_file_feed.line_end	te
 src/etl/streaming/dropcopy_file_feed.q	.qpipe.job.dropcopy_file_feed.position_path	test_dropcopy_file_feed.q
 src/etl/streaming/dropcopy_file_feed.q	.qpipe.job.dropcopy_file_feed.saved_position	test_dropcopy_file_feed.q
 src/etl/streaming/dropcopy_file_feed.q	.qpipe.job.dropcopy_file_feed.position_lines	test_dropcopy_file_feed.q
+src/etl/streaming/dropcopy_file_feed.q	.qpipe.job.dropcopy_file_feed.others_file	test_dropcopy_file_feed.q,test_docstring_examples.q
+src/etl/streaming/dropcopy_file_feed.q	.qpipe.job.dropcopy_file_feed.lines_of	test_dropcopy_file_feed.q
 src/etl/streaming/dropcopy_file_feed.q	.qpipe.job.dropcopy_file_feed.save_beginning	test_dropcopy_file_feed.q
 src/etl/sources/hdb_dropcopy_message.q	.qpipe.source.hdb_dropcopy_message.fixture	test_hdb_order_events_backfill.q
 src/etl/sources/hdb_dropcopy_message.q	.qpipe.source.hdb_dropcopy_message.query	test_hdb_order_events_backfill.q
