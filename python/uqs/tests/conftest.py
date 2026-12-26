@@ -39,6 +39,16 @@ def no_real_crontab(monkeypatch, no_crontab_bin):
 
 
 @pytest.fixture(autouse=True)
+def no_variable_was_loaded_from_a_file(monkeypatch):
+    """What this process's load_repo_env_files set is remembered for the process, so a test that
+    called it had the next on that xdist worker take its own UQS_DATA_ROOT for .env's, and leave
+    it off a crontab line."""
+    from uqs.stack import envfiles
+
+    monkeypatch.setattr(envfiles, "LOADED", envfiles.Loaded())
+
+
+@pytest.fixture(autouse=True)
 def own_lifecycle_lock(tmp_path, monkeypatch):
     """Each test's own stack lifecycle lock file (#2028), under its tmp_path.
 
