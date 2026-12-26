@@ -8,7 +8,6 @@ covered" and write nothing.
 from __future__ import annotations
 
 import contextlib
-import os
 import re
 from collections import Counter
 from collections.abc import Iterable, Iterator
@@ -19,7 +18,7 @@ from typing import Any
 
 from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths
-from uqs.stack import replay_claims, replay_tables
+from uqs.stack import replay_claims, replay_tables, runs
 from uqs.stack.backfill_status import STATE_SUBDIR
 from uqs.stack.replay_refills import WriterOf, refills, standing
 
@@ -158,13 +157,13 @@ def _told(
     told = []
     for table, days in days_of.items():
         mine = [c for c in claims if c["table"] == table]
-        runs = list(dict.fromkeys(c["run_id"] for c in mine))
+        of_runs = list(dict.fromkeys(c["run_id"] for c in mine))
         commands, by_hand = refills(
             paths, mine, days, writer_of or (lambda ledger, run: None),
-            whole=whole, told_runs=runs[:TOLD_RUNS],
+            whole=whole, told_runs=of_runs[:TOLD_RUNS],
         )  # fmt: skip
         told += [(table, f"refill: {x}") for x in commands] + [(table, x) for x in by_hand]
-        if more := runs[TOLD_RUNS:]:
+        if more := of_runs[TOLD_RUNS:]:
             told.append((table, f"and {len(more)} more run(s), which `uqs job runs list` names"))
     return tuple(told)
 
@@ -193,7 +192,7 @@ def _left_standing(paths: UqsPaths, plan: Emptied, state: Path) -> list[str]:
         return [f"{state / 'etl_coverage'} cannot be read, and is left as it is: {exc}"]
     why = (
         "$UQF_STATUS_DIR keeps it for every runtime"
-        if os.environ.get("UQF_STATUS_DIR")
+        if state == runs.status_dir(paths)  # its default is never shared
         else "this runtime was last started with it, and others may keep theirs there"
     )
     return [
