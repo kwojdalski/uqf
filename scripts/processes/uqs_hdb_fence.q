@@ -21,6 +21,12 @@
 /                      blocked in a savedown waiting on the sym mutex, in a wait that serves no IPC, so a sync call
 /                      to it from inside the hold is a deadlock that lasts the whole fence wait. The wrapper
 /                      records its call while end of day is held and runs it once the hold is given up.
+/   .wdb.doreload     the reloads it asks of the HDBs and the RDBs, async. q sends those when the process is back in its main loop, so a
+/                      process busy for longer than .wdb.eodwaittime after them (the next day's empty tables on a slow disk) told
+/                      the gateway `reloadend first: it read the HDB's dates before the day was there, and no query over both
+/                      tiers saw yesterday until the next end of day. They are flushed at once.
+/   .wdb.handler      a tier's answer that it has reloaded. TorQ waits .wdb.eodwaittime for them, then tells the gateway whatever
+/                      happened: one that answers later has the gateway told again.
 / .
 / END OF DAY DOES NOT FAIL FOR WAITING. Both wait up to .qtorq.fence.wait (six hours) - and end of day
 / (.wdb.endofdaysave, endofdaysort) for a stopped sym compaction's journal too (after_compaction), which an
@@ -51,6 +57,8 @@ if[not `uqs_endofdaysort in key `.wdb; .wdb.uqs_endofdaysort:.wdb.endofdaysort];
 if[not `uqs_inittable in key `.wdb; .wdb.uqs_inittable:.wdb.inittable];
 if[not `uqs_idbreload in key `.wdb; .wdb.uqs_idbreload:.wdb.idbreload];
 if[not `uqs_endofdaysave in key `.wdb; .wdb.uqs_endofdaysave:.wdb.endofdaysave];
+if[not `uqs_doreload in key `.wdb; .wdb.uqs_doreload:.wdb.doreload];
+if[not `uqs_handler in key `.wdb; .wdb.uqs_handler:.wdb.handler];
 
 / Whether end of day is inside its hold, and the idbreload partitions it asked for meanwhile.
 .qtorq.fence.defer:0b
@@ -115,6 +123,19 @@ if[$[`sym_check in key `.qtorq; -11h=type .qtorq.sym_check.root; 0b];
 / @param pt the partition to initialise
 .wdb.idbreload:{[pt]
     $[.qtorq.fence.defer; .qtorq.fence.deferred,:enlist pt; .wdb.uqs_idbreload pt];}
+
+/ TorQ's .wdb.doreload, its messages sent before anything else is done.
+/ @param pt the partition
+.wdb.doreload:{[pt]
+    .wdb.uqs_doreload pt;
+    {[h] @[neg h;(::);{[e] ::}]} each raze {[ty] exec w from .servers.getservers[`proctype;ty;()!();1b;0b]} each .wdb.reloadorder;}
+
+/ TorQ's .wdb.handler; the gateway is told again of a tier that reloaded after the wait for it was over.
+/ @param x the answer: (process; whether it reloaded; what it said)
+.wdb.handler:{[x]
+    late:@[get;`.wdb.reloadcomplete;0b];
+    .wdb.uqs_handler x;
+    if[late; .wdb.informgateway (`reloadend;`)];}
 
 / TorQ's .wdb.endofdaysort, holding the HDB root exclusively; its idbreload runs after the hold is given up.
 / @param dir the WDB's directory

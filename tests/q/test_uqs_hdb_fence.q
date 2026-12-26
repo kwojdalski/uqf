@@ -16,10 +16,12 @@
     .wdb.inittable:{[t;pt] .qt.qtorq.fence.seen,:enlist .qt.qtorq.fence.held[]; t};
     .wdb.idbreload:{[pt] .qt.qtorq.fence.seen,:enlist .qt.qtorq.fence.held[]; pt};
     .wdb.endofdaysave:{[dir;pt] .qt.qtorq.fence.seen,:enlist .qt.qtorq.fence.held[]; pt};
+    .wdb.doreload:{[pt] .qt.qtorq.fence.seen,:enlist pt; neg[.qt.qtorq.fence.tier] "reloaded:1b"};
+    .wdb.handler:{[x] .qt.qtorq.fence.seen,:enlist x; .wdb.reloadcomplete:1b};
     system"l scripts/processes/uqs_hdb_fence.q"};
 
 .qt.qtorq.fence.afterNamespace_restore:{[]
-    delete uqs_savetables, uqs_endofdaysort, uqs_idbreload, idbreload, uqs_inittable, inittable, uqs_endofdaysave, endofdaysave, hdbsettings, savetables, endofdaysort from `.wdb;
+    delete uqs_doreload, doreload, uqs_handler, handler, uqs_savetables, uqs_endofdaysort, uqs_idbreload, idbreload, uqs_inittable, inittable, uqs_endofdaysave, endofdaysave, hdbsettings, savetables, endofdaysort from `.wdb;
     if[.qt.qtorq.fence.had_wdb; `.wdb set .qt.qtorq.fence.saved];
     if[not .qt.qtorq.fence.had_wdb; delete wdb from `.];
     delete fence from `.qtorq;
@@ -163,7 +165,7 @@
         ".wdb.endofdaysort:{[dir;pt;tablist;writedownmode;mergelimits;hdbsettings;mergemethod] -1 \"eod held \",.wdb.held[]; pt};";
         ".wdb.inittable:{[t;pt] t};";
         ".wdb.idbreload:{[pt] pt};";
-        ".wdb.endofdaysave:{[dir;pt] pt};";
+        ".wdb.endofdaysave:{[dir;pt] pt}; .wdb.doreload:{[pt] pt}; .wdb.handler:{[x] x};";
         ".wdb.held:held;";
         "\\l scripts/processes/uqs_hdb_fence.q";
         "-1 \"lifted \",string `int$.qetl.io.locks_lifted[];";
@@ -182,6 +184,30 @@
     .qunit.assertTrue[any lifted like "lifted 1";"-no_lock lifts the process's locks"];
     .qunit.assertTrue[any lifted like "savedown held 0";"a savedown then takes no sym mutex"];
     .qunit.assertTrue[any lifted like "eod held 0";"and end of day takes no root lock"]};
+
+/ The reloads left the WDB when it was back in its main loop: busy for longer than its wait, it told the gateway first.
+.qt.qtorq.fence.test_the_tiers_are_asked_to_reload_before_anything_else_is_done:{[t]
+    port:.qt.support.free_port[]; f:"build/test-fence/tier.q"; (hsym `$f) 0: enlist "reloaded:0b;";
+    pid:.qt.support.spawn_q[f;port;"";"build/test-fence/tier.out"];
+    .qt.support.await_serving[port;30;"a tier";"build/test-fence/tier.out"];
+    hs:hopen each 2#`$":localhost:",string port;
+    `.qt.qtorq.fence.tier set hs 0;
+    had:@[get;`.servers;{[e] ::}];
+    `.servers set enlist[`getservers]!enlist {[h;c;ty;a;b;o] $[ty=`hdb; ([] w:enlist h); ([] w:`int$())]}[hs 0];
+    .wdb.reloadorder:`hdb`rdb;
+    / asked over another handle, in the same call: what is still in this process's own buffer is not there yet
+    got:{[h] .wdb.doreload 2026.01.02; h "reloaded"} hs 1;
+    $[had~(::); ![`.;();0b;enlist `servers]; `.servers set had]; delete reloadorder from `.wdb;
+    hclose each hs; .qt.support.stop_pid pid;
+    .qunit.assertEquals[got;1b;"the reload is with the tier when .wdb.doreload returns"]};
+
+.qt.qtorq.fence.test_the_gateway_is_told_again_of_a_tier_that_reloaded_late:{[t]
+    .wdb.informgateway:{[m] .qt.qtorq.fence.seen,:enlist first m};
+    delete reloadcomplete from `.wdb;
+    .wdb.handler `on_time; on_time:.qt.qtorq.fence.seen; .wdb.handler `late;
+    delete informgateway, reloadcomplete from `.wdb;
+    .qunit.assertEquals[on_time;enlist `on_time;"within the wait the gateway is TorQ's to tell"];
+    .qunit.assertEquals[.qt.qtorq.fence.seen;`on_time`late`reloadend;"after it, told of the answer"]};
 
 / A savedown judges the day the WDB saves into; one left over from before stopped every save of today.
 .qt.qtorq.fence.test_only_the_day_being_saved_is_judged_with_the_hdb:{[t]
