@@ -18,7 +18,8 @@ from typing import Any
 
 from uqs import state
 from uqs.attach.backfill import Destination
-from uqs.liveness import local_pid_space, process_gone
+from uqs.liveness import local_pid_space, on_this_host, process_gone
+from uqs.paths import UqsError
 
 #: The coverage ledger's file in a state directory (.qetl.coverage.ledger_path).
 LEDGER = "etl_coverage"
@@ -58,6 +59,29 @@ def drop_abandoned(state_dir: Path) -> None:
             continue
         if process_gone(run["host"], run["pid"], run["started"], run["pid_space"]):
             shutil.rmtree(run_dir, ignore_errors=True)
+
+
+def take(run_dir: Path) -> None:
+    """Make an earlier run's spool this uqs's to deliver. Two would import it at once, and the
+    first to finish deletes it under the other.
+
+    @raise UqsError while the uqs that extracted it, or resumed it, still runs on this machine.
+    shortcut: one on another machine sharing this directory cannot be shown alive, and is taken
+    over as an abandoned one is; a heartbeat in the stage file would tell them apart"""
+    with state.locked(run_dir / STAGE_FILE):
+        run = read(run_dir).get("uqs")
+        if (
+            run
+            and run["pid"] != os.getpid()
+            and on_this_host(run["host"], run["pid_space"])
+            and not process_gone(run["host"], run["pid"], run["started"], run["pid_space"])
+        ):
+            raise UqsError(
+                f"another uqs (pid {run['pid']}, since {run['started']}) is shipping {run_dir}, "
+                "a backfill of this worker to this writer: let it finish, then run this again. "
+                "Nothing was changed"
+            )
+        write(run_dir, uqs=this_uqs())
 
 
 def this_uqs() -> dict[str, Any]:

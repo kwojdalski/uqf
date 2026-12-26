@@ -608,6 +608,24 @@ def test_a_ship_killed_before_its_first_message_leaves_no_run_behind(tmp_path):
     assert elsewhere.is_dir(), "nor is one of another machine shown dead from here"
 
 
+def test_a_spool_a_running_uqs_is_shipping_is_not_taken_over(world, approved, receivers):  # noqa: F811
+    """A second ship delivered and deleted it under the first, which then failed at its rsync."""
+    state = state_dir_of(world.paths, "pb-uat")
+    me = {**ship_state.this_uqs(), "pid": os.getppid()}
+    run = _kept_run(state, "first", worker=WORKER, writer=WRITER, stage="spooled", uqs=me)
+
+    def never(argv, **_kw):
+        raise AssertionError(f"reached the remote: {argv}")
+
+    with pytest.raises(UqsError, match=rf"another uqs \(pid {os.getppid()}, .*is shipping"):
+        _ship(world, never)
+    assert ship_state.read(run)["uqs"] == me and any((run / "spool").glob("*.msg"))
+    # once it is gone, the spool is this one's to resume, and no third uqs's
+    ship_state.write(run, uqs={**me, "started": "2020-01-01T00:00:00+00:00"})
+    ship_state.take(run)
+    assert ship_state.read(run)["uqs"]["pid"] == os.getpid()
+
+
 @pytest.mark.parametrize("where", ["import", "resumed"])
 def test_an_unsorted_day_is_said_wherever_its_import_ran(monkeypatch, where):
     """The usual recovery finds the spool of the run that was cut short: its report is under
