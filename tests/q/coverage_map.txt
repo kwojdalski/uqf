@@ -3233,3 +3233,5 @@ src/etl/transforms/exec_benchmark.q	.qpipe.transform.exec_benchmark.fit_of_fills
 src/etl/core/io_hdb_whole.q	.qetl.io.uneven	test_local_source.q,test_docstring_examples.q
 src/etl/core/io_hdb_whole.q	.qetl.io.require_positions	test_local_source.q,test_docstring_examples.q
 src/etl/core/io_hdb_claims.q	.qetl.io.require_domain	test_io_hdb_claims.q,test_docstring_examples.q
+src/etl/core/io_hdb_claims.q	.qetl.io.is_partition	test_io_hdb_claims.q,test_docstring_examples.q
+src/etl/core/io_hdb_claims.q	.qetl.io.record_domain	test_io_hdb_claims.q,test_uqs_sym_check.q,test_docstring_examples.q

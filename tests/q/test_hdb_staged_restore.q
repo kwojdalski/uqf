@@ -85,5 +85,5 @@
     g:` sv dr,`sym; hdel g;
     {[seed;more] r:seed more;
         .qunit.assertEquals[last r;1;"refused: ",(" | " sv r 0)];
-        .qunit.assertTrue[any (r 0) like "*the target - hdb: the sym file holds 0 entries and 2025.01.02/tt.sym*";"naming the stored column"]}[seed] each (" -check";"");
+        .qunit.assertTrue[any (r 0) like "*the target - hdb: the sym file holds 0 entries and dst/2025.01.02/tt.sym*";"naming the stored column"]}[seed] each (" -check";"");
     .qunit.assertTrue[(()~key g) and ()~key ` sv dr,`2025.01.01;"and nothing was written"]};

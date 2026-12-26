@@ -658,6 +658,10 @@
 .qt.qetl.source.local.cut:{[c;n] f:hsym `$.qt.qetl.source.local.dir[],"/2026.09.18/trades/",string c; v:get f; v:(neg n)_v til count v; hdel f; f set v}
 .qt.qetl.source.local.test_a_partition_with_columns_of_different_lengths_is_refused:{[t]
     read:{[s] .qetl.source.local_read[.qt.qetl.source.local.root;s;2026.09.17D00:00;2026.09.19D00:00]};
+    / a column in the middle that the read does not name changes none of its rows, and is not opened
+    .qt.qetl.source.local.cut[`sym;1];
+    .qunit.assertEquals[count read `table`columns`time!(`trades;`time`px;`time);4;"the read's own columns, the first and the last are whole"];
+    .qt.qetl.source.local.build[];
     .qt.qetl.source.local.cut[`px;1];
     .qunit.assertThrows[read;`table`columns`time!(`trades;`time`px;`time);
         "local: trades on 2026.09.18 has columns of different lengths (time 2, px 1)*";"the value column is short"];

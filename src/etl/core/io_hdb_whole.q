@@ -7,17 +7,20 @@
 
 \d .
 
-/ How the columns of a table directory differ in length, "" when they do not. Every column of its .d counts, asked for or
-/ not: a torn partition is torn whichever columns a read names. Each is mapped, not read, so it costs a file open. One the
-/ caller does not hold is passed by where counting it would read it whole (a nested column, on PeachQ) or where it cannot be
-/ mapped at all: that is the caller's to refuse, if it needs it.
+/ How the columns of a table directory differ in length, "" when they do not: the columns the caller holds, and the first and the
+/ last of the .d. An append writes the columns in the .d's order, so one that was killed leaves the first longer than the last,
+/ whichever columns a read names; a column cut in the middle that nobody asked for changes no row that is read. So a read of
+/ two columns of forty opens one or two files more, not thirty-eight, which on compressed files is what counts.
+/ PeachQ reads a nested column whole to count it, so there the first and the last that are not nested stand for them.
 / @param base the table directory, a string with no trailing slash
 / @param held the columns the caller has mapped, a dictionary of name to column
 / @return the first column of each length with it, or ""
 / @eg .qetl.io.uneven["/no/such/hdb/2026.01.05/trades";`time`px!(1 2 3;4 5)]  ->  "time 3, px 2"
 .qetl.io.uneven:{[base;held]
-    rest:@[get;hsym `$base,"/.d";{[e] `symbol$()}] except key held;
-    rest:rest where not (`$string[rest],\:"#") in key hsym `$base;
+    cs:@[get;hsym `$base,"/.d";{[e] `symbol$()}];
+    pass:$[`load_natives in key `.pq; {[base;c] not ()~key hsym `$base,"/",string[c],"#"}[base]; {[c] 0b}];
+    ends:raze {[pass;cs] i:0; while[$[i<count cs; pass cs i; 0b]; i+:1]; (i;1) sublist cs}[pass] each (cs;reverse cs);
+    rest:(distinct ends) except key held;
     n:(count each held),rest!{[base;c] @[{count get x};hsym `$base,"/",string c;{[e] 0N}]}[base] each rest;
     n:(where not null n)#n;
     f:first each group n;

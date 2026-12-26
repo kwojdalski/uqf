@@ -219,7 +219,7 @@ report:{[]
             .[{[w;f;x] .qetl.io.require_positions[w;f;get f;x]};(string[t],".",string[c]," on ",string d;f;raw idx);{[e] fail e," - nothing was written"}]]
         }[d;t;dir;idx] each get ` sv dir,`.d;
     }'[exec partition from plan where status in `copy`replace;exec table from plan where status in `copy`replace];
-if[not ()~key dst; @[.qetl.io.require_domain;dst;{[e] fail "the destination - ",e," - nothing was written"}]];
+stopped:$[()~key dst; ""; @[.qetl.io.require_domain;dst;{[e] fail "the destination - ",e," - nothing was written"}]];
 
 if[mode=`plan; -1 "PLAN|",.j.j report[]; exit 0];
 
@@ -277,6 +277,6 @@ w:where plan[`status] in `copy`replace`fill;
     `staged insert (d;t;st;row_count[src;d;t];count idx);
     }'[plan[`partition] w;plan[`table] w;plan[`status] w];
 
-.qetl.io.record_domain dst;
+.qetl.io.record_domain[dst;stopped];
 -1 "STAGED|",.j.j `stage`staged!(1_string stage;update partition:string partition from staged);
 exit 0

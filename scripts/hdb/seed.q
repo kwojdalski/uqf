@@ -250,8 +250,7 @@ skipped:0;
         }[part] each wanted;
     } each parts src_root;
 / A target whose sym file lost entries its partitions use would give their positions to the source's symbols (io_hdb_claims.q).
-whole:@[{[r] .qetl.io.require_domain r; 1b};dst_root;{[e] e}];
-if[not 1b~whole; fail "the target - ",whole," - nothing was written"];
+stopped:@[.qetl.io.require_domain;dst_root;{[e] fail "the target - ",e," - nothing was written"}];
 if[check_only; exit 0];
 
 / A symbol vector enumerated against the TARGET's sym file, extending the
@@ -328,7 +327,7 @@ if[not @[{use`kx.os; 1b};::;{0b}];
     -1 "  ",string[part]," ",string[table_name],": ",string[held_rows[part;table_name]]," row(s)";
     }'[plan`part;plan`table_name];
 
-.qetl.io.record_domain dst_root;
+.qetl.io.record_domain[dst_root;stopped];
 -1 "seeded ",string[count plan]," table partition(s) from ",string[src_root]," into ",string[dst_root],
     $[skipped; "; skipped ",string[skipped]," the target already holds (overwrite to replace)"; ""];
 exit 0

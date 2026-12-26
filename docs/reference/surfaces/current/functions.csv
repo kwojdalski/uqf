@@ -256,6 +256,7 @@ qetl.io,default_strategy,value,,
 qetl.io,defers_ready,function,1,mgr
 qetl.io,desym,function,1,t
 qetl.io,discard,dict,,
+qetl.io,domain_also,dict,,
 qetl.io,domain_budget,value,,
 qetl.io,due,function,4,state status now interval
 qetl.io,eod_waiting,function,2,root dates
@@ -280,6 +281,7 @@ qetl.io,hdb_lock_wait,value,,
 qetl.io,hdb_scoped,function,3,root partition_column bounds
 qetl.io,hdb_sym_lock,function,1,root
 qetl.io,holding,value,,
+qetl.io,is_partition,function,1,n
 qetl.io,is_scoped,function,1,root
 qetl.io,kept,function,4,mgr strategy batch row_key
 qetl.io,lift_locks,function,1,reason
@@ -300,6 +302,7 @@ qetl.io,plant_day_start,function,1,day
 qetl.io,plant_today,function,1,root
 qetl.io,read_claimed,function,4,root res f args
 qetl.io,read_claimed_within,function,5,root res wait f args
+qetl.io,record_domain,function,2,root stopped
 qetl.io,recover,function,4,mgr target range_from range_to
 qetl.io,remote,dict,,
 qetl.io,require_domain,function,1,root

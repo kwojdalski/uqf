@@ -34,6 +34,7 @@ from uqs.stack import (
     runs,
     runtime,
 )
+from uqs.stack.fence_load import SYM_CHECK_LOAD
 from uqs.stack.procs import VENDORED_LOAD_OVERLAY
 
 runner = PlainRunner()
@@ -81,6 +82,7 @@ system "l lib/torq/code/common/dbwriteutils.q"; system "d .";
 .save.manipulate:{[t;x] x};
 system "l scripts/processes/uqs_replay_clean.q";
 {[o;k] (`$k) set $[k like "*tablelist"; `$o `$k; `$first o `$k]}[opts] each string key opts;
+{system "l ",ssr[ssr[x;"${UQF_ROOT}/";""];"${UQF_SCRIPTS}";"scripts"]} each OVERLAY;
 fail:getenv `UQS_FAIL; n:0;
 if[fail~"delete"; .t.d:.os.deldir; .os.deldir:{[x] n+:1; if[n>1; '"injected"]; .t.d x}];
 if[fail~"rm"; .os.uqs_deldir:{'"injected"}];
@@ -89,6 +91,10 @@ if[fail~"sort"; .sort.sorttab:{[x] '"injected"}];
 @[system;"l lib/torq/code/processes/tickerlogreplay.q";{-1 "DIED ",x; exit 9}];
 exit 0
 """
+
+
+#: the sym file's check and what it needs, as tpreplay1 loads them once its switches are read
+TPREPLAY_Q = TPREPLAY_Q.replace("OVERLAY;", "(" + ";".join(f'"{f}"' for f in SYM_CHECK_LOAD) + ");")
 
 
 def _q(script: Path, *words: str, **env: str) -> subprocess.CompletedProcess[str]:
@@ -188,6 +194,24 @@ def test_a_replay_that_dies_leaves_every_other_table_as_it_was(day, step):
     assert (_count(day, "quote"), _count(day, "trade")) == (9, 6)
 
 
+def test_a_replay_into_an_hdb_whose_sym_file_is_gone_deletes_and_writes_nothing(day):
+    """tickerlogreplay.q made a new sym file from the day's rows, by which every other
+    partition read as other symbols. The way out it names, followed, ends in right data."""
+    sym = (day.hdb / "sym").read_bytes()
+    before = _bytes(day.hdb)
+    (day.hdb / "sym").unlink()
+    said = _tpreplay1(day, _settle(day).flags())
+    assert "replay complete" not in said and "ERR init not started" in said, said
+    assert "Put the HDB's own sym file back from a backup" in said
+    assert not (day.hdb / "sym").exists()
+    (day.hdb / "sym").write_bytes(sym)
+    assert _bytes(day.hdb) == before
+    assert "replay complete" in _tpreplay1(day, _settle(day).flags())
+    assert (_count(day, "quote"), _count(day, "trade")) == (9, 6)
+    size = len((day.hdb / "sym").read_bytes())
+    assert (day.hdb.parent / "hdb.write.size").read_text().strip() == str(size)
+
+
 def test_a_day_that_lacks_a_replayed_table_is_replayed(day):
     """The day holds only what a backfill wrote: cleanhdb's `rm -r` of the missing quote
     ended the replay, having deleted the tables before it."""
@@ -254,7 +278,8 @@ def test_a_segmented_hdb_is_replayed_inside_its_own_segment(day, relative):
     rows = {t: _count(day, t, seg["aim"]) for t in ("quote", "trade", "my_backfilled")}
     assert rows == {"quote": 9, "trade": 6, "my_backfilled": 7}
     assert not (day.tmp / "disk").exists(), "nothing is written outside the HDB"
-    assert {k.split("/")[1] for k in _bytes(day.hdb.parent) if k not in others} <= {seg["aim"].name}
+    new = {k for k in _bytes(day.hdb.parent) if k not in others} - {"hdb.write.size"}
+    assert {k.split("/")[1] for k in new} <= {seg["aim"].name}
 
 
 def test_a_day_held_by_another_segment_than_q_writes_it_into_is_refused(day):

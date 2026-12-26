@@ -532,6 +532,8 @@
 .qetl.io.sym_locked_within:{[root;wait;f;args]
     if[.qetl.io.locks_lifted[] or (`$.qetl.io.hdb_lock root) in .qetl.io.holding; :.qetl.io.sym_judged[root;f;args]];
     if[count why:.qetl.io.compaction_refusal root; 'why];
+    / before the mutex: a first scan takes a while, and holds nobody up here
+    .qetl.io.require_domain root;
     .qetl.job.bounded.state.with_lock_within[.qetl.io.hdb_sym_lock root;wait;.qetl.io.sym_guarded;(root;f;args)]}
 
 / Private: f, refused when a compaction journal exists once the sym mutex is held. The check before the wait
@@ -544,102 +546,186 @@
 
 / A SYM FILE THAT LOST ENTRIES GETS NO NEW ONES. A position names its symbol only while the sym file keeps every entry it had.
 / With the file missing, or an earlier and shorter copy, q enumerates the next batch into it at positions the stored partitions
-/ already use, and every one of them then reads as other symbols, with no error anywhere. So whoever holds the sym mutex to
-/ enumerate judges the file first (require_domain), a uqf write and a TorQ savedown alike.
+/ already use, and every one of them then reads as other symbols, with no error anywhere. So whoever takes the sym mutex to
+/ enumerate judges the file first (require_domain), a uqf write and a TorQ savedown alike; wdb1 and tpreplay1, which enumerate
+/ as they load, are judged before that (scripts/processes/uqs_sym_check.q).
 / .
-/ The file only grows, so its size when it was last extended here, kept beside the root (<root>.write.size), is the proof
-/ in the ordinary case: a size and one short read per enumeration. Only a file smaller than that, or a root with no
-/ record yet, is judged by the partitions themselves (domain_past): a compaction, an emptied HDB and a restored one are smaller
-/ and right. Without the mutex's holder writing it (a sym file extended by another tool, then cut back to no less than the record)
-/ a loss is not seen; nor is another file of the same length or more: `uqs data sym check` and backups are for those.
+/ The file only grows, so its size when it was last extended here, kept beside the root (<root>.write.size), is the proof in the
+/ ordinary case: a size and one short read per enumeration. Only a file smaller than that, or a root with no record, is judged by
+/ the partitions themselves (domain_scan): a compacted, an emptied and a restored HDB are smaller and right. The scan runs BEFORE
+/ the mutex is taken, so no other writer waits for it; under the mutex the size is looked at again. A first scan stops after
+/ domain_budget, and the record then names the partition it stopped at: the next process goes on from there. The scan of a file
+/ that shrank runs to its end. Not seen: a sym file another tool extended and that then lost those entries, and another file of
+/ the same length or more - `uqs data sym check` and backups are for those.
 
-/ How long the scan of a root's stored positions may take: it runs holding the sym mutex, on the first enumeration into a root with no
-/ record. Past it the rest is taken as whole, said at WARN.
+/ How long one process scans a root that has no complete record.
 .qetl.io.domain_budget:0D00:01
 
-/ Private: root's record -> the size it says, for a root whose record cannot be written.
-/ @private
-.qetl.io.domain_sizes:(`symbol$())!`long$()
+/ Directories outside the root whose partitions are enumerated against its sym file, a WDB's own say: directory -> the
+/ partitions of it not to judge. Set by the process they belong to.
+.qetl.io.domain_also:(`symbol$())!()
 
-/ Private: the size in bytes of a root's sym file, 0 when there is none.
+/ Private: record file -> what this process found, enlisted: (the sym file's size; the partition its scan stopped at; the size recorded then).
 / @private
-.qetl.io.domain_size:{[root] $[()~key f:` sv root,`sym; 0; hcount f]}
+.qetl.io.domain_judged:(`symbol$())!()
+
+/ Private: what the scan in progress could not read.
+/ @private
+.qetl.io.domain_skipped:()
+
+/ Private: the size in bytes of a root's sym file, 0 when there is none or it cannot be read.
+/ @private
+.qetl.io.domain_size:{[root] @[hcount;` sv root,`sym;0]}
+
+/ Private: the entries of a root's sym file, 0 when there is none or it is no symbol list.
+/ @private
+.qetl.io.domain_count:{[root] v:@[get;` sv root,`sym;()]; $[11h=type v; count v; 0]}
 
 / Private: the record beside the root, as a file symbol.
 / @private
 .qetl.io.domain_record:{[root] hsym `$(-4_.qetl.io.hdb_lock root),"size"}
 
-/ Private: f . args between the check of the sym file and the record of its new size.
+/ Private: what a record says: (size; the partition a scan stopped at, "" when it ended). An absent, empty or garbled one is no
+/ record: (0N;"").
+/ @private
+.qetl.io.domain_known:{[rec]
+    ln:@[{first read0 x};rec;""];
+    if[not 10h=type ln; :(0N;"")];
+    w:" " vs ln; n:"J"$first w;
+    $[(null n) or n<0; (0N;""); (n;" " sv 1_w)]}
+
+/ Private: f . args between the check of the sym file and the record of its new size. Called holding the sym mutex, or the root.
 / @private
 .qetl.io.sym_judged:{[root;f;args]
-    .qetl.io.require_domain root;
+    stopped:.qetl.io.require_domain root;
     r:f . args;
-    .qetl.io.record_domain root;
+    .qetl.io.record_domain[root;stopped];
     r}
 
-/ Refuse a root whose sym file holds fewer entries than its stored partitions need. Called holding the sym mutex, or the root.
-/ Writes nothing, so a dry run may ask.
+/ Refuse a root whose sym file holds fewer entries than its stored partitions need. Writes nothing, so a dry run may ask.
 / @param root the HDB root, a file symbol
-/ @return ()
+/ @return the partition a scan stopped at when its time was up, for record_domain; "" when nothing is left to judge
 / @throws error naming a column and what it needs
-/ @eg .qetl.io.require_domain `:/no/such/hdb  ->  ()
+/ @eg .qetl.io.require_domain `:/no/such/hdb  ->  ""
 .qetl.io.require_domain:{[root]
     size:.qetl.io.domain_size root;
     rec:.qetl.io.domain_record root;
-    if[size>=0W^@[{"J"$first read0 x};rec;.qetl.io.domain_sizes rec]; :()];
-    n:@[{count get x};` sv root,`sym;{[e] 0}];
-    past:.qetl.io.domain_past[root;n];
-    if[count past;
-        '"hdb: the sym file holds ",string[n]," entries and ",past[0]," needs ",string[1+past 1],
-            ": writing now would make stored symbols read as others. Put the HDB's own sym file back from a backup (`uqs data sym check` names what needs it): ",1_string root];
-    ()}
+    known:.qetl.io.domain_known rec;
+    mine:$[rec in key .qetl.io.domain_judged; first .qetl.io.domain_judged rec; ()];
+    whole:$[null known 0; 0b; size>=known 0];
+    / this process judged it already, with the record as it is now
+    if[count mine; if[(size>=mine 0) and known[0]~mine 2; :mine 1]];
+    if[whole and (0=count known 1) or 0<count mine; :known 1];
+    / a file that shrank is judged to the end, whatever that takes: it is the one case with evidence of a loss
+    shrank:not whole or null known 0;
+    stopped:.qetl.io.domain_scan[root;$[whole; known 1; ""];$[shrank; 0Wp; .z.p+.qetl.io.domain_budget]];
+    .qetl.io.domain_judged[rec]:enlist (size;stopped;known 0);
+    stopped}
 
-/ Private: record the size of the root's sym file, when it is not the one recorded. A record that cannot be written is kept in this process.
-/ @private
-.qetl.io.record_domain:{[root]
+/ Record the size of a root's sym file, and where its scan stopped, when that is not what is recorded. Through a rename, so a reader
+/ finds the old record or the new one. One that cannot be written is not an error: this process keeps its own (domain_judged).
+/ @param root the HDB root, a file symbol
+/ @param stopped what require_domain returned; "" after a whole check
+/ @return ()
+/ @eg .qetl.io.record_domain[`:/no/such/hdb;""]  ->  ()
+.qetl.io.record_domain:{[root;stopped]
     size:.qetl.io.domain_size root;
     rec:.qetl.io.domain_record root;
-    if[size~@[{"J"$first read0 x};rec;{[e] 0N}]; :()];
+    if[(size;stopped)~.qetl.io.domain_known rec; :()];
     if[()~key root; :()];
-    .qetl.io.domain_sizes[rec]:size;
-    @[{[rec;size] rec 0: enlist string size}[rec];size;{[e] ()}];}
+    if[not 11h=type key rec; .qetl.io.write_record[rec;string[size],$[count stopped; " ",stopped; ""]]];
+    .qetl.io.domain_judged[rec]:enlist (size;stopped;first .qetl.io.domain_known rec);
+    ()}
 
-/ Private: the first stored position found at or past `n` of the root's sym domain, newest partition first, as (its table and
-/ column; the position), or () when there is none. Splayed tables and flat columns only: a nested column is not opened, since one a
-/ kill left torn crashes KDB-X when read. A column that cannot be read is another check's.
+/ Private: write a record's line through a rename.
 / @private
-.qetl.io.domain_past:{[root;n]
-    until:.z.p+.qetl.io.domain_budget;
-    par:` sv root,`par.txt;
-    segs:root,$[()~key par; (); {[root;l] hsym `$$["/"=first l; l; (1_string root),"/",l]}[root] each l where 0<count each l:trim each read0 par];
-    listed:{[p] k:key p; $[11h=type k; ` sv/:p,/:k where not k like ".*"; ()]};
-    dirs:desc distinct raze listed each segs;
-    i:0; past:();
-    while[(i<count dirs) and 0=count past;
-        if[.z.p>until;
-            msg:"checked the sym file against ",string[i]," of ",string[count dirs]," partitions only: run `uqs data sym check` for the rest";
-            .[{[m;d] .qetl.log.ch.warn[`storage;m;d]};(msg;enlist[`root]!enlist root);{[m;e] -2 m," (not logged: ",e,")";}[msg]];
-            :()];
-        d:dirs i;
-        ts:$[()~key ` sv d,`.d; listed d; enlist d];
-        past:raze 1 sublist p where 0<count each p:.qetl.io.table_past[n] each ts;
-        i+:1];
-    past}
+.qetl.io.write_record:{[rec;ln]
+    tmp:(1_string rec),".",string .z.i;
+    .[{[ln;tmp;to]
+        (hsym `$tmp) 0: enlist ln;
+        system "mv -f "," " sv .qetl.job.bounded.state.shell_word each (tmp;to)};
+        (ln;tmp;1_string rec);::];
+    @[hdel;hsym `$tmp;::];}
 
-/ Private: domain_past over one table directory.
+/ Is this directory name a partition's: a date, a month, a year or an int? What q maps of a root, besides its splayed tables.
+/ @param n the name, a symbol
+/ @return 1b when it is
+/ @eg .qetl.io.is_partition each `2026.01.05`2026.01`7`old  ->  1110b
+.qetl.io.is_partition:{[n] s:string n; (0<count s) and (all s in "0123456789.") and (first s) in "0123456789"}
+
+/ Private: a directory's entries; none for a file, and for one that cannot be listed, which is noted.
 / @private
-.qetl.io.table_past:{[n;dir]
-    k:key dir;
-    if[not 11h=type k; :()];
-    cs:@[get;` sv dir,`.d;{[e] `symbol$()}];
-    cs:cs where not (`$string[cs],\:"#") in k;
-    tops:{[dir;c]
-        v:@[get;` sv dir,c;{[e] ()}];
-        if[not (type v) within 20 76h; :-1];
-        if[not `sym~key v; :-1];
-        / a parted column's distinct values come from its attribute, not its rows
-        max "j"$$[`p=attr v; distinct v; v]}[dir] each cs;
-    $[count w:where tops>=n; (("/" sv -2 sublist "/" vs string dir),".",string cs first w;tops first w); ()]}
+.qetl.io.domain_list:{[p]
+    k:@[key;p;()];
+    if[not (type k) in -11 11h; .qetl.io.domain_skipped,:enlist 1_string p];
+    $[11h=type k; k; `symbol$()]}
+
+/ Private: what to judge, newest first, as (partition name; directory): the splayed tables at the root, named `~`, above every
+/ partition, then the partitions of the root, or of the segments par.txt names, and of domain_also's directories.
+/ @private
+.qetl.io.domain_parts:{[root]
+    if[()~key root; :()];
+    ks:.qetl.io.domain_list root;
+    tops:ks where {[root;n] not (.qetl.io.is_partition n) or ()~@[key;` sv root,n,`.d;()]}[root] each ks;
+    segs:$[not `par.txt in ks; enlist root;
+        {[root;l] l:$["/"=last l; -1_l; l]; hsym `$$["/"=first l; l; (1_string root),"/",l]}[root] each l where 0<count each l:trim each read0 ` sv root,`par.txt];
+    of:{[s;except_] ps:.qetl.io.domain_list[s] except except_; ps:ps where .qetl.io.is_partition each ps; ps,'` sv/:s,/:ps};
+    parts:(raze of[;`symbol$()] each segs),raze of'[key .qetl.io.domain_also;value .qetl.io.domain_also];
+    ((`$"~"),/:` sv/:root,/:tops),parts idesc parts[;0]}
+
+/ Private: judge the root's stored positions, from the partition named `from` on ("" for all), until `until`; every partition of one
+/ name is judged before it stops, and one name at least.
+/ @return the partition it stopped at, "" at the end
+/ @throws error naming the first column that needs more entries than the sym file holds
+/ @private
+.qetl.io.domain_scan:{[root;from;until]
+    .qetl.io.domain_skipped:();
+    parts:.qetl.io.domain_parts root;
+    if[count from; parts:parts where parts[;0]<=`$from];
+    n:.qetl.io.domain_count root; i:0; stopped:"";
+    while[(i<count parts) and 0=count stopped;
+        $[$[i=0; 0b; (.z.p>until) and not parts[i;0]~parts[i-1;0]]; stopped:string parts[i;0];
+          [past:.qetl.io.domain_past[root;n;parts i];
+           / the entry last, the way out before it: KDB-X cuts an error at 255 characters
+           if[count past; '"hdb: the sym file holds ",string[.qetl.io.domain_count root]," entries and ",past[0]," needs ",string[1+past 1],
+               ": a write now would turn stored symbols into others. Put the HDB's own sym file back from a backup, then restart its WDB, which makes its day again from the log: ",1_string root];
+           i+:1]]];
+    say:{[msg;root] .[{[m;d] .qetl.log.ch.warn[`storage;m;d]};(msg;enlist[`root]!enlist root);{[m;e] -2 m," (not logged: ",e,")";}[msg]]};
+    if[count sk:.qetl.io.domain_skipped; say["the check of the sym file passed over ",string[count sk]," file(s) or directories that cannot be read, the first ",first sk;root]];
+    if[count stopped; say["checked the sym file against ",string[i]," of ",string[count parts]," partitions, down to ",stopped,": the next process that writes goes on from there";root]];
+    stopped}
+
+/ Private: the first column of one of domain_parts' entries that holds a position at or past `n`: (its name; the position), or (). A
+/ writer may extend the file while the scan runs, and the rows follow, so the file is counted again before a column is named.
+/ Nested columns are not opened: one a kill left torn crashes KDB-X when read.
+/ @private
+.qetl.io.domain_past:{[root;n;part]
+    dirs:$[part[0]~`$"~"; enlist part 1; ` sv/:part[1],/:.qetl.io.domain_list part 1];
+    dirs:dirs where {[d] not ()~@[key;` sv d,`.d;()]} each dirs;
+    tops:raze {[d]
+        cs:@[get;` sv d,`.d;()];
+        if[not 11h=type cs; .qetl.io.domain_skipped,:enlist (1_string d),"/.d"; :()];
+        cs:cs where not (`$string[cs],\:"#") in key d;
+        {[d;c] (d;c;.qetl.io.domain_top ` sv d,c)}[d] each cs} each dirs;
+    if[0=count tops; :()];
+    bad:tops where n<=tops[;2];
+    if[count bad; bad:bad where .qetl.io.domain_count[root]<=bad[;2]];
+    $[count bad; [b:first bad; (("/" sv -3 sublist "/" vs string b 0),".",string b 1;b 2)]; ()]}
+
+/ Private: the largest position a column file holds into the domain `sym`; -1 for a column of anything else, or one that cannot be read.
+/ Read a chunk at a time, so a column is never copied whole; a parted one's distinct values come from its attribute.
+/ @private
+.qetl.io.domain_top:{[f]
+    size:@[hcount;f;-1];
+    / an enumerated file cut inside its 4096-byte header crashes KDB-X when it is mapped
+    v:$[$[size<0; 1b; size<4096; 0xfd20~@[read1;(f;0;2);0x]; 0b]; `unread; @[get;f;`unread]];
+    if[`unread~v; .qetl.io.domain_skipped,:enlist 1_string f; :-1];
+    if[not (type v) within 20 76h; :-1];
+    if[not `sym~key v; :-1];
+    if[`p=attr v; :-1|max "j"$distinct v];
+    top:-1; i:0;
+    while[i<count v; top|:max "j"$v i+til 1000000&count[v]-i; i+:1000000];
+    top}
 
 / THE OPT-OUT. A run may lift every lock this coordinator and the worker's instance lock take, for itself alone: a
 / process-global switch (.qetl.job.bounded.state.locks_lifted) that the three entry points above and

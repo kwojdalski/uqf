@@ -134,7 +134,8 @@ visible:{[p]
     $[count ns; ns where not {[n] "."=first string n} each ns; ns]}
 
 / Is this a partition's name: a date, a month, a year or an int?
-is_part:{[n] s:string n; (0<count s) and (all s in "0123456789.") and (first s) in "0123456789"}
+/ The coordinator's own rule, so this check and the one before a write look at the same partitions.
+is_part:.qetl.io.is_partition
 
 / The directories holding the partitions: the root, or each segment par.txt names (a relative one read against the
 / root, as q reads it). One that does not exist or cannot be listed is a PROBLEM: its columns are unseen.
@@ -454,7 +455,7 @@ if[compacting and applying and interrupted;
     if[count stale; fail "the re-check after the renames found a domain with entries nobody uses or twice: ",", " sv string stale];
     if[not (count a 0)="j"$j`columns; fail "the re-check after the renames found ",string[count a 0]," enumerated columns, the compaction began with ",string "j"$j`columns];
     hdel journal;
-    .qetl.io.record_domain root;
+    .qetl.io.record_domain[root;""];
     note[`status;"applied"]; note[`finished;n]; emit[]; exit 0];
 
 / ---------------------------------------------------------------- check and plan
@@ -555,7 +556,7 @@ if[count stale; fail "the re-check after the renames found a domain with entries
 if[not (count b 0)=count cols_; fail "the re-check after the renames found ",string[count b 0]," enumerated columns, the compaction began with ",string count cols_];
 hdel journal;
 / the smaller sym file is what the next write finds, and has just been judged whole
-.qetl.io.record_domain root;
+.qetl.io.record_domain[root;""];
 note[`status;"applied"];
 note[`moved;n];
 say "compacted: ",string[n]," file(s) moved; the old domain(s) are in ",1_string backup;
