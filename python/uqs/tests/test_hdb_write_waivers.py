@@ -77,7 +77,7 @@ def cli(stack, monkeypatch):
         ran.append(apply)
         if apply:
             return {"status": "applied", "partitions_touched": ["2026.10.15"]}
-        return {"status": "planned", "table": req.table,
+        return {"status": "planned", "operation": req.operation, "table": req.table,
                 "steps": [{"partition": "2026.10.15", "actions": ["fill"]}]}  # fmt: skip
 
     monkeypatch.setattr(hdb_scope.Handle, "run", run)
@@ -221,7 +221,7 @@ def test_a_waived_write_that_raises_still_records_its_outcome(cli, monkeypatch):
     def run(self, req, *, apply):
         if apply:
             raise UqsError("hdb/alter.q did not finish within 3600s")
-        return {"status": "planned", "table": req.table,
+        return {"status": "planned", "operation": req.operation, "table": req.table,
                 "steps": [{"partition": "2026.10.15", "actions": ["fill"]}]}  # fmt: skip
 
     monkeypatch.setattr(hdb_scope.Handle, "run", run)
@@ -374,10 +374,11 @@ def test_the_plan_needs_no_waiver_and_one_given_lifts_nothing(cli):
     save_attachment("pb", cli.hdb, state="applied")
     cli.fake.state_over["wdb1"] = NEAR_EOD
     plain = cli.invoke(*CHECK, "--json")
-    assert plain.exit_code == 0, (plain.output, cli.said.error)
+    # planned, not refused: exit 1 is the partition the check found lacking the table
+    assert (plain.exit_code, _doc(plain)["plan"]["status"]) == (1, "planned"), cli.said.error
     assert _doc(plain)["overrides"] == []
     result = cli.invoke(*CHECK, "--json", "--skip-eod-fence", "--reason", REASON)
-    assert result.exit_code == 0
+    assert _doc(result)["plan"]["status"] == "planned"
     assert [o["needed"] for o in _doc(result)["overrides"]] == [False]
     assert any("without --apply writes nothing" in w for w in cli.said.warning)
     assert _log() == []

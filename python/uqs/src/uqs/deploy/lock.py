@@ -17,7 +17,7 @@ against itself, never two machines' against each other.
 `--override break-lock` removes a lock only when its holder is gone: refused while the
 heartbeat is younger than the holder's stale_after, or while the holder's pid
 is alive on this very machine (from anywhere else, the heartbeat decides) - unless
-the process with that pid started after the holder recorded itself, so it only
+the process with that pid is not the one the holder recorded, so it only
 inherited the number (`uqs.liveness.process_gone`, #2692). A
 lock from before this has no heartbeat; the directory's own age stands in.
 
@@ -119,6 +119,7 @@ def record(command: str, release: str, limit: int) -> str:
         "host": socket.gethostname(),
         "pid": str(os.getpid()),
         "started": datetime.now(UTC).isoformat(timespec="seconds"),
+        "proc_start": liveness.process_mark(os.getpid()),
         "stale_after": str(limit),
     }
     head = f"{fields['started']} {command} {fields['release']} by {who} pid {fields['pid']}"
@@ -212,7 +213,11 @@ class Lock:
         ok, why = verdict(
             info,
             here,
-            lambda pid: not liveness.process_gone(here, pid, info.get("started")),
+            lambda pid: (
+                not liveness.process_gone(
+                    here, pid, info.get("started"), None, info.get("proc_start")
+                )
+            ),
             stale_after(self.cfg),
         )
         if not ok:

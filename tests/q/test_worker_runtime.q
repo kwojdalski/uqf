@@ -436,3 +436,20 @@
 .qt.qetl.job.bounded.runtime.test_a_policy_refusal_names_the_layer_that_set_it:{[t]
     .qetl.cfg.set_layers[(enlist `retry_max_attempts)!enlist "101";()!();()!()];
     .qunit.assertThrows[.qetl.job.bounded.runtime.policy;::;"retry: retry_max_attempts (from the overrides layer) must be at most 100, not 101";"not the variable, which is unset"]};
+
+/ A claim made while a clock was ahead goes with the publish that replaces it. An append that FAILS replaces nothing: withdrawn
+/ before it, a good claim was lost, its rows stayed, and the next run appended them a second time.
+.qt.qetl.job.bounded.runtime.test_a_failed_append_gives_away_no_claim:{[t]
+    .qt.support.reset_coverage_ledger[];
+    .qetl.job.bounded.state.clear_checkpoint `realworker;
+    d:.qt.qetl.job.bounded.runtime.d; spec:`source_version`range_from`range_to!(`v1;d 1;d 2);
+    .qetl.coverage.stage_completion[`ahead;`;`v1;d 1;d 2;7];
+    `etl_coverage set update recorded_at:.z.p+1D from .qetl.coverage.ledger[]; .qetl.coverage.persist[];
+    publish:{[spec;f] .qetl.job.bounded.runtime.finish_window[`realworker;`ahead;`;spec;spec`range_from;spec`range_to;f]}[spec];
+    current:{[] exec count i from .qetl.coverage.read_disk[] where superseded_at=.qetl.coverage.still_current};
+    failed:@[publish;{'"disk full"};{[e] e}];
+    left:current[];
+    publish {7};
+    .qetl.job.bounded.state.clear_checkpoint `realworker;
+    .qunit.assertEquals[(failed;left);("disk full";1);"the write failed and the claim stands"];
+    .qunit.assertEquals[(current[];exec superseded_at<0Wp from .qetl.coverage.read_disk[]);(1;10b);"a write that succeeds replaces it with its own"]};

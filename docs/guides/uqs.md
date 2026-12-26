@@ -278,11 +278,12 @@ every window it did start has finished, and the ledger holds only those. The run
 ends `failed`, naming the limit, the windows done and where coverage stands, or,
 for a worker that declares `on_max_duration complete`, `completed` with
 `clipped_to` set to where it stopped, so `--wait` and the Airflow sensor do not
-take the range as covered. Either way the next run plans what is left. A window
-that hangs never reaches a boundary: the status file's `deadline` (the start
-plus the limit) lets `--wait`, the sensor and the backfill view say the run is
-past it. Nothing is killed - a kill mid-window can leave a lock half taken. It
-runs in this stack, not with `--attachment`.
+take the range as covered, and the backfill process itself exits 1. Either way
+the next run plans what is left. A window that hangs never reaches a boundary:
+the status file's `deadline` (the start plus the limit) lets `--wait`, the
+sensor and the backfill view say the run is past it. Nothing is killed - a kill
+mid-window can leave a lock half taken. It runs in this stack, not with
+`--attachment`.
 
 ```bash
 uqs job backfill hdb_eq_markout_backfill --from 2026-11-01 --to 2026-11-30 \

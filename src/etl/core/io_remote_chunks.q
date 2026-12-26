@@ -119,7 +119,7 @@
     / a manager that cannot lose rows (no holds), or a batch of one chunk. Otherwise its
     / later chunks' partitions may be gone while this one's survive (retire, retention),
     / so it is staged and the whole batch judged by take, as a batch sent whole is (#2845, #3339)
-    if[(count held) and ((1=req`of) or not `holds in key g`mgr) and all .qetl.io.remote.holds[g;req`target;req`rows];
+    if[(count held) and ((1=req`of) or not `holds in key g`mgr) and all `all=.qetl.io.remote.holds[g;req`target;req`rows;req`opts];
         :`status`batch_id`rows!(`duplicate;id;first held)];
     .qetl.io.remote.expire_staged[.z.p];
     .qetl.io.remote.require_room[id;req];

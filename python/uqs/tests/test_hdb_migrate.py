@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 
 from uqs.interpreter import PEACHQ, q_impl
+from uqs.liveness import process_mark
 from uqs.paths import UqsError, UqsPaths, UqsUsageError
 from uqs.stack import hdb_layout, hdb_migrate, hdb_types
 
@@ -709,7 +710,7 @@ def test_an_acquire_that_waits_reports_the_wait_and_records_its_operation(hdb, q
         lock = hdb.hdb_dir.with_name(hdb.hdb_dir.name + ".write.lock")
         for held in (lock, hdb.hdb_dir.with_name(hdb.hdb_dir.name + ".write.sym")):
             owner = json.loads((held / "owner").read_text())
-            owner["pid"] = holder.pid
+            owner |= {"pid": holder.pid, "proc_start": process_mark(holder.pid)}
             (held / "owner").write_text(json.dumps(owner) + "\n")
         hdb_migrate._write_lock(hdb, q, env, "acquire", wait_s=30, op="uqs data compress")
     finally:

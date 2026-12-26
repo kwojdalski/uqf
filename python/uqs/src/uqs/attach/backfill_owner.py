@@ -33,7 +33,7 @@ from typing import Any
 from uqs import state
 from uqs.attach import config, journal_owner
 from uqs.attach.config import AttachmentError
-from uqs.liveness import local_pid_space
+from uqs.liveness import local_pid_space, process_mark
 from uqs.stack.backfill_status import OWNER_SUBDIR, active
 
 SUBDIR = OWNER_SUBDIR
@@ -63,6 +63,7 @@ def claim(
         "pid": pid,
         "host": socket.gethostname(),
         "pid_space": local_pid_space(),
+        "proc_start": process_mark(pid),
         "worker": worker,
         "attachment": attachment,
         "destination": destination,

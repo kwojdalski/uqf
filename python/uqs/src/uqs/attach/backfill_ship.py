@@ -287,7 +287,9 @@ def ship(
     # rows an earlier run covered that its readers did not show: ask them again, now - unless
     # the spool just resumed has, and they failed
     owed = plan["dataset"] if plan.get("reload_owed") and not rehearsal else None
-    ask = not shipped and code == 0 and owed is not None and 3 not in earlier[-1:]
+    # an extract that stopped short of its range (exit 1, #3317) fetched all there was all the same
+    done = code == 0 or result.get("outcome") == "incomplete"
+    ask = not shipped and done and owed is not None and 3 not in earlier[-1:]
     if shipped or ask:
         ship_state.write(run_dir, stage="spooled")
         try:

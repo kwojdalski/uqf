@@ -185,8 +185,8 @@
         / the root's own partition calendar, so a plan's range maps to the dates written (#2193)
         .qetl.io.days_of[root];
         partition_column;
-        / whether a batch's partitions are still there - a remote receiver asks (#2845)
-        .qetl.io.holds_restored[root;partition_column];
+        / which of a batch's rows are still there - a remote receiver asks (#2845, io_hdb_held.q)
+        {[r;p;t;b;o] .qetl.io.holds_restored[r;p;t;b;o]}[root;partition_column];
         / a date written a sym at a time and swapped in once (io_hdb_stream.q, #3566)
         `open`append`commit`abort`spared`spared_syms`held!(.qetl.io.stream_open[root;;];.qetl.io.stream_append;.qetl.io.stream_commit;.qetl.io.stream_abort;.qetl.io.stream_spared;.qetl.io.stream_spared_syms;.qetl.io.stream_held);
         / the rows a window holds: read by the local transport, which sets .qetl.io.readers`held when it loads - a direct reference back
@@ -196,17 +196,6 @@
 / Private: readers a manager's keys call that another file owns, set by it when it loads: `held, the rows a window holds (source_local_hdb.q).
 / @private
 .qetl.io.readers:enlist[`held]!enlist {[root;target;batch;opts] '"held: the local transport (source_local_hdb.q) is not loaded"}
-
-/ Private: is `target` present on each date `batch`'s rows fall on? What a
-/ remote receiver asks before it answers a re-sent batch `duplicate (#2845): a
-/ partition retention or retire removed holds none of the rows it journalled.
-/ An EMPTY table is no copy either (#3260 COREB-2): retire leaves one behind
-/ on a date that holds other tables, and .Q.chk fills one in.
-/ @return one boolean per distinct date of the batch
-/ @private
-.qetl.io.holds_hdb:{[root;partition_column;target;batch]
-    tc:$[.qetl.plant.time_column in cols batch; .qetl.plant.time_column; partition_column];
-    {[root;target;d] .qetl.io.part_rows[root;d;target]>0}[root;target] each distinct .qetl.io.days_of[root;batch tc]}
 
 / Private: how many rows a date's table holds; 0 when it has none or is not there. Its first column's, not the table's:
 / PeachQ throws 'corrupt on one whose columns are uneven, as another process's append leaves them for a moment.

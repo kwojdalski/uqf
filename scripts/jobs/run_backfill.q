@@ -80,6 +80,9 @@ if[not `worker in key .Q.opt .z.x;
     .qetl.log.ch.info[`storage;"writing into the HDB";`root`partition_col!(root;col)];
     .qetl.io.default:.qetl.io.hdb[root;col]}
 
+/ An HDB whose volume is not mounted: refused, in every mode, before a new one is made in the mount point and its days claimed.
+.qdev.runbackfill.require_mounted:{[opts;worker;spec] if[`hdb in key opts; .qetl.job.bounded.require_mounted[worker;spec;hsym `$first opts`hdb]]}
+
 \d .
 
 / A status directory is required by the lock, the checkpoint and the coverage
@@ -133,7 +136,7 @@ if[md in `validate`plan;
     / Caught like the flag refusals above (#1373): validate and plan_only throw
     / on their first refusal - an unaligned range, a bad source row - and an
     / untrapped throw is a raw trace, or a debug prompt on a terminal.
-    r:@[{[w;sp;m] $[m~`validate; .qetl.job.bounded.validate[w;sp]; .qetl.job.bounded.plan_only[w;sp]]}[worker;s`spec];
+    r:@[{[w;sp;m] $[m~`validate; .qetl.job.bounded.validate[w;sp]; [.qdev.runbackfill.require_mounted[.Q.opt .z.x;w;sp]; .qetl.job.bounded.plan_only[w;sp]]]}[worker;s`spec];
         md;{[e] -1 "run_backfill: ",e; exit 2}];
     .qetl.log.ch.info[`lifecycle;string[md]," - nothing written";(enlist[`worker]!enlist worker),`plan _ r];
     exit 0];
@@ -141,10 +144,11 @@ if[md in `validate`plan;
 if[.qetl.once.requested .Q.opt .z.x; .qetl.job.bounded.once.request worker];
 .qdev.runbackfill.use_io[.Q.opt .z.x;worker];
 
-/ Three named parameters so {...}[ns;spec] is a PROJECTION: .Q.trp calls
-/ what it is given with one argument, and a two-parameter lambda with both
+/ A last, ignored parameter so {...}[ns;spec;w] is a PROJECTION: .Q.trp calls
+/ what it is given with one argument, and a lambda with every parameter
 / supplied is a finished value, which .Q.trp refuses with a bare 'type.
-result:.Q.trp[{[ns;spec;ignored] (` sv ns,`init)[spec]; (` sv ns,`run)[]}[ns;s`spec];::;
+/ The refusal of an unmounted HDB is inside it, so that -once writes its outcome file for it too.
+result:.Q.trp[{[ns;spec;w;ignored] .qdev.runbackfill.require_mounted[.Q.opt .z.x;w;spec]; (` sv ns,`init)[spec]; (` sv ns,`run)[]}[ns;s`spec;worker];::;
     {[e;bt]
         .qetl.log.ch.err[`lifecycle;"run failed";enlist[`error]!enlist e];
         .qetl.log.ch.err[`lifecycle;"backtrace";enlist[`trace]!enlist .Q.sbt bt];
@@ -154,5 +158,7 @@ result:.Q.trp[{[ns;spec;ignored] (` sv ns,`init)[spec]; (` sv ns,`run)[]}[ns;s`s
 / -once: the outcome file and the once exit codes (.qetl.once); conclude exits the process.
 if[.qetl.once.requested .Q.opt .z.x;
     .qetl.job.bounded.once.conclude[.qetl.once.context[worker;worker;`bounded];result]];
-code:.qetl.job.bounded.exit_code result`state;
+/ a success that left the end of its range uncovered exits 1, as `uqs job backfill --wait` does for it (#3317)
+code:.qetl.job.bounded.stop.result_code result;
+if[`uncovered in key result; .qetl.log.ch.err[`lifecycle;"the range is not covered to its end";(enlist[`worker]!enlist worker),enlist[`error]!enlist result`uncovered]];
 exit code;

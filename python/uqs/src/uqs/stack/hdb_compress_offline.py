@@ -340,7 +340,8 @@ def live_holders(root: Path) -> list[str]:
         try:
             owner = json.loads((entry / "owner").read_text())
             host, pid = str(owner["host"]), int(owner["pid"])
-            gone = process_gone(host, pid, owner.get("started"), owner.get("pid_space"))
+            seen = (owner.get("started"), owner.get("pid_space"), owner.get("proc_start"))
+            gone = process_gone(host, pid, *seen)
         except OSError, ValueError, KeyError:
             found.append(f"{entry} (no readable owner)")
             continue

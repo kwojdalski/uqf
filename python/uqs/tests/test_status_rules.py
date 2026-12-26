@@ -8,12 +8,16 @@ depends on nothing, carries a copy, and this holds the three to one answer.
 from __future__ import annotations
 
 import json
+import os
+import subprocess
+from pathlib import Path
 
 import pytest
 
 from uqf_airflow_provider import translate
 from uqf_frontend import status as frontend_status
 from uqs import status_rules
+from uqs.interpreter import q_interpreter
 from uqs.stack import backfill_wait, once
 
 
@@ -90,6 +94,30 @@ def check(clipped: str, end: str, updated: str, gap: bool) -> None:
         clipped_to=(clipped + "Z") if clipped else None,
     )  # fmt: skip
     assert seen.uncovered is gap
+
+
+def test_the_run_s_own_exit_follows_the_rule():
+    """`.qetl.job.bounded.stop.short`, which every runner's exit code and an attachment's
+    `queryable` are decided by: they said 0 and true of a file `--wait` exits 1 for (#3317)."""
+    interpreter = q_interpreter(os.environ)
+    if interpreter is None:
+        pytest.skip("no q interpreter - set $QCMD, or put q on PATH")
+    whys = ("", "max_duration 0D00:15 exceeded", "once: ran 1 of 2 planned windows; other")
+    cases = [(c, e, u, w) for c, e, u, _ in CASES for w in whys]
+
+    def stamp(text: str) -> str:
+        return text.replace("-", ".").replace("T", "D") or "0Np"
+
+    args = [f'{stamp(q(c))};{stamp(q(e))};{stamp(q(u))};"{w}"' for c, e, u, w in cases]
+    calls = "\n".join(f"-1 .j.j 0<count .qetl.job.bounded.stop.short[{a}];" for a in args)
+    root = Path(__file__).resolve().parents[3]
+    out = subprocess.run(
+        [str(interpreter), "-q"],
+        input=f"\\l src/etl/core/bounded_stop.q\n{calls}\nexit 0\n",
+        cwd=root, capture_output=True, text=True, timeout=60, check=False,
+    )  # fmt: skip
+    said = [line == "true" for line in out.stdout.split() if line in ("true", "false")]
+    assert said == [status_rules.uncovered(q(c), q(e), q(u), w) for c, e, u, w in cases], out.stderr
 
 
 def test_the_nanoseconds_of_a_q_stamp_are_the_same_in_the_copy():

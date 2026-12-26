@@ -45,6 +45,7 @@ from uqs.attach.backfill import state_dir_of
 from uqs.cli.job import backfill_attached, backfill_receive, backfill_shipped, backfill_ssh
 from uqs.deploy import targets
 from uqs.interpreter import q_interpreter
+from uqs.liveness import process_mark
 from uqs.paths import UqsError, paths_for_root
 
 WRITER = "deploy@stack.example.test:/opt/uqf"
@@ -666,7 +667,7 @@ def test_a_ship_killed_before_its_first_message_leaves_no_run_behind(tmp_path):
         return where
 
     dead = run("dead", {**me, "pid": done.pid})
-    reused = run("reused", {**me, "started": "2020-01-01T00:00:00+00:00"})
+    reused = run("reused", {**me, "proc_start": "another-boot/1"})
     starting = run("starting", me)
     # a state directory shared with another machine: its pid is no process here
     elsewhere = run("elsewhere", {**me, "pid": done.pid, "host": "another-host"})
@@ -680,7 +681,8 @@ def test_a_ship_killed_before_its_first_message_leaves_no_run_behind(tmp_path):
 def test_a_spool_a_running_uqs_is_shipping_is_not_taken_over(world, approved, receivers):  # noqa: F811
     """A second ship delivered and deleted it under the first, which then failed at its rsync."""
     state = state_dir_of(world.paths, "pb-uat")
-    me = {**ship_state.this_uqs(), "pid": os.getppid()}
+    parent = {"pid": os.getppid(), "proc_start": process_mark(os.getppid())}
+    me = {**ship_state.this_uqs(), **parent}
     run = _kept_run(state, "first", worker=WORKER, writer=WRITER, stage="spooled", uqs=me)
 
     def never(argv, **_kw):
@@ -690,7 +692,7 @@ def test_a_spool_a_running_uqs_is_shipping_is_not_taken_over(world, approved, re
         _ship(world, never)
     assert ship_state.read(run)["uqs"] == me and any((run / "spool").glob("*.msg"))
     # once it is gone, the spool is this one's to resume, and no third uqs's
-    ship_state.write(run, uqs={**me, "started": "2020-01-01T00:00:00+00:00"})
+    ship_state.write(run, uqs={**me, "proc_start": "another-boot/1"})
     ship_state.take(run)
     assert ship_state.read(run)["uqs"]["pid"] == os.getpid()
 
@@ -703,7 +705,7 @@ def test_a_spool_another_uqs_has_just_finished_is_skipped_not_made_again(tmp_pat
 
 def test_a_stage_of_an_older_uqs_is_unknown_not_a_crash(tmp_path):
     me = ship_state.this_uqs()
-    del me["pid_space"]
+    del me["pid_space"], me["proc_start"]
     fields = {"worker": "w", "writer": "h:/r"}
     live = _kept_run(tmp_path, "live", **fields, uqs={**me, "pid": os.getppid()})
     with pytest.raises(UqsError, match="is shipping"):

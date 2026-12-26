@@ -36,6 +36,7 @@ from uqs.timefmt import finer_than_a_microsecond
 _LOADS = (
     "src/init.q",
     "src/etl/core/backfill_state.q",
+    "src/etl/core/backfill_checkpoint.q",
     "src/etl/core/intervals.q",
     "src/etl/core/materialisation.q",
     "src/etl/core/process_name.q",

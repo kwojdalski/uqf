@@ -205,6 +205,13 @@ it writes nothing and asks the readers again. A partitioned HDB takes its table
 list from its latest partition, so a newly attached table stays invisible until
 the stack's next end of day writes it or `uqs data check` fills it.
 
+Two outcomes exit 1 with `queryable` false though every planned window was
+written. `incomplete` means the plan stopped short of `--to`, because the source
+is not complete after that point: run it again later. `not_in_hdb` means the
+range is covered but a date of it holds no row on disk, so a restore or a
+cleanup removed it: restore the date, or fill it again with another
+`--source-version`.
+
 `--follow` streams the run's log, and Ctrl-C stops the stream only. With
 `--follow --stop-on-exit` the first Ctrl-C asks the run to stop between windows;
 the windows it completed are covered, and the same command again does the rest.

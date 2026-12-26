@@ -53,7 +53,7 @@ def write_status_file(directory, instance: str, **fields) -> None:
         "rows_published": 1, "rows_fetched": 1, "windows_completed": 1,
         "reactions_owed": 0, "error": "",
         "updated_at": "2026-11-03T18:00:00.000000000",
-        "pid": os.getpid(), "host": socket.gethostname().lower(), "pid_space": "",
+        "pid": os.getpid(), "host": socket.gethostname().lower(), "pid_space": "", "proc_start": "",
         "run_id": f"file-{instance}", "mode": "run", "clipped_to": "", "deadline": "",
         **fields,
     }  # fmt: skip

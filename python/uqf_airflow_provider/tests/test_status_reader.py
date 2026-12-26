@@ -48,6 +48,7 @@ def write_status_file(directory: Path, instance: str, **overrides) -> Path:
         "pid": 4242,
         "host": "qhost",
         "pid_space": "",
+        "proc_start": "",
         "run_id": "",
         "mode": "run",
         "clipped_to": "",
@@ -183,6 +184,7 @@ def test_pid_space_mode_and_clip_are_read_and_optional(tmp_path):
         tmp_path,
         "new1",
         pid_space="boot-a/pid:[1]",
+        proc_start="boot-a/900",
         mode="dry_run",
         clipped_to="2026-09-13T12:00:00.000000000",
         deadline="2026-09-13T13:00:00.000000000",
@@ -194,6 +196,7 @@ def test_pid_space_mode_and_clip_are_read_and_optional(tmp_path):
         "2026-09-13T12:00:00.000000000",
         "2026-09-13T13:00:00.000000000",
     )
+    assert status.proc_start == "boot-a/900"
     path = write_status_file(tmp_path, "old1")
     raw = json.loads(path.read_text())
     for key in OPTIONAL_FIELDS:
