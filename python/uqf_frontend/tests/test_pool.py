@@ -175,11 +175,31 @@ def test_every_client_of_a_process_shares_one_budget_of_open_handles(monkeypatch
         calls += [lambda f=f: f.probe("localhost", 2, "1").ok for _ in range(12)]
     assert all(_at_once(*calls))
     # idle ones counted; two is what the stack's connection plan keeps free on any process
-    assert seen.peak == {("localhost", 1): 4, ("localhost", 2): 2}
+    assert seen.peak[("localhost", 1)] <= 6  # the client's 4, and 2 of the fleets'
+    assert seen.peak[("localhost", 2)] == 2
     gw.close()
     for f in fleets:
         f.close()
     assert set(seen.open_.values()) == {0}
+
+
+def test_queries_and_views_of_the_gateway_do_not_take_each_others_places(monkeypatch):
+    """Four slow queries must not show the gateway down, nor its viewers refuse a query."""
+    _counted(monkeypatch)
+    monkeypatch.setattr(KolaFleet, "OPEN_WAIT", 0.1)
+    monkeypatch.setattr(gateway.KolaGateway, "OPEN_WAIT", 0.1)
+    fleet, gw = KolaFleet(Settings()), gateway.KolaGateway(Settings(host="localhost", port=1))
+    for noun, limit, ask in (
+        ("gateway", 4, lambda: fleet.probe("localhost", 1, "1").ok),
+        ("process", 2, lambda: gw.call("1") == 1),
+    ):
+        held = pool_mod.budget_of((("localhost", 1), noun), limit)
+        assert all(held.acquire(0) for _ in range(limit)) and not held.acquire(0)
+        assert ask()
+        for _ in range(limit):
+            held.release()
+    gw.close()
+    fleet.close()
 
 
 def test_a_fleets_share_of_a_process_is_what_the_connection_plan_keeps_free():
@@ -190,7 +210,7 @@ def test_a_call_past_the_budget_is_told_the_process_is_busy_and_the_others_answe
     _counted(monkeypatch)
     monkeypatch.setattr(KolaFleet, "OPEN_WAIT", 0.1)
     fleet = KolaFleet(Settings())
-    held = pool_mod.budget_of(("localhost", 1), 2)
+    held = pool_mod.budget_of((("localhost", 1), "process"), 2)
     for _ in range(2):
         assert held.acquire(0)
     one, two = _at_once(
@@ -215,5 +235,6 @@ def test_a_failed_call_gives_its_place_back_and_an_unused_budget_is_forgotten(mo
         assert "boom" in (fleet.probe("localhost", 3, "fail").error or "")
     assert fleet.probe("localhost", 3, "1").ok
     gc.collect()
-    assert not {("localhost", 9), ("localhost", 3)} & set(pool_mod._budgets)
+    gone = {(("localhost", port), "process") for port in (9, 3)}
+    assert not gone & set(pool_mod._budgets)
     fleet.close()

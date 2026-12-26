@@ -26,7 +26,7 @@ from uqf_frontend.errors import (
     QueryTimedOut,
     ValidationFailed,
 )
-from uqf_frontend.pool import HandlePool, budget_of, close_handle, make_room, process_of
+from uqf_frontend.pool import Budget, HandlePool, budget_of, close_handle, make_room, process_of
 from uqs import kola_safe
 
 #: The text the vendored TorQ gateway (lib/torq/code/processes/gateway.q)
@@ -153,8 +153,8 @@ class KolaGateway:
     #: concurrent request - but only this many wait between requests.
     MAX_IDLE = 4
 
-    #: Handles open at once on one process, whichever clients hold them (#3613):
-    #: the gateway's, its data client's, the fleet's (pool.budget_of). KDB-X refuses
+    #: Handles open at once on the gateway, this client's and its data client's
+    #: together (#3613), the fleet's few beside them (pool.budget_of). KDB-X refuses
     #: connections past 16, so an unbounded burst of route threads would lock out
     #: operators and TorQ reconnects.
     MAX_OPEN = 4
@@ -251,7 +251,7 @@ class KolaGateway:
 
     def _exec(self, program: str, args: tuple[Any, ...]) -> Any:
         address = self.address()
-        budget = budget_of(process_of(address), self.MAX_OPEN)
+        budget = self._budget(process_of(address))
         if not budget.acquire(self.OPEN_WAIT):
             raise GatewayUnavailable(
                 f"this server's connection budget ({self.MAX_OPEN}) on the {self._noun} at "
@@ -262,6 +262,11 @@ class KolaGateway:
             return self._exec_held(program, args, address)
         finally:
             budget.release()
+
+    def _budget(self, process: tuple[str, int]) -> Budget:
+        # the fleet's clients ("process") apart: slow queries must not make the gateway look
+        # down in a view of it, nor its viewers refuse a query
+        return budget_of((process, self._noun), self.MAX_OPEN)
 
     def _exec_held(self, program: str, args: tuple[Any, ...], address: tuple[str, int]) -> Any:
         q = self._checkout(address)
@@ -302,7 +307,7 @@ class KolaGateway:
         if q is not None:
             return q
         process = process_of(address)
-        make_room(process, self.MAX_OPEN - budget_of(process, self.MAX_OPEN).held)
+        make_room(process, self.MAX_OPEN - self._budget(process).held)
         # Outside the pool's lock: a slow connect must not stall requests that
         # have an idle handle waiting.
         return (self._connect or self._kola_connect)()
