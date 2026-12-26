@@ -4020,6 +4020,7 @@ qpipe.transform.book_liquidity,request_shape,table,,
 qpipe.transform.book_liquidity,snapshot,function,2,books requests
 qpipe.transform.book_liquidity,snapshot_shape,table,,
 qpipe.transform.book_liquidity,unspecified,value,,
+qpipe.transform.book_liquidity,usable,function,1,x
 qpipe.transform.book_liquidity,width,value,,
 qpipe.transform.book_liquidity,windowed_shape,table,,
 qpipe.transform.book_liquidity_1m,bars,function,1,x

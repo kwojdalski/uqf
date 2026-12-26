@@ -27,8 +27,12 @@
 / no receipt time.
 / @param book_rows rows of the HDB's market_data: source_time sym source market and the four ladders
 / @return one row per provider, size and minute, in book_liquidity_1m's columns
+/ @throws error naming a source whose ladder kind nobody declared (.qetl.venue.ladder_sources)
 / @eg count .qpipe.job.hdb_book_liquidity_1m_backfill.minutes .qpipe.source.hdb_market_data.fixture[]  ->  9
 .qpipe.job.hdb_book_liquidity_1m_backfill.minutes:{[book_rows]
+    / the live job drops an undeclared source's books; here the window would be covered without them, and a rerun after declaring it make nothing
+    used:where .qpipe.transform.book_liquidity.usable book_rows;
+    .qetl.venue.ladder_of[(book_rows`market) used;(book_rows`venue) used];
     m:.qpipe.transform.book_liquidity_1m.bars[book_rows];
     (cols .qetl.plant.shape `book_liquidity_1m) xcols update time:bar_start+.qpipe.transform.book_liquidity_1m.width from m}
 
