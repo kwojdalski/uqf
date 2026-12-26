@@ -45,8 +45,6 @@ if TYPE_CHECKING:
 
 log = get_logger()
 
-#: Seconds for one ledger: a withdrawal writes it once a claim, and a whole HDB may have thousands.
-LEDGER_TIMEOUT = 3600
 #: What reaches q as a table name.
 TABLE_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_.]*")
 
@@ -342,7 +340,6 @@ def _ledger_q(paths: UqsPaths, plan: ReplayPlan | Emptied, ledger: Path, expr: s
         paths, f"{expr}[(),{names};(),{' '.join(plan.days)}]",
         directory=ledger, attach=False, loads=(),
         lines=load_plan_q.selected_tree(()), what=f"the coverage ledger {ledger / 'etl_coverage'}",
-        timeout=LEDGER_TIMEOUT,
     )  # fmt: skip
 
 

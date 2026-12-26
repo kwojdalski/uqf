@@ -7,8 +7,8 @@ and put back over rows that were never deleted."""
 from __future__ import annotations
 
 import contextlib
-import json
 import re
+import secrets
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -30,14 +30,14 @@ log = get_logger()
 @dataclass
 class Withdrawal:
     """What `withdraw` withdrew for a replay, filled in as it goes, for `put_back` to undo:
-    the claims, each table's directory as it was, and each journal's batches; then `kept`, the
-    tables whose rows are all still there."""
+    the instant in the ledger that marks them as this one's, the claims, each table's directories
+    as they were, and each journal's batches; then `gone`, the days each table did lose."""
 
-    since: datetime = field(default_factory=lambda: datetime.now(UTC))
+    at: str = ""
     claims: tuple[dict[str, Any], ...] = ()
     before: dict[str, list[tuple[int, int] | None]] = field(default_factory=dict)
     batches: dict[Path, list[dict[str, Any]]] = field(default_factory=dict)
-    kept: set[str] = field(default_factory=set)
+    gone: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
 
 _JOURNAL_PATH = f'.qetl.job.bounded.state.lock_dir[],"/{JOURNAL}"'
@@ -67,8 +67,11 @@ def withdraw(paths: UqsPaths, plan: ReplayPlan | Emptied, done: Withdrawal | Non
             "a backfill recorded coverage of these tables since the plan was made - "
             f"{plan.undone}; run this again"
         )
+    # no other withdrawal has it, to the nanosecond
+    done.at = f"{datetime.now(UTC):%Y.%m.%dD%H:%M:%S.%f}{secrets.randbelow(1000):03d}"
     done.claims = plan.claims
     done.before = _stamps(plan)
+    done.gone = dict.fromkeys(done.before, plan.days)
     ledgers = [Path(p) for p in dict.fromkeys(c["ledger"] for c in plan.claims)]
     for state in (p for p in ledgers if (p / JOURNAL).exists()):
         if not (found := replay_tables._ledger_q(paths, plan, state, _REPLACED % "0b")):
@@ -86,7 +89,7 @@ def withdraw(paths: UqsPaths, plan: ReplayPlan | Emptied, done: Withdrawal | Non
     for ledger in ledgers:
         replay_tables._ledger_q(
             paths, plan, ledger,
-            "{[ds;d] ([] n:.qetl.retention.withdraw_on[;d] each ds)}",
+            f"{{[ds;d] ([] n:enlist .qetl.retention.withdraw_on[ds;d;{done.at}])}}",
         )  # fmt: skip
 
 
@@ -108,14 +111,23 @@ def _stamps(plan: ReplayPlan | Emptied) -> dict[str, list[tuple[int, int] | None
 
 
 def put_back(paths: UqsPaths, plan: ReplayPlan | Emptied, done: Withdrawal) -> None:
-    """Undo `withdraw` for each table whose directories are the ones they were: the replay was
+    """Undo `withdraw` for the days of each table whose directory is the one it was: the replay was
     refused, or died, before it deleted the rows, and refilled under append they are stored
     twice. The receiver's batches first: a run stopped in between leaves rows nothing claims,
-    which a receiver still answers as written. `done.claims` keeps those that stay withdrawn."""
+    which a receiver still answers as written. `done.claims` keeps those that stay withdrawn,
+    `went` in each: for a day that did go, or for a claim another run filed over it since."""
     now = _stamps(plan)
-    kept = done.kept = {t for t, was in done.before.items() if now[t] == was}
+    done.gone = {
+        t: tuple(d for d, a, b in zip(plan.days, was, now[t], strict=True) if a != b)
+        for t, was in done.before.items()
+    }
+    if all(days == plan.days for days in done.gone.values()):
+        done.claims = tuple({**c, "went": True} for c in done.claims)
+        return
     for state, batches in done.batches.items():
-        ids = [str(b["batch_id"]) for b in batches if b["target"] in kept]
+        went = replay_tables._ledger_q(paths, plan, state, _each_q(done, _GOES))
+        lost = {b["batch_id"] for b in went}
+        ids = [str(b["batch_id"]) for b in batches if b["batch_id"] not in lost]
         if not ids or not all(map(_BATCH_ID.fullmatch, ids)):
             continue
         if held := journal_owner(state):  # it read the journal as it started, and writes that back
@@ -127,7 +139,7 @@ def put_back(paths: UqsPaths, plan: ReplayPlan | Emptied, done: Withdrawal) -> N
                 'system "l src/init.q"; system "l src/etl/init.q"; '
                 '.qetl.io.remote.put_back["{}";`$" " vs "{}"]; exit 0',
                 held.get("pid", "?"), held.get("host", "?"), len(ids),
-                ", ".join(sorted({str(b["target"]) for b in batches} & kept)),
+                ", ".join(sorted({str(b["target"]) for b in batches if b["batch_id"] not in lost})),
                 state / JOURNAL, " ".join(ids),
             )  # fmt: skip
         else:
@@ -136,15 +148,31 @@ def put_back(paths: UqsPaths, plan: ReplayPlan | Emptied, done: Withdrawal) -> N
                 f"{{[ds;d] ([] n:enlist .qetl.io.remote.put_back[{_JOURNAL_PATH};"
                 f'`$" " vs "{" ".join(ids)}"])}}',
             )  # fmt: skip
-    left = [c for c in done.claims if c["table"] not in kept]
+    left: list[dict[str, Any]] = []
     for ledger in dict.fromkeys(c["ledger"] for c in done.claims):
-        mine = [c for c in done.claims if c["ledger"] == ledger and c["table"] in kept]
-        if mine:
-            stands = replay_tables._ledger_q(
-                paths, plan, Path(ledger), _put_back_q(mine, done.since)
-            )
-            left += [c for c, row in zip(mine, stands, strict=True) if not row["ok"]]
+        stay = _each_q(done, ".qetl.retention.put_back[enlist t;g;at]")
+        left += [
+            {"table": c.pop("dataset"), **c, "ledger": ledger}
+            for c in replay_tables._ledger_q(paths, plan, Path(ledger), stay)
+        ]
     done.claims = tuple(left)
+
+
+#: The batches of a journal whose rows went with the days g of the table t, whatever their state.
+_GOES = (
+    f"{{[t;g;at] .qetl.io.remote.open hsym `$({_JOURNAL_PATH}); j:.qetl.io.remote.journal; "
+    "went:.qetl.io.remote.goes[j;.qetl.retention.withdrawn_on[enlist t;g;at];g]; "
+    "([] batch_id:(j`batch_id) where went)}[t;g;at]"
+)
+
+
+def _each_q(done: Withdrawal, expr: str) -> str:
+    """A q lambda that razes `expr` over each table `t` with the days `g` it lost, `at` the instant
+    of the withdrawal."""
+    names = ",".join(f"`{t}" for t in done.gone)
+    days = ";".join(f"(),{' '.join(g)}" if g else "`date$()" for g in done.gone.values())
+    each = f"(),{names};{'enlist ' * (len(done.gone) == 1)}({days})"
+    return f"{{[ds;d] raze {{[at;t;g] {expr}}}[{done.at}]'[{each}]}}"
 
 
 def undo(paths: UqsPaths, plan: ReplayPlan | Emptied, done: Withdrawal) -> None:
@@ -165,26 +193,16 @@ def undo(paths: UqsPaths, plan: ReplayPlan | Emptied, done: Withdrawal) -> None:
 
 def tell(plan: ReplayPlan | Emptied, done: Withdrawal) -> None:
     """Say what stays withdrawn, and what puts its rows back."""
-    gone = {c["table"] for c in done.claims}
-    for text in (x for table, x in plan.told if table in gone - done.kept):
+    # not put back, and not known whether it is to be: only a table that lost every day is refilled
+    went = {c["table"] for c in done.claims if c.get("went", done.gone[c["table"]] == plan.days)}
+    for text in (x for table, x in plan.told if table in went):
         log.warning("coverage of replaced backfilled rows was withdrawn - {}", text)
-    for table in sorted(gone & done.kept):
+    kept = [c for c in done.claims if not c.get("went", c["table"] in went)]
+    for table in sorted({c["table"] for c in kept}):
+        starts = sorted({str(c["range_from"])[:10] for c in kept if c["table"] == table})
         log.warning(
             "no row of {} for {} was deleted, but coverage of it stays withdrawn: "
             "another run filed coverage over the same window meanwhile, or it could not be put "
             "back. Look which rows are there before you refill any: a backfill that appends "
-            "would store them twice", table, ", ".join(plan.days),
+            "would store them twice", table, ", ".join(starts).replace("-", "."),
         )  # fmt: skip
-
-
-def _put_back_q(claims: list[dict[str, Any]], since: datetime) -> str:
-    """.qetl.retention.put_back over `claims`, given to q as JSON in a q string."""
-    names = ("table", "partition", "source_version", "range_from", "range_to", "run_id")
-    text = json.dumps([{n: str(c.get(n) or "") for n in names} for c in claims])
-    text = text.replace("\\", "\\\\").replace('"', '\\"')
-    return (
-        f'{{[ds;d] t:.j.k "{text}"; ([] ok:.qetl.retention.put_back[([] dataset:`$t`table; '
-        "partition:`$t`partition; source_version:`$t`source_version; "
-        'range_from:"P"$t`range_from; range_to:"P"$t`range_to; run_id:"G"$t`run_id);'
-        f"{since:%Y.%m.%dD%H:%M:%S.%f}])}}"
-    )

@@ -157,7 +157,10 @@ def clean(
                 everything = stack_clean.takes_everything(_paths(), planned)
                 hdb = stack_clean.includes_hdb(_paths(), planned)
                 safety.confirm(_question(planned, everything, hdb), yes=False)
-        targets = stack_clean.clean(_paths(), match=match, dry_run=dry_run, lost=lost)
+        targets = stack_clean.clean(
+            _paths(), match=match, dry_run=dry_run, lost=lost,
+            writer_of=backfill_remote.writer_of,
+        )  # fmt: skip
     except UqsError as exc:
         _die(exc)
     if as_json:

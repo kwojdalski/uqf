@@ -413,15 +413,21 @@
 .qetl.io.remote.replaced:{[path;cl;d;mark]
     if[()~key hsym `$path; :0#select batch_id, target from .qetl.io.remote.empty_journal[]];
     .qetl.io.remote.open hsym `$path;
-    hit:{[cl;d;r]
-        c:select from cl where dataset=r`target, range_from<r`range_to, range_to>r`range_from;
-        $[r[`strategy] in .qetl.io.remote.idempotent; 0<count c;
-          any (c[`range_from]=r`range_from) and (c[`range_to]=r`range_to) and {[d;w] (0<count w) and all w in d}[(),d] each c`touched]}[cl;d] each j:.qetl.io.remote.journal;
-    hit:(j[`state]=`committed) and hit;
+    j:.qetl.io.remote.journal;
+    hit:(j[`state]=`committed) and .qetl.io.remote.goes[j;cl;d];
     if[mark and any hit;
         `.qetl.io.remote.journal set update state:`superseded from j where hit;
         .qetl.io.remote.persist[]];
     select batch_id, target from j where hit}
+
+/ Private: whether each batch of a journal goes with the partitions d, whatever its state (replaced says when).
+/ @private
+.qetl.io.remote.goes:{[j;cl;d]
+    if[0=count j; :`boolean$()];
+    {[cl;d;r]
+        c:select from cl where dataset=r`target, range_from<r`range_to, range_to>r`range_from;
+        $[r[`strategy] in .qetl.io.remote.idempotent; 0<count c;
+          any (c[`range_from]=r`range_from) and (c[`range_to]=r`range_to) and {[d;w] (0<count w) and all w in d}[(),d] each c`touched]}[cl;d] each j}
 
 / Mark batches that `replaced` marked committed again: their rows were not deleted, and sent again they were stored twice.
 / @param path the journal, a path string; no receiver may be running on it

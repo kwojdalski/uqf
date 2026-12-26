@@ -406,58 +406,100 @@
 / @eg count .qetl.retention.claims_on[enlist `no_such_dataset;2026.09.12]  ->  0
 .qetl.retention.claims_on:{[ds;d]
     cur:.qetl.coverage.still_current;
-    c:select from .qetl.coverage.read_disk[] where dataset in ds;
-    gone:select recorded_at,run_id from c where superseded_at<>cur;
-    c:select from c where superseded_at=cur;
+    led:select from .qetl.coverage.read_disk[] where dataset in ds;
+    c:select from led where superseded_at=cur;
+    hit:.qetl.retention.holding[c;select recorded_at,run_id from led where superseded_at<>cur;d];
+    .qetl.retention.claim_cols#select from c where hit}
+
+/ Private: what identifies a claim, and the partitions it says it wrote.
+/ @private
+.qetl.retention.claim_cols:`dataset`partition`source_version`range_from`range_to`run_id`touched
+
+/ Private: whether each of the claims c may hold a row of one of the partitions d (claims_on says when). One pass over the claims
+/ however many there are: a ledger of a few years by the hour holds tens of thousands.
+/ @param c rows of the ledger
+/ @param gone recorded_at and run_id of the withdrawn rows a remainder may have been cut from
+/ @private
+.qetl.retention.holding:{[c;gone;d]
+    if[0=count c; :`boolean$()];
+    d:asc distinct (),d;
     / a window that published nothing lost nothing: known only of a claim no cut has made (reconcile's rule for a remainder)
     empty:(0=c`rows_published) and not (`recorded_at`run_id#c) in gone;
     told:empty or 0<count each c`touched;
-    wrote:{[d;w] any (`date$w) in d}[(),d] each c`touched;
-    near:any {[c;d] (c[`range_from]<`timestamp$d+2) and c[`range_to]>`timestamp$d-1}[c] each (),d;
-    / grown until no claim left overlaps one taken
-    grow:{[c;hit]
-        h:select dataset,partition,source_version,range_from,range_to from c where hit;
-        hit or {[h;r] any (h[`dataset]=r`dataset) and (h[`partition]=r`partition) and (h[`source_version]=r`source_version) and (h[`range_from]<r`range_to) and h[`range_to]>r`range_from}[h] each c}[c];
-    hit:$[count c; grow/[wrote or near and not told]; `boolean$()];
-    `dataset`partition`source_version`range_from`range_to`run_id`touched#select from c where hit}
+    wrote:{[d;w] any (`date$w) in d}[d] each c`touched;
+    / some day d has range_from<d+2 and range_to>d-1
+    near:(((`timestamp$d)-1D) binr c`range_to)>1+((`timestamp$d)+2D) bin c`range_from;
+    hit:wrote or near and not told;
+    / and every claim that overlaps one of them, directly or through another: a run of overlapping windows goes together
+    i:iasc `dataset`partition`source_version`range_from#c;
+    s:c i;
+    k:sums differ `dataset`partition`source_version#s;
+    m:exec m from update m:prev maxs range_to by k from ([] k; range_to:s`range_to);
+    g:sums (null m) or s[`range_from]>=m;
+    out:(count c)#0b;
+    out[i]:g in distinct g where hit i;
+    out}
 
-/ Withdraw claims_on's claims for one dataset, each whole: which of its rows were in the partition is not known, and one withdrawn
-/ too much only costs a repeated refill.
-/ @param ds the dataset, which is the table's name
+/ Withdraw claims_on's claims, each whole: which of its rows were in the partition is not known, and one withdrawn too much only
+/ costs a repeated refill. All of them under one lock and in one write, at one instant, which tells them later from what others
+/ withdraw (withdrawn_on, put_back).
+/ @param ds the datasets, which are the tables' names
 / @param d the partition date, or several
+/ @param at the instant to withdraw them at: now, and no other withdrawal's
 / @return the number of claims withdrawn
-/ @eg .qetl.retention.withdraw_on[`no_such_dataset;2026.09.12]  ->  0
-.qetl.retention.withdraw_on:{[ds;d]
+/ @eg .qetl.retention.withdraw_on[enlist `no_such_dataset;2026.09.12;.z.p]  ->  0
+.qetl.retention.withdraw_on:{[ds;d;at]
     .qetl.coverage.attach[];
-    cl:.qetl.retention.claims_on[enlist ds;d];
-    decl:enlist[`dataset]!enlist ds;
-    sum 0,{[decl;c] .qetl.retention.withdraw[decl;`range_from`range_to#c;enlist c]}[decl] each cl}
+    .qetl.coverage.with_lock[{[ds;d;at]
+        .qetl.coverage.reload[];
+        led:.qetl.coverage.ledger[]; cur:.qetl.coverage.still_current;
+        idx:exec i from led where superseded_at=cur, dataset in ds;
+        idx:idx where .qetl.retention.holding[led idx;select recorded_at,run_id from led where dataset in ds, superseded_at<>cur;d];
+        if[count idx;
+            `etl_coverage set update superseded_at:at from led where i in idx;
+            .qetl.coverage.persist[]];
+        count idx};(ds;d;at)]}
 
-/ Claim again claims that withdraw_on withdrew, for a partition that was not replaced after all.
+/ The claims withdraw_on withdrew at an instant that may hold a row of one of some partitions.
+/ @param ds the datasets
+/ @param d the partition date, or several, or none
+/ @param at the instant it was given
+/ @return a table as claims_on's
+/ @eg count .qetl.retention.withdrawn_on[enlist `no_such_dataset;2026.09.12;.z.p]  ->  0
+.qetl.retention.withdrawn_on:{[ds;d;at]
+    led:select from .qetl.coverage.read_disk[] where dataset in ds;
+    c:select from led where superseded_at=at;
+    hit:.qetl.retention.holding[c;select recorded_at,run_id from led where not superseded_at in (at;.qetl.coverage.still_current);d];
+    .qetl.retention.claim_cols#select from c where hit}
+
+/ Claim again what withdraw_on withdrew, but for the partitions that did go.
 / .
 / Those claims alone: a run files and withdraws coverage under the ledger's lock, not the HDB root's, so others may have been
 / withdrawn meanwhile. And not one whose window another claim was filed over since: that run may have overwritten the rows, and
 / would have withdrawn this claim had it been current. Left withdrawn it under-claims, the safe direction.
-/ @param cl the claims, as claims_on gave them
-/ @param since an instant before they were withdrawn
-/ @return a boolean for each claim: whether it stands again
-/ @eg .qetl.retention.put_back[.qetl.retention.claims_on[enlist `no_such_dataset;2026.09.12];.z.p]  ->  `boolean$()
-.qetl.retention.put_back:{[cl;since]
-    if[0=count cl; :`boolean$()];
+/ @param ds the datasets, whose rows of the partitions d are gone
+/ @param d the partition date, or several, or none: `date$()
+/ @param at the instant withdraw_on was given
+/ @return those that stay withdrawn, as claims_on's table, with `went`: whether for d, not for a claim filed since
+/ @eg count .qetl.retention.put_back[enlist `no_such_dataset;`date$();.z.p]  ->  0
+.qetl.retention.put_back:{[ds;d;at]
     .qetl.coverage.attach[];
-    .qetl.coverage.with_lock[{[cl;since]
+    .qetl.coverage.with_lock[{[ds;d;at]
         .qetl.coverage.reload[];
-        led:.qetl.coverage.ledger[]; cur:.qetl.coverage.still_current; id:`dataset`partition`source_version`range_from`range_to`run_id;
-        idx:{[led;cur;since;id;c]
-            newer:exec i from led where superseded_at=cur, recorded_at>=since, dataset=c`dataset, partition=c`partition, range_from<c`range_to, range_to>c`range_from;
-            mine:exec i from led where superseded_at>=since, superseded_at<cur, dataset=c`dataset, partition=c`partition;
-            $[count newer; `long$(); mine where (id#led mine)~\:id#c]}[led;cur;since;id] each cl;
-        / one that was never withdrawn - the replay was refused first - stands as it did
-        stands:{[now;c] any now~\:c}[id#select from led where superseded_at=cur] each id#cl;
-        if[count all_of:raze idx;
-            `etl_coverage set update superseded_at:cur from led where i in all_of;
+        led:.qetl.coverage.ledger[]; cur:.qetl.coverage.still_current;
+        idx:exec i from led where superseded_at=at, dataset in ds;
+        c:led idx;
+        gone:.qetl.retention.holding[c;select recorded_at,run_id from led where dataset in ds, not superseded_at in (at;cur);d];
+        since:select from led where superseded_at=cur, recorded_at>=at, dataset in ds;
+        filed:(count c)#0b;
+        if[count since;
+            filed:any {[c;n] (c[`dataset]=n`dataset) and (c[`partition]=n`partition) and (c[`range_from]<n`range_to) and c[`range_to]>n`range_from}[c] each since];
+        stay:gone or filed;
+        if[count back:idx where not stay;
+            `etl_coverage set update superseded_at:cur from led where i in back;
             .qetl.coverage.persist[]];
-        stands or 0<count each idx};(cl;since)]}
+        c:update went:gone from .qetl.retention.claim_cols#c;
+        select from c where stay};(ds;d;at)]}
 
 / Private: remove the HDB partitions, one at a time: supersede, remove, record.
 / .

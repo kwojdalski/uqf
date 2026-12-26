@@ -658,11 +658,30 @@
     .qunit.assertEquals[count .qetl.retention.claims_on[`rtdeals_ds`other_ds;day];6;"for each dataset asked"];
     two:.qetl.retention.claims_on[enlist `rtdeals_ds;(day-1),day];
     .qunit.assertEquals[asc two`source_version;`v1`v2`v3`v5`v6`v6;"of either day, when two go together"];
-    .qunit.assertEquals[.qetl.retention.withdraw_on[`rtdeals_ds;day];5;"all are withdrawn, and no other"];
+    .qunit.assertEquals[.qetl.retention.withdraw_on[enlist `rtdeals_ds;day;.z.p];5;"all are withdrawn, and no other"];
     left:exec source_version from .qetl.coverage.read_disk[] where superseded_at=.qetl.coverage.still_current, dataset=`rtdeals_ds;
     .qunit.assertEquals[asc left;`v3`v4`v7;"whole: nothing is left of one that reached further"];
     .qunit.assertEquals[count .qetl.retention.claims_on[enlist `other_ds;day];1;"another table's claim is untouched"];
-    .qunit.assertEquals[.qetl.retention.withdraw_on[`rtdeals_ds;day];0;"and there is nothing left to withdraw"]};
+    .qunit.assertEquals[.qetl.retention.withdraw_on[enlist `rtdeals_ds;day;.z.p];0;"and there is nothing left to withdraw"]};
+
+/ A removal that stops half way: only the claims over the days that went stay withdrawn, and a claim another run filed over since.
+.qt.qetl.retention.test_a_withdrawal_is_put_back_but_for_the_days_that_went:{[t]
+    day:2026.01.03;
+    stage:{[v;f;t;w] .qetl.coverage.stage_written[`rtdeals_ds;`;v;`timestamp$f;`timestamp$t;4;w]};
+    stage[`v1;;;]'[day+til 4;day+1+til 4;enlist each day+til 4];
+    stage[`v2;day;day+2;day+0 1];                                 / over a day that goes and one that stays
+    persist:.qetl.coverage.persist;
+    `.qt.qetl.retention.writes set 0;
+    `.qetl.coverage.persist set {[f;x] .qt.qetl.retention.writes+:1; f[]}[persist];
+    n:.qetl.retention.withdraw_on[enlist `rtdeals_ds;day+til 4;at:.z.p];
+    `.qetl.coverage.persist set persist;
+    .qunit.assertEquals[(n;.qt.qetl.retention.writes);5 1;"all in one write of the ledger"];
+    .qunit.assertEquals[count .qetl.retention.withdrawn_on[enlist `rtdeals_ds;day;at];2;"told from the others by its instant"];
+    stage[`v3;day+3;day+4;enlist day+3];                          / another run, over the last day
+    left:.qetl.retention.put_back[enlist `rtdeals_ds;day;at];
+    .qunit.assertEquals[exec went by source_version from left;`v1`v2!(10b;enlist 1b);"the day that went, and the one filed over since"];
+    now:select source_version,d:`date$range_from from .qetl.coverage.read_disk[] where superseded_at=.qetl.coverage.still_current, dataset=`rtdeals_ds;
+    .qunit.assertEquals[asc now;asc ([] source_version:`v1`v1`v3; d:day+1 2 3);"the days that stayed are claimed again"]};
 
 / After the withdrawal every row that was in the replaced partition is in a gap, whatever calendar filed it: the stack's roll at
 / UTC midnight, at 17:00 New York on both days its clock changes, at midnight in Kolkata. The filing is the stack's own (.qdev.calendar).
@@ -679,7 +698,7 @@
         / the replay's process adopts no calendar
         .qetl.io.use_calendar "";
         said:.qetl.retention.claims_on[enlist `rtroll;day];
-        .qetl.retention.withdraw_on[`rtroll;day];
+        .qetl.retention.withdraw_on[enlist `rtroll;day;.z.p];
         .qetl.io.use_calendar first c;
         at:h where day=.qetl.io.scoped_day_of h;                            / rows the partition held
         r:{[said;at;p]

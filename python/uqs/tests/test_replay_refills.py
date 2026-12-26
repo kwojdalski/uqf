@@ -75,9 +75,9 @@ class Site:
     """A scratch HDB, the ledger of what filled it, and a replay of one of its days."""
 
     def __init__(self, tmp: Path):
-        self.tmp, self.hdb = tmp, tmp / "data" / "hdb"
+        self.tmp, self.hdb = tmp, tmp / "hdb"
         self.hdb.mkdir(parents=True)
-        self.paths = dataclasses.replace(default_paths(), torqdata=tmp / "data")
+        self.paths = dataclasses.replace(default_paths(), torqdata=tmp)
 
     def fill(self, start: str, end: str, how: str, width: str = "own", dates: str = "told"):
         said = _q(self.tmp / "w.q", WORKER, str(self.hdb), start, end, how, width, dates)
@@ -282,6 +282,43 @@ def test_a_removal_that_fails_first_leaves_the_claims_standing(site):
         assert _covered(site) == []
         raise OSError("disk")
     assert _covered(site) == ["2026-09-12", "2026-09-13", "2026-09-14"]
+
+
+@pytest.mark.parametrize("stuck", ["2026.09.12", "2026.09.13", "2026.09.14"])
+def test_a_removal_stopped_half_way_withdraws_only_the_days_that_went(site, stuck, log_text):
+    """What refills was told for every day, and followed it appended to the days still there."""
+    site.fill("2026.09.12", "2026.09.15", "append")
+    before = site.rows()
+    os.chmod(site.hdb / stuck / "demo_deals", 0o555)
+    with pytest.raises(OSError):
+        clean.clean(site.paths, "^hdb$")
+    os.chmod(site.hdb / stuck / "demo_deals", 0o755)
+    left = sorted(d.name for d in site.hdb.glob("2*"))
+    assert left == [d for d in ("2026.09.12", "2026.09.13", "2026.09.14") if d >= stuck]
+    assert _covered(site) == [d.replace(".", "-") for d in left]
+    said = [ln.split("refill: ")[1] for ln in log_text().splitlines() if "refill: " in ln]
+    assert len(said) == 3 - len(left)
+    for command in said:
+        site.follow(command)
+    assert site.rows() == before
+
+
+def test_a_ledger_shared_by_several_runtimes_is_left_and_named(site, monkeypatch, log_text):
+    """$UQF_STATUS_DIR gives every runtime of the shell one ledger, and it does not say whose HDB a
+    claim is of: a clean of one runtime's HDB withdrew the coverage of another's."""
+    site.fill("2026.09.12", "2026.09.15", "append")
+    other = dataclasses.replace(site.paths, runtime="fx", torqdata=site.tmp / "fx")
+    shutil.copytree(site.hdb, other.hdb_dir)
+    (plan,) = coverage_loss.of_removed(other, [other.hdb_dir])
+    (said,) = plan.said()
+    ledger = site.tmp / "status" / "etl_coverage"
+    assert said.startswith(
+        f"3 coverage claim(s) of demo_deals over these days are left in {ledger}"
+    )
+    assert "--source-version" in said
+    clean.clean(other, "^hdb$")
+    assert not other.hdb_dir.exists() and said in log_text()
+    assert len(_covered(site)) == 3
 
 
 @pytest.mark.needs_kx_os

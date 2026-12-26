@@ -152,7 +152,7 @@ def seed(
         # stdin closed: a q whose script signals waits on stdin, so an inherited
         # terminal hung the seed silently (#1513). No timeout: killing q mid-copy
         # would leave the target half-written.
-        with coverage_loss.withdrawn(target, lost(tables)):
+        with coverage_loss.withdrawn(target, lost(tables), writer_of=writer_of):
             result = subprocess.run(
                 argv,
                 stdin=subprocess.DEVNULL,

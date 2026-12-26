@@ -36,7 +36,7 @@ def _refill(
     runtime's own HDB.
 
     A claim is withdrawn whole, and only `days` were deleted. Repeating a run that
-    upserted or replaced is the refill, over its whole range. One that appended or, under `fail`,
+    upserted or replaced is the refill, over their range. One that appended or, under `fail`,
     refuses a row already there - or whose strategy cannot be told - is repeated claim by claim:
     a window of its range that nothing covers may still hold its rows, and would be appended
     again. Not even that for a claim that wrote a day outside `days`, whose rows are still
@@ -77,12 +77,6 @@ def _refill(
         strategy, may_upsert = None, False
     commands: list[str] = []
     by_hand: list[str] = []
-    if whole or strategy not in (None, "append", "fail"):
-        if command := rerun.rerun_command(run, attach, writer, facts):
-            refill(command, claims)
-        else:
-            by_hand.append(f"backfill {_what(claims)}")
-        return commands, by_hand
 
     def repeat(over: list[dict[str, Any]], how: list[dict[str, Any]]) -> str | None:
         """The run repeated over the windows of `over` alone, recorded `how`."""
@@ -91,6 +85,16 @@ def _refill(
         return rerun.rerun_command(
             {**run, "range_from": start, "range_to": end}, attach, writer, kept
         )
+
+    if whole or strategy not in (None, "append", "fail"):
+        named_days = any(str(f.get("label")) == "dates" for f in facts)  # no range to narrow
+        if command := (
+            rerun.rerun_command(run, attach, writer, facts) if named_days else repeat(claims, facts)
+        ):
+            refill(command, claims)
+        else:
+            by_hand.append(f"backfill {_what(claims)}")
+        return commands, by_hand
 
     unsafe = []
     for c in claims:

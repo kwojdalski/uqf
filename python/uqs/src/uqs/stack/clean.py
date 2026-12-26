@@ -17,6 +17,7 @@ from uqs.activity_log import history_file, history_marker
 from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import alive, backfill_status, coverage_loss, generated, hdb_compress_offline
+from uqs.stack.replay_refills import WriterOf
 
 log = get_logger()
 
@@ -213,12 +214,23 @@ def _refuse_other_writers(paths: UqsPaths) -> None:
         )
 
 
+def _remove_days(hdb: Path) -> None:
+    """The days of an HDB that goes whole, before the rest of it: stopped half way, what is left
+    can still be read, its sym file among it."""
+    if hdb.is_symlink() or not hdb.is_dir():
+        return
+    for day in sorted(hdb.glob("[0-9][0-9][0-9][0-9].[0-9][0-9].[0-9][0-9]")):
+        if day.is_dir() and not day.is_symlink():
+            shutil.rmtree(day)
+
+
 def clean(
     paths: UqsPaths,
     match: str | None = None,
     dry_run: bool = False,
     *,
     lost: list[coverage_loss.Emptied] | None = None,
+    writer_of: WriterOf | None = None,
 ) -> list[CleanTarget]:
     """Remove the data directory, or the parts of it `match` selects.
 
@@ -233,7 +245,8 @@ def clean(
     refuses while the stack runs
     (refuse_while_running): a dry run only lists, so it does neither. Rows a backfill
     published go with their claims, wherever the ledger is kept (coverage_loss.of_removed);
-    `lost` is what the caller's plan was told of them, asked here when it is None.
+    `lost` is what the caller's plan was told of them, asked here when it is None;
+    `writer_of` is replay_tables.settle's.
     """
     targets = clean_targets(paths, match)
     if not targets:
@@ -248,10 +261,12 @@ def clean(
         refuse_while_running(paths)
         entries = [entry for entry, _size in targets]
         if lost is None:
-            lost = coverage_loss.of_removed(paths, entries)
-        with coverage_loss.withdrawn(paths, lost):
+            lost = coverage_loss.of_removed(paths, entries, writer_of=writer_of)
+        with coverage_loss.withdrawn(paths, lost, writer_of=writer_of):
             for entry in entries:
                 log.info("Removing {}", entry)
+                if entry == paths.hdb_dir or entry in paths.hdb_dir.parents:
+                    _remove_days(paths.hdb_dir)
                 if entry.is_dir() and not entry.is_symlink():
                     shutil.rmtree(entry)
                 else:
