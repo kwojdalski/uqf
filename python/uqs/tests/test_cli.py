@@ -1693,7 +1693,9 @@ def data_dir(tmp_path, monkeypatch):
     (root / "hdb" / "2026.09.01").mkdir(parents=True)
     (root / "hdb" / "2026.09.01" / "trade").write_bytes(b"x" * 900)
     (root / "logs").mkdir()
-    paths = SimpleNamespace(torqdata=root, hdb_dir=root / "hdb")
+    paths = SimpleNamespace(
+        torqdata=root, hdb_dir=root / "hdb", generated_setenv=root / "setenv.sh"
+    )
     monkeypatch.setattr(cleanup, "_paths", lambda: paths)
     _stack_running(monkeypatch)
     return root

@@ -594,6 +594,7 @@ class _Paths:
     def __init__(self, torqdata):
         self.torqdata = torqdata
         self.hdb_dir = torqdata / "hdb"
+        self.generated_setenv = torqdata / "setenv.sh"
 
 
 def test_the_in_process_runner_is_what_the_tests_use():

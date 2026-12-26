@@ -12,19 +12,22 @@ import re
 from collections import Counter
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, replace
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
 from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths
-from uqs.stack import replay_claims, replay_tables
+from uqs.stack import replay_claims, replay_tables, runs
 from uqs.stack.backfill_status import STATE_SUBDIR
-from uqs.stack.replay_refills import WriterOf, refills
+from uqs.stack.replay_refills import WriterOf, refills, standing
 
 log = get_logger()
 
 #: The runs of a table whose refill is told: each is asked of its ledger, by a q of its own.
 TOLD_RUNS = 20
+#: How many days that had no rows a line names.
+_NAMED = 5
 _DAY = re.compile(r"\d{4}\.\d\d\.\d\d")
 
 
@@ -45,7 +48,14 @@ class Emptied:
     told: tuple[tuple[str, str], ...] = ()
     #: What is said of claims left standing in a ledger that is not this HDB's alone.
     notes: tuple[str, ...] = ()
-    day_in_hdb: bool = True
+    #: The (day, table) pairs whose rows were gone before.
+    absent: frozenset[tuple[str, str]] = frozenset()
+    #: The days that had no partition at all.
+    missing: frozenset[str] = frozenset()
+
+    def holds(self, day: str) -> bool:
+        """Whether the HDB had the day's partition when this was planned."""
+        return day not in self.missing
 
     def said(self) -> list[str]:
         """What the plan says of these claims."""
@@ -56,9 +66,33 @@ class Emptied:
                 for t in self.tables
                 if n[t]
             ),
+            *self._said_absent(),
             *(f"{t}: {text}" for t, text in self.told),
             *self.notes,
         ]
+
+    def _said_absent(self) -> list[str]:
+        """The days no row of which was there to remove, and that a claim covers all the same."""
+        said = []
+        for t in self.tables:
+            wrote = {d for c in self.claims if c["table"] == t for d in _reach(c)}
+            if gone := sorted(d for d, of in self.absent if of == t and d in wrote):
+                more = f" and {len(gone) - _NAMED} more" if len(gone) > _NAMED else ""
+                said.append(
+                    f"{t} had no rows any more for {', '.join(gone[:_NAMED])}{more}, which these "
+                    "claims still covered"
+                )
+        return said
+
+
+def _reach(claim: dict[str, Any]) -> list[str]:
+    """The partitions a claim may have rows in: those it says it wrote, else its window's days."""
+    if claim["touched"]:
+        return [str(d).replace("-", ".")[:10] for d in claim["touched"]]
+    first, last = (date.fromisoformat(str(claim[k])[:10]) for k in ("range_from", "range_to"))
+    ends_at_midnight = not str(claim["range_to"])[11:].strip("0:.")
+    n = (last - first).days + (not ends_at_midnight)
+    return [f"{first + timedelta(i):%Y.%m.%d}" for i in range(max(n, 1))]
 
 
 def lost(
@@ -70,20 +104,33 @@ def lost(
     leaving: tuple[Path, ...] = (),
     whole: bool = False,
     writer_of: WriterOf | None = None,
+    absent: frozenset[tuple[str, str]] = frozenset(),
+    missing: frozenset[str] = frozenset(),
 ) -> list[Emptied]:
     """The claims over `gone`, the (day, table) pairs that lose their rows, for tables losing the
-    same days together; [] when nothing claims any. `whole`: the HDB goes, not these days alone."""
+    same days together; [] when nothing claims any. `whole`: the HDB goes, not these days alone,
+    with the claims over what was `absent` of it, whole days (`missing`) or a table's."""
     days_of: dict[str, set[str]] = {}
     for day, table in gone:
         if replay_tables.TABLE_NAME.fullmatch(table):
             days_of.setdefault(table, set()).add(day)
+    if whole:  # every table loses every day
+        days_of = dict.fromkeys(days_of, set().union(*days_of.values()))
     groups: dict[tuple[str, ...], list[str]] = {}
     for table, days in sorted(days_of.items()):
         groups.setdefault(tuple(sorted(days)), []).append(table)
     shared = [s for s in _shared(paths, hdb_dir) if s not in leaving]
     found = []
     for days, tables in groups.items():
-        plan = Emptied(hdb_dir, tuple(tables), days, undone, (*leaving, *shared))
+        plan = Emptied(
+            hdb_dir,
+            tuple(tables),
+            days,
+            undone,
+            (*leaving, *shared),
+            absent=absent,
+            missing=missing,
+        )
         notes = tuple(note for s in shared for note in _left_standing(paths, plan, s))
         claims = tuple(replay_tables._claims(paths, plan))  # noqa: SLF001 - as replay_claims
         if claims or notes:
@@ -110,14 +157,13 @@ def _told(
     told = []
     for table, days in days_of.items():
         mine = [c for c in claims if c["table"] == table]
-        runs = list(dict.fromkeys(c["run_id"] for c in mine))
-        first = set(runs[:TOLD_RUNS])
+        of_runs = list(dict.fromkeys(c["run_id"] for c in mine))
         commands, by_hand = refills(
-            paths, [c for c in mine if c["run_id"] in first], days,
-            writer_of or (lambda ledger, run: None), whole=whole,
+            paths, mine, days, writer_of or (lambda ledger, run: None),
+            whole=whole, told_runs=of_runs[:TOLD_RUNS],
         )  # fmt: skip
         told += [(table, f"refill: {x}") for x in commands] + [(table, x) for x in by_hand]
-        if more := runs[TOLD_RUNS:]:
+        if more := of_runs[TOLD_RUNS:]:
             told.append((table, f"and {len(more)} more run(s), which `uqs job runs list` names"))
     return tuple(told)
 
@@ -127,8 +173,10 @@ def _shared(paths: UqsPaths, hdb_dir: Path) -> list[Path]:
     $UQF_STATUS_DIR names one for every runtime of the shell, and no claim says whose HDB it is of.
     An attachment's ledger is of the HDB it pins, wherever it is kept."""
     ours, _unknown = replay_tables._ledgers(paths, hdb_dir)  # noqa: SLF001 - as replay_claims
-    own = (hdb_dir.parent / "status").resolve()
-    return [s for s in ours if s.parent.name != STATE_SUBDIR and s.resolve() != own]
+    own = {(hdb_dir.parent / "status").resolve()}
+    if hdb_dir.resolve() == paths.hdb_dir.resolve():  # by whichever name: through a link, too
+        own.add((paths.torqdata / "status").resolve())
+    return [s for s in ours if s.parent.name != STATE_SUBDIR and s.resolve() not in own]
 
 
 def _left_standing(paths: UqsPaths, plan: Emptied, state: Path) -> list[str]:
@@ -142,9 +190,14 @@ def _left_standing(paths: UqsPaths, plan: Emptied, state: Path) -> list[str]:
         )
     except UqsError as exc:
         return [f"{state / 'etl_coverage'} cannot be read, and is left as it is: {exc}"]
+    why = (
+        "$UQF_STATUS_DIR keeps it for every runtime"
+        if state == runs.status_dir(paths)  # its default is never shared
+        else "this runtime was last started with it, and others may keep theirs there"
+    )
     return [
         f"{k} coverage claim(s) of {table} over these days are left in {state / 'etl_coverage'}: "
-        "$UQF_STATUS_DIR keeps it for every runtime, and it does not say whose HDB a claim is of. "
+        f"{why}, and it does not say whose HDB a claim is of. "
         f"If they are of {plan.hdb_dir}, a backfill of them answers that they are covered and "
         "writes nothing: run it again under another --source-version"
         for table, k in sorted(n.items())
@@ -179,8 +232,6 @@ def of_removed(
             gone += [
                 (day.name, t) for t in tables if any(day / t in (at, *at.parents) for at in taken)
             ]
-    if not gone:
-        return []
     going = {at.resolve() for at in taken}
     leaving = tuple(
         state
@@ -188,10 +239,30 @@ def of_removed(
         for state in states
         if going & {(e := (state / "etl_coverage").resolve()), *e.parents}
     )
+    here = set(gone)
+    if whole:  # a claim over a day that went before is let go too: nothing else would
+        gone += [(d, c["table"]) for c in _all_claims(paths, hdb, leaving) for d in _reach(c)]
+        gone = sorted({(d, t) for d in {d for d, _ in gone} for t in {t for _, t in gone}})
+    if not gone:
+        return []
+    days = {day for day, _table in gone} - {day.name for day in partitions(hdb)}
     return lost(
         paths, hdb, gone, undone="nothing was removed",
         leaving=leaving, whole=whole, writer_of=writer_of,
+        absent=frozenset(gone) - here, missing=frozenset(days),
     )  # fmt: skip
+
+
+def _all_claims(paths: UqsPaths, hdb: Path, leaving: tuple[Path, ...]) -> list[dict[str, Any]]:
+    """Every claim of the ledgers that are of `hdb` alone, but for windows that held nothing."""
+    ours, _unknown = replay_tables._ledgers(paths, hdb)  # noqa: SLF001 - as replay_claims
+    skip = {*leaving, *_shared(paths, hdb)}
+    return [
+        {"table": c.pop("dataset"), **c}
+        for state in ours
+        if state not in skip
+        for c in standing(paths, state, "rows_published<>0")
+    ]
 
 
 @contextlib.contextmanager
