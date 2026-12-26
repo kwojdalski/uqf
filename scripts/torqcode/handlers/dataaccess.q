@@ -8,6 +8,11 @@
 /   `sym >= EUR` and `sym < EV` read every sym from EUR on.
 /   .queryorder.splitquerybysym runs a request grouped by sym once per value of
 /   its `sym in` filter. With two such filters it wrote both at one position.
+/   getdata gives an rdb's rows, read beside the hdb's, the date .rdb.rdbpartition
+/   holds. From the plant's roll until the WDB's reload it holds two, and every
+/   such read failed with 'length.
+/   Dates are the calendar's where a stack that rolls at another hour files a row
+/   under the plant's day (.eodtime), so its evening rows were on no tier's side.
 / .
 / THE FIX, HERE, without editing the vendored tree: reorderbyattr is replaced
 / and splitquerybysym left out where it cannot split. tests/q/test_torq_dataaccess.q
@@ -49,6 +54,51 @@ tier_aggregates:`nonnull`sumpair`avgpair`varpair`cov`cor!(
     {[x] (cov;paired x;paired reverse x)};
     {[x] (cor;paired x;paired reverse x)})
 
+/ The date the plant files an instant under, as .eodtime.getday has it: the roll zone's day,
+/ rolltimeoffset after its midnight. `time` is stamped in the data zone.
+/ @param t a time column's values: timestamps, or datetimes
+/ @return their dates
+/ @eg .uqf.plant_day 2026.01.01D23:59:59.999999999 2026.01.02D00:00:00  ->  2026.01.01 2026.01.02
+plant_day:{[t]
+    t:`timestamp$t;
+    if[not .eodtime.datatimezone=.eodtime.rolltimezone; t:.tz.ttz[.eodtime.rolltimezone;.eodtime.datatimezone;t]];
+    `date$t-.eodtime.rolltimeoffset}
+
+/ The first instant the plant files under a date, stamped as `time` is.
+/ @eg .uqf.plant_day_start 2026.01.02  ->  2026.01.02D00:00:00.000000000
+plant_day_start:{[d]
+    t:.eodtime.rolltimeoffset+`timestamp$d;
+    $[.eodtime.datatimezone=.eodtime.rolltimezone; t; .tz.ttz[.eodtime.datatimezone;.eodtime.rolltimezone;t]]}
+
+/ Private: getdata on an rdb. TorQ adds `date` by a functional update whose value is
+/ .rdb.rdbpartition, so for the call that holds the expression of each row's own day.
+/ @param f TorQ's getdata
+/ @param request the request, or one per process type
+rdb_getdata:{[f;request]
+    q:$[`rdb in key request; request`rdb; request];
+    tc:@[.checkinputs.getdefaulttime;q;{[q;e] e; q`timecolumn}[q]];
+    was:.rdb.rdbpartition;
+    .rdb.rdbpartition:enlist (plant_day;tc);
+    r:@[{[f;x] (1b;f x)}[f];request;{[e] (0b;e)}];
+    .rdb.rdbpartition:was;
+    $[first r; last r; 'last r]}
+
+/ Private: an rdb has no date column, and TorQ reads `date` as `time.date`, the calendar's.
+/ @param part which of the query's parts names it: `grouping or `columns
+rdb_date:{[part;f;request;query]
+    r:f[request;query];
+    d:r part;
+    tc:.checkinputs.getdefaulttime request;
+    k:`$string[tc],".date";
+    if[$[99h=type d; k in key d; 0b]; r[part]:(key d)!{[k;tc;x] $[x~k; (plant_day;tc); x]}[k;tc] each value d];
+    r}
+
+/ Private: the partitions an hdb reads for a window: the plant's days it touches.
+hdb_partitions:{[f;tab;window;proctype;timecolumn]
+    if[not `date~@[value;`.Q.pf;`]; :f[tab;window;proctype;timecolumn]];
+    ends:last window;
+    plant_day each (first window;$[-14h=type ends; -1+`timestamp$ends+1; ends])}
+
 / Correct TorQ's data-access code, once it is loaded.
 correct_dataaccess:{[]
     if[1b~@[value;`.uqf.dataaccess_corrected;0b]; :(::)];
@@ -58,6 +108,11 @@ correct_dataaccess:{[]
     .eqp.extracteachaggregation:{[f;func;columns;deftime]
         if[not func in key .uqf.tier_aggregates; :f[func;columns;deftime]];
         (`$string[func],3_string first f[`sum;columns;deftime];.uqf.tier_aggregates[func] (),columns)}[.eqp.extracteachaggregation];
+    if[`rdb=@[value;`.proc.proctype;`];
+        @[`.;`getdata;rdb_getdata];
+        .eqp.extractgrouping:rdb_date[`grouping;.eqp.extractgrouping];
+        .eqp.extractcolumns:rdb_date[`columns;.eqp.extractcolumns]];
+    .dacustomfuncs.partitionrange:hdb_partitions[.dacustomfuncs.partitionrange];
     .schema.validfuncs:distinct .schema.validfuncs,key tier_aggregates;
     .schema.returnone,:`nonnull`sumpair`avgpair`varpair;
     .schema.allowedops,:like_eq;

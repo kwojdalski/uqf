@@ -20,6 +20,8 @@
 .uqf.dataaccess_corrected:0b
 \l scripts/torqcode/handlers/dataaccess.q
 .uqf.correct_dataaccess[]
+/ the plant rolls at midnight GMT, as shipped (TorQ's common/eodtime.q)
+if[not `rolltimeoffset in key `.eodtime; .eodtime.rolltimeoffset:0D; .eodtime.rolltimezone:.eodtime.datatimezone:`GMT]
 
 
 .qt.qtorq.querypolicy.shipped:.checkinputs.readquerypolicy `:scripts/torqconfig/dataaccess/querypolicy.csv
@@ -801,21 +803,53 @@
     .qunit.assertEquals[lt[`rdb]`starttime`endtime;2026.01.02D00:00 2026.01.02D01:00;"the rdb from its midnight to the asked end"];
     dd:@[d;`starttime`endtime;:;2026.01.01 2026.01.02];
     ld:last .qt.qtorq.querypolicy.legs dd;
-    / TorQ swaps the date legs' bounds; each tier holds only its own dates, so the asked window is the bound
-    .qunit.assertEquals[ld[`hdb]`starttime`endtime;2026.01.01D00:00 2026.01.02D23:59:59.999999999;"date bounds: the hdb reads the asked days, not its history"];
-    .qunit.assertEquals[ld[`rdb]`starttime`endtime;2026.01.01D00:00 2026.01.02D23:59:59.999999999;"and so does the rdb"];
+    .qunit.assertEquals[ld[`hdb]`starttime`endtime;2026.01.01D00:00 2026.01.01D23:59:59.999999999;"date bounds: the hdb reads the asked days it alone holds, not its history"];
+    .qunit.assertEquals[ld[`rdb]`starttime`endtime;2026.01.02D00:00 2026.01.02D23:59:59.999999999;"and the rdb the rest"];
     / review: a datetime window was never clipped, and the hdb read its whole history
     lz:last .qt.qtorq.querypolicy.legs @[d;`starttime`endtime;:;2026.01.01T23:00 2026.01.02T01:00];
-    .qunit.assertEquals[lz[`hdb]`starttime`endtime;2026.01.01D23:00 2026.01.02D01:00;"datetime bounds: the hdb reads the asked window, not its history"]};
+    .qunit.assertEquals[lz[`hdb]`starttime`endtime;2026.01.01D23:00 2026.01.01D23:59:59.999999999;"datetime bounds: the hdb reads its part of the asked window, not its history"]};
 
 / Both tiers stay named - the rdb adds `date` to its rows only when read beside another tier, so
-/ dropping the hdb would change the reply's columns - and the hdb's leg is clipped to an instant
-/ of the window, where it holds nothing.
+/ dropping the hdb would change the reply's columns - and the hdb's leg reads an instant no
+/ table holds a row at.
 .qt.qtorq.querypolicy.test_a_window_on_one_tier_reads_nothing_from_the_other:{[t]
     r:.qt.qtorq.querypolicy.legs .qt.qtorq.querypolicy.today,enlist[`procs]!enlist`rdb`hdb;
     .qunit.assertEquals[r 0;`hdb`rdb;"both tiers named, oldest dates first whatever the order asked"];
     .qunit.assertEquals[(r 1)[`rdb]`starttime`endtime;2026.01.02D11:00 2026.01.02D12:00;"the rdb reads the window asked"];
-    .qunit.assertEquals[(r 1)[`hdb]`starttime`endtime;2026.01.02D11:00 2026.01.02D11:00;"the hdb one instant of it, on a date it does not hold"]};
+    .qunit.assertEquals[(r 1)[`hdb]`starttime`endtime;2#1800.01.01D00:00;"the hdb an instant nothing is stamped at"]};
+
+/ The hand-over at the end of a day: the rdb holds the day that ended beside the new one until it reloads, the hdb gets it
+/ before that. Whatever each holds, every instant of a window is in exactly one leg, on a tier that has its rows.
+.qt.qtorq.querypolicy.handover:{[hdb_to;rdb_dates;window]
+    tiers:([] servertype:`rdb`hdb;
+        attributes:(`tables`partition!(enlist`mkt_orderbook;rdb_dates);`tables`partition!(enlist`mkt_orderbook;2025.12.01+til 1+hdb_to-2025.12.01)));
+    d:`tablename`starttime`endtime`procs!(`mkt_orderbook;window 0;window 1;`rdb`hdb);
+    lt:.qt.qtorq.querypolicy.with_global[`.gw.servers;tiers;{[d;u] .dataaccess.adjustqueries[d;.dataaccess.partdict d]}[d]];
+    raze {x`starttime`endtime} each lt `hdb`rdb}
+.qt.qtorq.querypolicy.test_a_row_is_read_once_at_every_moment_of_the_end_of_day:{[t]
+    two:2026.01.01 2026.01.02;
+    w:2026.01.01D22:00 2026.01.02D02:00;
+    eve:2026.01.01D22:00 2026.01.01D23:59:59.999999999;
+    morn:2026.01.02D00:00 2026.01.02D02:00;
+    none:2#1800.01.01D00:00;
+    .qunit.assertEquals[.qt.qtorq.querypolicy.handover[2025.12.31;enlist 2026.01.01;w];none,w;"before the roll: the rdb"];
+    .qunit.assertEquals[.qt.qtorq.querypolicy.handover[2025.12.31;two;w];none,w;"rolled, not yet written: the rdb still"];
+    .qunit.assertEquals[.qt.qtorq.querypolicy.handover[2026.01.01;two;w];eve,morn;"the hdb has the day, the rdb not dropped it: one of them"];
+    .qunit.assertEquals[.qt.qtorq.querypolicy.handover[2026.01.01;enlist 2026.01.02;w];eve,morn;"dropped"];
+    .qunit.assertEquals[.qt.qtorq.querypolicy.handover[2026.01.01;two;2026.01.01 2026.01.01];2026.01.01D00:00 2026.01.01D23:59:59.999999999,none;"a window of dates, both holding it"]};
+
+/ A stack that rolls at 17:00 holds the evening under the next date, on the rdb.
+.qt.qtorq.querypolicy.test_the_tiers_split_where_the_plant_rolls:{[t]
+    r:.qt.qtorq.querypolicy.with_global[`.eodtime.rolltimeoffset;-0D07;{[u]
+        (.qt.qtorq.querypolicy.handover[2026.01.01;enlist 2026.01.02;2026.01.01D16:00 2026.01.01D20:00];
+         .dataaccess.attributesrouting[`tablename`starttime`endtime!(`mkt_orderbook;2026.01.01D18:00;2026.01.01D20:00);`hdb`rdb!(2025.12.01 2026.01.01;2026.01.02 2026.01.02)])}];
+    .qunit.assertEquals[r 0;2026.01.01D16:00 2026.01.01D16:59:59.999999999 2026.01.01D17:00 2026.01.01D20:00;"split at the roll, not at midnight"];
+    .qunit.assertEquals[(),r 1;enlist `rdb;"an evening is routed to the tier that holds it"]};
+
+/ TorQ read a date's end as the next midnight, inclusive: a row stamped on it was in both days' reads.
+.qt.qtorq.querypolicy.test_a_date_ends_before_the_next_midnight_on_one_tier_too:{[t]
+    d:`tablename`starttime`endtime`procs!(`mkt_orderbook;2025.12.30;2025.12.31;enlist `hdb);
+    .qunit.assertEquals[(last .qt.qtorq.querypolicy.legs d)`starttime`endtime;2025.12.30D00:00 2025.12.31D23:59:59.999999999;"the days asked, whole"]};
 
 .qt.qtorq.querypolicy.test_a_table_only_the_hdb_holds_is_read_from_the_hdb:{[t]
     d:`tablename`starttime`endtime`procs!(`wd;2026.01.01D12:00;2026.01.02D12:00;`rdb`hdb);

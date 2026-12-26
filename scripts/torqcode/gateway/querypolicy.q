@@ -384,16 +384,38 @@ askedwindow:{[s;e] (`timestamp$s;$[-14h=type e;-1+`timestamp$e+1;`timestamp$e])}
 / adjustqueries starts the first leg at that tier's first partition and the last at its
 / first midnight - a timestamp starttime is never applied - so the policy checked one span
 / and the HDB was read for its whole history.
+/ .
+/ The hdb and the rdb are split where the plant's first day that only the rdb holds begins
+/ (partdict), not at that date's midnight and not at all for a window of dates: at the end
+/ of a day both tiers hold it until the rdb drops it, and each row is read once throughout.
 / @param options the request, as checkinputs returned it
+/ @param part the dates each tier is read for, (first;last), as partdict returned them
 / @param r what adjustqueries returned: the request, or a dictionary of one per tier
-/ A leg the window misses becomes one instant inside the window, as a backend refuses a
-/ starttime after its endtime: what that tier holds there is in the window, and the tiers
-/ hold different dates, so nothing is read twice.
-/ @return r, each leg's starttime and endtime inside the asked window
-clipqueries:{[options;r]
-    if[(2>count options`procs) or not (type options`starttime) in -12 -14 -15h; :r];
+/ @return r, each leg's starttime and endtime inside the asked window. A leg the window
+/   misses reads `nothing`, as a backend refuses a starttime after its endtime
+clipqueries:{[options;part;r]
+    if[not (type options`starttime) in -12 -14 -15h; :r];
     w:askedwindow . options`starttime`endtime;
-    {[w;q] b:w[0]|w[1]&askedwindow . q`starttime`endtime; @[q;`starttime`endtime;:;(b 0;max b)]}[w] each r}
+    / one tier: a date's end is the last instant of its day, where TorQ reads on to the next midnight's row
+    if[2>count options`procs; :$[-14h=type options`endtime; @[r;`starttime`endtime;:;w]; r]];
+    r:(raze key r)!value r;  / TorQ keys each leg by a one-item list
+    bounds:{askedwindow . x`starttime`endtime} each r;
+    primary:$[`timecolumn in key options; options[`timecolumn]~.checkinputs.policytimecol options`tablename; 1b];
+    if[primary and (all `hdb`rdb in key r) and -14h=type first part`rdb;
+        s:.uqf.plant_day_start first part`rdb;
+        bounds[`hdb`rdb]:((w 0;s-1);(s;w 1))];
+    {[w;q;b] b:(w[0]|b 0;w[1]&b 1); @[q;`starttime`endtime;:;$[b[0]>b 1; 2#nothing; b]]}[w]'[r;bounds]}
+
+/ An instant no table holds a row at.
+nothing:1800.01.01D00:00:00
+
+/ The plant's days a window touches, which are what the tiers' dates are: a stack that rolls
+/ at 17:00 holds its evening under the next date, and TorQ's attributesrouting takes the
+/ calendar's.
+/ @return the request with starttime and endtime as dates
+plantwindow:{[options]
+    if[not (type options`starttime) in -12 -14 -15h; :options];
+    @[options;`starttime`endtime;:;.uqf.plant_day each askedwindow . options`starttime`endtime]}
 
 / The tiers' answers as one table. When every tier answers with the same columns this is `raze`. When they differ - a live schema change
 / gave the RDB a column the HDB has not got yet (or the HDB has it from today's partition and an older one does not) - `raze` of tables
@@ -499,7 +521,8 @@ timeordered:{[options;r]
     $[(98h=type r) and (c in cols r) and not `ordering in key options; c xasc r; r]}
 
 if[(not ()~key`.dataaccess.autojoin)&not`querypolicywrapped in key`.dataaccess;
-    adjustqueries:{[f;options;part] clipqueries[options;f[options;part]]}[adjustqueries];
+    adjustqueries:{[f;options;part] clipqueries[options;part;f[options;part]]}[adjustqueries];
+    attributesrouting:{[f;options;part] f[$[-14h=type first first value part; plantwindow options; options];part]}[attributesrouting];
     / enlisted: TorQ's razeresults razes again, and raze of a bare table is not that table
     razeresults:{[f;options;res] checkmergeable[options;res]; f[options;enlist timeordered[options;.uqf.tiermerge res]]}[razeresults];
     aggadjust,:tierparts;
