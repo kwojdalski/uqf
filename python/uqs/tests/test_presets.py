@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -410,3 +411,33 @@ def test_add_and_remove_keep_every_other_preset_as_written(places):
     assert file.read_text().startswith(hand) and "[p3]" in file.read_text()
     store.drop("machine", "p2")
     assert file.read_text().startswith('# p1: the morning check\n[p1]\nrun = "process   list"\n')
+
+
+@pytest.mark.parametrize("layer", ["machine", "shared"])
+@pytest.mark.parametrize("again", [None, ("job", "list", "--json"), ("job", "list")])
+def test_a_preset_removed_during_its_run_gets_no_outcome_back(places, monkeypatch, layer, again):
+    """The run's end wrote the outcomes file `remove` had deleted, so a preset saved later under
+    the name read "last exit 0" though it never ran. One that is still there is recorded."""
+    shared = ["--shared"] if layer == "shared" else []
+    assert _uqs("preset", "add", "x", *shared, "--", "job", "list").exit_code == 0
+    kept = again == ("job", "list")
+
+    def meanwhile(argv, cwd=None, env=None):
+        if not kept:
+            assert _uqs("preset", "remove", "x", *shared, "--yes").exit_code == 0
+            if again:
+                assert _uqs("preset", "add", "x", *shared, "--", *again).exit_code == 0
+        return subprocess.CompletedProcess(argv, 7)
+
+    monkeypatch.setattr(execute.child, "run", meanwhile)
+    r = store.get("x")
+    assert execute.execute(r, r.args) == 7
+    assert (store.last_outcome("x") is not None) == kept
+
+
+def test_a_preset_whose_file_is_held_keeps_the_commands_exit_code(places, monkeypatch, capsys):
+    assert _uqs("preset", "add", "x", "--", "job", "list").exit_code == 0
+    monkeypatch.setattr(store, "LOCK_WAIT_SECONDS", 0.05)
+    with store.locked("machine"):
+        assert execute.execute(store.get("x"), ["job", "list"]) == 3
+    assert "its outcome could not be recorded" in capsys.readouterr().err

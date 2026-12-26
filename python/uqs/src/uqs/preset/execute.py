@@ -13,6 +13,7 @@ command tree first (uqs.cli.preset.preset).
 
 from __future__ import annotations
 
+import contextlib
 import os
 import sys
 from collections.abc import Iterable
@@ -58,6 +59,21 @@ def clashes(params: Iterable[Any], saved: list[str], extra: list[str]) -> list[s
     return sorted(out)
 
 
+def _record(r: store.Run, outcome: dict[str, Any], machine_root: Path | None) -> None:
+    """Record a run's outcome, unless its preset was removed meanwhile, or removed and saved
+    again as another command: its outcomes went with it, and one saved later under the name must
+    not inherit this one's. Under the layer's lock, as `preset remove` is; in a repository this
+    user cannot write there is no lock to take, and no one to remove a shared preset."""
+    writable = os.access(store.path(r.layer, machine_root).parent, os.W_OK)
+    with store.locked(r.layer, machine_root) if writable else contextlib.nullcontext():
+        try:
+            now = store.load_layer(r.layer, machine_root, only=r.name).get(r.name)
+        except UqsError:  # an unreadable file cannot say it was removed
+            now = r
+        if now is not None and (now.run, now.runtime) == (r.run, r.runtime):
+            store.record(r.name, outcome, machine_root)
+
+
 def execute(
     r: store.Run, args: list[str], cwd: Path | None = None, machine_root: Path | None = None
 ) -> int:
@@ -67,8 +83,8 @@ def execute(
     started = datetime.now(UTC)
     code = child.run([sys.executable, "-m", "uqs", *args], cwd=cwd, env=env).returncode
     try:
-        store.record(
-            r.name,
+        _record(
+            r,
             {
                 "run": r.name,
                 "layer": r.layer,
