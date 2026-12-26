@@ -306,7 +306,7 @@
              .qpipe.job.kafka_feed.messages_table ms};
         {[t;x]
              if[not t=`kafka_message; '"kafka_feed publishes only kafka_message, not ",string t];
-             .qpipe.job.kafka_feed.noting["publish";.qpipe.job.kafka_feed.publish;(`kafka_message;x)]};
+             .qpipe.job.kafka_feed.noting["publish";{[x] .qpipe.job.kafka_feed.publish[`kafka_message;x]};enlist x]};
         {[t;o] .qpipe.job.kafka_feed.noting["offset commit";.qpipe.job.kafka_feed.api`commit;(.qpipe.job.kafka_feed.client;t;o)]};
         {[u] a:.qpipe.job.kafka_feed.api[`assignment] .qpipe.job.kafka_feed.client;
              $[0=count a; flip `topic`partition!(`symbol$();`int$()); flip `topic`partition!(a@\:`topic;a@\:`partition)]})}
