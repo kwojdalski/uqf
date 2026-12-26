@@ -379,8 +379,10 @@
     / Every surviving row now has exactly one reading, so the conversion is
     / unambiguous and the half-open bound is applied in UTC - the direction
     / where the arithmetic cannot double-count or skip.
+    / Cast, since `first each` over no rows is an untyped list: a window whose
+    / padded read holds only its neighbours' rows is empty, not mistyped.
     kept:tbl where in_range;
-    ![kept;();0b;(enlist f)!enlist enlist first each cs where in_range]}  / not a query: drops a column from rows already fetched
+    ![kept;();0b;(enlist f)!enlist enlist `timestamp$first each cs where in_range]}  / not a query: drops a column from rows already fetched
 
 / Private: apply the window to a fixture, on its declared time_column.
 / .
