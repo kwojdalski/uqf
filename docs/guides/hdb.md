@@ -175,10 +175,11 @@ never goes to the directory a wdb reports instead. `data check` without
 to the live wdb's `.wdb.hdbdir`. To write a directory no attachment vouches for,
 name it with `--hdb DIR`.
 
-`data check --table T` (or `--attachment`, `--hdb`) gives each partition lacking
-the table an empty one. The schema is this runtime's declaration when it
-declares the table. Otherwise it comes from the latest partition holding the
-table, or from `--template YYYY.MM.DD`.
+`data check --table T` (or `--attachment`, `--hdb`) exits 1 when a partition
+lacks the table, as the check of the whole runtime does, and with `--apply`
+gives each such partition an empty one. The schema is this runtime's declaration
+when it declares the table. Otherwise it comes from the latest partition holding
+the table, or from `--template YYYY.MM.DD`.
 
 `data alter [--table TABLE]` makes one change per run, in each partition holding
 the table:

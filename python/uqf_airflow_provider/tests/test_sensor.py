@@ -111,6 +111,7 @@ def write_status(
         "pid": os.getpid() if pid is None else pid,
         "host": socket.gethostname().lower() if host is None else host,
         "pid_space": "",
+        "proc_start": "",
         "run_id": "",
         "mode": "run",
         "clipped_to": "",

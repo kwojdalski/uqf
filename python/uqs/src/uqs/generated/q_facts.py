@@ -133,6 +133,7 @@ STATUS_FIELDS: tuple[str, ...] = (
     "pid",
     "host",
     "pid_space",
+    "proc_start",
     "run_id",
     "mode",
     "clipped_to",

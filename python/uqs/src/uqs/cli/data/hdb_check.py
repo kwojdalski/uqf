@@ -171,7 +171,7 @@ def hdb_check(
             n for n in names if not _one(handle, schema, declared, n, day, apply, yes, as_json)
         ]
         if failed:
-            summary = f"data check: {', '.join(failed)} refused or failed - see above"
+            summary = f"data check: {', '.join(failed)} refused, failed or incomplete - see above"
             if as_json:  # _one already printed the table's own document: one document only
                 shared.log.error("{}", summary)
                 raise typer.Exit(code=EXIT_REFUSED)
@@ -186,7 +186,7 @@ def hdb_check(
 
 
 def _one(handle, schema, declared, name, day, apply, yes, as_json) -> bool:
-    """One --table's check, and whether it was neither refused nor failed."""
+    """One --table's check, and whether it was neither refused, failed nor incomplete."""
     try:
         with hdb_alter.declaration(schema, name, declared) as decl:
             req = Request(handle.hdb, name, "fill", schema=decl, template=day)

@@ -41,6 +41,7 @@ function result(rows: QueryResult["rows"], extra = {}): QueryResult {
     row_count: rows.length,
     truncated: false,
     cut_by: null,
+    window_from: null,
     poll_seconds: 10,
     ...extra,
   };
@@ -187,6 +188,15 @@ it("labels a truncated result on the chart itself", () => {
   expect(title(result(rows, { truncated: true, cut_by: "limit" }))).toContain(
     "Truncated: the first 3 rows; more exist",
   );
+  expect(
+    title(
+      result(rows, {
+        truncated: true,
+        cut_by: "window",
+        window_from: "2026-11-01T10:00:00.000000000Z",
+      }),
+    ),
+  ).toContain("Truncated: read from 2026-11-01T10:00:00.000000000Z on");
   expect(title(result(rows))).not.toContain("Truncated");
 });
 

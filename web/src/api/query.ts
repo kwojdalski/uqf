@@ -97,10 +97,14 @@ export interface QueryResult extends Pollable {
   tier: Tier;
   rows: Row[];
   row_count: number;
-  /** More rows existed than were returned, whatever cut them (#2220). */
+  /** Rows may exist that were not returned, whatever cut them (#2220). */
   truncated: boolean;
-  /** What cut them: the caller's `limit`, or a server row cap. */
-  cut_by: "limit" | "max_rows" | "policy" | null;
+  /** What cut them: the caller's `limit`, a server row cap, or the time window
+   *  the query policy gives a read with no start. */
+  cut_by: "limit" | "max_rows" | "policy" | "window" | null;
+  /** Where that window began, when older dates are stored: set beside any
+   *  `cut_by`, as a row cap can cut the same read. */
+  window_from: string | null;
 }
 
 export function filterValue(

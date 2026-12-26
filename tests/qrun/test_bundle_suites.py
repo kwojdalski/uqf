@@ -97,6 +97,28 @@ def test_a_bundle_whose_example_lacks_a_plant_column_does_not_load(
     assert "bundles that do not load: databento" in run.output
 
 
+@pytest.mark.parametrize("engine", ["kdbx", "peachq"])
+def test_a_bundle_the_installer_or_the_generators_would_refuse_does_not_load(
+    engine: str, request, tmp_path: Path
+) -> None:
+    """A top-level line without its `;` printed while the tree loaded, which the generators
+    read as their JSON; and `uqs job install` refuses a query --trace cannot see."""
+    noisy, untraced = tmp_path / "mockups", tmp_path / "kdbx_vs_peachq"
+    for copy, job, line in (
+        (noisy, "mock_mids.q", "`printed_while_loading"),
+        (untraced, "q_benchmark.q", '.qpipe.source.q_benchmark.zz:{[h] h"select from t"};'),
+    ):
+        shutil.copytree(REPO / "sidecars" / copy.name, copy)
+        with (copy / job).open("a") as f:
+            f.write(f"\n{line}\n")
+    run = _load(Path(request.getfixturevalue(engine)), noisy, untraced)
+    assert run.returncode == 1, run.output
+    assert "mockups: does not load - it prints while it loads" in run.output, run.output
+    assert "`printed_while_loading" in run.output, run.output
+    refused = "kdbx_vs_peachq: does not load - does not install - queries --trace cannot see"
+    assert refused in run.output, run.output
+
+
 def test_every_bundle_is_collected() -> None:
     """Discovery parity: bundle_suite.py's own list, by its own rule."""
     assert BUNDLES, "sidecars/ holds no bundle"

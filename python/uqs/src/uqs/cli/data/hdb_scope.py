@@ -341,25 +341,27 @@ def finish(
     *, apply: bool = False,
 ) -> None:  # fmt: skip
     """Print the outcome, and exit 1 unless it is a valid plan or a clean write.
-    `apply`: --apply was given - `dry_run` is its absence, whether or not there
-    was anything to write (#3246); `nothing_to_do` says there was not."""
+    `dry_run` is --apply's absence, whether or not there was anything to write (#3246).
+    A check that found something to write is no success, as the runtime's is not."""
     final = result or plan
-    ok = final.get("status") in ("planned", "applied")
+    checked = plan.get("operation") == "fill" and not apply
+    lacks = [s["partition"] for s in plan.get("steps") or [] if checked]
+    short = f"incomplete in {len(lacks)} partition(s): {', '.join(lacks)}"
+    ok = final.get("status") in ("planned", "applied") and not lacks
     if as_json:
         doc = {"ok": ok, "hdb": handle.hdb, "resolved_from": handle.source, "ssh": handle.ssh,
-               "warnings": handle.warnings, "plan": plan, "result": result,
-               "dry_run": not apply,
+               "warnings": handle.warnings, "plan": plan, "result": result, "dry_run": not apply,
                "nothing_to_do": plan.get("status") == "planned" and not plan.get("steps"),
                **hdb_waivers.json_fields(handle)}  # fmt: skip
         if not ok:
-            doc["error"] = final.get("refused") or final.get("failed")
+            doc["error"] = final.get("refused") or final.get("failed") or short
         emit(doc)
-        if not ok:
-            raise typer.Exit(code=1)
-        return
+        raise typer.Exit(code=0 if ok else 1)
     for line in hdb_waivers.lines(handle):
         console.print(line, markup=False, highlight=False)
-    if not ok:
+    if lacks:
+        console.print(f"[yellow]{short}[/]. {dry_run_note('with --apply, to write it')}")
+    elif not ok:
         console.print(f"[red]{'refused' if final.get('refused') else 'FAILED'}:[/] "
                       f"{escape(str(final.get('refused') or final.get('failed')))}")  # fmt: skip
     elif result is None and not plan.get("steps"):
@@ -378,10 +380,8 @@ def print_readers(rows: list[dict[str, Any]]) -> None:
     """One line per HDB process asked to reload what was written."""
     for r in rows:
         style = {"reloaded": "green", "failed": "red"}.get(r["outcome"], "dim")
-        console.print(
-            f"  reload {escape(str(r['process']))}: [{style}]{escape(str(r['outcome']))}[/] "
-            f"{escape(str(r['detail']))}"
-        )
+        process, outcome, detail = (escape(str(r[k])) for k in ("process", "outcome", "detail"))
+        console.print(f"  reload {process}: [{style}]{outcome}[/] {detail}")
 
 
 def run_scoped(

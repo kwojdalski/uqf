@@ -79,6 +79,24 @@ def test_a_dry_run_ends_with_the_code_the_real_run_would(tmp_path, monkeypatch):
     assert (result.exit_code, json.loads(result.stdout)["ok"]) == (0, True)
 
 
+def test_a_dry_run_sends_no_token(tmp_path, monkeypatch):
+    """The preview, which an MCP client runs unasked, sent the write token to whatever
+    --api named."""
+    sent: list[tuple[str, dict[str, str]]] = []
+
+    def send(method, url, headers, *_a):
+        sent.append((method, headers))
+        return portal_push.Reply(200, b'{"targets": [{"target": "box", "dest": "/opt/u"}]}')
+
+    monkeypatch.setattr(target_config_push, "SEND", send)
+    monkeypatch.setenv(portal_push.TOKEN_ENV, "faketoken")
+    (tmp_path / "a.csv").write_bytes(b"a\n")
+    argv = ["target", "config", "push", "box", str(tmp_path / "a.csv"), "--dry-run"]
+    assert CliRunner().invoke(app, argv).exit_code == 0
+    assert [method for method, _ in sent] == ["GET"]
+    assert "faketoken" not in str(sent)
+
+
 def test_without_the_token_nothing_is_sent(tmp_path, monkeypatch, logged):
     sent: list[str] = []
     monkeypatch.setattr(target_config_push, "SEND", lambda method, url, *a: sent.append(url))

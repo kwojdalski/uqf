@@ -200,9 +200,9 @@ def stack(q_binary, repo_root, tmp_path):
     # Inside the window by an hour: housekeeping must leave it alone.
     _age(recent, WINDOW * DAY - 3600)
 
-    def run(gz: bool) -> list[str]:
+    def run(gz: bool, edit=lambda text: text) -> list[str]:
         script = tmp_path / "run.q"
-        script.write_text(_RUN)
+        script.write_text(edit(_RUN))
         out = subprocess.run(
             [q, str(script)], capture_output=True, text=True, timeout=120,
             env={**env, "GZ": "1" if gz else "0"}, cwd=repo_root,
@@ -340,3 +340,44 @@ def test_a_process_log_is_gzipped_where_there_is_no_bin_gzip(stack):
     said = run(gz=False)
     assert not [x for x in said if "Failed to zip" in x], said
     assert _listing(logs) == ["out_x.log.gz", "out_y.log"]
+
+
+def test_a_quiet_log_a_process_still_holds_is_not_zipped_under_it(stack, tmp_path):
+    """A connector with nothing to say for ten days kept its log open: gzipped and unlinked, what
+    it said next went to a file nobody could read. One no process holds is zipped as before."""
+    run, *_ = stack
+    held, done = tmp_path / "logs" / "kafka feed's.log", tmp_path / "logs" / "out_rdb1.log"
+    done.write_text("yesterday's\n")
+    with held.open("w") as log:
+        connector = subprocess.Popen(
+            ["sh", "-c", "read go; echo 'kafka error: authentication failed'"],
+            stdin=subprocess.PIPE, stdout=log,
+        )  # fmt: skip
+    try:
+        old = time.time() - 12 * DAY
+        for path in (held, done):
+            os.utime(path, (old, old))
+        # one look for the directory: the file that asks first is not the one held
+        lines = run(gz=False)
+        assert _listing(tmp_path / "logs") == ["kafka feed's.log", "out_rdb1.log.gz"], lines
+        assert connector.stdin is not None
+        connector.stdin.write(b"go\n")
+        connector.stdin.close()
+        connector.wait(timeout=30)
+        assert "authentication failed" in held.read_text()
+    finally:
+        connector.kill()
+        connector.wait()
+
+
+def test_a_log_is_left_alone_when_nothing_can_say_who_holds_it(stack, tmp_path):
+    """No lsof, or a /proc that hides descriptors: a look that misses itself proves nothing."""
+    run, *_ = stack
+    log = tmp_path / "logs" / "out_rdb1.log"
+    log.write_text("x\n")
+    old = time.time() - 12 * DAY
+    os.utime(log, (old, old))
+    blind = '.qtorq.hk.look:"true";\nhkrun[];'
+    lines = run(gz=False, edit=lambda text: text.replace("hkrun[];", blind))
+    assert _listing(tmp_path / "logs") == ["out_rdb1.log"], lines
+    assert any("cannot tell who holds" in x for x in lines), lines

@@ -53,8 +53,10 @@ Write the description in
 [`uqs_catalog.q`](../../scripts/processes/uqs_catalog.q) for someone deciding
 whether the table is the one they want. Where a whole select of the table is not
 safe to read, replace the `.qcat.unbounded` reason beside it with a
-`querypolicy.csv` row. To keep the table from the desk, delete both and add the
-table to `.qcat.hidden` with the reason.
+`querypolicy.csv` row. A row with no role that allows `raw` also publishes the
+table to [outside subscribers](real-time-subscribers.md#which-tables-are-open).
+To keep the table from the desk, delete both and add the table to `.qcat.hidden`
+with the reason.
 
 ## Bounded or continuous?
 
@@ -143,6 +145,18 @@ A wrong path fails the run and never falls back to the fixture. [From one kdb+
 database to another](../scaffolding/hdb-transfer.md) is the worked example.
 
 ## 2. Write the worker
+
+This worker publishes four columns, and the scaffold wrote the plant table with
+the two in `--schema`. Give the table all four first: in
+[`src/etl/plant_tables.q`](../../src/etl/plant_tables.q), replace the scaffolded
+`fx_rates` line with the one below. `time` is the plant's own column, and the
+others are the transform's output, in its order. While they differ, the tree
+refuses to load.
+
+<!-- q-example: run -->
+```q
+.qetl.plant.fx_rates:([] time:`timestamp$(); rate_time:`timestamp$(); sym:`g#`symbol$(); mid:`float$(); pip_factor:`long$())
+```
 
 Create `src/etl/workers/fx_rates_backfill.q`:
 

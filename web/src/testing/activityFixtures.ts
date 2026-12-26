@@ -226,6 +226,7 @@ export function answer(path: string, level: SessionLevel = "actions"): unknown {
       row_count: 1,
       truncated: false,
       cut_by: null,
+      window_from: null,
       poll_seconds: 5,
     };
   if (bare === "/coverage")

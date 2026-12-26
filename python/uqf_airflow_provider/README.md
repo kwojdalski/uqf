@@ -67,7 +67,10 @@ process is judged gone only on the host that ran it. On another host the sensor
 keeps waiting. The file records the writer's `pid_space` (boot id and pid
 namespace) too, because two containers can share a hostname and a status
 directory: a pid recorded in another pid space is judged by when it was written,
-never by whether this machine has that pid.
+never by whether this machine has that pid. And its `proc_start`, which process
+the pid was, so a pid given to another process since is told from the writer
+without the clock; a file of an older uqf has none, and on Linux its live pid
+counts as the writer.
 
 ## A run that did not cover its range fails
 

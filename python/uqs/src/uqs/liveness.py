@@ -17,10 +17,9 @@ alone (#2986). A record in another pid space written before this one began
 restart, and gone; one written since is another machine's, never gone here.
 
 A live pid is not proof either: after a container restart the worker is pid 1
-again, and so was the dead writer. Where the record carries a time its writer
-was alive, a live process that started after that time is a newcomer with a
-recycled number, and the writer is gone - the reader's form of q's
-`.qetl.job.bounded.state.held_by_predecessor` (#2497, #2652).
+again, and so was the dead writer. So a record carries `proc_start`, which process
+its pid was (`process_mark`), and a live one with another mark is a newcomer with a
+recycled number (#2497, #2652) - told without the wall clock, which can be stepped.
 python/uqs/tests/test_liveness_q_parity.py puts one table of cases to both.
 
 Used by `uqs job backfill --wait` (stack/backfill_wait.py), the attachment
@@ -42,6 +41,8 @@ from datetime import UTC, datetime
 #: Where Linux names this boot, and this process's pid namespace.
 BOOT_ID = "/proc/sys/kernel/random/boot_id"
 PID_NAMESPACE = "/proc/self/ns/pid"
+#: Where Linux keeps each process. Absent on macOS.
+PROC = "/proc"
 
 
 def local_pid_space() -> str:
@@ -146,37 +147,92 @@ def process_started(pid: int) -> datetime | None:
     return local.astimezone(UTC)
 
 
-def predates_pid_space(alive_at: object) -> bool:
+def process_mark(pid: int) -> str:
+    """What tells the process now numbered `pid` from any other given that number, in a
+    form a clock step cannot change - what a writer records as `proc_start` - or "" when
+    it cannot be read. Linux: `<boot id>/<start in clock ticks since boot>`, field 22 of
+    /proc/<pid>/stat, never ps's lstart: ps adds the ticks to a boot time that moves with
+    the wall clock, so a clock stepped forward made every live process look newer than
+    its own record. macOS: lstart in UTC, which it reads from a stored timestamp. q's
+    `.qetl.job.bounded.state.proc_start`."""
+    if os.path.exists(BOOT_ID):
+        boot = local_pid_space().partition("/")[0]
+        try:
+            with open(f"{PROC}/{pid}/stat", errors="replace") as fh:
+                stat = fh.read()
+        except OSError:
+            return ""
+        # the command name may hold spaces and ")": the fixed fields start after the last
+        fields = stat[stat.rfind(")") + 1 :].split()
+        return f"{boot}/{fields[19]}" if boot and len(fields) > 19 else ""
+    try:
+        out = subprocess.run(
+            ["ps", "-o", "lstart=", "-p", str(pid)],
+            capture_output=True,
+            text=True,
+            env={**os.environ, "LC_ALL": "C", "TZ": "UTC0"},
+            timeout=5,
+            check=False,
+        ).stdout.split()
+    except OSError, subprocess.SubprocessError:
+        return ""
+    return " ".join(out) if len(out) == 5 else ""
+
+
+def is_newcomer(pid: int, alive_at: object, proc_start: object) -> bool:
+    """Is the live process numbered `pid` another than the one a record names? By the
+    `proc_start` it recorded, against the live one's. A record without one (an older
+    version's) is judged by the clock - started after `alive_at` - only where a process's
+    start does not move with it, macOS; on Linux the live pid is then the writer. Either
+    side unreadable: the writer. q's `held_by_newcomer`."""
+    if recorded_mark := str(proc_start or ""):
+        now = process_mark(pid)
+        return bool(now) and now != recorded_mark
+    if os.path.exists(BOOT_ID):
+        return False
+    recorded = recorded_instant(alive_at)
+    started = process_started(pid) if recorded is not None else None
+    return recorded is not None and started is not None and started > recorded
+
+
+def predates_pid_space(alive_at: object, proc_start: object = None) -> bool:
     """A record on this host but in another pid space: was it written before this
     pid space began - the start of its pid 1? Then it is this machine before a reboot,
     or this container before its restart, and its writer is gone (#2497). Written
     since, or either time unreadable: another machine sharing the hostname, whose
-    writer cannot be proven dead here (#2986). q's `predates_pid_space`."""
+    writer cannot be proven dead here (#2986). A writer of this same boot that started
+    after our pid 1 did is another container's whatever the clock says: pid 1's start as
+    ps gives it moves with the clock, ticks do not. q's `predates_pid_space`."""
+    boot, _, ticks = str(proc_start or "").partition("/")
+    boot1, _, ticks1 = (process_mark(1) if ticks else "").partition("/")
+    if ticks.isdigit() and ticks1.isdigit() and boot == boot1 and int(ticks) >= int(ticks1):
+        return False
     recorded = recorded_instant(alive_at)
     began = process_started(1) if recorded is not None else None
     return recorded is not None and began is not None and recorded < began
 
 
-def process_gone(host: str, pid: int, alive_at: object = None, pid_space: object = None) -> bool:
+def process_gone(
+    host: str,
+    pid: int,
+    alive_at: object = None,
+    pid_space: object = None,
+    proc_start: object = None,
+) -> bool:
     """Is the process `pid` on `host` provably dead? Only on this host: a
     pid recorded elsewhere is never gone, so a reader keeps waiting.
 
-    `alive_at` is a time the writer recorded while it was running - a lock
-    owner's `started`, a status file's `updated_at`. A live `pid` that
-    started AFTER it is not the writer, only a process given its number
-    since: a restarted container makes that the usual case, its worker pid 1
-    again (#2497). q's `held_by_predecessor` is the same test from the inside,
-    where the live process is the one asking. Without `alive_at`, or when
-    either time cannot be read, a live pid is the writer.
+    `proc_start` is the writer's own mark (`process_mark`): a live `pid` with another is
+    not the writer, only a process given its number since, as a restarted container makes
+    usual, its worker pid 1 again (#2497). A record without one is judged by `alive_at`, a
+    time the writer recorded while it was running, where that is safe (`is_newcomer`).
 
     A record in another pid space on this host is judged by `predates_pid_space`:
     its pid numbers another space's process, so only its time can say (#2986)."""
     if host.lower() != socket.gethostname().lower():
         return False
     if not same_pid_space(pid_space):
-        return predates_pid_space(alive_at)
+        return predates_pid_space(alive_at, proc_start)
     if not pid_alive(pid):
         return True
-    recorded = recorded_instant(alive_at)
-    started = process_started(pid) if recorded is not None else None
-    return recorded is not None and started is not None and started > recorded
+    return is_newcomer(pid, alive_at, proc_start)

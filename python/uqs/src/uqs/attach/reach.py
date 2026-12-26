@@ -118,7 +118,9 @@ def unreachable(att: Attachment, where: str, reason: str) -> Finding:
             pub,
             f"{pub} at {where} refuses the credential the stack on {att.stack.host} connects "
             "with (q's `access`)",
-            f"add the stack's TorQ user to {pub}'s access list (passwords/accesslist.txt), "
+            f"write a list holding the login the stack's discovery connects with and "
+            f"uqs's own (admin:admin), one user:password a line, and give it to {pub}: "
+            f"`uqs config set {pub} U=/path/to/list.txt`. Stop {pub} if it runs, "
             f"then run `uqs job attachment add {att.name}` again",
             {"address": where},
         )
@@ -252,5 +254,5 @@ def checks(
         (f"{pub} reaches the stack with its own credential", out is None,
          f"{out.code}: {out.message}" if out else ""),
         (f"the stack reaches {pub} at {address(att, port)}", back is None,
-         f"{back.code}: {back.message}" if back else ""),
+         f"{back.code}: {back.message} - {back.action}" if back else ""),
     ]  # fmt: skip

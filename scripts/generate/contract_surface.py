@@ -129,7 +129,8 @@ def export_q_surface() -> dict[str, Any]:
         )
     out = result.stdout.decode(errors="replace").strip()
     try:
-        return json.loads(out)
+        # the document is the last line: a loaded file may print before it, as q_facts.py allows
+        return json.loads(out.split("\n")[-1])
     except json.JSONDecodeError as exc:
         raise SystemExit(f"the q exporter did not emit JSON: {exc}\n{out[:400]}") from None
 

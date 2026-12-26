@@ -159,7 +159,7 @@
 .qdev.attached.claim:{[opts]
     path:first opts`owner;
     .qetl.job.bounded.state.ensure_dir (neg 1+count last "/" vs path)_path;
-    r:`pid`host`pid_space`worker`attachment`destination`started!(.z.i;string .z.h;.qetl.job.bounded.state.pid_space;first opts`worker;first opts`attachment;first opts`destid;.qdev.attached.iso .z.p);
+    r:`pid`host`pid_space`proc_start`worker`attachment`destination`started!(.z.i;string .z.h;.qetl.job.bounded.state.pid_space;.qetl.job.bounded.state.proc_start .z.i;first opts`worker;first opts`attachment;first opts`destid;.qdev.attached.iso .z.p);
     (hsym `$path) 0: enlist .j.j r;
     path}
 
@@ -412,3 +412,36 @@
     v:.qetl.cfg.raw `hdb_reload_seconds;
     n:$[0=count v; 30; null j:"J"$v; 30; j<0; 30; j];
     n*0D00:00:01}
+
+/ ------------------------------------------------------------ OUTCOME
+
+/ The outcome of a run, and the exit code that says it.
+/ @param result the lifecycle's result dictionary
+/ @param dry whether the run wrote nothing by mode
+/ @param forced whether it wrote through -force, where no reader is told: written_forced, never queryable
+/ @return dict: outcome, queryable, code
+.qdev.attached.outcome:{[result;dry;forced]
+    code:.qetl.job.bounded.stop.result_code result;
+    owed:.qdev.attached.reload_state`dirty;
+    o:$[`uncovered in key result; `incomplete;
+        not 0=code; $[result[`state] in `partial`stopped; result`state; `failed];
+        dry; `dry_run;
+        forced; `written_forced;
+        owed; `written_not_queryable;
+        `lost in key result; `not_in_hdb;
+        `queryable];
+    `outcome`queryable`code!(o;o~`queryable;$[o~`written_not_queryable; 3; o~`not_in_hdb; 1i; code])}
+
+/ The result with `lost: why rows its coverage vouches for are not queryable - their dates hold none on disk. The range is
+/ covered, so the run planned nothing for them, and a reader that reloads cannot show what is not there.
+/ @param result the lifecycle's result dictionary
+/ @param root the HDB root
+/ @param worker the worker that ran
+/ @return result, with `lost when a date is
+.qdev.attached.with_lost:{[result;root;worker]
+    if[not result[`state] in `completed`idle; :result];
+    decl:.qetl.job.bounded.def worker; s:.qetl.job.bounded.spec worker;
+    d:.qetl.io.lost_dates[root;decl`dataset;(decl`dataset;decl`partition;s`source_version);s`range_from;s`range_to];
+    if[0=count d; :result];
+    result,enlist[`lost]!enlist string[decl`dataset]," is covered but holds no row in the HDB for ",string[count d]," date(s): ",(", " sv string 5 sublist d),$[5<count d; ", ..."; ""],
+        ". They were removed under their coverage: restore them, fill them again with another --source-version, or start the range after them (--from)"}

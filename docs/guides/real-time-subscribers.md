@@ -33,9 +33,31 @@ pack's logins plus the users in
 On the gateway, `rts` holds the `analyst` role, which may call
 `.dataaccess.getdata` under the query policies and nothing else. Raw q is
 refused. On `sctp1`, a login outside the starter pack's access list may only
-subscribe: `.u.sub` and TorQ's `tablelist` and `subdetails`, with symbol
-arguments, and no HTTP or websocket
-([`subscribers.q`](../../scripts/torqcode/handlers/subscribers.q)).
+subscribe, and only to an [open table](#which-tables-are-open): `.u.sub` and
+TorQ's `tablelist` and `subdetails`, with symbol arguments, and no HTTP or
+websocket ([`subscribers.q`](../../scripts/torqcode/handlers/subscribers.q)).
+
+## Which tables are open
+
+A table is open to an outside login when it is in the catalog (described in
+[`uqs_catalog.q`](../../scripts/processes/uqs_catalog.q) and not hidden there)
+and has a row with no role that allows `raw` in
+[`querypolicy.csv`](../../scripts/torqconfig/dataaccess/querypolicy.csv). Today
+that is `mkt_orderbook`, `crypto_markout`, `duckdb_deals` and `last_value`.
+`sctp1` reads both files when it starts. To open another table, add what it
+lacks and restart `sctp1` and `gateway1`. If either file cannot be read, no
+table is open and `sctp1`'s log says why. A sidecar bundle cannot add a policy
+row, so the operator adds one for its table.
+
+- A request naming any other table, alone or in a list, is refused whole, with
+  the table's name and the tables that are open.
+- `` ` `` for the table means every open table the plant publishes.
+- `tablelist` and `subdetails` answer for the open tables only.
+- `subdetails` names no log file (`logfilelist` is empty and `logdir` is null),
+  because a tickerplant log holds every table's rows. An outside process cannot
+  replay the day; it takes a [snapshot](#snapshot).
+
+The stack's own processes and the starter pack's logins are not limited.
 
 ## Subscribe
 
@@ -72,11 +94,7 @@ g(`.dataaccess.getdata;`tablename`starttime`endtime!(`crypto_markout;.z.p-0D00:0
 
 The request is held to the table's row in
 [`querypolicy.csv`](../../scripts/torqconfig/dataaccess/querypolicy.csv), as any
-ordinary user's is. A table can be subscribed to from outside only if it is in
-the catalog (`.qcat.describe`, see
-[`uqs_catalog.q`](../../scripts/processes/uqs_catalog.q)) and has a policy row.
-Today that is `mkt_orderbook`, `crypto_markout`, `duckdb_deals` and
-`last_value`.
+ordinary user's is. Every table open to a subscriber has one.
 
 cryptorust's `kdb_subscriber.tables` defaults to `crypto_execution_quality`,
 which `crypto_markout` replaced: a terminal pointed at this plant lists

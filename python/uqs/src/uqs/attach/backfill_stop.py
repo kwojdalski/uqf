@@ -130,16 +130,13 @@ def stop(
 
 
 def run_alive(record: dict) -> Callable[[int], bool]:
-    """Whether a pid is still the run `record` names: alive, and not a process that started
-    after the record's `started` or in another pid space (liveness.process_gone, the rule
+    """Whether a pid is still the run `record` names: alive, and not a process
+    given its number since or in another pid space (liveness.process_gone, the rule
     backfill_owner.active counts a run by). Bare pid liveness would follow a reused pid to
     an unrelated process, and `--kill` would signal it (#3343)."""
-    host, started, space = (
-        str(record.get("host", "")),
-        record.get("started"),
-        record.get("pid_space"),
-    )
-    return lambda pid: not process_gone(host, pid, started, space)
+    host = str(record.get("host", ""))
+    seen = (record.get("started"), record.get("pid_space"), record.get("proc_start"))
+    return lambda pid: not process_gone(host, pid, *seen)
 
 
 def recorded_state(state_dir: Path, record: dict) -> str:

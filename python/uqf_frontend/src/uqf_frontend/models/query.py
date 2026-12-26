@@ -89,12 +89,19 @@ class QueryResponse(BaseModel):
     rows: list[dict[str, Any]]
     row_count: int
     truncated: bool = Field(
-        description="more rows existed than were returned, whatever cut them (#2220)"
+        description="rows may exist that were not returned, whatever cut them (#2220)"
     )
-    cut_by: Literal["limit", "max_rows", "policy"] | None = Field(
+    cut_by: Literal["limit", "max_rows", "policy", "window"] | None = Field(
         description="what cut a truncated result: the caller's `limit`, the server's "
         "UQF_FRONTEND_MAX_ROWS, or the query policy's maxrows below both (#928, #1255); "
-        "null when nothing did"
+        "`window` when no row limit did, but the request gave no start and the read began at "
+        "`window_from`; null when nothing did"
+    )
+    window_from: str | None = Field(
+        default=None,
+        description="where the read began, when no `time` or `date` filter gave a start and "
+        "older dates are stored: the query policy's longest span back from the end, so older "
+        "rows were not read. Filter `time` to read them. Null when nothing older was left out",
     )
 
 

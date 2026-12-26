@@ -254,4 +254,43 @@
     .qetl.job.bounded.write_state[worker;`clipped_to;c];
     c}
 
+/ ------------------------------------------------------------ ENDED SHORT
+
+/ Why a success left the end of its range uncovered, "" when it did not. The rule `uqs.status_rules.uncovered` applies to
+/ the status file (--wait, the frontend, the Airflow sensor), here for the process's own exit, so every path gives one verdict
+/ (#3317): a plan cut before range_to is short, except at the LIVE EDGE - the clip within a day of range_to, in a run that
+/ ended within a day (and an hour) of it: the source is never complete for the day it is writing. A max_duration stop or a
+/ --once run is mid-range, never the live edge. python/uqs/tests/test_status_rules.py puts one table of cases to both.
+/ @param clipped where the plan was cut, 0Np when it was not
+/ @param range_to the end the run was asked for
+/ @param ended when the run ended
+/ @param why the run's status error: a max_duration or --once cut leads it
+/ @return a sentence, or ""
+/ @eg .qetl.job.bounded.stop.short[0Np;2026.12.11D00:00;2026.12.12D00:00;""]  ->  ""
+/ @eg 0<count .qetl.job.bounded.stop.short[2026.12.09D00:00;2026.12.11D00:00;2026.12.11D01:00;""]  ->  1b
+.qetl.job.bounded.stop.short:{[clipped;range_to;ended;why]
+    if[$[null clipped; 1b; clipped>=range_to]; :""];
+    if[why like "once: *"; :first "; " vs why];
+    ran:ended-clipped;
+    live:((range_to-clipped)<=1D) and (ran>=0D) and ran<1D01:00;
+    if[live and not why like "max_duration *"; :""];
+    "its plan stopped at ",string[clipped],", short of range_to ",string[range_to],": the source is not complete after it, ",
+        "or the run reached its max_duration, so the rest of the range is not covered - re-run it"}
+
+/ Private: a run's result, with `uncovered` saying why when it ended a success and short of its range.
+/ @private
+.qetl.job.bounded.stop.with_short:{[worker;result;why]
+    if[not result[`state] in `completed`idle; :result];
+    s:.qetl.job.bounded.stop.short[.qetl.job.bounded.read_state[worker;`clipped_to];(.qetl.job.bounded.spec worker)`range_to;.z.p;why];
+    $[count s; result,enlist[`uncovered]!enlist s; result]}
+
+/ The exit code of a finished run's process: its state's (.qetl.job.bounded.exit_code), but 1 for a success that left the end
+/ of its range uncovered, as `uqs job backfill --wait` exits for the same run (#3317).
+/ @param result what the worker's run returned
+/ @return 0i, 1i, or the stop code
+/ @eg .qetl.job.bounded.stop.result_code `state`uncovered!(`idle;"its plan stopped")  ->  1i
+.qetl.job.bounded.stop.result_code:{[result]
+    code:.qetl.job.bounded.exit_code result`state;
+    $[(0i=code) and `uncovered in key result; 1i; code]}
+
 \d .

@@ -86,7 +86,8 @@ recent errors). Two silent drops to rule out first:
    window, from every run that published it.
 3. Fix the cause, then **re-run the same command**: covered windows are skipped,
    a stale lock whose pid is gone is broken, a checkpoint for another range is
-   ignored. `uqs job checkpoint remove JOB` only to restart a range on purpose.
+   ignored. Removing it restarts nothing: covered windows are still skipped, and
+   a new `--source-version` fetches them again.
 4. Confirm with `uqs job runs show`, rows with `uqs data check`.
 
 A source that will not connect or has the wrong shape:

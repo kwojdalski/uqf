@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from uqs import cli
+from uqs import cli, liveness
 from uqs.cli.data import sample as cli_sample
 from uqs.interpreter import PEACHQ, q_impl, q_interpreter
 from uqs.paths import UqsError, UqsPaths, UqsUsageError
@@ -327,9 +327,11 @@ def _stage(root: Path, host: str, pid: int, written: float | None = None, tag="k
     return stage
 
 
-def test_a_stage_is_stale_only_when_its_process_is_provably_gone(tmp_path):
+def test_a_stage_is_stale_only_when_its_process_is_provably_gone(tmp_path, monkeypatch):
     """#2985: uqs.liveness's rule - this host's dead pid, or a live pid that
     started after the stage was last written. Another host's is never judged."""
+    # a stage names its pid and no start: on Linux a live pid counts as its writer
+    monkeypatch.setattr(liveness, "BOOT_ID", "/nonexistent")
     dst = tmp_path / "rehearsal-hdb"
     host = socket.gethostname()
     gone = subprocess.Popen(["true"])
@@ -487,7 +489,7 @@ def _entry(path: Path, pid: int) -> None:
     """A lock-directory entry as the q coordinator writes it, owned by `pid` on this host."""
     path.mkdir(parents=True)
     (path / "owner").write_text(json.dumps({
-        "pid": pid, "host": socket.gethostname().lower(), "pid_space": "",
+        "pid": pid, "host": socket.gethostname().lower(), "pid_space": "", "proc_start": "",
         "started": "2026.12.19D10:00:00.000000000", "op": "backfill",
     }))  # fmt: skip
 

@@ -117,8 +117,10 @@ publish is fetched again.
   coverage plans the windows, and the checkpoint's cursor is only the progress
   the run reports.
 
-You need `uqs job checkpoint remove <worker>` only to restart a range from its
-beginning on purpose. It refuses while a run of that worker may still be live.
+`uqs job checkpoint remove <worker>` does not make a run start over: the next
+one still skips every window the ledger covers. To fetch those windows again,
+run under a new `--source-version`. The command refuses while a run of that
+worker may still be live.
 
 ### 4. Confirm
 

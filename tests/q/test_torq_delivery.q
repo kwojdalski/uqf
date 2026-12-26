@@ -77,6 +77,13 @@
     .qunit.assertEquals[(.qt.qtorq.delivery.h;.qt.qtorq.delivery.lookups);(.qt.qtorq.delivery.plant;1);
         "through one registry lookup, and the global now holds the new handle"]};
 
+/ Every other test here publishes a table. The feeds publish columns, and a check that asked those for their `cols` stopped them all.
+.qt.qtorq.delivery.test_every_shape_a_job_publishes_reaches_the_plant:{[t]
+    shapes:(([] sym:`a`b; px:1 2f);(`a`b;1 2f);`sym`px!(`a`b;1 2f);([sym:`a`b] px:1 2f));
+    r:{[x] .qt.qtorq.delivery.with_registry[.qt.qtorq.delivery.plant;
+        {[x;unused] .qtorq.publish_reconnecting[`.qt.qtorq.delivery.h;`trades;x]}[x]]} each shapes;
+    .qunit.assertEquals[r;2 2 2 2;"a table, a list of columns, a dict of them and a keyed table: two rows each"]};
+
 .qt.qtorq.delivery.test_the_reconnect_is_logged:{[t]
     lines:.qt.support.captured_log[0b] {[unused]
         .qt.qtorq.delivery.with_registry[.qt.qtorq.delivery.plant;

@@ -47,6 +47,7 @@
 \l src/etl/core/process_name.q
 \l src/etl/core/status.q
 \l src/etl/core/backfill_state.q
+\l src/etl/core/backfill_checkpoint.q
 \l src/etl/core/lock_wait.q
 \l src/etl/core/bounded_contract.q
 \l src/etl/core/log.q
@@ -79,6 +80,7 @@
 \l src/etl/core/io_hdb_whole.q
 \l src/etl/core/io_hdb.q
 \l src/etl/core/io_hdb_staging.q
+\l src/etl/core/io_hdb_held.q
 \l src/etl/core/io_hdb_window.q
 \l src/etl/core/io_hdb_claims.q
 \l src/etl/core/io_hdb_stream.q

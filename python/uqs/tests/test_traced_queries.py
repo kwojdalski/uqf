@@ -38,6 +38,10 @@ POLL = (
         ("h/:[qs]", True),
         ("value(h;q)", True),
         ("select h from t", False),
+        # `h _ s` drops h rows of s: no q name starts with `_`, so nothing is applied
+        ("(h#s) uj select time from h _ s", False),
+        ("h _s", False),
+        ("(h _ s) uj h s", True),
         ("hclose h", False),
         (".qetl.source.ipc_call[h;{[c] select from t where time>c};enlist cursor]", False),
         ("h({[c] c};cursor)  / untraced: the source logs its own queries", False),
@@ -112,9 +116,11 @@ def test_the_line_is_named():
         [
             *(repo_root() / "src" / "etl" / "streaming").glob("*.q"),
             *(repo_root() / "src" / "etl" / "sources").glob("*.q"),
+            # and every shipped bundle's: `uqs job install` refuses one that fails this
+            *(p for p in (repo_root() / "sidecars").glob("*/*.q") if p.stem[:5] != "test_"),
         ]
     ),
-    ids=lambda p: p.stem,
+    ids=lambda p: f"{p.parent.name}/{p.stem}",
 )
 def test_no_feed_or_source_in_the_tree_sends_an_untraced_query(path):
     assert untraced_lines(path.read_text()) == []

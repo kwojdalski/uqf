@@ -541,7 +541,10 @@
     id:.qetl.run.mint[];
     `etl_runs set .qetl.run.runs[],enlist blank,`run_id`worker`process`host`pid`started_at`ended_at`status!(id;`w;`p;.z.h;`int$pid;.z.p-1D;.qetl.run.not_ended;.qetl.run.in_flight);
     .qetl.run.persist[];
+    was:.qetl.job.bounded.state.proc_dir;
+    .qetl.job.bounded.state.proc_dir:"/nonexistent";  / a ledger row has no proc_start: on Linux a live pid is the run's
     closed:@[.qetl.run.close_orphans;`w;{[e] e}];
+    .qetl.job.bounded.state.proc_dir:was;
     system "kill ",string pid;
     .qunit.assertEquals[closed;enlist id;"the pid is alive but began after the run: the run is dead"]};
 

@@ -204,3 +204,12 @@
 .qt.qetl.verify.compare.test_a_table_declares_its_basis_once:{[t]
     .qunit.assertThrows[{.qetl.plant.equivalence[`demo_deals;`events]};::;"equivalence: demo_deals already declares a basis";"a second declaration is refused"];
     .qunit.assertEquals[(.qetl.verify.basis `demo_deals;.qetl.verify.basis `no_such_table);(`events;`);"read back, null where none"]};
+
+/ Rows pair by the same rule their cells are judged by, so small values of two rows are not one cluster.
+.qt.qetl.verify.compare.test_small_floats_are_clustered_and_judged_by_their_size:{[t]
+    .qunit.assertEquals[.qetl.verify.cluster_floor 4e-10 1e-10 1.0000000001e-10 0n 0w 0w;4e-10 1e-10 1e-10 0n 0w 0w;"four apart is another value, a last digit is not"];
+    .qunit.assertEquals[.qetl.verify.cluster_floor 22345679.1 22345679.099999996;2#22345679.099999996;"a sum in another order"];
+    a:([] k:1 1; v:1e-10 4e-10; w:5 6);
+    .qunit.assertEquals[count .qetl.verify.compare_rows[a;reverse a;enlist `k;`symbol$();`events];0;"the same rows in another order"];
+    d:.qetl.verify.compare_rows[a;update v:4*v from a;enlist `k;`symbol$();`events];
+    .qunit.assertEquals[d`kind;`changed`changed;"and four times over, each changed"]};

@@ -60,7 +60,8 @@ CASES = {
     "dead pid, host upper-cased": (lambda: _dead_pid(), HOST.upper(), NOW, "", True),
     "live pid, this host": (os.getpid, HOST.lower(), NOW, "", False),
     "dead pid, another host": (lambda: _dead_pid(), "elsewhere.example", NOW, "", False),
-    # pid 1 again after a container restart: alive, but not the writer (#2652)
+    # pid 1 again after a container restart: alive, but not the writer (#2652). These
+    # records carry no proc_start, so this is the rule where there is no /proc.
     "live pid started after the file was written": (os.getpid, HOST.lower(), LONG_AGO, "", True),
     "live pid recycled, another host": (os.getpid, "elsewhere.example", LONG_AGO, "", False),
     # kill() reads these as process groups, so signal 0 "finds" them (#2983)
@@ -90,11 +91,13 @@ def test_every_reader_answers_alike(case, monkeypatch):
     make_pid, host, updated_at, pid_space, gone = CASES[case]
     for module in (liveness, provider_liveness):
         monkeypatch.setattr(module, "local_pid_space", lambda: HERE_SPACE)
+        monkeypatch.setattr(module, "BOOT_ID", "/nonexistent")
     pid = make_pid()
-    # Each reader reads only these five; each package's own status type has more.
+    # Each reader reads only these six; each package's own status type has more.
     status: Any = SimpleNamespace(
-        terminal=False, pid=pid, host=host, updated_at=updated_at, pid_space=pid_space
-    )
+        terminal=False, pid=pid, host=host, updated_at=updated_at, pid_space=pid_space,
+        proc_start="",
+    )  # fmt: skip
     answers = {
         "uqs.liveness": liveness.process_gone(host, pid, updated_at, pid_space),
         "airflow provider's copy": provider_liveness.process_gone(host, pid, updated_at, pid_space),
@@ -102,6 +105,18 @@ def test_every_reader_answers_alike(case, monkeypatch):
         "frontend status": frontend_gone(status),
     }
     assert answers == dict.fromkeys(answers, gone), f"{case}: {answers}"
+
+
+def test_every_reader_tells_the_writer_by_its_recorded_start(monkeypatch):
+    """A live pid is the writer by the start it recorded, whatever the times say."""
+    here = os.getpid()
+    for mark, gone in ((liveness.process_mark(here), False), ("another-boot/1", True)):
+        for written in (NOW, LONG_AGO):
+            status: Any = SimpleNamespace(
+                terminal=False, pid=here, host=HOST, updated_at=written,
+                pid_space=liveness.local_pid_space(), proc_start=mark,
+            )  # fmt: skip
+            assert (sensor_gone(status), frontend_gone(status)) == (gone, gone), (mark, written)
 
 
 def _functions(path: str) -> dict[str, str]:

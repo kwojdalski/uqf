@@ -76,6 +76,7 @@ _OTHER_VALUES = {
     "host": "elsewhere",
     "run_id": "0f1e2d3c-0000-0000-0000-000000000001",
     "pid_space": "boot-b/pid:[2]",
+    "proc_start": "boot-b/7",
     "mode": "dry_run",
 }
 

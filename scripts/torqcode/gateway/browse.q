@@ -46,11 +46,29 @@ browse_value:{[v]
       all (type each v) in 12 16h; raze v;
       '"browse: a filter value is an atom or a list of one type, not ",.Q.s1 v]}
 
-/ Private: one browser condition as a getdata filter pair.
+/ Private: one browser condition as a getdata filter pair. A float's `in` and
+/ `ne` go through .uqf.like_eq: q's `=` compares floats with a tolerance and its
+/ `in` exactly, so `eq 1.13` found a stored 1.1300000000000001 that `in 1.13`
+/ missed and `ne 1.13` returned.
 browse_pair:{[o;v]
     op:browse_ops o;
     v:browse_value[v];
+    if[(o in `in`ne) and (abs type v) in 8 9 15h; :$[o=`in; (like_eq;(),v); (not;like_eq;(),v)]];
     $[`ne=o; (op 0;op 1;enlist v); `in=o; (op;(),v); `notwithin=o; (op 0;op 1;v); (op;v)]}
+
+/ Private: which conditions bound a read's window from below. With none, the window
+/ starts where the policy's maxrange says, not where the caller did.
+browse_lower:{[fc;fo] where (fc in `time`date) and fo in `ge`gt`eq`in`within}
+
+/ Private: where the window of a read with no lower bound starts, when a tier it reads
+/ holds older dates - rows that are not in the answer, which nothing said - else 0Np. The
+/ tiers' dates are .dataaccess.partdict's; where they are not known, older rows are assumed.
+/ @param t the table
+/ @param procs the tiers read
+/ @param s the window's start
+browse_cut:{[t;procs;s]
+    oldest:@[{[t;procs] d:.dataaccess.partdict enlist[`tablename]!enlist t; min `timestamp$first each d procs inter key d}[t];(),procs;{[e] 0Np}];
+    $[oldest<s; s; 0Np]}
 
 / PROVIDER SEMANTICS (#2055). getdata's own time bounds are the provider's, and
 / they are CLOSED at both ends (it selects `time within (starttime;endtime)`).
@@ -85,7 +103,7 @@ browse_pair:{[o;v]
 / @eg .uqf.browse_window[`time`sym;`ge`eq;(2026.01.01D10:00;`EURUSD);1D;2026.01.02D00:00]
 browse_window:{[fc;fo;fv;span;now]
     t:where fc in `time`date;
-    lo:t where fo[t] in `ge`gt`eq`in`within;
+    lo:browse_lower[fc;fo];
     hi:t where fo[t] in `le`lt`eq`in`within;
     at:{[fv;i] `timestamp$raze (),/:browse_value each fv i}[fv];
     / a `date bound covers the whole day: its start is midnight, and every end
@@ -170,7 +188,11 @@ browse_infinite:{[r] $[98h=type r; flip browse_infinity each flip r; r]}
 / .uqf.browse returns is then discarded.
 / @param rows the joined, policy-checked table
 / @param cap the row cap the read ran under
-browse_reply:{[rows;cap] `rows`cap!(browse_infinite rows;cap)}
+/ @param since where the policy's window cut the read (browse_cut), or 0Np: left out
+/   then, as kola reads a null timestamp as 1970
+browse_reply:{[rows;cap;since]
+    r:`rows`cap!(browse_infinite rows;cap);
+    $[null since; r; r,enlist[`since]!enlist since]}
 
 / Read a browsable table as the caller, under its query policy.
 / @param t the table
@@ -184,7 +206,9 @@ browse_reply:{[rows;cap] `rows`cap!(browse_infinite rows;cap)}
 / @return dict: rows, at most cap, an integral column holding 0W or -0W as
 /   floats so the infinity survives kola (browse_infinite); cap, the row cap the read ran under -
 /   lim, or the policy's maxrows where that is lower - so the caller can tell
-/   a result cut by the policy from one that is simply complete (#1255)
+/   a result cut by the policy from one that is simply complete (#1255); and,
+/   only when no filter gave the window a start and the tiers hold older dates,
+/   since: where the window started, so the caller can say older rows were not read
 / @throws error naming an unknown operator, or the policy a request breaks
 browse:{[t;fc;fo;fv;lim;procs]
     if[count bad:fo except key browse_ops;
@@ -196,11 +220,14 @@ browse:{[t;fc;fo;fv;lim;procs]
     pairs:browse_pair'[fo;fv];
     req:`tablename`starttime`endtime`sublist`procs!(t;w 0;w 1;lim;(),procs);
     if[count fc; req[`filters]:{[fc;pairs;c] pairs where fc=c}[fc;pairs] each (distinct fc)!distinct fc];
+    since:$[count browse_lower[fc;fo]; 0Np; browse_cut[t;procs;w 0]];
+    .uqf.browsed_since:since;
     / set while getdata builds its join, which then builds the reply (querypolicy.q's autojoin)
     .uqf.browsing:1b;
     r:@[.dataaccess.getdata;req;{[e] .uqf.browsing:0b; 'e}];
     .uqf.browsing:0b;
+    .uqf.browsed_since:0Np;
     / already a reply where getdata did not defer (before q 3.6); a table where it is stubbed
-    $[99h=type r; r; browse_reply[r;lim]]}
+    $[99h=type r; r; browse_reply[r;lim;since]]}
 
 \d .

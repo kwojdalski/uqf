@@ -40,7 +40,7 @@
 /   committed with this id     the retry is acknowledged as `duplicate and
 /                              nothing is written - the lost-acknowledgement
 /                              case - while the manager still holds its
-/                              partitions; once they are removed it is
+/                              rows; once they are removed it is
 /                              written again (#2845)
 /   pending with this id       a write that died mid-way. Under upsert,
 /                              replace, ignore or fill, writing it again is
@@ -277,25 +277,35 @@
     .qetl.io.remote.persist[];
     }
 
-/ Private: whether the grant's manager still holds a batch's rows, one boolean
-/ per partition it falls on. A manager that cannot say (no holds), or an empty
+/ Private: whether the grant's manager still holds a batch's rows: `all, `part or
+/ `none, per partition it falls on. A manager that cannot say (no holds), or an empty
 / batch, which no removal can lose, is taken at the journal's word.
 / @private
-.qetl.io.remote.holds:{[g;target;batch]
-    $[(0=count batch) or not `holds in key g`mgr; enlist 1b; (g[`mgr][`holds])[target;batch]]}
+.qetl.io.remote.holds:{[g;target;batch;opts]
+    $[(0=count batch) or not `holds in key g`mgr; enlist `all; (g[`mgr][`holds])[target;batch;opts]]}
+
+/ Private: has a batch committed after this one written into its window - another release's, or one cut otherwise? Of
+/ its own partition: a sibling worker's batch writes other rows of the same days. / The journal is in commit order.
+/ @private
+.qetl.io.remote.overtaken:{[id]
+    j:.qetl.io.remote.journal; k:j[`batch_id]?id; b:j k;
+    0<count select from ((k+1)_j) where attachment=b`attachment, dataset=b`dataset, partition=b`partition, state in `committed`superseded, range_from<b`range_to, range_to>b`range_from}
 
 / Private: is a committed batch still in the destination? Then a re-send is a
-/ duplicate. Once its partitions are removed (retention, retire) it holds
-/ nothing, so it is marked superseded and written again, as a direct write
-/ would be (#2845) - under append or fail only when NONE of them is held.
+/ duplicate. Once its rows are removed (retention, retire, by hand) it is
+/ marked superseded and written again, as a direct write would be (#2845) -
+/ also when only some are gone, but under append or fail only when NONE is held.
 / @return 1b for a duplicate; 0b when the batch is to be written again
 / @throws error when part is gone under append or fail
 / @private
 .qetl.io.remote.still_held:{[g;req;id]
     o:req`opts;
-    h:.qetl.io.remote.holds[g;req`target;req`batch];
-    if[all h; :1b];
-    if[(any h) and not o[`on_conflict] in .qetl.io.remote.idempotent;
+    h:.qetl.io.remote.holds[g;req`target;req`batch;o];
+    if[all h=`all; :1b];
+    / some of its rows are gone from a date, and a LATER batch wrote over the window: gone because that batch replaced them.
+    / Written again they would put older rows over newer
+    if[(o[`on_conflict] in .qetl.io.remote.idempotent) and (not any h=`none) and .qetl.io.remote.overtaken[id]; :1b];
+    if[(any not h=`none) and not o[`on_conflict] in .qetl.io.remote.idempotent;
         '"remote: batch ",string[id]," was committed but part of it is gone from ",string[g`target],
          "; under ",string[o`on_conflict]," writing it again could double the rest - check ",
          string[g`target]," and withdraw the batch with .qetl.io.remote.forget"];
@@ -325,13 +335,12 @@
          " a different batch for it would add rows beside the first"];
     `fresh}
 
-/ Private: a write that threw. When the target holds none of the batch's partitions it wrote nothing (a fence,
+/ Private: a write that threw. When the target holds none of the batch's rows it wrote nothing (a fence,
 / a date bound or a claim refused it up front), so its `pending entry is dropped: kept, every retry of the window
 / was refused as in doubt until an operator ran forget. Anything held keeps it pending.
-/ shortcut: a partition the target held before the write keeps it pending too; a per-batch row count would tell.
 / @private
 .qetl.io.remote.unwritten:{[g;req;id;e]
-    if[not any @[.qetl.io.remote.holds[g;req`target];req`batch;{[x] enlist 1b}];
+    if[all `none=.[.qetl.io.remote.holds;(g;req`target;req`batch;req`opts);{[x] enlist `all}];
         `.qetl.io.remote.journal set delete from .qetl.io.remote.journal where batch_id=id;
         .qetl.io.remote.persist[]];
     'e}

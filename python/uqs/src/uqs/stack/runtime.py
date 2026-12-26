@@ -61,10 +61,8 @@ def bootstrap(
     rows = effective_process_rows(paths, q_command(with_interpreter(paths)), selected)
     generated.write_process_csv(paths, rows)
 
-    # Without overlays (the torq runtime) the schema is the starter pack's
-    # own, copied so the HDB filler below and `uqs` read it from the one place
-    # every runtime keeps it. Its gateway1 keeps the vendored access list, so
-    # there is none to write.
+    # Without overlays (the torq runtime) the schema is the starter pack's own, copied
+    # to the one place every runtime keeps it, and gateway1 keeps the vendored list.
     if not paths.runtime_declaration.overlays:
         state.write_atomic(paths.generated_schema, declared_schema(paths))
     else:

@@ -112,7 +112,10 @@ def _symbol_edges(root: Path, files: list[str]) -> dict[str, set[str]]:
 #: io_hdb_window.q and both verify_behaviour files left the cycle (#3576); the split of
 #: bounded_worker.q (#3575) added bounded_define.q, bounded_window.q and bounded_run_ledger.q,
 #: the same code.
-LARGEST = 53
+#: 55 since backfill_state.q's checkpoint (backfill_checkpoint.q) and what an HDB holds of a
+#: batch (io_hdb_held.q, from io_hdb.q and io_hdb_staging.q) became files of their own: the same
+#: code.
+LARGEST = 55
 
 #: The cycles of today other than the largest, each a set of files apart from
 #: every other cycle. A cycle may shrink or split; it may not take in a file of
@@ -155,6 +158,7 @@ IN_CYCLE: frozenset[str] = frozenset(
         "mapped_windows.q",
         "reference_policy.q",
         "stream_once.q",
+        "backfill_checkpoint.q",
         "backfill_state.q",
         "bars.q",
         "bounded_batch_read.q",
@@ -180,6 +184,7 @@ IN_CYCLE: frozenset[str] = frozenset(
         "io_hdb.q",
         "io_hdb_claims.q",
         "io_hdb_eod.q",
+        "io_hdb_held.q",
         "io_hdb_scoped.q",
         "io_hdb_staging.q",
         "io_hdb_stream.q",

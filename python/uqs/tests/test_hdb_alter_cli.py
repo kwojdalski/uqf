@@ -108,7 +108,8 @@ def test_a_dry_run_writes_nothing_and_creates_no_journal(world):
         ["check", "--table", "pb"],
     ):
         result = run_uqs("data", *argv, "--hdb", str(hdb))
-        assert result.exit_code == 0, (argv, result.output, world.errors)
+        # a check that finds the table lacking is a problem found; an alter's plan is a plan
+        assert result.exit_code == (argv[0] == "check"), (argv, result.output, world.errors)
         assert "dry run: nothing was changed" in result.output
     assert digest(hdb) == before, "every file's bytes are unchanged"
     assert not (hdb.parent / "hdb.uqf-alter").exists(), "and no journal was created"
@@ -136,7 +137,24 @@ def test_check_goes_on_past_a_refused_table_to_the_next(world):
     assert "2026.01.01" in result.output, "pb's plan is still shown"
     # nosuch's own refusal, by name (ERRMSG-4: it was q's bare 'rank), then the summary
     assert "refused: no partition holds nosuch and no schema declares it" in result.output
-    assert world.errors == ["data check: nosuch refused or failed - see above"]
+    assert world.errors == ["data check: nosuch, pb refused, failed or incomplete - see above"]
+
+
+@pytest.mark.needs_kx_os
+def test_a_check_that_finds_days_lacking_the_table_fails_until_they_are_filled(world):
+    """The whole runtime's check exits 1 for such an HDB; the check of one table said ok."""
+    hdb = world.build()
+    line = ("data", "check", "--table", "pb", "--hdb", str(hdb))
+    found = run_uqs(*line, "--json")
+    d = doc(found)
+    assert (found.exit_code, d["ok"], d["nothing_to_do"]) == (1, False, False)
+    assert d["error"] == "incomplete in 2 partition(s): 2026.01.01, 2026.01.02"
+    text = run_uqs(*line)
+    assert text.exit_code == 1 and d["error"] in " ".join(text.output.split())
+    # writing what the check found is a success, and so is the check after it
+    assert run_uqs(*line, "--apply", "--yes", "--json").exit_code == 0
+    after = run_uqs(*line, "--json")
+    assert (after.exit_code, doc(after)["ok"], doc(after)["nothing_to_do"]) == (0, True, True)
 
 
 @pytest.mark.needs_kx_os

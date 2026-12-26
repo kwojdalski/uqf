@@ -336,6 +336,21 @@ def test_a_failed_smoke_test_stops_before_anything_starts(tmp_path):
     assert not remote.ran("uqs start")
 
 
+def test_what_the_release_would_refuse_to_start_is_met_before_the_old_one_stops(tmp_path):
+    """A start refused over an access list came after the old release was stopped."""
+    refused = _done("", rc=1, stderr="accesslist.txt holds no login")
+    code, remote, report = _run(
+        tmp_path,
+        {
+            "uv python find": _done(SERVER + "data=present\ncurrent=OLD\n"),
+            "--dry-run": refused,
+        },
+        args=("--restart",),
+    )
+    assert code == 1 and report["stage"] == "smoke" and "holds no login" in report["error"]
+    assert not remote.ran("uqs stop") and not remote.stage("start")
+
+
 def test_failed_verification_stops_the_new_processes_and_never_activates(tmp_path):
     code, remote, report = _run(
         tmp_path, {"uqs deploy verify --profile": _verified(False, "no answer from rdb1")}
@@ -459,7 +474,7 @@ def test_a_busy_port_fails_before_the_profile_starts(tmp_path):
     busy = _done(json.dumps({"busy": {"rdb1": 6052}}) + "\n" + verify.FAILED_MARKER + "\n", rc=1)
     code, remote, report = _run(tmp_path, {"--ports-free": busy})
     assert code == 1 and report["stage"] == "ports" and "rdb1 (6052)" in report["error"]
-    assert not remote.ran("uqs start")
+    assert not remote.stage("start")
 
 
 def test_runtime_data_is_never_touched_without_init_data(tmp_path):
@@ -1406,7 +1421,7 @@ def test_stopping_starting_and_activating_check_the_lock_is_still_this_runs(tmp_
     )
     guard = '[ "$(cat /opt/uqf/deploy.lock/owner 2>/dev/null || true)" = '
     for marker in ("uqs stop", "uqs start", ".current.new"):
-        (step,) = [s for _, s in remote.scripts if marker in s]
+        (step,) = [s for _, s in remote.scripts if marker in s and "--dry-run" not in s]
         assert step.splitlines()[1].startswith(guard), marker
 
 
