@@ -12,6 +12,7 @@ collides with xdist workers and with any stack already running on the machine.
 
 from __future__ import annotations
 
+import dataclasses
 import os
 import socket
 import subprocess
@@ -183,6 +184,24 @@ def test_a_port_another_process_answers_fails_the_start_naming_its_pid(stack, mo
     result = runner.invoke(cli.app, args)
     assert result.exit_code != 0
     assert f"rdb1: port {stack.port} is held by pid {squatter.pid}" in "\n".join(stack.said)
+
+
+def test_a_process_up_from_another_release_is_not_the_one_started(stack, monkeypatch, tmp_path):
+    """Every release of a server shares the process file, so torq.sh takes a process left up from
+    another release for this one's, and the start was called up."""
+    new, old = (tmp_path / "releases" / r for r in ("new", "old"))
+    here = dataclasses.replace(stack_paths.default_paths(), repo_root=new)
+    up = stack.spawn([*stack.torq_like(str(stack.port)), "-load", f"{old}/scripts/a.q"])
+    _wait_listening(up, stack.port)
+
+    def look(paths):
+        before = {"rdb1": [up.pid]}
+        return [f.why for f in start_check.failures(paths, ["rdb1"], before, stack.base)]
+
+    (why,) = look(here)
+    assert why.startswith(f"not started: pid {up.pid}, up from release old, was taken for")
+    assert look(dataclasses.replace(here, repo_root=old)) == [], "its own release's"
+    assert look(stack_paths.default_paths()) == [], "a checkout has no releases to tell apart"
 
 
 def test_a_port_held_by_a_foreign_listener_refuses_the_start_before_launching(stack, monkeypatch):

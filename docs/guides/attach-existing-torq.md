@@ -495,8 +495,11 @@ uqs job backfill piggybank_ledger_backfill --attachment pb-uat --writer uat-host
   left alone, an as-of join on one can be wrong, and the next uqf backfill that
   writes one sorts it). Coverage on the extracting machine moves only for the
   committed IDs. A batch already in the journal is a `duplicate`, so importing
-  again is safe. The exit is 1 when a batch was refused and 3 when readers have
-  not reloaded; run the backfill again and it asks them again, fetching nothing,
+  again is safe. The report counts only when the import exited as it says, and
+  when it names every batch of the spool: a killed import or a dropped link
+  keeps the spool on both machines, and the next run imports it again. The exit
+  is 1 when a batch was refused or not reported and 3 when readers have not
+  reloaded; run the backfill again and it asks them again, fetching nothing,
   until they do. Ctrl-C on an import stops it after the batch in hand, and the
   attachment stays held until it has stopped; import the same spool again for
   the rest. `--override any-writer` is refused: there is no receiver to bypass.

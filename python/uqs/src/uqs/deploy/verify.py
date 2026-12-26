@@ -42,17 +42,22 @@ import socket
 import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
+from pathlib import Path
 
 from uqs.deploy.config import DEFAULT_VERIFY_TIMEOUT
 from uqs.model import infra, profiles
 from uqs.model.registry import PIPELINES
 from uqs.paths import default_paths
-from uqs.stack import listing, runtime
+from uqs.stack import listing, qtree, runtime
 
 OK_MARKER = "DEPLOY_VERIFY_OK"
 FAILED_MARKER = "DEPLOY_VERIFY_FAILED"
 
 IDENTITY_EXPR = ".proc.procname"
+#: Which tree's code the process was started on (stack/env.py). Every release of a server
+#: shares the process file and the ports, so one left up from another release answers to the
+#: right name on the right port.
+ROOT_EXPR = "getenv`UQF_ROOT"
 #: The same forward scripts/deploy/smoke.q checks offline; 0n where no library is loaded.
 LIBRARY_EXPR = "@[{.qf.px.fwd_simple[1.1;0.05;0.02;1f]};::;0n]"
 LIBRARY_EXPECTED = 1.1323529411764708
@@ -117,15 +122,24 @@ def missing_tables(answer: object) -> str:
     return "" if text in ("`symbol$()", "0#`") else text
 
 
-def check_process(proc: ProcessCheck, query: Query, live: bool = False) -> ProcessCheck:
-    """Ask one process who it is and, where it has them, the library and ETL
-    checks. Raises when it does not answer, so the caller retries it."""
+def check_process(
+    proc: ProcessCheck, query: Query, live: bool = False, root: Path | None = None
+) -> ProcessCheck:
+    """Ask one process who it is, which tree it runs (when `root` says which it should be) and,
+    where it has them, the library and ETL checks. Raises when it does not answer, so the
+    caller retries it."""
     name = str(query(IDENTITY_EXPR, proc.port))
     proc.identity = name
     if name != proc.process:
         proc.error = f"port {proc.port} answered as {name!r}, not {proc.process}"
         proc.ok = False
         return proc
+    if root is not None:
+        runs = query(ROOT_EXPR, proc.port)
+        if runs and isinstance(runs, str) and Path(runs).resolve() != root.resolve():
+            proc.error = f"runs from {runs}, not {root}: it was up before the start, so stop it"
+            proc.ok = False
+            return proc
     value = query(LIBRARY_EXPR, proc.port)
     if _is_null(value):
         proc.library = "not loaded"
@@ -196,6 +210,7 @@ def verify(
     poll_s: float = 2.0,
     tables: list[str] | None = None,
     live: bool = False,
+    root: Path | None = None,
 ) -> tuple[bool, list[ProcessCheck], str]:
     """(passed, one check per process, why it failed or "")."""
     checks = {
@@ -215,7 +230,7 @@ def verify(
                 continue
             asked.add(name)
             try:
-                check_process(checks[name], query, live)
+                check_process(checks[name], query, live, root)
             except Exception as exc:  # noqa: BLE001 - not answering yet; retried until the deadline
                 if type(exc).__name__ == "KolaAuthError":
                     # it answered, and refused the login: waiting changes nothing
@@ -307,8 +322,9 @@ def run(
         return runtime.query(expr, port, timeout=query_timeout)
 
     passed, results, why = verify(
-        expected, pipelines, query, deadline, tables=tables or [], live=live
-    )
+        expected, pipelines, query, deadline, tables=tables or [], live=live,
+        root=qtree.code_root(default_paths()),
+    )  # fmt: skip
     # `ok` is every --json document's success flag (#1882); `passed` stays
     # beside it because a deploying uqs of another version reads that one
     report = {

@@ -194,14 +194,17 @@ uqs deploy rollback prod-a      # asks first; --yes does not
 This returns the server to the release the current one replaced, or to
 `--release RELEASE`. A release whose own push did not deploy it (it failed at
 the smoke test or the HDB check, or never finished) is refused: push it again so
-it goes through those checks. It stops the current release's processes, starts
-the earlier release's, and moves `current` once they verify. If they do not
-verify, it starts the current release again. Nothing is deleted. Once `current`
-moves, the earlier release's report records the one rolled back from as the
-release it replaced, so `status` shows it as previous, `prune` keeps it, and a
-second rollback returns to it. When the connection drops as `current` moves,
-`rollback` reads `current` back: a move that landed is reported as done and
-recorded in `uqs deploy history`. When `current` cannot be read, or you
+it goes through those checks. It stops the current release's processes, checks
+that nothing still listens on the ports the earlier one needs, starts the
+earlier release's, and moves `current` once they verify. If they do not verify,
+or a port is in use, it starts the current release again. A process you started
+by hand since the push is not in the release's report, so the rollback does not
+stop it: it names it, and you stop it and roll back again. Nothing is deleted.
+Once `current` moves, the earlier release's report records the one rolled back
+from as the release it replaced, so `status` shows it as previous, `prune` keeps
+it, and a second rollback returns to it. When the connection drops as `current`
+moves, `rollback` reads `current` back: a move that landed is reported as done
+and recorded in `uqs deploy history`. When `current` cannot be read, or you
 interrupted the rollback, run the same command again. If the move had landed, it
 checks the release's processes, moves nothing, and says so. If they do not
 answer it fails, and names the command that goes back. Otherwise it does the

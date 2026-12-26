@@ -49,8 +49,15 @@ class FakeRemote:
     def __init__(self, rules: dict[str, subprocess.CompletedProcess]):
         self.rules = rules
         self.scripts: list[tuple[str, str]] = []
+        #: process -> port still in use once current's processes are stopped
+        self.busy: dict[str, int] = {}
 
     def run(self, script: str, timeout: int, stage: str, as_login: bool = False):
+        if "--ports-free" in script:  # apart: it is spelled as the verifier is
+            marker = verify.FAILED_MARKER if self.busy else verify.OK_MARKER
+            said = json.dumps({"ok": not self.busy, "busy": self.busy})
+            self.port_check = (len(self.scripts), script)
+            return _done(f"{said}\n{marker}\n", rc=1 if self.busy else 0)
         self.scripts.append((stage, script))
         for marker, result in self.rules.items():
             if marker in script:
@@ -102,6 +109,22 @@ def test_it_returns_to_the_release_current_replaced_in_the_order_a_push_restarts
     move = remote.index(f"ln -sfn releases/{OLD}")
     assert stop < start < check < move, "stop current, start the target, verify it, then move"
     assert remote.ran("rm -rf /opt/uqf/deploy.lock"), "the lock is released"
+
+
+def test_a_process_current_did_not_start_is_named_and_the_rollback_undone():
+    """One started by hand from the release being left is not in its report, so its stop left
+    it up - and the target's start took it, on the new code, for its own: rollback done, exit 0."""
+    remote = _server()
+    remote.busy = {"piggy1": 7098}
+    with pytest.raises(DeployError, match=r"already in use: piggy1 \(7098\).*started by hand"):
+        _roll(remote)
+    at, asked = remote.port_check
+    assert f"cd /opt/uqf/releases/{OLD}\n" in asked, "asked of the target"
+    assert "--profile fx --ports-free --proc piggy1" in asked
+    assert remote.index(".venv/bin/uqs stop rdb1 hdb1") < at, "once current is stopped"
+    assert not remote.ran(".venv/bin/uqs start --profile fx"), "the target is never started"
+    assert remote.ran("uqs deploy verify --profile essential"), "current is up again, verified"
+    assert not remote.ran(".current.new"), "and current never moves"
 
 
 def test_the_target_links_the_shared_configuration_before_it_starts():
@@ -181,7 +204,7 @@ def _interrupt_at(remote: FakeRemote, *markers: str) -> None:
     pending = list(markers)
 
     def run(script, timeout, stage, as_login=False):
-        hit = next((m for m in pending if m in script), None)
+        hit = next((m for m in pending if m in script and "--ports-free" not in script), None)
         if hit is not None:
             pending.remove(hit)
             remote.scripts.append((stage, script))
@@ -546,3 +569,20 @@ def test_rollback_json_without_yes_is_refused_before_the_server_is_reached(monke
     doc = json.loads(r.stdout)
     assert r.exit_code == 1 and doc["ok"] is False
     assert "--json cannot ask for confirmation: add --yes to roll back" in doc["error"]
+
+
+def test_a_process_running_another_releases_code_fails_the_verifier(tmp_path):
+    """It answers to the right name on the right port: every release shares both."""
+    new, old = tmp_path / "releases" / "new", tmp_path / "releases" / "old"
+
+    def says(root):
+        def query(expr, _port):
+            return {verify.IDENTITY_EXPR: "rdb1", verify.ROOT_EXPR: root}.get(expr, float("nan"))
+
+        return verify.verify({"rdb1": 1}, set(), query, 5, root=new)
+
+    ok, _results, why = says(str(old))
+    assert not ok and f"rdb1: runs from {old}, not {new}" in why
+    (tmp_path / "current").symlink_to(new)
+    assert says(str(new))[0] and says(str(tmp_path / "current"))[0], "its own, however spelled"
+    assert says("")[0], "a process that does not know is not judged"

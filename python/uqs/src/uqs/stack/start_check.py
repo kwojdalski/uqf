@@ -20,7 +20,7 @@ which no local check can see.
 from __future__ import annotations
 
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -75,6 +75,26 @@ def _ports(paths: UqsPaths, base_port: int | None) -> dict[str, int]:
     }
 
 
+def _other_release(paths: UqsPaths, pids: Iterable[int]) -> dict[int, str]:
+    """pid -> the release its command line runs files of, for each of `pids` that runs another
+    release of this tree's server (releases/<id>, deploy/): they share one process file, so
+    `alive.stoppable` calls them ours. Empty for a tree that is not a release."""
+    releases = paths.repo_root.resolve().parent
+    if releases.name != "releases" or not (wanted := set(pids)):
+        return {}
+    found: dict[int, str] = {}
+    for pid, args in alive._command_lines(10):
+        if pid not in wanted:
+            continue
+        for word in alive.words_of(args):
+            path = Path(word)
+            if path.is_absolute() and path.resolve().is_relative_to(releases):
+                release = path.resolve().relative_to(releases).parts[0]
+                if release != paths.repo_root.resolve().name:
+                    found[pid] = release
+    return found
+
+
 def _why(
     pids: list[int], before: list[int], holders: list[int], port: int | None, restarted: bool
 ) -> str:
@@ -109,6 +129,8 @@ def failures(
     checked = [n for n in procnames if n in found and n not in infra.ONE_SHOT]
     ports = _ports(paths, base_port)
     held = alive.listeners([ports[n] for n in checked if n in ports], timeout=10)
+    newest = {name: ours[name][-1] for name in checked if ours.get(name)}
+    elsewhere = _other_release(paths, newest.values())
     out = []
     for name in checked:
         port = ports.get(name)
@@ -117,6 +139,9 @@ def failures(
             f"not started: pid {found[name][-1]}, another process file's {name} under this "
             "stack id, is up and torq.sh took it for this one"
             if found[name] and not pids
+            else f"not started: pid {pids[-1]}, up from release {elsewhere[pids[-1]]}, "
+            "was taken for this one by torq.sh - stop it, then start again"
+            if pids and pids[-1] in elsewhere
             else _why(pids, before.get(name, []), held.get(port, []), port, restarted)
         )
         if why:
