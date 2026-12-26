@@ -25,7 +25,7 @@ def releases(dep: Server, stage: str = "inspect") -> list[str]:
     ).splitlines()
     # install wrote the resolved path; a line typed by hand has --dest as the operator spells it
     roots = "|".join(re.escape(r) for r in {*said[:1], dep.releases} if r)
-    named = re.compile(rf"(?:{roots})/([^/\s'\"]+)")
+    named = re.compile(rf"(?:{roots})/([^/\s'\";&|]+)")
     lines = [line for line in said[1:] if not line.lstrip().startswith("#")]
     return sorted({name for line in lines for name in named.findall(line)})
 

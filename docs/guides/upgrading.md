@@ -6,6 +6,12 @@ exact commands, per table. One test (`python/uqs/tests/test_upgrade_guide.py`)
 builds an HDB in the old layout, runs every command on this page in order and
 requires `uqs data check` to find nothing, so the page is not prose only.
 
+Between the releases of 2026-12-16 and 2026-12-26 no table's columns changed, so
+moving from one of them to another asks nothing of the HDB: let running
+backfills, replays and compressions finish, stop the whole stack with the old
+release, upgrade, start, run `uqs data check`, and run `uqs cron install` again
+if you use `uqs cron`. The rest is for a stack older than those.
+
 ## End the day on the old release first
 
 A tickerplant log holds rows under the columns of the release that wrote it, and
