@@ -201,7 +201,7 @@ def test_a_crontab_line_never_freezes_a_value_from_the_env_files(monkeypatch):
     monkeypatch.setenv("UQS_DATA_ROOT", "/from/env")
     monkeypatch.setenv("QCMD", "/from/dotenv/q")
     monkeypatch.setattr(envfiles, "LOADED", envfiles.Loaded(set_from_dotenv=["QCMD"]))
-    assert envfiles.set_outside_files(("UQS_DATA_ROOT", "QCMD")) == (
+    assert envfiles.set_outside_files(("UQS_DATA_ROOT", "QCMD"), envrc=True) == (
         ("UQS_DATA_ROOT", "/from/env"),
     )
 

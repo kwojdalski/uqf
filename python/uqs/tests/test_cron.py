@@ -792,6 +792,36 @@ def test_a_value_the_checkout_s_file_gives_is_no_difference():
     assert filed.differs({"QHOME": "/old"}) and filed.onto({"QHOME": "/old"}) == ()
 
 
+def test_a_value_only_direnv_gives_is_on_the_line_when_cron_has_no_direnv(
+    fake_crontab, cron_dir, monkeypatch, tmp_path, log_text
+):
+    """cron's PATH has no direnv (Homebrew), so the run never loaded .envrc: the entry ran on
+    the default data root, `not an entry`, and `status` said only `never run`."""
+    from uqs.cli.cron import cron as cron_cli
+    from uqs.stack import envfiles
+
+    monkeypatch.setattr(cron_cli, "repo_root", lambda: tmp_path)
+    (tmp_path / ".envrc").write_text("export UQS_DATA_ROOT=/kx UQF_SOURCE_CRED_X=s3cret\n")
+    monkeypatch.setenv("UQS_DATA_ROOT", "/kx")
+    monkeypatch.setenv("UQF_SOURCE_CRED_X", "s3cret")
+    given = envfiles.Loaded(set_from_envrc=["UQS_DATA_ROOT", "UQF_SOURCE_CRED_X"])
+    monkeypatch.setattr(envfiles, "LOADED", given)
+    entries.save({DEALS.name: DEALS})
+    here = tmp_path / "bin"
+    here.mkdir()
+    fake_crontab.write_text(f"PATH={here}\n")
+    assert runner.invoke(cli.app, ["cron", "install"]).exit_code == 0
+    installed = fake_crontab.read_text()
+    assert "UQS_DATA_ROOT=/kx " in installed and "s3cret" not in installed
+    assert "lacks UQF_SOURCE_CRED_X" in log_text() and "s3cret" not in log_text()
+    # with a direnv there, the run loads the file, as it is by then
+    (here / "direnv").write_text("#!/bin/sh\n")
+    (here / "direnv").chmod(0o755)
+    fake_crontab.write_text(f'PATH="{here}"\n')
+    assert runner.invoke(cli.app, ["cron", "install"]).exit_code == 0
+    assert "UQS_DATA_ROOT" not in fake_crontab.read_text()
+
+
 def test_install_reads_the_entries_under_the_crontab_lock(fake_crontab, cron_dir, monkeypatch):
     """An add + install that finished while this install waited for the lock was written
     over: the entries were read before it."""

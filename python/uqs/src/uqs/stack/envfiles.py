@@ -211,15 +211,15 @@ def load_env_files(root: Path, environ: MutableMapping[str, str] = os.environ) -
     return loaded
 
 
-#: What this process's load_repo_env_files set: `uqs cron install` carries no value a file
-#: gave onto a crontab line, as the run loads the file again (runtimes#11).
+#: What this process's load_repo_env_files set: `uqs cron install` carries no value onto a
+#: crontab line that a file gave and the run loads again (runtimes#11).
 LOADED = Loaded()
 
 
-def set_outside_files(names: Iterable[str]) -> tuple[tuple[str, str], ...]:
-    """(name, value) of each of `names` this process has set, not from .env or .envrc
-    (LOADED): what a crontab line carries (runtimes#11)."""
-    files = {*LOADED.set_from_dotenv, *LOADED.set_from_envrc}
+def set_outside_files(names: Iterable[str], *, envrc: bool) -> tuple[tuple[str, str], ...]:
+    """(name, value) of each of `names` this process has set, not from .env - nor, with
+    `envrc`, from .envrc (LOADED): what a crontab line carries (runtimes#11)."""
+    files = {*LOADED.set_from_dotenv, *(LOADED.set_from_envrc if envrc else ())}
     return tuple((n, os.environ[n]) for n in names if os.environ.get(n) and n not in files)
 
 
