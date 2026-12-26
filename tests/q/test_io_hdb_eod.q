@@ -15,8 +15,10 @@
     D:.qt.qetl.io.hdb_eod.D;
     .Q.dpft[root;D-3;`sym;`trade] [`trade set ([] sym:`a`b; time:2#D-3+0D12; px:1 2f)];
     .Q.dpft[root;D-3;`sym;`quote] [`quote set ([] sym:`a`b; time:2#D-3+0D12; bid:1 2f)];
-    .Q.dpft[wdb;D;`sym;`trade] [`trade set ([] sym:`a`b`c; time:3#D+0D12; px:1 2 3f)];
-    .Q.dpft[wdb;D;`sym;`quote] [`quote set ([] sym:`a`b`c; time:3#D+0D12; bid:1 2 3f)];
+    / the wdb's splays are enumerated against the HDB's sym file (.wdb.savetables), never one of their own
+    save_day:{[root;wdb;d;t;x] (` sv wdb,(`$string d),t,`) set @[.Q.en[root;x];`sym;`p#]}[root;wdb;D];
+    save_day[`trade;([] sym:`a`b`c; time:3#D+0D12; px:1 2 3f)];
+    save_day[`quote;([] sym:`a`b`c; time:3#D+0D12; bid:1 2 3f)];
     .qetl.io.watch_eod[root;wdb];
     `root`wdb!(root;wdb)}
 
