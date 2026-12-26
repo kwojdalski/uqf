@@ -36,7 +36,9 @@
          $[$[-6h=type h; not null h; .qetl.declared.callable h];
             (1b;.qetl.source.ipc_call[h;{[a] .qetl.mapped.last_tops a};enlist x]);
             (0b;"no HDB handle - this process has none")]};
-        `order`before`read_from`match!(.qetl.mapped.market_order[];before;before-lookback;enlist[`two_sided]!enlist 1b);{(0b;x)}];
+        `order`before`read_from`two_sided!(.qetl.mapped.market_order[];before;before-lookback;1b);{(0b;x)}];
+    / an HDB process still running the code of before an upgrade answers in its own shape
+    if[first r; if[not cols[none]~cols last r; r:(0b;"the HDB process answers with other columns - it runs an older version: restart it")]];
     if[not first r;
         .qetl.log.ch.warn[`lifecycle;"could not read the previous day's books from the HDB - the job knows only what today's log holds";
             (enlist[`before]!enlist before),enlist[`reason]!enlist last r];

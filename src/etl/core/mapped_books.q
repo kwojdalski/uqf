@@ -609,26 +609,25 @@
 / days of it - a book stamped before midnight and stored the next day sits in a newer partition than a later-stamped one -
 / so the walk back over a weekend or a holiday reads only what is still missing, down to `read_from`.
 / .
-/ The latest BOOK is returned, one-sided or not - or, with a `match` on a declared condition, the latest that meets it (one read
-/ of its pointer per run, asof_where): `two_sided` answers a venue that has withdrawn a side by its last book quoted on both.
-/ @param arg a dictionary: order (market_data's declared sort, three columns), before (the exclusive instant), read_from (the oldest source_time a book may have), and optionally match (a declared condition -> 1b)
+/ The latest BOOK is returned, one-sided or not - or, with `two_sided`, the latest quoted on both sides (one read of the stored pointer per run).
+/ A partition older than the pointer is read without it, and gives its latest book only where that quotes both: it costs its own answer alone.
+/ @param arg a dictionary: order (market_data's declared sort, three columns), before (the exclusive instant), read_from (the oldest source_time a book may have), and optionally two_sided (1b)
 / @return table sym, venue, market, source_time, bid, ask, clock, time (the plant's stamp, which orders books of one source_time): one row per (sym; venue) that has a book in range - under the order's own names for the first, second and last
 / @eg count .qetl.mapped.last_tops[`order`before`read_from!(`sym`venue`source_time;2026.09.17D00:00:00;2026.09.10D00:00:00)]
 .qetl.mapped.last_tops:{[arg]
     o:.qetl.mapped.order_of arg`order;
     if[3<>count o; '"mapped: last_tops reads books by an instrument, a venue and an as-of column, so the order must be three columns, not ",string count o];
-    co:.qetl.mapped.roles;
-    before:arg`before;
+    co:.qetl.mapped.roles; before:arg`before;
     empty:0#([] sym:`symbol$(); venue:`symbol$(); market:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$(); time:`timestamp$());
-    match:$[`match in key arg; arg`match; (`symbol$())!()];
-    sel:(co,own)!o,own:`market`bid`ask`clock`time,{`$string[x],"_rid"} each key match;
+    sel:(co,own)!o,own:`market`bid`ask`clock`time;
+    both:$[`two_sided in key arg; arg`two_sided; 0b];
     / `market_data, quoted: as in tob_at, a bare name is not the global under the coverage tool
     have:desc .qetl.mapped.dates[`date$arg`read_from;`date$before];
     got:update fd:`date$() from empty;
     while[count have;
-        d:first have;
-        have:1_have;
-        part:.qetl.mapped.search_part[sel;d];
+        d:first have; have:1_have;
+        part:$[both; @[.qetl.mapped.search_part[sel,(1#`two_sided_rid)!1#`two_sided_rid];d;{[e] ()}]; ()];
+        if[not pointed:98h=type part; part:.qetl.mapped.search_part[sel;d]];
         r:.qetl.mapped.runs[co;part;`];
         if[count r;
             r:update market:`symbol$.qetl.mapped.plain (part`market) lo from r;
@@ -640,7 +639,8 @@
             recent:known and ((got[`fd] gk?k)-d)<=.qetl.mapped.receipt_skew;
             r:r where (not known) or recent;
             if[count r;
-                j:.qetl.mapped.asof_where[co;part;select sym, venue, source_time:before-1, oldest:arg`read_from from r;enlist `time;match];
+                j:.qetl.mapped.asof_where[co;part;select sym, venue, source_time:before-1, oldest:arg`read_from from r;enlist `time;$[pointed; (1#`two_sided)!1#1b; (`symbol$())!()]];
+                if[both and not pointed; j:select from j where not null bid, not null ask];
                 j:select sym, venue, source_time:quoted, bid, ask, clock, time from j where not null quoted, quoted>=arg`read_from;
                 new:select sym, venue, market, source_time, bid, ask, clock, time, fd:d from (j lj `sym`venue xkey select sym, venue, market from r);
                 / the later stamp stands; at the same stamp, the newer partition's
