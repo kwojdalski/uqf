@@ -467,6 +467,36 @@ def test_the_runner_refuses_a_fixture_and_a_plan_mode(world):
     assert "-mode plan is the launcher's" in plan_.stdout + plan_.stderr
 
 
+def _runner_flags(world, start: str, end: str) -> list[str]:
+    return [
+        "-worker", WORKER, "-version", "v1", "-from", start, "-to", end, "-hdb", str(world.hdb),
+        "-destid", "abc123", "-attachment", "pb-uat", "-max_date", "2090.01.01", "-deadline",
+        "2099.01.01D00:00", "-owner", str(world.tmp / "o.json"), "-readers", "_none_",
+        "-gateways", "_none_", "-user", "admin", "-mode", "run",
+    ]  # fmt: skip
+
+
+def test_the_runner_refuses_an_hdb_whose_volume_went_away(world):
+    flags = _runner_flags(world, "2015.01.07D09:00", "2015.01.07D11:00")
+    assert _runner(world, *flags).returncode == 0
+    world.hdb.rename(world.tmp / "away")
+    world.hdb.mkdir()
+    away = _runner(world, *flags)
+    assert away.returncode == 2, away.stdout + away.stderr
+    assert "attached_backfill: hdb: the root holds no date" in away.stdout
+    assert list(world.hdb.iterdir()) == []
+
+
+def test_the_runner_whose_plan_stopped_short_is_incomplete(world):
+    """The range ends in days nothing is complete for: it said queryable, exit 0."""
+    today = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
+    start, end = (f"{today + timedelta(hours=h):%Y.%m.%dD%H:%M}" for h in (-30, 72))
+    short = _runner(world, *_runner_flags(world, start, end))
+    line = next(x for x in short.stdout.splitlines() if x.startswith("RESULT "))
+    said = json.loads(line.removeprefix("RESULT "))
+    assert (short.returncode, said["outcome"], said["queryable"]) == (1, "incomplete", False), said
+
+
 # --------------------------------------------------------------- written is not queryable
 
 

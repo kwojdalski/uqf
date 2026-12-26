@@ -404,9 +404,22 @@
         $[.qetl.job.bounded.state.foreign_pid_space[o]; " in another pid space (",o[`pid_space],")"; ""],
         $[`started in key o; ", started ",o`started; ""],$[`op in key o; $[count o`op; " (",o[`op],")"; ""]; ""]}
 
+/ Private: a live pid in this host and pid space that nothing shows to be the holder: an older version recorded no proc_start,
+/ and on Linux no clock can say whether the number was given to another process since. It is never broken - only a person can
+/ tell what the process is - so whatever waits on it says so, and how to end it.
+/ @private
+.qetl.job.bounded.state.unproven:{[o] $[()~o; 0b; not `pid in key o; 0b; count .qetl.job.bounded.state.recorded_start o; 0b; not .qetl.job.bounded.state.has_proc[]; 0b;
+    .qetl.job.bounded.state.owned_by[o;o`pid] and .qetl.job.bounded.state.pid_alive o`pid]}
+.qetl.job.bounded.state.unproven_word:{[path] o:.qetl.job.bounded.state.read_owner path;
+    $[.qetl.job.bounded.state.unproven o; "recorded by an older uqf: if pid ",string["j"$o`pid]," is not a uqs process, `rm -r ",(.qetl.job.bounded.state.shell_word path),"`"; ""]}
+
+/ owner_desc, with how to end a lock nothing here can show to be stale.
+/ @private
+.qetl.job.bounded.state.holder_desc:{[path] (.qetl.job.bounded.state.owner_desc path),$[count u:.qetl.job.bounded.state.unproven_word path; " - ",u; ""]}
+
 / What a refused wait says of the holder (#3506): running only for a live pid in this host and pid space.
 / @private
-.qetl.job.bounded.state.holder_word:{[path] o:.qetl.job.bounded.state.read_owner[path]; $[()~o; "its holder is not recorded";
+.qetl.job.bounded.state.holder_word:{[path] o:.qetl.job.bounded.state.read_owner[path]; $[()~o; "its holder is not recorded"; count u:.qetl.job.bounded.state.unproven_word path; u;
     .qetl.job.bounded.state.owned_by[o;o`pid] and .qetl.job.bounded.state.pid_alive o`pid; "its holder is still running"; "its holder cannot be shown to be gone from here"]}
 
 / Take an exclusive single-instance lock, or refuse to start
@@ -441,6 +454,8 @@
             / describing that live holder - is the right answer.
             rc:.qetl.job.bounded.state.try_take[path;.z.i]]];
     if[rc<>0;
+        if[count u:.qetl.job.bounded.state.unproven_word path;
+            .qetl.job.bounded.state.refuse["acquire_lock: ",string[worker]," may be running - its lock was ",u,"; held by ",.qetl.job.bounded.state.owner_desc path]];
         .qetl.job.bounded.state.refuse["acquire_lock: ",string[worker]," is already running - refusing a second instance, ",
          "as two would advance one private checkpoint; held by ",(.qetl.job.bounded.state.owner_desc[path])," at ",path]];
     / The owner went in with the lock (try_take), so the next process can tell

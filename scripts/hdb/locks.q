@@ -10,6 +10,7 @@
 /   other-host  held from another machine - or, on this hostname, another pid space (a container), whose pid
 /               means nothing here: never broken
 /   unreadable  no readable owner record - a holder being made, or not ours to judge: never broken
+/ `note` of a live one an older version recorded, whose pid may be another process's now, says how to tell and to end it.
 / -break removes each stale entry through the race-safe removal (break_stale for the two lock files,
 / remove_if_stale for register entries), which re-reads the owner and never removes a live one.
 / Exit 0 when no entry is left; 1 when any remains (live, other-host, unreadable, or taken afresh meanwhile).
@@ -50,10 +51,10 @@ judge:.qetl.io.owner_state
 field:{[o;k] $[()~o; ""; not k in key o; ""; 9h=type v:o k; string "j"$v; 10h=type v; v; string v]}
 row:{[c]
     kind:first c; path:last c; o:.qetl.job.bounded.state.read_owner path;
-    `kind`path`pid`host`started`mode`resources`state!(kind; path; field[o;`pid]; field[o;`host]; field[o;`started];
+    `kind`path`pid`host`started`mode`resources`state`note!(kind; path; field[o;`pid]; field[o;`host]; field[o;`started];
         $[kind~"claim"; string .qetl.io.claim_mode path; ""];
         $[kind in ("claim";"pending"); string .qetl.io.claim_resources path; ()];
-        judge o)}
+        judge o; .qetl.job.bounded.state.unproven_word path)}
 free:{[r] $[r[`kind] in ("root";"sym"); .qetl.job.bounded.state.break_stale r`path; .qetl.job.bounded.state.remove_if_stale r`path]}
 
 rows:row each cand;

@@ -318,3 +318,62 @@
     spec:`range_from`range_to!(2026.01.01D00:00;2026.07.20D00:00:00.000000001);
     planned:count .qetl.job.bounded.runtime.windows[spec`range_from;spec`range_to;1D];
     .qunit.assertEquals[(.qproc.backfill.window_count[spec;1D];planned);201 201j;"a one-nanosecond tail is a window of its own"]};
+
+/ --- what the launchers call: each of these fails when its call is deleted ------------------------------
+
+/ Run scripts/processes/torq_backfill.q itself, as a process, over stand-ins for what TorQ gives it - its process names,
+/ discovery and the pipeline helpers (torq_pipeline.q); everything from the flags to the exit code is the file's own.
+/ @param root a scratch directory: st the status directory, hdb the HDB
+/ @param flags the command line after -worker, as one string
+/ @return (output lines; the exit code)
+.qt.qproc.backfill.run_torq:{[root;flags]
+    (hsym `$root,"/torq.q") 0: (
+        ".proc.procname:`backfill1; .proc.proctype:`backfill; .proc.getconfig:{[f;n] `symbol$()};";
+        ".servers.startup:{[] ::}; .servers.SERVERS:(); .servers.gethandlebytype:{[t;x] 0Ni};";
+        ".qtorq.elapsed_ms:{[t] 0}; .qtorq.tp_type:`segmentedtickerplant; .qtorq.load_source_settings:{[] ::}; .qtorq.connect_hdbs:{[] ::};";
+        ".qtorq.credential_from:{[s;f] `source`userpass!(`own;`)}; .qtorq.reload_hdb_held:{[r] `registered`opened`reloaded!0 0 0};";
+        "\\l scripts/processes/torq_backfill.q");
+    cmd:"env -u UQF_MODE -u UQF_ON_CONFLICT -u KDBWDB UQF_ROOT=$PWD KDBAPPCONFIG=",root," KDBHDB=",root,"/hdb UQF_STATUS_DIR=",root,"/st ",
+        $[""~getenv `QCMD; "q"; getenv `QCMD]," ",root,"/torq.q -worker demo_deals_backfill -version v2 -fixture ",flags," < /dev/null > ",root,"/out.txt 2>&1; echo $?";
+    code:"J"$last system cmd;
+    (read0 hsym `$root,"/out.txt";code)}
+.qt.qproc.backfill.run_dev_in:{[root;flags]
+    cmd:"env -u UQF_MODE -u UQF_ON_CONFLICT UQF_STATUS_DIR=",root,"/st ",$[""~getenv `QCMD; "q"; getenv `QCMD],
+        " scripts/jobs/run_backfill.q -worker demo_deals_backfill -version v2 -fixture -hdb ",root,"/hdb ",flags," < /dev/null > ",root,"/out.txt 2>&1; echo $?";
+    code:"J"$last system cmd;
+    (read0 hsym `$root,"/out.txt";code)}
+
+/ An HDB whose volume went away, by both launchers and in every mode that opens one.
+.qt.qproc.backfill.check_unmounted:{[run]
+    root:first system "mktemp -d"; range:" -from 2026.09.11 -to 2026.09.13";
+    first_:run[root;range];
+    system "mv ",root,"/hdb ",root,"/away; mkdir ",root,"/hdb";
+    said:run[root;] each range,/:("";" -mode plan";" -mode dry_run";" -once");
+    made:key hsym `$root,"/hdb";
+    system "rmdir ",root,"/hdb; mv ",root,"/away ",root,"/hdb";
+    again:run[root;range];
+    (first_ 1;0<said[;1];{any x like\: "*hdb: the root holds no date*"} each said[;0];made;again 1)}
+.qt.qproc.backfill.test_the_dev_launcher_refuses_an_unmounted_hdb:{[t]
+    .qunit.assertEquals[.qt.qproc.backfill.check_unmounted .qt.qproc.backfill.run_dev_in;(0;1111b;1111b;`symbol$();0);"refused in every mode, nothing made, and the HDB is as it was once back"]};
+.qt.qproc.backfill.test_torq_backfill_refuses_an_unmounted_hdb:{[t]
+    .qunit.assertEquals[.qt.qproc.backfill.check_unmounted .qt.qproc.backfill.run_torq;(0;1111b;1111b;`symbol$();0);"refused in every mode, nothing made, and the HDB is as it was once back"]};
+
+/ A range that ends in days the source cannot be complete for: both exit 1, as --wait does (#3317).
+.qt.qproc.backfill.test_a_launcher_whose_run_ends_short_exits_1:{[t]
+    d:.z.d; range:" -from ",string[d-2]," -to ",string d+3;
+    codes:{[range;run] last run[first system "mktemp -d";range]}[range] each (.qt.qproc.backfill.run_dev_in;.qt.qproc.backfill.run_torq);
+    .qunit.assertEquals[codes;1 1;"the end of the range is not covered"];
+    .qunit.assertEquals[last .qt.qproc.backfill.run_torq[first system "mktemp -d";" -from ",string[d-2]," -to ",string d-1];0;"a range done to its end is 0"]};
+
+/ Claims a run made with its clock two days ahead: the one over a day to come goes before the plan, the one over a day this run
+/ publishes goes with that window, and neither counts later.
+.qt.qproc.backfill.test_a_run_withdraws_the_claims_of_a_clock_that_was_ahead:{[t]
+    root:first system "mktemp -d"; d:.z.d;
+    .qt.qproc.backfill.run_dev_in[root;" -from ",string[d-2]," -to ",string d-1];
+    f:hsym `$root,"/st/etl_coverage";
+    ahead:{[led;from_ts] update range_from:from_ts, range_to:from_ts+1D, recorded_at:.z.p+2D from led}[get f];
+    f set raze ahead each `timestamp$(d-3;d+1);
+    .qt.qproc.backfill.run_dev_in[root;" -from ",string[d-3]," -to ",string d+3];
+    led:get f;
+    .qunit.assertEquals[exec superseded_at<0Wp from led where recorded_at>.z.p+0D01;11b;"both claims are withdrawn"];
+    .qunit.assertEquals[exec `date$range_from from led where superseded_at=0Wp, recorded_at<.z.p+0D01;d-3 2 1;"and the days this run could do are its own"]};

@@ -284,6 +284,13 @@
 .qetl.io.remote.holds:{[g;target;batch;opts]
     $[(0=count batch) or not `holds in key g`mgr; enlist `all; (g[`mgr][`holds])[target;batch;opts]]}
 
+/ Private: has a batch committed after this one written into its window - another release's, or one cut otherwise?
+/ The journal is in commit order.
+/ @private
+.qetl.io.remote.overtaken:{[id]
+    j:.qetl.io.remote.journal; k:j[`batch_id]?id; b:j k;
+    0<count select from ((k+1)_j) where attachment=b`attachment, dataset=b`dataset, state in `committed`superseded, range_from<b`range_to, range_to>b`range_from}
+
 / Private: is a committed batch still in the destination? Then a re-send is a
 / duplicate. Once its rows are removed (retention, retire, by hand) it is
 / marked superseded and written again, as a direct write would be (#2845) -
@@ -295,6 +302,9 @@
     o:req`opts;
     h:.qetl.io.remote.holds[g;req`target;req`batch;o];
     if[all h=`all; :1b];
+    / some of its rows are gone from a date, and a LATER batch wrote over the window: gone because that batch replaced them.
+    / Written again they would put older rows over newer
+    if[(o[`on_conflict] in .qetl.io.remote.idempotent) and (not any h=`none) and .qetl.io.remote.overtaken[id]; :1b];
     if[(any not h=`none) and not o[`on_conflict] in .qetl.io.remote.idempotent;
         '"remote: batch ",string[id]," was committed but part of it is gone from ",string[g`target],
          "; under ",string[o`on_conflict]," writing it again could double the rest - check ",

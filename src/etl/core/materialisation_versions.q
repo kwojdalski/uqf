@@ -181,38 +181,55 @@
     observed:exec sum rows by date from metatable;
     .qetl.coverage.reconcile_date[claims;observed;]each distinct dates};
 
-/ Withdraw this key's claims recorded LATER THAN NOW whose windows meet a range: a run made them while the machine's clock was
-/ ahead, over windows that had not happened, so they came out empty. A read hides a claim until its recorded_at - and then
-/ believed it, so the day was skipped for good once its time came. The run that calls this plans the range afresh. Stamped
-/ withdrawn now, before their own recorded_at, such claims count at no as-of; no row leaves the ledger.
+/ How far ahead of this clock another writer's may run and its claims still count: two hosts sharing a ledger are never quite in
+/ step, and a claim read as "not made yet" had its window planned, and under append its rows written, a second time.
+.qetl.coverage.clock_margin:0D00:05
+
+/ The as-of a plan reads the ledger at: now, and as much later as another host's clock may be ahead.
+/ @return the instant
+/ @eg .z.p<.qetl.coverage.plan_as_of[]  ->  1b
+.qetl.coverage.plan_as_of:{[] .z.p+.qetl.coverage.clock_margin}
+
+/ Withdraw claims of this key recorded further ahead than the margin: a run made them while its clock was wrong. The plan does
+/ not count them, but a read hides a claim only until its recorded_at, and then believes it. Two moments, one rule:
 / .
-/ The key's readiness watermark goes no further than now either, or a claim this run records would read as queryable at once.
-/ shortcut: a clock set BACK makes good claims look like these; a run under it fetches their windows again. Which clock was
-/ right cannot be told from the ledger, and a window fetched twice costs less than one never fetched.
+/   unhappened 1b  before a plan: only the claims over windows that END further ahead too. They cannot have been complete, came
+/                  out empty, and no window this run plans will ever replace them - so the day was skipped for good.
+/   unhappened 0b  as one window is about to be published: its claims, cut to the window, since the publish's own replaces them.
+/                  Not before that: a run that stops first leaves good claims, whose windows count again in time.
+/ .
+/ Stamped withdrawn now, before their own recorded_at, they count at no as-of; no row leaves the ledger. The key's readiness
+/ watermark goes no further than now either, or a claim this run records would read as queryable at once.
+/ shortcut: a clock set BACK makes good claims look like these, and their windows are fetched again. Which clock was right cannot
+/ be told from the ledger, and a window fetched twice costs less than one never fetched.
 / @param ds the dataset
 / @param part the partition, or `
 / @param version the source version
 / @param from_ts the range's start
-/ @param to_ts its exclusive end - the end the run was asked for, not the one its plan was clipped to
+/ @param to_ts its exclusive end
+/ @param unhappened which of the two
 / @return the number of claims withdrawn
-/ @eg .qetl.coverage.withdraw_future[`no_such_dataset;`;`v1;2026.09.12D00:00;2026.09.13D00:00]  ->  0
-.qetl.coverage.withdraw_future:{[ds;part;version;from_ts;to_ts]
-    hit:{[ds;part;version;from_ts;to_ts;now]
+/ @eg .qetl.coverage.withdraw_future[`no_such_dataset;`;`v1;2026.09.12D00:00;2026.09.13D00:00;1b]  ->  0
+.qetl.coverage.withdraw_future:{[ds;part;version;from_ts;to_ts;unhappened]
+    hit:{[ds;part;version;from_ts;to_ts;unhappened;at]
         cur:.qetl.coverage.still_current;
         exec i from .qetl.coverage.ledger[] where dataset=ds, partition=part, source_version=version, superseded_at=cur,
-            recorded_at>now, range_from<to_ts, from_ts<range_to}[ds;part;version;from_ts;to_ts];
+            recorded_at>at, range_from<to_ts, from_ts<range_to, (not unhappened) or range_to>at}[ds;part;version;from_ts;to_ts;unhappened];
     .qetl.coverage.reload[];
     / looked at without the lock first: nearly every run has none, and then nothing is written
-    if[0=count hit .z.p; :0];
-    n:.qetl.coverage.with_lock[{[hit]
+    if[0=count hit .qetl.coverage.plan_as_of[]; :0];
+    n:.qetl.coverage.with_lock[{[hit;from_ts;to_ts;unhappened]
         .qetl.coverage.reload[];
-        now:.z.p;
-        idx:hit now;
+        idx:hit .qetl.coverage.plan_as_of[]; now:.z.p;
+        rest:$[unhappened; (); raze .qetl.coverage.remainders[from_ts;to_ts] each .qetl.coverage.ledger[] idx];
         `etl_coverage set update superseded_at:now from .qetl.coverage.ledger[] where i in idx;
+        if[count rest; `etl_coverage upsert rest];
         .qetl.coverage.persist[];
-        count idx};enlist hit];
+        count idx};(hit;from_ts;to_ts;unhappened)];
     .qetl.job.bounded.state.with_file_lock[`etl_ready;{[k]
         t:.qetl.coverage.ready_table[]; now:.z.p;
         if[now<t[k]`ready_at; .qetl.job.bounded.state.durable_set[.qetl.coverage.ready_path[];t upsert k,enlist[`ready_at]!enlist now]]};
         enlist `dataset`partition`source_version!(ds;part;version)];
+    .[{.qetl.log.ch.warn[x;y;z]};(`coverage;"withdrew coverage recorded later than now: a run made it while a clock was ahead";
+        `dataset`partition`source_version`range_from`range_to`claims!(ds;part;version;from_ts;to_ts;n));::];
     n}

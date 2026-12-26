@@ -458,7 +458,7 @@
     .qetl.job.bounded.write_state[worker;`clipped_to;$[to<s`range_to;$[to=-0Wp;s`range_from;to];0Np]]; if[to<=s`range_from; :.qetl.job.bounded.empty_windows[]];
     / ONE as_of for the whole plan, captured once: a ledger superseded midway
     / would report a range both covered and uncovered in one pass.
-    as_of:.z.p;
+    as_of:.qetl.coverage.plan_as_of[]; / a claim another host's clock stamped a little ahead counts
     / COVERAGE DECIDES WHAT IS LEFT, and the checkpoint has no say.
     / .
     / This used to plan from the cursor as a hard lower bound, and the

@@ -273,7 +273,7 @@ $[remote;
      col:(.qetl.source.def decl`source)`time_column;
      bounds:@[.qdev.attached.bounds;o;{[e] -1 "attached_backfill: bad bounds: ",e; exit 2}];
      / its volume not mounted: refused before anything is written into the mount point
-     @[.qetl.io.require_mounted;root;{[e] -1 "attached_backfill: ",e; exit 2}];
+     .[.qetl.job.bounded.require_mounted;(worker;s`spec;root);{[e] -1 "attached_backfill: ",e; exit 2}];
      mgr:.[.qetl.io.hdb_scoped;(root;col;bounds);{[e] -1 "attached_backfill: ",e; exit 2}];
      / written is not queryable: coverage is released to the readers only once each has reloaded (#1094)
      .qdev.attached.readers_named:.qdev.attached.readers o;

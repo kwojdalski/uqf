@@ -160,6 +160,23 @@
     system "command rm -rf ",d;
     .qunit.assertEquals[r;("boot-a/900";0b;0b;1b;1b;0b;1b);"the kernel's own start tells the holder from a newcomer"]};
 
+/ An older release's lock whose pid is another process's now stopped the stack, saying "its holder is still running" and no
+/ way out. Nothing here can prove it stale, so it stays, and every refusal says what to do.
+.qt.qetl.job.bounded.state.test_an_older_uqf_s_unprovable_lock_names_the_way_out:{[t]
+    d:.qt.qetl.job.bounded.state.fake_proc[];
+    r:@[.qt.qetl.job.bounded.state.in_proc[d;"boot-a/pid:[1]";{[d]
+        p:.qetl.job.bounded.state.lock_path `older; .qetl.job.bounded.state.ensure_dir p;
+        own:{[p;pid;x] (hsym `$p,"/owner") 0: enlist .j.j x,`pid`started`host`pid_space!(pid;.z.p-1D;string .z.h;"boot-a/pid:[1]")}[p];
+        own[1;()!()];
+        said:(@[.qetl.job.bounded.state.acquire_lock;`older;{[e] e}];.qetl.job.bounded.state.holder_word p;.qetl.job.bounded.state.holder_desc p);
+        own[1;enlist[`proc_start]!enlist "boot-a/5"]; proven:.qetl.job.bounded.state.unproven_word p;
+        own[.qt.qetl.job.bounded.state.dead_pid;()!()]; dead:.qetl.job.bounded.state.unproven_word p;
+        .qetl.job.bounded.state.rm_lock p;
+        (said;proven;dead;"recorded by an older uqf: if pid 1 is not a uqs process, `rm -r '",p,"'`")}];d;{[e] e}];
+    system "command rm -rf ",d;
+    .qunit.assertEquals[{[said;way] 0<count said ss way}[;r 3] each r 0;111b;"the worker's, the ledger's and HDB's, and a claim's refusal"];
+    .qunit.assertEquals[r 1 2;("";"");"not a holder its start proves, nor a dead one, which is broken"]};
+
 / Without /proc (macOS) proc_start is ps's stored start, in UTC whatever TZ is, and tells a newcomer the same way.
 .qt.qetl.job.bounded.state.test_proc_start_without_proc_is_ps_s_stored_start:{[t]
     r:.qt.qetl.job.bounded.state.in_proc["/nonexistent";"";{[x]

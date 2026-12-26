@@ -242,6 +242,20 @@
     want:((`committed`committed;`duplicate`duplicate;`committed`committed);4);
     .qunit.assertEquals[r;(want;want);"both windows are written again, and neither twice"]};
 
+/ A batch another release has since replaced, sent again late, put its older rows over the newer: a row the later batch dropped
+/ read as "part of it is gone".
+.qt.qetl.io.remote.test_a_late_resend_never_overwrites_a_later_batch:{[t]
+    .qt.qetl.io.remote.reset[];
+    root:`$":",first system"mktemp -d";
+    .qt.qetl.io.remote.grant[.qetl.io.hdb[root;`time];`symbol$()];
+    send:{[v;b] o:@[.qt.qetl.io.remote.opts[`replace];`source_version;:;v];
+        .qetl.io.remote.accept[.qetl.io.remote.request_keys!(`uat;`deals;`rdeals;.qetl.io.remote.batch_id[`uat;`deals;`rdeals;o;b];o;b);`]`status};
+    old:.qt.qetl.io.remote.batch[]; new:update notional:9e6 from 1#old;
+    said:send'[`v1`v2`v1;(old;new;old)];
+    now:get hsym `$.qetl.io.part_path[root;2026.01.02;`rdeals],"/notional";
+    .qetl.io.retire[root;2026.01.02;`rdeals];
+    .qunit.assertEquals[(said;now;send[`v1;old]);(`committed`committed`duplicate;enlist 9e6;`committed);"the newer row stands; with the day gone there is nothing newer to protect"]};
+
 / What the destination holds of a batch, date by date: a corrected row is still there, a missing one is not.
 .qt.qetl.io.remote.test_holds_is_told_by_the_batch_s_own_rows:{[t]
     root:`$":",first system"mktemp -d";

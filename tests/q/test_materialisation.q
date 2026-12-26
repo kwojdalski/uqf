@@ -923,9 +923,24 @@
     .qetl.coverage.mark_ready[([] dataset:enlist `demo_deals; partition:enlist `; source_version:enlist `v1);now+2D];
     later:now+5D;
     .qunit.assertEquals[.qetl.coverage.is_covered[`demo_deals;`;`v1;later;d 0;d 3];1b;"once their time comes, the claims would count"];
-    .qunit.assertEquals[.qetl.coverage.withdraw_future[`demo_deals;`;`v1;d 0;d 2];1;"the one whose window meets the range"];
-    .qunit.assertEquals[.qetl.coverage.withdraw_future[`demo_deals;`;`v1;d 0;d 2];0;"once"];
+    .qunit.assertEquals[.qetl.coverage.withdraw_future[`demo_deals;`;`v1;d 0;d 2;1b];0;"its window is past, so it may be good: it stays until something replaces it"];
+    .qunit.assertEquals[.qetl.coverage.withdraw_future[`demo_deals;`;`v1;d 0;d 2;0b];1;"the one whose window meets the range, as that is published"];
+    .qunit.assertEquals[.qetl.coverage.withdraw_future[`demo_deals;`;`v1;d 0;d 2;0b];0;"once"];
     .qunit.assertEquals[.qetl.coverage.is_covered[`demo_deals;`;`v1;later;;]'[d 0 1 2;d 1 2 3];101b;"it counts at no later time; the honest claim and the one outside the range stay"];
     .qunit.assertEquals[.qetl.coverage.is_covered[`other;`;`v1;later;d 1;d 2];1b;"another dataset's stays"];
     .qunit.assertEquals[count .qetl.coverage.read_disk[];4;"no row leaves the ledger"];
     .qunit.assertTrue[.z.p>=first exec ready_at from .qetl.coverage.ready_table[];"nor is a claim to come queryable before its reload"]};
+
+/ Before a plan only claims over windows that have not happened go; a claim wider than a published window keeps the rest; and
+/ one a few seconds ahead is another host's good claim.
+.qt.qetl.coverage.test_a_future_claim_goes_only_where_it_is_wrong_or_replaced:{[t]
+    now:.z.p; day:`timestamp$`date$now; wd:.qetl.coverage.withdraw_future[`demo_deals;`;`v1];
+    .qetl.coverage.stage_completion[`demo_deals;`;`v1;;;1]'[day-3D 1D -1D;day-1D 0D -2D];
+    `etl_coverage set update recorded_at:recorded_at+2D from .qetl.coverage.ledger[]; .qetl.coverage.persist[];
+    .qunit.assertEquals[wd[day-3D;day+3D;1b];1;"the day after tomorrow's: nobody can have covered it"];
+    .qunit.assertEquals[wd[day-3D;day-2D;0b];1;"one day of a two-day claim is published"];
+    .qunit.assertEquals[.qetl.coverage.is_covered[`demo_deals;`;`v1;now+5D;;]'[day-3 2 1*1D;day-2 1 0*1D];011b;"its other day, and yesterday, still count in time"];
+    .qetl.coverage.stage_completion[`near;`;`v1;day-1D;day;1];
+    `etl_coverage set update recorded_at:.z.p+0D00:01 from .qetl.coverage.ledger[] where dataset=`near; .qetl.coverage.persist[];
+    .qunit.assertEquals[.qetl.coverage.withdraw_future[`near;`;`v1;day-1D;day;0b];0;"a host a minute ahead is not wrong"];
+    .qunit.assertEquals[.qetl.coverage.is_covered[`near;`;`v1;.qetl.coverage.plan_as_of[];day-1D;day];1b;"and a plan counts its claim"]};

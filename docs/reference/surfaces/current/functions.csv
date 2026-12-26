@@ -110,6 +110,7 @@ qetl.compression,table_policy,dict,,
 qetl.compression,with_zd,function,3,triple f args
 qetl.coverage,attach,function,1,
 qetl.coverage,claims,function,4,ds part version as_of
+qetl.coverage,clock_margin,value,,
 qetl.coverage,compose,function,1,intervals
 qetl.coverage,contributing_runs,function,3,ds part version
 qetl.coverage,empty_ledger,function,1,
@@ -128,6 +129,7 @@ qetl.coverage,note_written,function,4,ds part version deferred
 qetl.coverage,outstanding,function,3,ds part version
 qetl.coverage,partitions_of,function,1,ds
 qetl.coverage,persist,function,1,
+qetl.coverage,plan_as_of,function,1,
 qetl.coverage,read_disk,function,1,
 qetl.coverage,ready_claims,function,4,ds part version as_of
 qetl.coverage,ready_path,function,1,
@@ -147,7 +149,7 @@ qetl.coverage,supersede,function,5,ds part version from_ts to_ts
 qetl.coverage,unready,table,,
 qetl.coverage,unreleased,function,1,at
 qetl.coverage,with_lock,function,2,f args
-qetl.coverage,withdraw_future,function,5,ds part version from_ts to_ts
+qetl.coverage,withdraw_future,function,6,ds part version from_ts to_ts unhappened
 qetl.coverage,withdraw_other_versions,function,5,ds part version from_ts to_ts
 qetl.coverage,withdraw_versions,function,5,ds part keep from_ts to_ts
 qetl.dag,adopt_all,function,1,
@@ -311,7 +313,7 @@ qetl.io,require_domain,function,1,root
 qetl.io,require_eod_done,function,3,root target dates
 qetl.io,require_handed_over,function,3,root target days
 qetl.io,require_manager,function,1,mgr
-qetl.io,require_mounted,function,1,root
+qetl.io,require_mounted,function,4,root claimed range_from range_to
 qetl.io,require_output_reach,function,2,worker decl
 qetl.io,require_positions,function,4,what f vals ix
 qetl.io,require_strategy,function,1,strategy
@@ -468,6 +470,7 @@ qetl.job.bounded,read_span,function,3,cfg range_from range_to
 qetl.job.bounded,read_time_column,function,1,d
 qetl.job.bounded,require_flags,function,1,opts
 qetl.job.bounded,require_hooks,function,2,worker given
+qetl.job.bounded,require_mounted,function,3,worker spec root
 qetl.job.bounded,require_outputs,function,2,worker given
 qetl.job.bounded,require_pin,function,2,worker given
 qetl.job.bounded,require_read_span,function,3,worker cfg run_spec
@@ -621,6 +624,7 @@ qetl.job.bounded.state,require_types,function,3,name got want
 qetl.job.bounded.state,save_checkpoint,function,3,worker spec cursor
 qetl.job.bounded.state,shell_word,function,1,path
 qetl.job.bounded.state,take_lock_file,function,3,path wait pid
+qetl.job.bounded.state,unproven_word,function,1,path
 qetl.job.bounded.state,with_file_lock,function,3,name f args
 qetl.job.bounded.state,with_lock_within,function,4,path wait f args
 qetl.job.bounded.state,write_owner,function,1,path

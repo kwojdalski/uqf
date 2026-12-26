@@ -67,15 +67,24 @@
 .qetl.job.bounded.run_counts:{[planned;completed;failed;rows]
     `windows_planned`windows_completed`windows_failed`rows_published!(planned;completed;failed;rows)}
 
-/ Private: withdraw the claims an earlier run made over this run's range while the clock was ahead, before the plan reads the
-/ ledger (.qetl.coverage.withdraw_future). Not in a run that records no coverage: it would leave them to nobody.
+/ Private: withdraw the claims of this run's range that an earlier run, its clock ahead, made over windows that have not happened,
+/ before the plan reads the ledger (.qetl.coverage.withdraw_future). Not in a run that records no coverage.
 / @private
 .qetl.job.bounded.withdraw_future:{[worker]
     if[not .qetl.job.bounded.runtime.allows`publish_coverage; :0];
     s:.qetl.job.bounded.spec worker; cfg:.qetl.job.bounded.def worker;
-    n:.qetl.coverage.withdraw_future[cfg`dataset;cfg`partition;s`source_version;s`range_from;s`range_to];
-    if[n>0; .qetl.log.ch.warn[`coverage;"withdrew coverage recorded later than now: a run made it while this machine's clock was ahead - its windows are planned again";
-        (enlist[`worker]!enlist worker),`dataset`source_version`claims`now!(cfg`dataset;s`source_version;n;.z.p)]];
-    n}
+    .qetl.coverage.withdraw_future[cfg`dataset;cfg`partition;s`source_version;s`range_from;s`range_to;1b]}
+
+/ Refuse a run into an HDB whose volume is not mounted (.qetl.io.require_mounted), by the claims of its own dataset, partition and
+/ release over its own range. A launcher that writes an HDB calls it before anything is opened, and in every mode, so that a
+/ plan, a rehearsal and --once say what the run would.
+/ @param worker the worker's name
+/ @param spec the run asked for: source_version, range_from, range_to
+/ @param root the HDB root, a file symbol
+/ @return the root
+/ @throws as .qetl.io.require_mounted
+.qetl.job.bounded.require_mounted:{[worker;spec;root]
+    cfg:.qetl.job.bounded.def worker;
+    .qetl.io.require_mounted[root;(cfg`dataset;cfg`partition;.qetl.job.bounded.runtime.run_version[cfg;spec`source_version]);spec`range_from;spec`range_to]}
 
 \d .

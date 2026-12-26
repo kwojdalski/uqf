@@ -282,7 +282,7 @@
             .[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`timed_out;first in_way;w);::];
             who:$[(enlist "p")~first "." vs last "/" vs first in_way; "a writer waiting for it is "; "held by "];
             msg:"hdb claim: could not claim ",(", " sv string res),$[`read=mode; " to read"; ""]," within ",string[(w 1)-w 0];
-            :(0b;msg," - ",who,.qetl.job.bounded.state.owner_desc first in_way;marker)];
+            :(0b;msg," - ",who,.qetl.job.bounded.state.holder_desc first in_way;marker)];
         w:.[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`waiting;first in_way;w);w];
         @[system;"sleep 0.05";::]]}
 
@@ -407,7 +407,7 @@
             .qetl.io.gate_give[gate;pid];
             .[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`timed_out;first in_way;w);::];
             '"hdb claim: could not take ",gate," within ",string[wait]," - a claim is held by ",
-             (.qetl.job.bounded.state.owner_desc first in_way)];
+             (.qetl.job.bounded.state.holder_desc first in_way)];
         w:.[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`waiting;first in_way;w);w];
         @[system;"sleep 0.05";::]];
     .[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`took;gate;w);::];
@@ -417,7 +417,7 @@
             .qetl.io.gate_give[g;p];
             if[e like "hdb sym mutex: could not take the lock*";
                 e:"hdb sym mutex: could not take ",sym," within ",string[wait]," (shared with the root lock and the claims) - held by ",
-                    .qetl.job.bounded.state.owner_desc sym];
+                    .qetl.job.bounded.state.holder_desc sym];
             'e}[gate;pid;.qetl.io.hdb_sym_lock root;wait]];
     gate}
 

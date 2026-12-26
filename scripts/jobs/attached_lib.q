@@ -444,4 +444,4 @@
     d:.qetl.io.lost_dates[root;decl`dataset;(decl`dataset;decl`partition;s`source_version);s`range_from;s`range_to];
     if[0=count d; :result];
     result,enlist[`lost]!enlist string[decl`dataset]," is covered but holds no row in the HDB for ",string[count d]," date(s): ",(", " sv string 5 sublist d),$[5<count d; ", ..."; ""],
-        ". They were removed under their coverage: restore them, or fill them again with another --source-version"}
+        ". They were removed under their coverage: restore them, fill them again with another --source-version, or start the range after them (--from)"}

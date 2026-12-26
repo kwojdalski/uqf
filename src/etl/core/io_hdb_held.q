@@ -66,37 +66,64 @@
             if[rewriting and not .qetl.io.is_finished[root;d;target]; `.qetl.io.touched upsert (root;d;target)]}[root;target] each ds where .qetl.io.parked[root;;target] each ds;
         .qetl.io.holds_hdb[root;partition_column;target;batch;opts]};(root;partition_column;target;batch;opts)]}
 
-/ Refuse a run into an HDB root that holds no date at all while its own ledger says rows were written there: its volume is not
-/ mounted, and the run would make a new HDB in the empty mount point and claim its days - gone, claims and all, from every
-/ later plan once the volume is back. The ledger is the status directory's, which belongs to one destination (#2844). Only
-/ claims that name the dates they wrote count: a store with no date partitions names none. Claims are withdrawn with the rows
-/ by `uqs clean`, a replay and retention, so none of those leaves a root this refuses.
+/ Private: the dates a root has a directory for, ascending.
+/ @private
+.qetl.io.root_dates:{[root] n:string (),key root; asc "D"$n where n like "[0-9][0-9][0-9][0-9].[0-9][0-9].[0-9][0-9]"}
+
+/ Refuse a run into an HDB root that holds no date at all while the ledger claims, WITH ROWS, windows of the very run: its volume
+/ is not mounted, and the run would make a new HDB in the empty mount point and claim more days - gone, claims and all, from
+/ every later plan once the volume is back. `uqs clean`, a replay and retention withdraw claims with their rows.
+/ .
+/ By the run's own dataset, partition, release and range only: one status directory may keep the ledger of several HDBs, which
+/ does not say whose a claim is, and a new HDB there has none of the others' days. Claims of the same key over OTHER ranges are
+/ warned of, not refused, for the same reason.
+/ shortcut: a run over days never claimed, its volume away, is only warned; the HDB's root in each claim would tell.
 / .
 / A root with any date in it is taken as mounted: a site's own cleanup may have removed every claimed day of a stack.
 / @param root the HDB root, a file symbol
+/ @param claimed the dataset, partition and source_version, a list
+/ @param range_from the run's start
+/ @param range_to its exclusive end
 / @return the root
 / @throws error, writing nothing, naming both ways out
-/ @eg .qetl.io.require_mounted `:/tmp  ->  `:/tmp
-.qetl.io.require_mounted:{[root]
-    if[any (string (),key root) like "[0-9][0-9][0-9][0-9].[0-9][0-9].[0-9][0-9]"; :root];
-    led:.qetl.io.read_ledger[];
-    if[0b~led; :root];
-    days:asc distinct raze exec touched from led where superseded_at=.qetl.coverage.still_current, rows_published>0;
-    if[0=count days; :root];
-    .qetl.job.bounded.state.refuse "hdb: the root holds no date, but its ledger claims rows in ",string[count days],". Volume not mounted? Mount it. Emptied on purpose?",
-        " Move etl_coverage* out of the status directory (`uqs clean` does it itself): ",(1_string root),", ",string[first days]," to ",string[last days],", ledger in ",.qetl.status.status_dir[]}
+/ @eg .qetl.io.require_mounted[`:/tmp;(`no_such;`;`v1);2026.09.11D;2026.09.12D]  ->  `:/tmp
+.qetl.io.require_mounted:{[root;claimed;range_from;range_to]
+    if[count .qetl.io.root_dates root; :root];
+    c:.qetl.coverage.claims_recorded . claimed,.qetl.coverage.plan_as_of[];
+    c:c where c[`rows_published]>0;
+    if[0=count c; :root];
+    what:string[first claimed]," (",string[last claimed],")";
+    n:sum (c[`range_from]<range_to) and c[`range_to]>range_from;
+    if[0=n;
+        .[{.qetl.log.ch.warn[x;y;z]};(`storage;"the HDB holds no date and will be made anew, while the ledger claims rows of this dataset over other ranges - if its volume is not mounted, stop the run";
+            `root`dataset`claims`status_dir!(root;`$what;count c;.qetl.status.status_dir[]));::];
+        :root];
+    .qetl.job.bounded.state.refuse "hdb: the root holds no date, but the ledger claims ",string[n]," window(s) of ",what," with rows in this range. Volume not mounted? Mount it. ",
+        "A new or emptied HDB? Give it a status directory of its own (UQF_STATUS_DIR) or another -version: ",(1_string root),", ledger in ",.qetl.status.status_dir[]}
 
-/ The dates whose rows a range's claims stand for that the HDB no longer holds a row of: removed by a restore, by hand or by a
-/ site's own cleanup, under claims nobody withdrew. A run over the range plans nothing for them.
+/ The dates of a range whose rows its claims stand for and the HDB no longer has the table on: removed by a restore, by hand or
+/ by a site's own cleanup, under claims nobody withdrew. A run over the range plans nothing for them.
+/ .
+/ Only dates inside the range, of those the claims wrote. An EMPTY table is not a removed one: a `replace leaves it on a day its
+/ source has emptied - logged, since `uqs data check --apply` writes the same into a day that was lost. Nor is a date before the
+/ HDB's first: retention took it, on purpose - logged too.
 / @param root the HDB root, a file symbol
 / @param target the table
 / @param claimed the dataset, partition and source_version, a list
 / @param range_from the range's start
 / @param range_to its exclusive end
-/ @return the dates, ascending; empty when every claimed date holds rows
+/ @return the dates, ascending; empty when none is lost
 .qetl.io.lost_dates:{[root;target;claimed;range_from;range_to]
     c:.qetl.coverage.claims_recorded . claimed,.z.p;
     days:asc distinct `date$raze c[`touched] where (c[`rows_published]>0) and (c[`range_from]<range_to) and c[`range_to]>range_from;
-    days where 0={[root;t;d] .qetl.io.part_rows[root;d;t]}[root;target] each days}
+    days:days where days within .qetl.io.days_of[root;(range_from;range_to-1)];
+    say:{[target;msg;days] if[count days; .[{.qetl.log.ch.warn[x;y;z]};(`storage;msg;`table`dates`first_date!(target;count days;first days));::]]}[target];
+    old:days where days<first .qetl.io.root_dates root;
+    say["covered dates are older than the HDB's first and hold no row: taken as removed by its retention - a later --from leaves them out";old];
+    days:days except old;
+    there:{[root;t;d] not ()~key hsym `$.qetl.io.part_path[root;d;t],"/.d"}[root;target] each days;
+    say["covered dates hold an empty table: their source was emptied, or the table was filled in after its rows were lost";
+        (days where there) where 0={[root;t;d] .qetl.io.part_rows[root;d;t]}[root;target] each days where there];
+    days where not there}
 
 \d .
