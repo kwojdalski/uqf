@@ -194,3 +194,21 @@
     fo:(f`fill_orders),([] fill_id:enlist "f3"; parent_id:enlist ""; placed_time:enlist 2026.09.17D10:00:35; liquidity:enlist `passive);
     p:.qpipe.transform.exec_benchmark.fills_of[f`executions;fo;f`parent_orders];
     .qunit.assertEquals[(p`t)[`placed_time] first where (p`ids)~\:"f3";2026.09.17D10:00:35;"the corrected placement"]};
+
+/ Two syms reuse a fill id, and fill_orders names a fill by its id alone: an order whose parent is of another sym is not the fill's own.
+.qt.qpipe.transform.exec_benchmark.test_a_fill_is_not_the_child_of_another_syms_parent:{[t]
+    f:.qpipe.source.hdb_exec_benchmark_fills.fixture[];
+    / Y's fill carries the id of X's f1, with no order of its own
+    exe:(f`executions),update sym:`Y, venue:`V2 from 1#f`executions;
+    md:(f`market_data),update sym:`Y from f`market_data;
+    of:{[exe;md;fo;po] select from .qpipe.transform.exec_benchmark.fill_rows[exe;md;fo;po] where trade_id like "f1"}[exe;md];
+    r:of[f`fill_orders;f`parent_orders];
+    .qunit.assertEquals[exec distinct level from r where sym=`X;enlist `parent;"X's fill is P1's child"];
+    y:select from r where sym=`Y;
+    .qunit.assertEquals[(distinct y`level;distinct y`judged;distinct y`parent_id);(enlist `fill;enlist `market;enlist "");"Y's has no order: the market benchmarks and nothing of a placement or a parent"];
+    / with an order of its own, delivered after X's, each keeps its own
+    fo:(f`fill_orders),([] fill_id:enlist "f1"; parent_id:enlist "P2"; placed_time:enlist 2026.09.17D10:00:12; liquidity:enlist `passive);
+    po:(f`parent_orders),update parent_id:enlist "P2", sym:`Y from f`parent_orders;
+    b:of[fo;po];
+    .qunit.assertEquals[exec distinct parent_id by sym from b;`X`Y!(enlist "P1";enlist "P2");"told apart by the parent's sym"];
+    .qunit.assertEquals[.qpipe.transform.exec_benchmark.order_of[exe;fo;po];0 1 2 0N 3;"each fill's order row"]};

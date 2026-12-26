@@ -77,8 +77,9 @@
     if[0=count both; :none];
     fo:.qpipe.transform.exec_benchmark.read_fill_orders[h;range_from-back;range_to;both`fill_id];
     if[0=count fo; :none];
-    / matched as strings: a symbol per fill id would grow the pool for good (#3010, #3264)
-    found:.qf.exec.bench_lookup[fo`fill_id;fo`placed_time;both`fill_id];
+    / the order the fit judges each fill by: the transform's own rule, with the parents it is given (none)
+    i:.qpipe.transform.exec_benchmark.order_of[both;fo;0#.qpipe.transform.exec_benchmark.parent_orders_in];
+    found:?[null i;0Np;(fo`placed_time) 0^i];
     placed:where not null found;
     probes:distinct ([] sym:(both`sym) placed; time:found placed);
     books:.qpipe.transform.exec_benchmark.books_at[h;probes`sym;probes`time;`timespan$();0#([] sym:`symbol$(); time:`timestamp$());(range_from-back)-.qpipe.transform.exec_benchmark.reach_before[]];

@@ -187,6 +187,17 @@
     .qunit.assertEquals[(h`price) h[`fill_id]?/:(3#x`executions)`fill_id;1+(3#x`executions)`price;"each holds its corrected price"];
     .qunit.assertEquals[h`source_time;asc h`source_time;"by source_time"]};
 
+/ An order delivered again with a corrected placed_time: the books of the first placement were read, and the fit judged the fills at the last.
+.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.test_a_redelivered_order_is_probed_at_its_last_placement:{[t]
+    fits:{[r] first .qpipe.job.hdb_exec_benchmark_fit_backfill.fits[r`executions;r`history_before;r`fill_orders;r`market_data;r`declared]};
+    r:.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.with_hdb {
+        / six seconds earlier: past the age a book may have at the last placement
+        `fill_orders set (update placed_time:placed_time-0D00:00:06 from get `fill_orders),get `fill_orders;
+        .qpipe.source.hdb_exec_benchmark_history.query[.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.hdb;.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.day;.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.day+1D]};
+    want:fits .qpipe.source.hdb_exec_benchmark_history.fixture[];
+    .qunit.assertEquals[(fits r)`n_obs;want`n_obs;"every fill is fitted on"];
+    .qt.support.assertApprox[(fits r)`rmse;want`rmse;1e-9;"on the same books"]};
+
 .qt.qpipe.job.hdb_exec_benchmark_fit_backfill.test_the_query_reads_the_day_the_days_before_it_their_orders_and_the_books_at_their_placements:{[t]
     d:.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.day;
     r:.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.with_hdb {.qpipe.source.hdb_exec_benchmark_history.query[.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.hdb;(.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.day);.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.day+1D]};
