@@ -119,6 +119,27 @@ def _settle(day, *tables: str, **kw):
     return replay_tables.settle(day.paths, dataclasses.replace(day.plan, tables=tables), **kw)
 
 
+def _segmented(day, *, relative: bool = False) -> dict[str, Path]:
+    """The scratch HDB moved into three segments, each day where q puts it; the segments, by
+    what they are to DAY: the `aim` a replay writes into, and an `other`."""
+    segs = [day.hdb.parent / "disk" / f"s{i}" for i in range(3)]
+    for seg in segs:
+        seg.mkdir(parents=True)
+    names = [f"../disk/{s.name}" if relative else str(s) for s in segs]
+    (day.hdb / "par.txt").write_text("".join(f"{n}\n" for n in names))
+    ask = day.tmp / "par.q"
+    ask.write_text('system "cd ",.z.x 0; {-1 string .Q.par[hsym `$.z.x 0;"D"$x;`t]} each 1_.z.x;')
+    days = sorted(d.name for d in day.hdb.glob("2*"))
+    said = _q(ask, str(day.hdb), *days).stdout.split()
+    at = {
+        d: next(s for s in segs if s.name == line.split("/")[-3])
+        for d, line in zip(days, said, strict=True)
+    }
+    for d in days:
+        (day.hdb / d).rename(at[d] / d)
+    return {"aim": at[DAY], "other": next(s for s in segs if s != at[DAY])}
+
+
 def _tpreplay1(day, flags: list[str], **env: str) -> str:
     done = _q(day.tmp / "tpreplay1.q", *flags, **env)
     return done.stdout + done.stderr
@@ -134,10 +155,10 @@ def _bytes(root: Path, but: tuple[str, ...] = ()) -> dict[str, str]:
     return out
 
 
-def _count(day, table: str) -> int:
+def _count(day, table: str, root: Path | None = None) -> int:
     ask = day.tmp / "count.q"
     ask.write_text("-1 string count get hsym `$.z.x 0; exit 0;")
-    return int(_q(ask, f"{day.hdb}/{DAY}/{table}/").stdout.strip())
+    return int(_q(ask, f"{root or day.hdb}/{DAY}/{table}/").stdout.strip())
 
 
 def test_a_whole_log_replay_touches_only_the_tables_the_log_has_rows_of(day):
@@ -208,6 +229,75 @@ def test_a_day_the_hdb_lacks_gets_every_table_of_the_schema(day):
     (day.tmp / "seg" / DAY).mkdir(parents=True)
     (day.hdb / "par.txt").write_text(f"{day.tmp / 'seg'}\n")
     assert _settle(day).day_in_hdb
+
+
+@pytest.mark.parametrize("relative", [False, True])
+def test_a_segmented_hdb_is_replayed_inside_its_own_segment(day, relative):
+    """KDB-X's .Q.par names a relative segment against the working directory, TorQ's own: the
+    day kept its old rows and the log's were written beside the HDB."""
+    seg = _segmented(day, relative=relative)
+    others = _bytes(day.hdb.parent, but=())
+    run = day.tmp / "run"  # tpreplay1's working directory, where ../disk is not the HDB's
+    run.mkdir()
+    for name in ("lib", "scripts", "src"):
+        (run / name).symlink_to(ROOT / name)
+    plan = _settle(day)
+    done = subprocess.run(
+        [str(q_interpreter()), str(day.tmp / "tpreplay1.q"), *plan.flags(), "-q"],
+        cwd=run, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120,
+    )  # fmt: skip
+    assert "replay complete" in done.stdout, done.stdout + done.stderr
+    rows = {t: _count(day, t, seg["aim"]) for t in ("quote", "trade", "my_backfilled")}
+    assert rows == {"quote": 9, "trade": 6, "my_backfilled": 7}
+    assert not (day.tmp / "disk").exists(), "nothing is written outside the HDB"
+    assert {k.split("/")[1] for k in _bytes(day.hdb.parent) if k not in others} <= {seg["aim"].name}
+
+
+def test_a_day_held_by_another_segment_than_q_writes_it_into_is_refused(day):
+    """A segment added to par.txt reassigns the days: the replay wrote the day a second time,
+    beside the old one, and a table only the old one has failed every query."""
+    seg = _segmented(day)
+    (seg["aim"] / DAY).rename(seg["other"] / DAY)
+    before = _bytes(day.hdb.parent)
+    with pytest.raises(UqsError) as said:
+        _settle(day)
+    assert f"move {(seg['other'] / DAY).resolve()} to {(seg['aim'] / DAY).resolve()}" in str(
+        said.value
+    )
+    assert _bytes(day.hdb.parent) == before
+    (seg["other"] / DAY).rename(seg["aim"] / DAY)  # the way out it names
+    assert _settle(day).day_in_hdb
+
+
+def test_a_day_in_two_segments_is_replayed_only_where_the_other_copy_is_empty(day):
+    seg = _segmented(day)
+    shutil.copytree(seg["aim"] / DAY, seg["other"] / DAY)
+    empty = day.tmp / "empty.q"
+    empty.write_text("p:hsym `$.z.x 0; p set 0#get p; exit 0;")
+    _q(empty, f"{seg['other']}/{DAY}/trade/")
+    with pytest.raises(UqsError, match=r"in two segments .*: the rows of quote in .* would stay"):
+        _settle(day)
+    assert _settle(day, "trade").tables == ("trade",)
+
+
+def test_a_blank_line_of_par_txt_that_takes_the_day_is_refused(day):
+    """q reads a line of spaces as a segment: KDB-X would write the day at the root of the
+    filesystem, PeachQ into the HDB's own root."""
+    seg = _segmented(day)
+    par = day.hdb / "par.txt"
+    par.write_text(par.read_text().replace(str(seg["aim"]), "  "))
+    with pytest.raises(UqsError, match="holds a blank line, which q counts as a segment"):
+        _settle(day)
+
+
+def test_a_segment_whose_name_is_not_utf8_is_still_the_one_it_names(day):
+    seg = _segmented(day)
+    par = day.hdb / "par.txt"
+    named = b"/nowhere/caf\xe9"
+    par.write_bytes(par.read_bytes().replace(str(seg["aim"]).encode(), named))
+    (seg["aim"] / DAY).rename(seg["other"] / DAY)
+    with pytest.raises(UqsError, match="move .* to /nowhere/caf\ufffd/2026.12.02"):
+        _settle(day)
 
 
 @pytest.mark.parametrize(

@@ -599,6 +599,10 @@ partitioned database needs. Before anything starts it refuses a name the log has
 no rows of, a table the schema file does not define, a torn or missing log file,
 and a log whose tables cannot be told. A gzipped log is replayed on Linux only.
 
+A segmented HDB (`par.txt`) is replayed into the segment q assigns the day to. A
+segment added to `par.txt`, or moved in it, reassigns the days written before: a
+replay of a day another segment holds is refused, naming where to move it.
+
 A table can hold both logged rows and rows a backfill published. When the
 coverage ledger claims rows of it for that day, the replay is refused until you
 name it:

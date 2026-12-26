@@ -44,7 +44,10 @@ log = get_logger()
 #: Reads a day's logs as tickerlogreplay.q would: the files stpmeta names, by the last part
 #: of each name (a copied directory replays too), dated by the name. One file is read no
 #: further than the first row of its last table, after -11!'s own check of the whole file.
-#: Words: log directory, scratch directory, schema file, the tables asked for or "-".
+#: Words: log directory, scratch directory, schema file, the tables asked for or "-", HDB root.
+#: Of a segmented HDB (par.txt) it says where the replay would write the day, by q's own
+#: .Q.par (KDB-X's names a relative segment against the working directory, so it stands in
+#: the root), and which segments hold the day already, with the tables that have rows there.
 _PROBE_Q = r"""
 .probe.fail:{-1 "ERR ",ssr[x;"\n";" "]; exit 0};
 .probe.dir:hsym `$.z.x 0;
@@ -81,8 +84,15 @@ uqf_schema:{[t;nm;ty]};
 .probe.said:.probe.read'[key .probe.files;value .probe.files];
 .probe.names:string key .probe.files;
 .probe.days:distinct {"D"$-6_-14#x} each .probe.names;
--1 "OK ",.j.j `days`listed`held`schema`bad!(string .probe.days; string .probe.listed;
-  string distinct .probe.held; string .probe.schema;
+.probe.rows:{[day;t] @[{0<count get x};` sv day,t,`;1b]};
+.probe.at:{[d;seg] day:` sv (hsym `$$["/"=first seg; seg; (.z.x 4),"/",seg]),`$string d; k:key day;
+  $[()~k; (); enlist (1_string day; string k where .probe.rows[day] each k)]};
+.probe.seg:$[(1<>count .probe.days) or ()~key .probe.par:hsym `$(.z.x 4),"/par.txt"; ();
+  [system "cd ",.z.x 4; .probe.d:first .probe.days;
+   (1_string first ` vs .Q.par[hsym `$.z.x 4;.probe.d;`t];
+    raze .probe.at[.probe.d] each l where 0<count each l:trim each read0 .probe.par)]];
+-1 "OK ",.j.j `days`listed`held`schema`seg`bad!(string .probe.days; string .probe.listed;
+  string distinct .probe.held; string .probe.schema; .probe.seg;
   {x," ",y}'[.probe.names;.probe.said] where 0<count each .probe.said);
 exit 0
 """
@@ -92,7 +102,13 @@ exit 0
 _TORQ_TABLES = frozenset({"heartbeat", "logmsg"})
 
 
-def _probe(paths: UqsPaths, plan: ReplayPlan, named: tuple[str, ...]) -> dict[str, list[str]]:
+def _shown(text: str) -> str:
+    """`text` as it can be printed: a byte of a path that is not UTF-8, kept until here so the
+    path is still the one on disk, shown as the replacement character."""
+    return text.encode("utf-8", "surrogateescape").decode("utf-8", "replace")
+
+
+def _probe(paths: UqsPaths, plan: ReplayPlan, named: tuple[str, ...]) -> dict[str, list[Any]]:
     """What the log of `plan` holds, as _PROBE_Q answers it."""
     if (plan.log_dir / "stpmeta.gz").exists() and not sys.platform.startswith("linux"):
         raise UqsError(
@@ -106,16 +122,21 @@ def _probe(paths: UqsPaths, plan: ReplayPlan, named: tuple[str, ...]) -> dict[st
     with tempfile.TemporaryDirectory() as tmp:
         script = Path(tmp) / "probe.q"
         script.write_text(_PROBE_Q)
-        words = [str(plan.log_dir), tmp, str(plan.schema_file), ",".join(named) or "-"]
+        words = [
+            str(plan.log_dir), tmp, str(plan.schema_file), ",".join(named) or "-",
+            str(plan.hdb_dir.absolute()),
+        ]  # fmt: skip
         done = subprocess.run(  # noqa: S603 - argv, never a shell
             [str(q), str(script), "-q", *words],
             cwd=paths.repo_root, env=env, stdin=subprocess.DEVNULL,
-            capture_output=True, text=True, errors="replace",
+            capture_output=True, text=True, errors="surrogateescape",
         )  # fmt: skip
     said = [ln for ln in done.stdout.split("\n") if ln.startswith(("OK ", "ERR "))]
     if not said or said[-1].startswith("ERR "):
         why = said[-1][4:] if said else (done.stdout + done.stderr).strip()[:300]
-        raise UqsError(f"cannot tell which tables the log holds, so nothing is replayed: {why}")
+        raise UqsError(
+            f"cannot tell which tables the log holds, so nothing is replayed: {_shown(why)}"
+        )
     return json.loads(said[-1][3:])
 
 
@@ -129,6 +150,50 @@ def _roots(hdb_dir: Path) -> list[Path]:
 def _holds_day(hdb_dir: Path, day: str) -> bool:
     """Whether the HDB has a partition for `day`."""
     return any((root / day).exists() for root in _roots(hdb_dir))
+
+
+def _require_one_segment(plan: ReplayPlan, day: str, seg: list[Any]) -> None:
+    """Refuse a segmented HDB in which the replayed day would end up in two segments: TorQ
+    writes only where .Q.par puts it, and q maps a day from every segment that has one, so
+    its old rows stay and a table missing from either copy fails every query.
+
+    `seg` is _PROBE_Q's: the day's directory by .Q.par, and those there are of it, each with
+    its tables that have rows. A day already in both is replayed when the other copy holds no
+    row of the tables: that leaves nothing worse than it was.
+
+    @raise UqsError naming the segment and the way out"""
+    if not seg:
+        return
+    par = plan.hdb_dir / "par.txt"
+    aim = (plan.hdb_dir / seg[0]).resolve()
+    if aim.parent not in {root.resolve() for root in _roots(plan.hdb_dir)[1:]}:
+        why = (
+            f"{par} holds a blank line, which q counts as a segment, and {day} would be written "
+            f"into {aim.parent} for it - remove the line first (a day q then assigns to another "
+            "segment is refused, naming where it belongs)"
+        )
+        raise UqsError(_shown(why))
+    copies = {Path(at).resolve(): tables for at, tables in seg[1]}
+    for at, tables in copies.items():
+        if at == aim:
+            continue
+        both = set(tables) & set(plan.tables)
+        if aim not in copies:
+            why = (
+                f"{day} is in {at.parent}, but a replay writes it into {aim.parent}, where "
+                f"{par} puts it now (a segment added or moved in it reassigns days), and the "
+                f"day would be in both. With nothing using the HDB, move {at} to {aim}, then "
+                "replay"
+            )
+        elif both:
+            why = (
+                f"{day} is in two segments of {par}, and a replay empties only the copy in "
+                f"{aim.parent}: the rows of {_listed(both)} in {at.parent} would stay beside "
+                f"the log's. Merge {at} into {aim} first, or replay other tables with --table"
+            )
+        else:
+            continue
+        raise UqsError(_shown(why))
 
 
 def _listed(names: Iterable[str]) -> str:
@@ -186,6 +251,7 @@ def settle(
         day=day,
         day_in_hdb=_holds_day(plan.hdb_dir, day),
     )
+    _require_one_segment(settled, day, found["seg"])
     claims = _claims(paths, settled)
     confirmed = set(replace_backfilled)
     if stray := confirmed - set(settled.tables):
