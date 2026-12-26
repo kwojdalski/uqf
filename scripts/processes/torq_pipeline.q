@@ -397,6 +397,19 @@ has_log:{[root;plant;want;day]
     logs:day_logs[dir;(),want];
     any {not () ~ key x} each logs`logname}
 
+/ What is wrong with a plant day's logs of the wanted tables, for the transport's `log_fault`: a file stpmeta lists that is
+/ not there, or one cut off part way (a crash or a full disk) - earlier_days replays what it can of either.
+/ @param root the plant's log root
+/ @param plant the plant's procname
+/ @param want the wanted table names
+/ @param day the plant day, a date
+/ @return a string, "" when nothing is; a day with no logs at all is has_log's to report
+/ @eg .qtorq.log_fault[`:/nonexistent;`stp1;enlist `trade;2026.10.09]  / ""
+log_fault:{[root;plant;want;day]
+    if[not has_log[root;plant;want;day]; :""];
+    f:{[path] $[()~key path; "its log ",(1_string path)," is gone"; .qetl.job.stream.log_fault path]} each exec logname from day_logs[day_dir[root;plant;day];(),want];
+    "; " sv f where 0<count each f}
+
 / Name a logged message's columns from the schemas recorded with the day's
 / logs, not from the plant's tables as they are today (#2195). A log holds
 / what .u.upd received - a list of columns - and a plant redeployed mid-day
@@ -520,9 +533,9 @@ plant_try:{[id;ask;what;degraded;f]
     .qetl.log.ch.warn[`ipc;"the plant could not say where its logs are - ",what;enlist[`error]!enlist last r];
     degraded}
 
-/ The three recovery hooks a carrying job's transport needs of the plant's
+/ The recovery hooks a carrying job's transport needs of the plant's
 / logs (#1072, #1190, #1189), over whatever answers for the plant. Always
-/ all three: the plant is asked where it keeps its logs (the root, its
+/ all of them: the plant is asked where it keeps its logs (the root, its
 / procname, and the directory of the day it is on) on the first use of a
 / hook, which is after the transport has connected, and the answer is kept.
 / A plant that cannot answer costs that call a warning and the degraded
@@ -531,12 +544,12 @@ plant_try:{[id;ask;what;degraded;f]
 / empty list (#3153): the catch-up reports that day lost.
 / @param ask a niladic function returning (log root; plant procname; current day directory)
 / @param want the tables the job subscribes to
-/ @return a dictionary of `earlier_days`plant_day`has_log to functions
+/ @return a dictionary of `earlier_days`plant_day`has_log`log_fault to functions
 / @eg .qtorq.plant_hooks[{(`:/nonexistent;`stp1;`:/nonexistent/stp1_2026.10.09)};enlist `trade][`plant_day][]  / 2026.10.09
 plant_hooks:{[ask;want]
     id:1+plant_hook_seq;
     `.qtorq.plant_hook_seq set id;
-    `earlier_days`plant_day`has_log!(
+    `earlier_days`plant_day`has_log`log_fault!(
         {[id;ask;tbls;first_day;last_day]
             / only the plant's silence degrades: a log it names that cannot be read throws,
             / so the catch-up says the day is lost rather than call it replayed (#3153)
@@ -547,7 +560,9 @@ plant_hooks:{[ask;want]
             / tomorrow, and today's log was replayed as a missed day and again (#3153)
             plant_try[id;ask;"plant_day cannot say which day the plant is on";0Nd;{[loc] dir_day loc 2}]}[id;ask];
         {[id;ask;want;day]
-            plant_try[id;ask;"has_log says no log";0b;{[want;day;loc] has_log[loc 0;loc 1;want;day]}[want;day]]}[id;ask;want])}
+            plant_try[id;ask;"has_log says no log";0b;{[want;day;loc] has_log[loc 0;loc 1;want;day]}[want;day]]}[id;ask;want];
+        {[id;ask;want;day]
+            plant_try[id;ask;"log_fault says nothing is wrong";"";{[want;day;loc] log_fault[loc 0;loc 1;want;day]}[want;day]]}[id;ask;want])}
 
 / How long after a roll the plant may take to open the new day's logs and still have them stand for
 / that roll (#3383): its timer's next tick after the roll, then the end of day itself.

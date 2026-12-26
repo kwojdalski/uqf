@@ -63,7 +63,7 @@
 / job -> the plant `time` of the last batch its carried state applied.
 .qetl.job.stream.carried_to:(`symbol$())!`timestamp$()
 
-/ job -> why its carried snapshot, replayed, could not be restored (#2893):
+/ job -> why its carried snapshot, replayed, could not be (wholly) restored (#2893):
 / what missed_end_of_day reports once the replay is over. Cleared with the
 / replay's other records (`replayed`).
 .qetl.job.stream.unrestored:(`symbol$())!`symbol$()
@@ -187,7 +187,8 @@
     c:.qetl.job.stream.def[job]`carry;
     r:$[job in key .qetl.job.stream.carry_log; .qetl.job.stream.carry_log job; (`recording;0;();0Np)];
     hwm:$[(`carried_to in cols x) and count x; max x`carried_to; 0Np];
-    if[((r 0) in `full`restored_full) and (null hwm) or hwm<r 3;
+    capped:((r 0) in `full`restored_full) and (null hwm) or hwm<r 3;
+    if[capped;
         .qetl.log.ch.err[`eod;"carry snapshot arrived after its recording hit the cap - batches logged before it are not re-applied, so the restored state is missing them";
             (enlist[`job]!enlist job),`table`held`cap!(c`table;r 1;.qetl.job.stream.carry_cap[job])]];
     v:` sv (.qetl.job.stream.def[job]`ns),c`state;
@@ -210,6 +211,9 @@
     e:@[{[h;hwm;led;final;bs] {[h;hwm;led;final;b] rs:b 1; if[(not null hwm) and `time in cols rs; rs:select from rs where time>hwm]; if[count rs; if[not null led; led set $[count b 2; b 2; 0#final]]; h[b 0;rs]]}[h;hwm;led;final] each bs; ::}[h;hwm;led;final];r 2;{x}];
     if[not null led; led set final];
     if[10h=type e; 'e];
+    / whole again from here, whatever an earlier day lacked - unless its own recording did (#1015)
+    if[count x; .qetl.job.stream.healed job];
+    if[capped; .qetl.job.stream.unrestored[job]:`$"it arrived after its recording hit the cap of ",string[.qetl.job.stream.carry_cap job]," rows, so batches logged before it are not re-applied"];
     }
 
 / Publish a job's carried state onto its snapshot table - what end_of_day

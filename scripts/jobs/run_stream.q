@@ -184,7 +184,7 @@ if[all `job`tp in key .Q.opt .z.x;
 / the handler to one argument and make a projection rather than an error.
 / @return the transport dictionary
 .qproc.standalone.local_transport:{[]
-    `connect`publisher`subscribe`timer`earlier_days`plant_day`has_log`plant_roll!(
+    `connect`publisher`subscribe`timer`earlier_days`plant_day`has_log`log_fault`plant_roll!(
         {[] };
         {[] {[t;r] .qetl.tick.publish[t;r]}};
         {[tbls;handler;replay]
@@ -196,6 +196,7 @@ if[all `job`tp in key .Q.opt .z.x;
         {[tbls;first_day;last_day] .qetl.tick.earlier_days[tbls;first_day;last_day]};
         {[] .qetl.tick.plant_day[]};
         {[dt] .qetl.tick.has_log dt};
+        {[dt] .qetl.job.stream.log_fault .qetl.tick.day_log dt};
         {[] .qproc.standalone.roll_of .qetl.tick.plant_day[]})}
 
 / The handle to a plant in another process, null until connect opens it.
@@ -262,7 +263,7 @@ if[all `job`tp in key .Q.opt .z.x;
 / @param tp the plant's port
 / @return the transport dictionary
 .qproc.standalone.remote_transport:{[tp]
-    `connect`publisher`subscribe`timer`earlier_days`plant_day`has_log`plant_roll`subscribed!(
+    `connect`publisher`subscribe`timer`earlier_days`plant_day`has_log`log_fault`plant_roll`subscribed!(
         {[tp]
             if[not null .qproc.standalone.h; :()];
             `.z.pc set {[h] if[h=.qproc.standalone.h; `.qproc.standalone.h set 0Ni];};
@@ -284,6 +285,7 @@ if[all `job`tp in key .Q.opt .z.x;
         {[tbls;first_day;last_day] .qproc.standalone.h({[w;a;b] .qetl.tick.earlier_days[w;a;b]};tbls;first_day;last_day)};
         {[] .qproc.standalone.h({[] .qetl.tick.plant_day[]};())};
         {[dt] .qproc.standalone.h({[d] .qetl.tick.has_log d};dt)};
+        {[dt] .qproc.standalone.h({[fault;d] fault .qetl.tick.day_log d};.qetl.job.stream.log_fault;dt)};  / the function sent, not named: the plant may run an older tree
         {[] .qproc.standalone.roll_of .qproc.standalone.h({[] .qetl.tick.plant_day[]};())};
         {[] not null .qproc.standalone.h})}
 

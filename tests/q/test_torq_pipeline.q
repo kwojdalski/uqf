@@ -560,6 +560,16 @@
     h2:.qtorq.plant_hooks[.qt.qtorq.pipeline.ask[root;` sv root,`stp1_2026.10.09];enlist `pos];
     .qunit.assertEquals[h2[`has_log] 2026.10.09;0b;"day two's only pos log was lost: the file must be there, not just listed"]};
 
+/ earlier_days replays what it can of a day whose logs are gone in part or cut off, and says nothing: this does.
+.qt.qtorq.pipeline.test_log_fault_names_a_days_missing_or_torn_logs:{[t]
+    root:.qt.qtorq.pipeline.plant_root[];
+    hooks:.qtorq.plant_hooks[.qt.qtorq.pipeline.ask[root;` sv root,`stp1_2026.10.10];`pos`fill];
+    .qunit.assertEquals[hooks[`log_fault] each 2026.10.07 2026.10.08;("";"");"a day with no logs is has_log's to report, and a whole one has none"];
+    .qunit.assertTrue[(hooks[`log_fault] 2026.10.09) like "its log */stp1_pos_lost is gone";"a listed log that is not there"];
+    f:` sv root,`stp1_2026.10.08`stp1_fill20261008000000;
+    f 1: -4_read1 f;
+    .qunit.assertTrue[(hooks[`log_fault] 2026.10.08) like "its log */stp1_fill20261008000000 is cut off after 0 whole message(s)";"and one cut off part way"]};
+
 / The #1190 case on TorQ: the job's clock is a day ahead of a plant that has
 / not rolled. Logs for the 8th and the 9th, plant still on the 9th, marker the
 / 7th: the 9th is the log `subscribe` replays, so catch_up reads the 8th only.

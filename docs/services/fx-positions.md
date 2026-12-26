@@ -188,9 +188,17 @@ does the rest (#943, #963):
 - **Live** it ignores the job's own opening rows.
 - **After downtime across one or more end of days** nothing was running to write
   the snapshot, so it first replays the earlier days' logs in order, from the
-  day after the last end of day it saw (`catch_up`). If those logs are gone it
-  logs an ERROR naming what is lost. The transport must supply `earlier_days`,
-  `plant_day` and `has_log`, or state `recovery:0b`; TorQ's does.
+  day after the last end of day it saw (`catch_up`). The transport must supply
+  `earlier_days`, `plant_day` and `has_log`, or state `recovery:0b`; TorQ's
+  does.
+- **When the carried state is incomplete** - the log of a missed day is gone,
+  unreadable or cut off, the end-of-day marker cannot be read, or the snapshot
+  would not restore - the job runs, but reads as `failing` in `uqs status`,
+  which names the day. Until that is settled it publishes no snapshot and moves
+  no marker, so the loss is not carried forward. [When it
+  breaks](../guides/when-it-breaks.md#a-job-that-carries-positions-says-its-state-is-incomplete)
+  has the two ways out. A first start, a flat book and a day the plant did not
+  run on are not incomplete.
 
 So a process restarted at noon holds the same book as one that ran through
 midnight. `posbook1` declares the same with `position_open`. Under

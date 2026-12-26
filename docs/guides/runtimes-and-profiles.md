@@ -213,8 +213,13 @@ asks every `up` process whether it can complete the kdb+ handshake within
 A streaming job whose batch handler throws keeps its PID, heartbeat and
 handshake, and drops the batch. `Batches` says what each job's batches did since
 its last uptime beat, once a minute: `ok`, `failing (N)` with N its failed
-batches so far, or `-` for a process that runs no streaming job.
-`uqs job gaps <job>` lists the span a failing job dropped.
+batches so far, `stale` when the job stopped writing its beat (or its last one
+is stamped in the future, from before a clock was set back), or `-` for a
+process that runs no streaming job. It is also `failing` for a job that knows
+its carried positions are incomplete, and for a `kafka_feed1` that cannot get
+its records through (brokers down, credentials refused, no such topic, publishes
+refused); the note under the table says why. `uqs job gaps <job>` lists the span
+a failing job dropped.
 
 ### monitor1
 

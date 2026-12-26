@@ -410,6 +410,18 @@ cost of the rule is that a redelivery *wholly* below the mark is taken for a
 restart and decoded again; after a decoder restart the replay marks such a
 partition by the top of its last run of offsets.
 
+## When no record gets through
+
+The feed never exits because of Kafka: librdkafka reconnects and a refused batch
+is retried. It reads as `failing` in `uqs status` meanwhile, with the reason:
+brokers down, credentials or the group refused, a topic that does not exist, or
+publishes the tickerplant refuses. The reason is logged when it begins and once
+a minute while it lasts. It reads `ok` again on the first beat after a turn that
+works, and an idle topic is `ok`. A connection that keeps failing counts after
+10 seconds, so a start that gets over a refused first address does not.
+
+A `--once` run whose turn failed this way ends `failed` (exit 1).
+
 ## Limits worth knowing
 
 - A topic maps to one output table. Routing several event types from one topic

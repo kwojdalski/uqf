@@ -407,6 +407,7 @@
     .qetl.job.stream.caught_up::(enlist job) _ .qetl.job.stream.caught_up;
     .qetl.job.stream.unrestored::(enlist job) _ .qetl.job.stream.unrestored;
     .qetl.job.stream.day_open::(enlist job) _ .qetl.job.stream.day_open;
+    .qetl.stream_health.gapped::(enlist job) _ .qetl.stream_health.gapped;
     job}
 
 / Every registered job, for the runner and for tests.
@@ -608,7 +609,8 @@
 / #1190) and has_log[day] (whether that day's log exists, #1189). They are a
 / contract (#1220), judged by `start` once connected, for a job with carry and
 / replay: all three, or the transport states `recovery` as 0b to say it
-/ cannot recover; some but not all is refused, and none is an ERROR.
+/ cannot recover; some but not all is refused, and none is an ERROR. A fourth
+/ is optional: log_fault[day], what is wrong with that day's log ("" for none).
 .qetl.job.stream.transport_keys:`connect`publisher`subscribe`timer
 
 / Every table a job subscribes to: its inputs, and those it reads only to
@@ -695,7 +697,7 @@
         if[mute; live:get pub:` sv (d`ns),`publish; pub set {[t;x] count x}]; / noqa: QF016 publish signature, replay discards
         / a batch that fails to apply while replaying is quarantined, not fatal (#2195)
         if[replay; `.qetl.job.stream.replaying set 1b; .qetl.job.stream.catching_up[job;1b]];
-        today:.qetl.job.stream.plant_today tr; if[replay and `carry in key .qetl.job.stream.def job; .qetl.job.stream.mark_first_start[job;today]];
+        today:.qetl.job.stream.plant_today tr; .qetl.job.stream.plant_day[job]:today; if[replay and `carry in key .qetl.job.stream.def job; .qetl.job.stream.mark_first_start[job;today]];
         r:@[{[job;tr;tbls;h;replay]
                 if[replay and `carry in key .qetl.job.stream.def job; .qetl.job.stream.catch_up[job;tr;tbls;h]];
                 if[.qetl.job.stream.restores job; .qetl.job.stream.catch_up_restore[job;tr;tbls;h]];

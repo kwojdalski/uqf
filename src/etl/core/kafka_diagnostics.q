@@ -59,8 +59,8 @@
 / `topics` is the subscribed list: a report that names one of them is about that topic.
 .qetl.kafka.diag.context:`bootstrap`group`topics!(();"";`symbol$())
 
-/ The causes seen and not yet cleared. `repeats` counts the occurrences after the logged first, `touched` is when it was last reported, `subject` the topic it is about (null when unknown or not about one).
-.qetl.kafka.diag.causes:([cause:`symbol$()] stage:`symbol$(); kind:`symbol$(); endpoint:(); first_seen:`timestamp$(); repeats:`long$(); subject:`symbol$(); touched:`timestamp$())
+/ The causes seen and not yet cleared. `repeats` counts the occurrences after the logged first, `touched` is when it was last reported, `detail` the text it first came with, `subject` the topic it is about (null when unknown or not about one).
+.qetl.kafka.diag.causes:([cause:`symbol$()] stage:`symbol$(); kind:`symbol$(); endpoint:(); first_seen:`timestamp$(); repeats:`long$(); subject:`symbol$(); touched:`timestamp$(); detail:())
 
 / How long a cause must go unreported before a stage proved elsewhere may retire it. librdkafka repeats a failing connection every second or so (reconnect.backoff.max.ms defaults to 10s), so this is several of its periods.
 .qetl.kafka.diag.quiet:0D00:00:30
@@ -176,6 +176,36 @@
     cause:`$"|" sv (string stage;string kind;ep;string $[null code; `; code]),$[null subject; (); enlist string subject];
     `stage`kind`endpoint`node`code`detail`hint`subject`cause!(stage;kind;ep;p`node;code;reason;hint;subject;cause)}
 
+/ The open cause that keeps a consumer from its records now, as a text; "" when none does.
+/ .
+/ Being listed in `causes` is not enough: librdkafka reports things it then gets over by itself (the first address of
+/ localhost refused, one idle connection dropped), and a cause is retired only once it has been quiet for a while. So:
+/ .
+/   a topic refused or unknown, until it delivers - or, for an unknown one, until a partition of it is assigned after that
+/   credentials or the group refused, or no broker answering: at once, while no partition is held, or when reported
+/   since one was
+/   any other failure: when it repeats, for `settling` while no partition is held yet, or since one was
+/ .
+/ A consumer with no partition and no cause is joining, or a spare member of its group: nothing is wrong.
+/ @param held the topics it holds partitions of -> since when, empty when it holds none
+/ @param now the time
+/ @return a string
+/ @eg .qetl.kafka.diag.trouble[(`symbol$())!`timestamp$();2026.10.09D10:00]  ->  ""
+.qetl.kafka.diag.trouble:{[held;now]
+    c:0!.qetl.kafka.diag.causes;
+    member:0<count held;
+    since:$[member; c[`touched]>min held; (count c)#1b];
+    consume:(c[`stage]=`consume) and (not c[`kind]=`unknown_topic) or c[`touched]>held c`subject;
+    plain:c[`kind] in `sasl`group_auth`all_down;
+    slow:(not c[`stage]=`consume) and (not plain) and (0<c`repeats) and (not member and c[`kind]=`other) and member or c[`first_seen]<now-.qetl.kafka.diag.settling;
+    w:c where consume or since and plain or slow;
+    if[0=count w; :""];
+    d:first w;
+    string[d`stage]," stage failed: ",string[d`kind],$[count d`endpoint; " at ",d`endpoint; ""],$[null d`subject; ""; ", topic ",string d`subject],$[count d`detail; " (",d[`detail],")"; ""]}
+
+/ How long a connection that keeps failing may still be a client starting up.
+.qetl.kafka.diag.settling:0D00:00:10
+
 / Characters a Kafka topic name may hold.
 .qetl.kafka.diag.topic_chars:.Q.an,".-"
 
@@ -236,7 +266,7 @@
     if[c in key .qetl.kafka.diag.causes;
         update repeats:repeats+1, touched:.z.p from `.qetl.kafka.diag.causes where cause=c;
         :0b];
-    `.qetl.kafka.diag.causes upsert (c;d`stage;d`kind;d`endpoint;.z.p;0;d`subject;.z.p);
+    `.qetl.kafka.diag.causes upsert (c;d`stage;d`kind;d`endpoint;.z.p;0;d`subject;.z.p;.qetl.kafka.diag.shorten d`detail);
     / A report nothing classified may be benign, so it is a WARNING, once; a named stage failing is an ERROR.
     .qetl.kafka.diag.say[$[d[`kind]=`other; `warn; `err];string[d`stage]," stage failed: ",d`hint;
         `stage`kind`endpoint`code`topic`error!(d`stage;d`kind;d`endpoint;d`code;d`subject;.qetl.kafka.diag.shorten[d`detail])];
