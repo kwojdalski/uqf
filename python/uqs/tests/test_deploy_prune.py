@@ -396,7 +396,7 @@ def _crontab(bin_: Path, text: str, monkeypatch) -> None:
 
 def test_a_release_a_crontab_line_runs_from_is_kept(dest, tmp_path, monkeypatch):
     """Removed, the line would fail at its `cd` and never run again, with nothing said."""
-    tab = f"# {dest}/releases/{R5}/note\n10 6 * * * cd {dest}/releases/{R3} && uqs cron run d\n"
+    tab = f"# {dest}/releases/{R5}/note\n10 6 * * * cd {dest}/releases/{R3}; uqs cron run d\n"
     _crontab(tmp_path / "bin", tab, monkeypatch)
     _code, result, _remote = _prune(dest, 0)
     assert R3 in _left(dest) and result["removed"] == [R5]
