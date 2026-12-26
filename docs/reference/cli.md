@@ -329,7 +329,11 @@ These rules hold for every document:
   `"-inf"`, never `null`, which is only a missing value. An integral column that
   holds an infinity arrives as floats, since kola cannot carry it otherwise.
   `uqs query --export x.csv` writes the same values, with an empty cell only for
-  a null.
+  a null. `--export x.parquet` keeps each column's type instead, and a type with
+  no infinity cannot hold one: `0W` of an integer column is written as null,
+  `0Wp` as a date in 2262, and a time of day outside 24 hours as the nearest
+  inside. A warning on stderr then names the columns and how many values
+  changed; the JSON document is the same with and without it.
 - A log line is one record, `{time, level, message}`, plus what the command
   adds: `logs` adds `host`, `process`, `proctype` and `channel`.
 - Under `--json`, `deploy push`, `prune` and `rollback` print their dry-run note
