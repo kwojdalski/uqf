@@ -9,8 +9,10 @@ from pathlib import Path
 from subprocess import CompletedProcess
 
 import pytest
+from fastapi.testclient import TestClient
 
 from uqf_frontend import control
+from uqf_frontend.app import create_app
 from uqf_frontend.config import Settings
 from uqf_frontend.errors import ValidationFailed
 from uqs.model import registry
@@ -89,6 +91,25 @@ def test_a_tree_that_cannot_be_read_whole_is_refused_and_forgets_no_job(tree, ch
     with pytest.raises(ValidationFailed, match="job declarations of"):
         control.set_process_field(_settings(), "first1", "g", "1")
     assert _composed() == {"tap1", "first1"}
+
+
+def test_a_broken_tree_refuses_neither_a_stop_nor_the_status(tree, monkeypatch, gw):
+    """One half-written job file kept the browser from stopping the stack, and from drawing the
+    controls: neither composes process.csv."""
+    (tree / WORKER_DIR / "second.q").write_text(".qetl.job.bounded.define[`second;`sou")
+    for verb in ("start", "stop", "restart"):
+        monkeypatch.setattr(runtime, verb, lambda *a, **k: CompletedProcess([], 0, "done", ""))
+    done = control.lifecycle(_settings(), "stop", "rdb1")
+    assert done.ok and "last good reading" in done.output and "second.q" in done.output
+    for verb in ("start", "restart"):
+        with pytest.raises(ValidationFailed, match="job declarations of"):
+            control.lifecycle(_settings(), verb, "rdb1")
+    status = TestClient(create_app(gateway=gw, settings=_settings())).get("/control").json()
+    assert "second.q" in status["declarations_error"]
+    assert "first1" in {p["process"] for p in status["processes"]}
+    (tree / WORKER_DIR / "second.q").unlink()
+    status = TestClient(create_app(gateway=gw, settings=_settings())).get("/control").json()
+    assert status["declarations_error"] is None
 
 
 def test_an_unchanged_tree_is_not_read_again(tree, monkeypatch):

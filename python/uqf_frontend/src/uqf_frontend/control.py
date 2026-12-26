@@ -219,13 +219,21 @@ def _reread_jobs() -> None:
     """The jobs the tree declares, read again when one changed since: uqs reads them once, at
     import, and a restart composed from those rewrote process.csv without every job added while
     this server ran. Refused, with nothing changed, while the tree cannot be read whole."""
+    if problem := unread_jobs():
+        raise ValidationFailed(problem)
+
+
+def unread_jobs() -> str:
+    """`_reread_jobs` for what composes no process.csv - a stop, the control status: they go by
+    the last good reading, and say why it is not today's; "" when it is."""
     from uqs.model import registry
     from uqs.paths import UqsError
 
     try:
         registry.refresh()
     except UqsError as exc:
-        raise ValidationFailed(str(exc)) from None
+        return str(exc)
+    return ""
 
 
 def lifecycle(settings: Settings, action: str, procs: str) -> CommandResult:
@@ -260,6 +268,11 @@ def lifecycle(settings: Settings, action: str, procs: str) -> CommandResult:
     # The whole action holds the stack - the look before, torq.sh, the look
     # after - so a second one cannot interleave with it (#2028).
     with _holding(paths):
+        unread = ""
+        if action == "stop":  # composes nothing, and is what a broken tree must not prevent
+            unread = unread_jobs()
+        else:
+            _reread_jobs()  # under the lock every rewrite of process.csv holds
         try:
             before = _observe(paths, base_port, timeout=min(OBSERVE_SECONDS, _left(deadline)))
         except UqsError as exc:
@@ -287,7 +300,9 @@ def lifecycle(settings: Settings, action: str, procs: str) -> CommandResult:
         action=action,
         procs=procs,
         exit_code=result.returncode,
-        output="\n".join((output, *problems)).strip(),
+        output="\n".join(
+            (output, *problems, *([f"by the last good reading: {unread}"] if unread else []))
+        ).strip(),
         problems=problems,
     )
 
@@ -301,7 +316,6 @@ def _holding(paths: Any) -> Iterator[None]:
 
     try:
         with generated.lifecycle_lock(paths, wait=0):
-            _reread_jobs()  # under the lock every rewrite of process.csv holds
             yield
     except generated.StackBusy as exc:
         raise StackBusy(str(exc)) from None
@@ -474,7 +488,7 @@ def process_choices(settings: Settings) -> list[dict[str, Any]]:
     from uqs.paths import UqsError
     from uqs.stack import procs as stack_procs
 
-    _reread_jobs()
+    unread_jobs()  # the status names the problem (declarations_error)
     try:
         rows = stack_procs.list_process_choices(_paths(settings))
     except UqsError as exc:  # an override uqs refuses: the problem named, as a write names it
@@ -561,6 +575,7 @@ def start_backfill(
         base_port = settings.facts().base_port
         # Refused, like a lifecycle action, while another holds the stack (#2028).
         with _holding(paths):
+            _reread_jobs()  # under the lock every rewrite of process.csv holds
             _acting()
             # And refused while the worker's process is up - a CLI backfill of
             # another range, say. torq.sh's `start` of a running procname only
