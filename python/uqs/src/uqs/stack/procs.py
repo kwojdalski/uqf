@@ -98,6 +98,7 @@ ROW_IDS_LOAD += ("${UQF_SCRIPTS}/processes/uqs_row_ids.q",)
 _ROLLS = ("${UQF_SCRIPTS}/processes/uqs_rolls.q",)
 _STP = (*(f"${{UQF_SCRIPTS}}/processes/uqs_{f}_log.q" for f in ("fresh", "old", "whole")), *_ROLLS)
 _ROAD = ("log", "declared", "qsql_text", "query_log")  # what the mapped readers log through
+_ROAD += ("mapped_books", "mapped_depth", "mapped_windows")
 VENDORED_LOAD_OVERLAY: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "gateway1": (
         (),
@@ -114,13 +115,12 @@ VENDORED_LOAD_OVERLAY: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "hdb1": (
         (),
         (
+            *fence_load.FIRST_DAY,
             "${UQF_ROOT}/src/metadata/metatables.q",
             *(f"${{UQF_ROOT}}/src/etl/core/{f}.q" for f in _ROAD),
-            "${UQF_ROOT}/src/etl/core/mapped_books.q",
-            "${UQF_ROOT}/src/etl/core/mapped_depth.q",
-            "${UQF_ROOT}/src/etl/core/mapped_windows.q",
         ),
     ),
+    "hdb2": ((), fence_load.FIRST_DAY),
     "dqe1": (
         ("${UQF_SCRIPTS}/processes/uqs_dqe_config.q",),
         ("${UQF_ROOT}/src/metadata/metatables.q", "${UQF_SCRIPTS}/processes/torq_metatables.q"),
