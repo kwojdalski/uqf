@@ -60,6 +60,13 @@ if[not `uqs_endofdaysave in key `.wdb; .wdb.uqs_endofdaysave:.wdb.endofdaysave];
 / @return the root
 .qtorq.fence.root:{[] .wdb.hdbsettings`hdbdir}
 
+/ The day the WDB saves into is enumerated against the HDB's sym file as the partitions are, so a savedown judges the file against
+/ both. A day left over from before is not its business: it never stops today's save (uqs_sym_check.q names it).
+.qetl.io.domain_also:{[] $[all `savedir`currentpartition in key `.wdb; enlist ` sv hsym[.wdb.savedir],`$string .wdb.currentpartition; `symbol$()]}
+/ and the start's own enumeration, made before this file was loaded, goes into the record: an enumeration of nothing, under the mutex
+if[$[`sym_check in key `.qtorq; -11h=type .qtorq.sym_check.root; 0b];
+    @[{[root] .qetl.io.sym_locked_within[root;0D00:00:10;{[x] x};enlist ()]};.qtorq.sym_check.root;::]];
+
 / Wait, up to the fence's wait, while a stopped sym compaction's journal stands on a root. The coordinator
 / refuses such a root at once, and a refused end of day keeps TorQ's partition on its day: the next day's rows
 / are then saved under it and filed with it, so that day never reaches the HDB. The wait is what the refusal

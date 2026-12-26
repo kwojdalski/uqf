@@ -182,3 +182,18 @@
     .qunit.assertTrue[any lifted like "lifted 1";"-no_lock lifts the process's locks"];
     .qunit.assertTrue[any lifted like "savedown held 0";"a savedown then takes no sym mutex"];
     .qunit.assertTrue[any lifted like "eod held 0";"and end of day takes no root lock"]};
+
+/ A savedown judges the day the WDB saves into; one left over from before stopped every save of today.
+.qt.qtorq.fence.test_only_the_day_being_saved_is_judged_with_the_hdb:{[t]
+    .qunit.assertEquals[.qetl.io.domain_also[];`symbol$();"a process with no WDB directory of its own"];
+    b:first system "mktemp -d"; r:hsym `$b,"/hdb"; w:hsym `$b,"/wdbhdb";
+    put:{[r;d;day;s] (` sv d,(`$string day),`trade`) set .Q.en[r;([] sym:s)]}[r];
+    put[r;2026.01.05;enlist `A]; put[w;2026.01.07;`A`B]; put[w;2026.01.06;`A`B`C];
+    k:get f:` sv r,`sym;
+    .wdb.savedir:w; .wdb.currentpartition:2026.01.07;
+    judge:{[r;f;s] f set s; .qetl.io.domain_judged:(`symbol$())!(); @[.qetl.io.require_domain;r;{[e] e}]}[r;f];
+    got:(.qetl.io.domain_also[];judge 2#k;judge 1#k);
+    delete savedir, currentpartition from `.wdb;
+    .qunit.assertEquals[got 0;enlist ` sv w,`2026.01.07;"today's directory"];
+    .qunit.assertEquals[got 1;"";"an earlier day that needs more does not stop the save"];
+    .qunit.assertTrue[got[2] like "hdb: the sym file holds 1 entries and wdbhdb/2026.01.07/trade.sym*";"today's own rows do"]};

@@ -729,7 +729,7 @@
     retired:.qetl.io.retire[root;2026.01.02;`hcrash];
     .qunit.assertEquals[(key hsym `$base,"/uqf/hdb";key hsym `$base,"/uqf";sweep;retired);
         (enlist `precious.txt;enlist `hdb;0;1b);"the sibling directory survives every step"];
-    .qunit.assertEquals[(key hsym `$base,"/prod";asc key hsym `$base,"/uqf prod");(();asc (`hdb;`$"hdb.staging"));"nothing stray beside it"]};
+    .qunit.assertEquals[(key hsym `$base,"/prod";asc key hsym `$base,"/uqf prod");(();asc (`hdb;`$"hdb.staging";`$"hdb.write.size"));"nothing stray beside it: the staging area and the sym file's recorded size"]};
 
 / --- #2274: the repair a recovery reports is on the storage channel ------------
 

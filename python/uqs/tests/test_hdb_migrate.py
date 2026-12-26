@@ -953,3 +953,17 @@ def test_a_plan_leaves_a_finished_compressions_marker(hdb):
         markers.chmod(0o755)
     assert plan.startswith("would migrate")
     assert marker.exists()
+
+
+@pytest.mark.parametrize("apply", [False, True])
+def test_a_position_past_the_sym_file_is_refused_not_staged_as_blank(hdb, q_binary, apply):
+    """With a sym file one entry short the migrated column stored the blank symbol for good,
+    and the read-back check, against the same file, agreed."""
+    cut = hdb.hdb_dir.parent / "cut.q"
+    cut.write_text("f:` sv (hsym `$first .z.x),`sym; f set 1#get f; exit 0\n")
+    assert _run(q_binary, cut, hdb.hdb_dir).returncode == 0
+    live = hdb.hdb_dir / "2026.01.01" / "trade"
+    before = _snapshot(live)
+    with pytest.raises(UqsError, match=r"sym on 2026\.01\.01 needs \d+ entries of `sym"):
+        hdb_migrate.migrate(hdb, "trade", DAY, {"px": "price"}, {"price"}, apply=apply)
+    assert _snapshot(live) == before

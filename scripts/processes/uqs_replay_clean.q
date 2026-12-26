@@ -46,4 +46,6 @@ if[not `uqs_par in key `.Q; .Q.uqs_par:.Q.par];
         path:.Q.par[h;d;t];
         if[()~key path;
             .lg.o[`replay;"the day has no ",string[t],": writing it empty"];
-            (hsym `$string[path],"/") set .Q.en[h;0!0#value t]]}[h;d] each tables[] except .replay.uqs_not_schema;}
+            (hsym `$string[path],"/") set .Q.en[h;0!0#value t]]}[h;d] each tables[] except .replay.uqs_not_schema;
+    / the replay enumerated outside the coordinator: the sym file's size is recorded, as after any write (uqs_sym_check.q)
+    @[{.qtorq.sym_check.record[]};::;::];}

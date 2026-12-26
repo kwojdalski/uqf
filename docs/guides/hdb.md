@@ -294,6 +294,35 @@ uqs data locks --break             # frees the stale entries only
 
 ## The sym file
 
+A symbol column stores positions, so a sym file that is missing, or an earlier
+and shorter copy, must get no new entries: the next batch would take positions
+the stored partitions already use, and they would read as its symbols. Every uqf
+write, a TorQ WDB savedown in a stack uqs runs, `uqs data seed` and
+`uqs data sample --into-hdb` refuse such an HDB and write nothing, and `wdb1`
+and the replay process do not start on one. The way out:
+
+1. Put the HDB's own sym file back from a backup. An older copy will do, as long
+   as it holds every position the partitions need: `uqs data sym check` names
+   the columns that need more.
+2. Restart the WDB (`uqs restart wdb1`), even if it kept running. Its start
+   deletes what it had saved of today and makes it again from the tickerplant's
+   log, against the file as it is now.
+3. If no copy holds what a partition needs, move that day's directory out of the
+   HDB, then make the day again: `uqs data replay`, or its backfills.
+
+The check costs a file size and one short read. The size the file had when it
+was last extended is kept beside the root, in `<hdb>.write.size`. Only a smaller
+file, or a root with no complete record, is judged by the positions its
+partitions hold: the date, month, year or int partitions and the splayed tables
+at the root, as `sym check` walks them. Nobody waits for that scan, which takes
+no lock; it runs for a minute at most in one process, says so at WARN, and the
+next process that writes goes on from where it stopped. Deleting the record is
+safe.
+
+It does not see a sym file replaced by another of the same size or more, or an
+entry a tool outside uqf added and that was then lost, and it does not open
+nested columns: `uqs data sym check` reads everything.
+
 Every enumerated column holds positions into a domain file at the HDB's root,
 `sym` usually, and nothing else in kdb+ looks after it. `uqs data sym check`
 reads every partition, table and enumerated column (nested ones too) and
@@ -533,6 +562,11 @@ row points that source alone elsewhere. From the files, a read:
   backfill rewriting the same date waits for it, and it for them; it never sees
   a partition half-written;
 - refuses a date a backfill appended to and has not finished sorting;
+- refuses a date whose columns have different lengths, looking at the columns it
+  asked for and at the table's first and last, and a table directory with no
+  `.d`: a killed append or a cut file. Rerun the worker that writes the date,
+  which repairs it or says why it cannot, or restore it. Over IPC there is no
+  such check: on KDB-X, q's own select silently returns fewer rows;
 - runs the same mapped search (`.qetl.mapped.*`) the HDB process runs for a
   reference price, against the files.
 

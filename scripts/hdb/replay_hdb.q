@@ -55,6 +55,7 @@
 / A refusal goes to stderr, exit 1.
 
 \l src/etl/core/log.q
+\l src/etl/core/io_hdb_whole.q
 \l scripts/processes/torq_pipeline.q
 \l scripts/hdb/stop_signal.q
 
@@ -163,10 +164,15 @@
     p:iasc ek;
     (ek p;tb p;rw p)}
 
-/ Rows of tn's partition d numbered rws, in that order, as a table with the columns in `order`.
+/ Rows of tn's partition d numbered rws, in that order, as a table with the columns in `order`. A symbol whose position is past
+/ the end of the HDB's domain file is refused, not published as the blank symbol.
 .qrph.fetch:{[tn;d;rws;order]
     sr:asc rws;
     r:?[tn;((=;`date;d);(in;`i;sr));0b;order!order];
+    {[tn;d;c;v]
+        if[(type v) in 0 77h; v:raze v];
+        if[(type v) within 20 76h; .qetl.io.require_positions[string[tn],".",string[c]," on ",string d;key v;get key v;v]]
+        }[tn;d]'[order;value flip r];
     r sr?rws}
 
 / The handle to the tickerplant, or null when it cannot be opened.
@@ -258,7 +264,9 @@
 / @return 1b to go on, 0b when the connection is gone
 .qrph.send:{[c;d;ti;rws]
     tn:(c`tabs) ti;
-    r:.qrph.fetch[tn;d;rws;(c`order) tn];
+    r:.[{(1b;.qrph.fetch[x;y;z 0;z 1])};(tn;d;(rws;(c`order) tn));{[e] (0b;e)}];
+    if[not first r; .qrph.reason:"a batch could not be read: ",last r; :0b];
+    r:last r;
     o:.[{[h;tn;r] (1b;.qtorq.publish[h;tn;r])};(c`h;tn;r);{[e] (0b;e)}];
     if[first o; .qrph.rows[tn]:(0j^.qrph.rows tn)+count rws; :1b];
     if[not (c`h) in key .z.W; .qrph.reason:"the connection to the tickerplant was lost (that batch may have been stored): ",last o; :0b];
