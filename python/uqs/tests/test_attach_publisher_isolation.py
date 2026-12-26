@@ -366,8 +366,8 @@ def test_a_whole_stack_start_without_the_access_list_fails_by_name(site, monkeyp
         _start_all(site.paths())
     said = " ".join(str(refused.value).split())
     assert f"{site.app}/appconfig/passwords/accesslist.txt does not exist" in said
-    assert "gateway1's and sctp1's access lists start from the starter pack's logins" in said
-    assert "A publisher attached to a stack uqf does not manage needs neither list" in said
+    assert "started with the starter pack's logins" in said
+    assert "A publisher attached to a stack uqf does not manage does not need it" in said
     assert site.launched == []
 
 

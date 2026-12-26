@@ -82,18 +82,24 @@ Who connects to whom over IPC. Solid arrows are `.u.upd` publishes or
 
 A streaming job declares `subscribe_to` and `outputs`; `.qtorq` opens whichever
 handle that implies, and `scripts/processes/torq_stream.q` wires the job's
-`publish` to it. The two patterns are worth knowing because they decide which
-processes need a credential:
+`publish` to it. The two patterns differ in the handle they use:
 
 - **Publish only** (`fxfeed1`, `fxorderbookfeed1`, `widefeed1`, `fxtradesfeed1`
-  and the vendored `feed1`) needs none: `.qtorq.feed_handle` finds the
-  tickerplant with `.servers.gethandlebytype[`segmentedtickerplant;`any]`, a
-  self-managed handle.
+  and the vendored `feed1`): `.qtorq.feed_handle` finds the tickerplant with
+  `.servers.gethandlebytype[`segmentedtickerplant;`any]`, a self-managed handle.
 - **Subscribing** (`cross1`, `vectorize1`, `posbook1`) needs a
   `.servers`-managed, access-listed handle: `.qtorq.connect_etl` runs
   `.servers.startup[]` against `accesslist.txt`. They borrow the
   already-credentialed `metrics` proctype rather than adding a password file to
-  the vendored tree (`model/pipeline.py`'s `_ETL_ACCESS_LIST`).
+  the vendored tree.
+
+Every process, whichever pattern, is itself started with an access list (q's
+`-U`), so nothing connects to it, over IPC or HTTP, without one of its logins:
+`uqs.stack.access_list` gives the starter pack's list to each row that names
+none, and `process_overrides.csv` may name another in `U` but not clear it. A
+start warns when that list lacks a login the stack's own processes seem to
+connect with. Under `KDBSECURE` a row with an empty `U` is left to the site's
+own code.
 
 A job that both subscribes and republishes (`vectorize1`, `posbook1`) gets both
 from the same runner.

@@ -67,7 +67,8 @@ def test_a_source_only_push_sends_the_server_what_it_did_before(tmp_path, modes)
     report at all, and whether `current` is something other than a link; and the
     staging directory is emptied before the upload; and the step that moves `current`
     writes the report that says deployed; and, after it, the crontab is read for lines that
-    name a release. Unset or spelled out,
+    name a release; and the smoke step ends with the release's own `uqs start --dry-run`.
+    Unset or spelled out,
     `existing` changes none of it."""
     remote, _ = _push(tmp_path, *modes)
     assert _normalised(remote) == GOLDEN.read_text()

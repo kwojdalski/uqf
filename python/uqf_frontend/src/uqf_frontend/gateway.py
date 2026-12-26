@@ -379,6 +379,12 @@ class KolaGateway:
                 f"for the login this connection uses; the local demo stack's are "
                 f"{_DEMO_LOGINS.get(self._login_variable, 'its own')})"
             )
+            if refused and self._noun == "process":
+                hint += (
+                    " - the process is up, and this login is not on its access list (every "
+                    "process has one): use a login that is, or name a list that holds this "
+                    "one with `uqs config set PROC U=/path/to/list.txt` and restart it"
+                )
             raise (GatewayLoginUnusable if refused else GatewayUnavailable)(
                 f"{self._noun} at {host}:{port} "
                 f"{'refused the login' if refused else 'is not reachable'}: {exc}{hint}"

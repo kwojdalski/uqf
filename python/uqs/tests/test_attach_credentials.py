@@ -169,7 +169,8 @@ def test_the_publisher_refusing_the_stacks_credential_is_said_as_that(bundle):
     found = reach.check(att, fake, _port(att))
     assert found is not None and found.code == "PUBLISHER_REFUSES_STACK_CREDENTIALS"
     assert "refuses the credential the stack on uat-box.example connects with" in found.message
-    assert "access list" in found.action
+    proc = att.publisher.procname
+    assert f"`uqs config set {proc} U=/path/to/list.txt`" in found.action
 
 
 # ------------------------------------------------------------ in the workflow
@@ -208,3 +209,25 @@ def test_verify_reports_each_direction_on_its_own(bundle, tmp_path):
     assert not out.ok and out.detail.startswith("STACK_REFUSES_PUBLISHER_CREDENTIALS: ")
     assert back.ok
     assert r.state == "applied"
+
+
+def test_a_feed_a_stack_with_its_own_logins_cannot_reach_is_told_how_to_open(tmp_path):
+    """A feed had no access list, so any discovery reached it; now it refuses a stack whose
+    login is not on the starter list, as a streaming publisher does. An attachment that
+    was verified closes, and both the command and the gate say what to do."""
+    att = service.create(
+        "deskb", "fx_feed", None, 6000, ROOT, host="uat-box.example",
+        runtime_only=True, user="feeds", password_env="UAT_TORQ_PASSWORD",
+    )  # fmt: skip
+    att = replace(att, publisher=replace(att.publisher, advertised_host="laptop.corp"))
+    fake, pub = FakeStack(6000), Publisher()
+    assert _run(att, fake, tmp_path, pub).ok
+    fake.unreachable[f"laptop.corp:{_port(att)}"] = "access"
+    out = workflow.execute(
+        resolution.Resolved(att, "unchanged", config.directory(att.name, tmp_path)),
+        plan.build(att, fake, ROOT), fake, ROOT, pub, state_dir=tmp_path, host=LISTENING,
+    )  # fmt: skip
+    said = " ".join([out.stages[-1].detail, *out.recovery])
+    assert Manifest.load(att.name, tmp_path).state == "applied"
+    assert "PUBLISHER_REFUSES_STACK_CREDENTIALS" in said
+    assert "`uqs config set fxfeed1 U=/path/to/list.txt`" in said

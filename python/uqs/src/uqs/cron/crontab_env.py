@@ -28,8 +28,11 @@ from uqs.stack import envfiles
 
 log = get_logger()
 
-#: What located the entries and the stack.
-CARRIED = ("UQS_DATA_ROOT", "UQS_ATTACH_DIR", "TORQHOME", "TORQAPPHOME", "QCMD", "QHOME")
+#: What located the entries and the stack, and says who lets its connections in.
+CARRIED = (
+    *("UQS_DATA_ROOT", "UQS_ATTACH_DIR", "TORQHOME", "TORQAPPHOME", "KDBSECURE"),
+    *("QCMD", "QHOME"),
+)
 ENTRY_ENV = "UQS_CRON_ENTRY"
 #: The PATH cron gives a line when the crontab sets none.
 CRON_PATH = "/usr/bin:/bin"

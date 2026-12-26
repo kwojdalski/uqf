@@ -31,8 +31,16 @@ from uqs.model.pipeline import (
 from uqs.model.pipelines import PIPELINE_OFFSETS, PROCESS_CSV_FIELDS
 from uqs.model.registry import PIPELINES
 from uqs.paths import UqsError, UqsPaths, repo_root
+from uqs.stack import (
+    access_list,
+    deployment,
+    hdb_types,
+    listing,
+    monitor_budget,
+    process_unset,
+    runtime,
+)
 from uqs.stack import clean as stack_clean
-from uqs.stack import deployment, hdb_types, listing, monitor_budget, process_unset, runtime
 from uqs.stack import logs as stack_logs
 from uqs.stack import multitail as stack_multitail
 from uqs.stack import overrides as override_files
@@ -1187,7 +1195,7 @@ def test_the_torq_runtime_has_no_service_layer_and_says_which_it_is(fake_paths: 
 
 def test_the_torq_runtime_runs_the_vendored_process_csv_unchanged(fake_paths: UqsPaths):
     """No pipelines, no overlays: feed1 and monitor1 as shipped, stp1 on the
-    vendored schema."""
+    vendored schema - but none without an access list (stack/access_list.py)."""
     vendored = fake_paths.torqapphome / "appconfig" / "process.csv"
     vendored.write_text(
         vendored.read_text()
@@ -1197,7 +1205,7 @@ def test_the_torq_runtime_runs_the_vendored_process_csv_unchanged(fake_paths: Uq
         + "${KDBCODE}/processes/gateway.q,1,,q\n"
     )
     with vendored.open(newline="") as f:
-        shipped = list(csv.DictReader(f))
+        shipped = [{**r, "U": r["U"] or access_list.ACCESS_LIST} for r in csv.DictReader(f)]
     assert stack_procs.effective_process_rows(_torq(fake_paths)) == shipped
     uqf = {r["procname"]: r for r in stack_procs.effective_process_rows(fake_paths)}
     assert (uqf["feed1"]["startwithall"], uqf["monitor1"]["startwithall"]) == ("0", "1")
@@ -2250,29 +2258,20 @@ def test_pipeline_offsets_are_unique():
     assert len(offsets) == len(set(offsets))
 
 
-def test_feed_and_etl_kinds_derive_proctype_and_credentials():
-    """`kind` drives the two fields that always move together: a feed only
-    publishes and needs no credentials, an ETL subscribes and so needs
-    .servers.startup[]'s access-listed handle to stp1.
-    """
+def test_feed_and_etl_kinds_derive_proctype():
     for pipeline in PIPELINES:
         if pipeline.kind is PipelineKind.FEED:
             assert pipeline.proctype == "feed"
-            assert pipeline.access_list == ""
         elif pipeline.kind is PipelineKind.BACKFILL:
             # Its OWN proctype, because proctype is what discovery indexes by:
             # gethandlebytype on `backfill` must find backfill workers and not
             # the metrics pipelines they share a code path with.
             assert pipeline.proctype == "backfill"
-            # It reads from the fleet like an etl, so it carries the same
-            # access list - only a pure feed needs none.
-            assert pipeline.access_list.endswith("accesslist.txt")
         else:
             # A normalizer is an etl of one shape - it subscribes and
             # republishes - so discovery sees the two alike.
             assert pipeline.kind in (PipelineKind.ETL, PipelineKind.NORMALIZER)
             assert pipeline.proctype == "metrics"
-            assert pipeline.access_list.endswith("accesslist.txt")
 
 
 def test_qpipe_library_loads_before_the_pipeline_that_needs_it():
@@ -2329,7 +2328,7 @@ def test_pipeline_rows_are_appended_to_the_base_rows(fake_paths: UqsPaths):
         row = rows[pipeline.procname]
         assert row["port"] == f"{{KDBBASEPORT}}+{PIPELINE_OFFSETS[pipeline.procname]}"
         assert row["proctype"] == pipeline.proctype
-        assert row["U"] == pipeline.access_list
+        assert row["U"] == access_list.ACCESS_LIST
         assert row["localtime"] == pipeline.localtime
         assert row["startwithall"] == pipeline.startwithall
         assert row["load"] == pipeline.load_column()
