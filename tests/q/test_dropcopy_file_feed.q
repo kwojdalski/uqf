@@ -373,6 +373,21 @@
     .qt.qpipe.job.dropcopy_file_feed.forget[];
     .qunit.assertEquals[n;1;"and it resumes from its own place too"]};
 
+/ The file holds every log's position, so a save replaces it whole: the copy it replaced is complete beside it.
+.qt.qpipe.job.dropcopy_file_feed.test_a_save_replaces_the_position_file_and_never_writes_into_it:{[t]
+    was:.qpipe.job.dropcopy_file_feed.position_file;
+    f:"/tmp/uqf_dropcopy_replace_",string .z.i;
+    `.qpipe.job.dropcopy_file_feed.position_file set f;
+    .qpipe.job.dropcopy_file_feed.save_position["/a.log";3;1;"";0Np];
+    before:read0 hsym `$f;
+    .qpipe.job.dropcopy_file_feed.save_position["/b.log";5;2;"";0Np];
+    kept:@[read0;hsym `$f,".bak";{[e] ()}];
+    now:count read0 hsym `$f;
+    .qetl.job.bounded.state.durable_remove f;
+    `.qpipe.job.dropcopy_file_feed.position_file set was;
+    .qunit.assertEquals[kept;before;"the file as it was before the save is whole"];
+    .qunit.assertEquals[now;2;"and the new one holds both logs"]}
+
 / A log named by its date is a new path every day: the file holds the newest kept_paths of them.
 .qt.qpipe.job.dropcopy_file_feed.test_the_position_file_is_bounded:{[t]
     .qt.qpipe.job.dropcopy_file_feed.forget[];

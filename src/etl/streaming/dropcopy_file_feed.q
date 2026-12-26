@@ -99,6 +99,7 @@
 / Save the position: the end of the last complete line read, the next offset, the file's first
 / bytes (hex, as the head of a FIX log holds SOH characters) and the instant of a publish in flight
 / (null when none is). Nothing when no position file is set.
+/ Renamed into place, as the file holds every log's position: a crash mid-write loses none of them.
 / A write that fails is logged and the tail goes on: the position only shortens the next restart.
 / @param path the file being tailed
 / @param pos the end of its last complete line read
@@ -113,7 +114,7 @@
     j:.j.j `path`pos`offset`head`at!(path;pos;offset;raze string "x"$head;string at);
     held:.qpipe.job.dropcopy_file_feed.position_lines f;
     others:(held`line) where not (held`path)~\:path;
-    r:@[{[f;ls] (hsym `$f) 0: ls; ""}[f];(neg[.qpipe.job.dropcopy_file_feed.kept_paths-1] sublist others),enlist j;{[e] e}];
+    r:@[{[f;ls] .qetl.job.bounded.state.durable_lines[f;ls]; ""}[f];(neg[.qpipe.job.dropcopy_file_feed.kept_paths-1] sublist others),enlist j;{[e] e}];
     if[count r; .qetl.log.ch.warn[`source;"could not save the drop-copy read position - a restart will start from UQF_DROPCOPY_FROM";`file`error!(f;r)]];
     }
 
