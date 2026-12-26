@@ -1150,7 +1150,10 @@ In inspection mode, `UQF_FRONTEND_INSPECTION_USER` / `_PASSWORD` replaces the
 service login for the gateway and for the per-process fan-out.
 `/me/capabilities` reports which login is in use (`q_login`). Setting it without
 inspection mode refuses to start, because nothing would use it. The data login
-is unchanged.
+is unchanged. Every process has an access list, so the login also has to be on
+each one's: a process whose list lacks it shows as down, with an error that says
+it is up and refused the login. Give each process a list that holds the login,
+`uqs config set PROC U=/path/to/list.txt`.
 
 The q side has to make that login read-only. The frontend cannot. No role for it
 ships with the demo stack, and a deployment adds one. TorQ's permissions

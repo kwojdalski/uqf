@@ -9,6 +9,7 @@ process.csv rows and the generated schema all derive from there."""
 from __future__ import annotations
 
 from uqs.logger import get_logger
+from uqs.model.pipeline import ACCESS_LIST, PipelineKind
 from uqs.model.registry import (
     PIPELINES,
 )
@@ -34,7 +35,7 @@ def _pipeline_rows() -> list[dict[str, str]]:
             "port": f"{{KDBBASEPORT}}+{pipeline.offset}",
             "proctype": pipeline.proctype,
             "procname": pipeline.procname,
-            "U": "",  # stack/access_list.py gives every row its list
+            "U": "" if pipeline.kind is PipelineKind.FEED else ACCESS_LIST,
             "localtime": pipeline.localtime,
             "g": "0",
             "T": "",

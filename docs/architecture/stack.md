@@ -96,7 +96,9 @@ handle that implies, and `scripts/processes/torq_stream.q` wires the job's
 Every process, whichever pattern, is itself started with an access list (q's
 `-U`), so nothing connects to it, over IPC or HTTP, without one of its logins:
 `uqs.stack.access_list` gives the starter pack's list to each row that names
-none, and `process_overrides.csv` may name another in `U` but not clear it.
+none, and `process_overrides.csv` may name another in `U` but not clear it. A
+start is refused when that list lacks a login the stack's own processes connect
+with. Under `KDBSECURE` a row with an empty `U` is left to the site's own code.
 
 A job that both subscribes and republishes (`vectorize1`, `posbook1`) gets both
 from the same runner.

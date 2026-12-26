@@ -4,7 +4,10 @@ takes any login and runs any q it is sent, over IPC and over HTTP."""
 from __future__ import annotations
 
 import base64
+import csv
+import hashlib
 import http.client
+import shutil
 from dataclasses import replace
 
 import kola
@@ -14,7 +17,7 @@ from uqs import paths as stack_paths
 from uqs.model.pipelines import PIPELINES
 from uqs.paths import UqsError, UqsPaths
 from uqs.runtimes import RUNTIMES
-from uqs.stack import access_list, attached_publisher, procs, start_lines
+from uqs.stack import access_check, access_list, procs, start_lines, start_policy
 from uqs.stack import overrides as override_files
 
 
@@ -74,30 +77,100 @@ def test_config_set_refuses_to_clear_an_access_list(overrides):
 
 
 def test_a_site_that_authenticates_its_own_way_keeps_its_rows(overrides, tmp_path, monkeypatch):
-    """KDBSECURE: the site's TorQ code decides who connects. An override clearing `U`
-    stands, and an application with no starter-pack list has none named."""
+    """KDBSECURE: the site's TorQ code decides who connects, whatever file its application
+    still holds: an empty `U` stays empty, and nothing is refused over it."""
     monkeypatch.setenv(access_list.KDBSECURE_ENV, str(tmp_path))
     paths = overrides(rdb1="")
     rows = _rows(paths)
-    assert rows["rdb1"]["U"] == ""
-    assert rows["fxfeed1"]["U"] == access_list.ACCESS_LIST
-    bare = [{"procname": "fxfeed1", "U": ""}]
-    assert access_list.composed(replace(paths, torqapphome=tmp_path), bare) == bare
-    site = attached_publisher.Auth(attached_publisher.SITE, str(tmp_path))
-    listed = [rows["fxfeed1"]]
-    assert attached_publisher.with_auth(listed, ["fxfeed1"], site)[0]["U"] == ""
+    assert [rows[name]["U"] for name in ("rdb1", "fxfeed1", "monitor1")] == ["", "", ""]
+    assert rows["metrics1"]["U"] == access_list.ACCESS_LIST, "a row that names one keeps it"
+    procs.set_process_config(paths, "fxfeed1", "U", "")
+    access_check.refuse_unfit(_site(tmp_path), "all")
+
+
+def _site(tmp_path) -> UqsPaths:
+    """A site's TorQ application: no row names a list, each proctype has a login of its
+    own, and the starter pack's accesslist.txt lies where it shipped (hunt1225 rev-r35)."""
+    paths = _paths("torq", orchestrator_dir=tmp_path / "none", torqapphome=tmp_path / "app")
+    shutil.copytree(stack_paths.default_paths().torqapphome / "appconfig",
+                    paths.torqapphome / "appconfig")  # fmt: skip
+    vendored = paths.torqapphome / "appconfig" / "process.csv"
+    with vendored.open(newline="", encoding="utf-8-sig") as f:
+        rows = [{**row, "U": ""} for row in csv.DictReader(f)]
+    with vendored.open("w", newline="") as f:
+        writer = csv.DictWriter(f, rows[0])
+        writer.writeheader()
+        writer.writerows(rows)
+    for row in rows:
+        own = vendored.parent / "passwords" / f"{row['proctype']}.txt"
+        own.write_text(f"{row['proctype']}:site-secret\n")
+    return paths
+
+
+def test_a_start_that_would_lock_out_the_stacks_own_logins_is_refused(tmp_path):
+    """The stale starter list went to every process of a site with its own passwords/, and
+    no data flowed. Asked before anything stops: refuse_start, not bootstrap."""
+    paths = _site(tmp_path)
+    with pytest.raises(UqsError) as refused:
+        access_check.refuse_unfit(paths, "discovery1 stp1 feed1")
+    said = str(refused.value)
+    assert "discovery1 connects as discovery (appconfig/passwords/discovery.txt) to stp1" in said
+    assert "site-secret" not in said
+    for way_out in ("Put each login in that file", "export KDBSECURE", "uqs config set PROC U="):
+        assert way_out in said
+    listed = paths.torqapphome / access_list.STARTER_ACCESS_LIST
+    known = {r["proctype"] for r in procs.effective_process_rows(paths)}
+    with listed.open("a") as f:
+        f.writelines(f"{name}:{hashlib.md5(b'site-secret').hexdigest()}\n" for name in known)
+    access_check.refuse_unfit(paths, "discovery1 stp1 feed1")
+
+
+def test_a_start_asks_about_the_lists_before_it_stops_anything(tmp_path, monkeypatch):
+    monkeypatch.setattr(start_policy.occupancy, "refuse_if_taken", lambda *_: None)
+    monkeypatch.setattr(start_policy.qtree, "refuse_unloadable", lambda *_: None)
+    with pytest.raises(UqsError, match="the stack's own connections would be refused"):
+        start_policy.refuse_start(_site(tmp_path), ["restart", "stp1"], None)
+
+
+@pytest.mark.parametrize("runtime", sorted(RUNTIMES))
+def test_the_starter_packs_own_stack_starts(runtime):
+    paths = _paths(runtime)
+    access_check.refuse_unfit(paths, "all")
+    access_check.refuse_unfit(paths, " ".join(_rows(paths)))
+
+
+@pytest.mark.parametrize("flag", ["-u", "-U"])
+def test_a_row_whose_extras_name_a_list_gets_no_second(tmp_path, flag):
+    """KDB-X exits on two."""
+    paths = _extras(tmp_path, f"-x 1 {flag} /site/own.txt")
+    assert _rows(paths)["fxfeed1"]["U"] == ""
+    (line,) = start_lines.plan(paths, "fxfeed1")
+    assert line.line.count(" -U ") + line.line.count(" -u ") == 1
+    assert _rows(_extras(tmp_path, "-user x"))["fxfeed1"]["U"] == access_list.ACCESS_LIST
+
+
+@pytest.mark.parametrize("extras", ["-u 1", "-U", "-u -x 1"])
+def test_a_flag_that_names_no_list_is_refused(tmp_path, extras):
+    paths = _extras(tmp_path, extras)
+    with pytest.raises(UqsError, match="fxfeed1 is given -u or -U with no file of logins"):
+        access_check.refuse_unfit(paths, "fxfeed1")
+    access_check.refuse_unfit(paths, "fxtradesfeed1")
+
+
+def _extras(tmp_path, extras: str) -> UqsPaths:
+    paths = _paths(orchestrator_dir=tmp_path)
+    override_files.write_file(paths.overrides_path, {"fxfeed1": {"extras": extras}})
+    return paths
 
 
 @pytest.mark.parametrize(("text", "why"), [(None, "does not exist"), ("\n", "holds no login")])
 def test_a_start_without_the_list_its_rows_name_is_refused(tmp_path, text, why):
-    listed = tmp_path / access_list.STARTER_ACCESS_LIST
-    listed.parent.mkdir(parents=True)
-    if text is not None:
-        listed.write_text(text)
-    paths = replace(_paths("torq"), torqapphome=tmp_path)
-    with pytest.raises(UqsError, match=why):
-        access_list.refuse_missing(paths, [{"procname": "feed1", "U": access_list.ACCESS_LIST}])
-    access_list.refuse_missing(paths, [{"procname": "feed1", "U": "/site/own.txt"}])
+    paths = _site(tmp_path)
+    listed = paths.torqapphome / access_list.STARTER_ACCESS_LIST
+    listed.unlink() if text is None else listed.write_text(text)
+    with pytest.raises(UqsError, match=why) as refused:
+        access_check.refuse_unfit(paths, "feed1")
+    assert "KDBSECURE" in str(refused.value) and "uqs config set PROC U=" in str(refused.value)
 
 
 # ------------------------------------------------------------- against a real q

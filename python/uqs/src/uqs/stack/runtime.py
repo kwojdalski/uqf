@@ -20,7 +20,6 @@ from uqs.interpreter import q_command
 from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import (
-    access_list,
     alive,
     attached_publisher,
     deployment,
@@ -60,7 +59,6 @@ def bootstrap(
     selected = deployment.members(paths) if selected is None else selected
     _seed_data_dir(paths)
     rows = effective_process_rows(paths, q_command(with_interpreter(paths)), selected)
-    access_list.refuse_missing(paths, rows)
     generated.write_process_csv(paths, rows)
 
     # Without overlays (the torq runtime) the schema is the starter pack's own, copied

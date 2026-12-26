@@ -1,51 +1,68 @@
 """Every process's access list: the `U` column, q's `-U` file of logins.
 
-THE one place a row gets it. A q started without `-U` takes any login, or none,
-and runs any q it is sent - over IPC and over HTTP, where a page in the user's
-browser can send it. The feeds, monitor1 and the sort workers used to start that
-way. So stack/procs.py passes every row it composes - vendored, a pipeline's, an
-installed bundle's, an override's - through here, and a row naming no list gets
-ACCESS_LIST, the starter pack's. Every login a TorQ process connects out with is
-in it (passwords/<proctype>.txt), as is the `admin` uqs and the frontend use.
+THE one place a row without one gets it. A q started without `-U` takes any login, or
+none, and runs any q it is sent - over IPC and over HTTP, where a page in the user's
+browser can send it. The feeds, monitor1 and the sort workers used to start that way. So
+`given` gives ACCESS_LIST, the starter pack's, to every row that names no list once
+stack/procs.py has composed it: vendored, a pipeline's, a bundle's, an override's.
 
-THE ONE EXCEPTION is a site that keeps its credentials under KDBSECURE: its own
-TorQ code decides who may connect. There a row stays without a list when its
-application has none to name, or when an override clears `U`."""
+TWO ROWS ARE LEFT AS THEY ARE. One whose `extras` already carries `-u FILE` or `-U FILE`
+has a list (KDB-X exits on two). And under KDBSECURE a site's own TorQ code decides who
+may connect, so an empty `U` is the site's choice, whatever files its application holds.
+
+A LIST THE STACK'S OWN LOGINS ARE NOT ON stops the data: a site may keep its own
+passwords/ and leave the starter pack's accesslist.txt where it shipped. So a start is
+refused (stack/access_check.py) before anything stops or starts when a process that would be
+given the list is one that others connect to with a login it does not hold.
+"""
 
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
+from uqs.model.pipeline import ACCESS_LIST
 from uqs.paths import UqsError, UqsPaths
 
 #: Where a site keeps its encrypted credentials, for its own loader to read.
 KDBSECURE_ENV = "KDBSECURE"
-#: The starter pack's access list, under TORQAPPHOME.
+#: ACCESS_LIST, under TORQAPPHOME.
 STARTER_ACCESS_LIST = Path("appconfig") / "passwords" / "accesslist.txt"
-#: The same, as process.csv names it.
-ACCESS_LIST = f"${{TORQAPPHOME}}/{STARTER_ACCESS_LIST}"
+
+#: q's -u and -U in a start line's words, with what follows.
+_FLAG = re.compile(r"(?:^|\s)-[uU](?:\s+(?!-)(\S+))?(?=\s|$)")
+#: How a site whose logins are not the starter pack's goes on.
+WAYS = (
+    "If the site's own TorQ code decides who connects, export KDBSECURE as the site's "
+    "processes see it; or name a list of your own for each process, "
+    "`uqs config set PROC U=/path/to/list.txt`"
+)
 
 
-def _site_authenticates() -> bool:
+def site_authenticates() -> bool:
     return bool(os.environ.get(KDBSECURE_ENV, "").strip())
 
 
-def composed(paths: UqsPaths, rows: list[dict[str, str]]) -> list[dict[str, str]]:
-    """The composed rows, each without a list given ACCESS_LIST."""
-    if _site_authenticates() and not (paths.torqapphome / STARTER_ACCESS_LIST).is_file():
+def flags(row: dict[str, str]) -> list[str]:
+    """What follows each -u and -U in the row's extras."""
+    return _FLAG.findall(row.get("extras") or "")
+
+
+def unlisted(row: dict[str, str]) -> bool:
+    return not (row.get("U") or "").strip()
+
+
+def given(rows: list[dict[str, str]]) -> list[dict[str, str]]:
+    """`rows`, overrides applied, each without a list given ACCESS_LIST."""
+    if site_authenticates():
         return rows
-    return [{**row, "U": (row.get("U") or "").strip() or ACCESS_LIST} for row in rows]
-
-
-def overridden(paths: UqsPaths, rows: list[dict[str, str]]) -> list[dict[str, str]]:
-    """`rows` after the overrides: one that clears `U` does not open the process."""
-    return rows if _site_authenticates() else composed(paths, rows)
+    return [{**r, "U": ACCESS_LIST} if unlisted(r) and not flags(r) else r for r in rows]
 
 
 def refuse_open_setting(procname: str, field: str, value: str) -> None:
-    """`config set PROC U=`, which `overridden` would ignore."""
-    if field == "U" and not value.strip() and not _site_authenticates():
+    """`config set PROC U=`, which `given` would undo."""
+    if field == "U" and not value.strip() and not site_authenticates():
         raise UqsError(
             f"{procname}.U cannot be empty: q would take any login and run any q it is sent. "
             f"`uqs config unset {procname} U` puts the default list back"
@@ -53,8 +70,8 @@ def refuse_open_setting(procname: str, field: str, value: str) -> None:
 
 
 def logins(paths: UqsPaths) -> list[str]:
-    """The starter pack's `user:password` lines; UqsError when there are none. PeachQ
-    takes an empty list as no list at all."""
+    """The starter pack's `user:password` lines; UqsError when there are none (a q given
+    a missing list exits, and one given an empty list refuses everyone)."""
     listed = paths.torqapphome / STARTER_ACCESS_LIST
     try:
         lines = [line.strip() for line in listed.read_text().splitlines() if line.strip()]
@@ -66,13 +83,7 @@ def logins(paths: UqsPaths) -> list[str]:
     raise UqsError(
         f"{listed} {why}: every process without an access list of its own is started with the "
         "starter pack's logins, so this stack cannot be prepared without it. Point "
-        "TORQAPPHOME at a TorQ application that has one. A publisher attached to a stack "
-        "uqf does not manage does not need it: start it on its own, `uqs start "
+        f"TORQAPPHOME at a TorQ application that has one. {WAYS}. A publisher attached to "
+        "a stack uqf does not manage does not need it: start it on its own, `uqs start "
         "<publisher> --base-port <stack id>` (#1847)"
     )
-
-
-def refuse_missing(paths: UqsPaths, rows: list[dict[str, str]]) -> None:
-    """Refuse a start whose rows name the starter pack's list when it holds no login."""
-    if any(row["U"] == ACCESS_LIST for row in rows):
-        logins(paths)

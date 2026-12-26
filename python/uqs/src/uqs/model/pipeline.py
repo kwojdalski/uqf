@@ -28,6 +28,10 @@ STREAM_RUNNER_SCRIPT = "processes/torq_stream.q"
 #: which `uqs job backfill` passes, names which worker at runtime.
 BACKFILL_RUNNER_SCRIPT = "processes/torq_backfill.q"
 
+#: The starter pack's list of logins, as process.csv's `U` names it. A pipeline that
+#: connects to the plant names it; a feed's row gets it from stack/access_list.py.
+ACCESS_LIST = "${TORQAPPHOME}/appconfig/passwords/accesslist.txt"
+
 
 class _FromDeclaration:
     """Sentinel: this edge is declared in the job's own q file, read it there.

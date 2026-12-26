@@ -137,11 +137,9 @@ VENDORED_LOAD_OVERLAY: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
 }
 
 
-#: The data-access API (TorQ's .dataaccess.getdata) on the gateway and the
-#: tiers it routes to. TorQ turns it on for a process given `-dataaccess` and
-#: a table-properties file; without it getdata does not exist on the
-#: backends, so the gateway's routed calls fail. Every rdb and hdb, not just
-#: rdb1 and hdb1, because the gateway may route to any server of a type.
+#: The data-access API (TorQ's .dataaccess.getdata) on the gateway and the tiers it
+#: routes to: TorQ turns it on for a process given `-dataaccess` and a table-properties
+#: file. Every rdb and hdb, because the gateway may route to any server of a type.
 #:
 #: The file is the tree's own, under KDBSERVCONFIG, listing the tables the
 #: gateway exposes - the query policy for each is querypolicy.csv beside it
@@ -204,7 +202,7 @@ def _composed_rows(paths: UqsPaths) -> list[dict[str, str]]:
     if declared.pipelines:
         members = pipeline_procnames(declared)
         rows.extend(r for r in _pipeline_rows() if members is None or r["procname"] in members)
-    return access_list.composed(paths, rows)
+    return rows
 
 
 def _defaulted(paths: UqsPaths, default_qcmd: str | None) -> list[dict[str, str]]:
@@ -217,6 +215,12 @@ def _defaulted(paths: UqsPaths, default_qcmd: str | None) -> list[dict[str, str]
     return [
         {**r, "qcmd": default_qcmd if (r.get("qcmd") or "q") == "q" else r["qcmd"]} for r in rows
     ]
+
+
+def rows_as_set(paths: UqsPaths, composed: list[dict[str, str]]) -> list[dict[str, str]]:
+    """`composed` with the overrides on, an empty `U` still empty (stack/access_list.py)."""
+    site, over = dict.fromkeys(declared(), ""), _read_overrides(paths)
+    return [{**site, **row, **over.get(row["procname"], {})} for row in composed]
 
 
 def effective_process_rows(
@@ -240,10 +244,8 @@ def effective_process_rows(
     always finds it (#1191). Each override is checked (overrides.checked).
     """
     overrides = override_files.checked(paths, _read_overrides(paths))
-    site = dict.fromkeys(declared(), "")
     composed = _defaulted(paths, default_qcmd)
-    rows = [{**site, **row, **overrides.get(row["procname"], {})} for row in composed]
-    rows = access_list.overridden(paths, rows)
+    rows = access_list.given(rows_as_set(paths, composed))
     if not paths.runtime_declaration.overlays:
         # monitor1 subscribes to the vendored list, as the starter pack ships
         # it: the budget below exists for this tree's extra subscriptions.
@@ -262,7 +264,7 @@ def monitor_dropped_proctypes(paths: UqsPaths, selected: Iterable[str] | None = 
     [] where effective_process_rows applies none: nothing dropped, monitor1 not in that fleet,
     the monitor's (by proctype) own `extras` overridden, or no overlays (#1318, #3390)."""
     overrides, composed = _read_overrides(paths), _composed_rows(paths)
-    rows = [{**row, **overrides.get(row["procname"], {})} for row in composed]
+    rows = rows_as_set(paths, composed)
     if not paths.runtime_declaration.overlays or any(
         r.get("proctype") == "monitor" and "extras" in overrides.get(b["procname"], {})
         for b, r in zip(composed, rows, strict=True)
@@ -352,7 +354,7 @@ def get_process_config(
 def set_process_config(
     paths: UqsPaths, procname: str, field: str, value: str, dry_run: bool = False
 ) -> None:
-    """Persist one process.csv field override: set_process_configs of one pair."""
+    """set_process_configs of one pair."""
     set_process_configs(paths, procname, [(field, value)], dry_run)
 
 
@@ -363,7 +365,6 @@ def set_process_configs(
     until changed again, keyed by its row's own procname (override_files.row_key). All are
     checked - each against the state with every one applied, so host=X port=P is judged as
     a whole, in every runtime that applies it - before any is written. `dry_run`: none is."""
-    # a refused row must block neither its own repair nor another's: `settings` are judged
     with override_files.repairing():
         _set_process_configs(paths, procname, settings, dry_run)
 
