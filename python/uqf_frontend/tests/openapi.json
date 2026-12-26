@@ -5946,7 +5946,7 @@
           "truncated": {
             "type": "boolean",
             "title": "Truncated",
-            "description": "more rows existed than were returned, whatever cut them (#2220)"
+            "description": "rows may exist that were not returned, whatever cut them (#2220)"
           },
           "cut_by": {
             "anyOf": [
@@ -5955,7 +5955,8 @@
                 "enum": [
                   "limit",
                   "max_rows",
-                  "policy"
+                  "policy",
+                  "window"
                 ]
               },
               {
@@ -5963,7 +5964,19 @@
               }
             ],
             "title": "Cut By",
-            "description": "what cut a truncated result: the caller's `limit`, the server's UQF_FRONTEND_MAX_ROWS, or the query policy's maxrows below both (#928, #1255); null when nothing did"
+            "description": "what cut a truncated result: the caller's `limit`, the server's UQF_FRONTEND_MAX_ROWS, or the query policy's maxrows below both (#928, #1255); `window` when no row limit did, but the request gave no start and the read began at `window_from`; null when nothing did"
+          },
+          "window_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window From",
+            "description": "where the read began, when no `time` or `date` filter gave a start and older dates are stored: the query policy's longest span back from the end, so older rows were not read. Filter `time` to read them. Null when nothing older was left out"
           }
         },
         "type": "object",

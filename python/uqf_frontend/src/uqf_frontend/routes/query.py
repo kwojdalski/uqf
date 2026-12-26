@@ -227,14 +227,16 @@ def install(app: FastAPI, *, settings: Settings) -> None:
         # that is less (#928). A read that stopped at such a cap cannot see
         # past it, so reaching it counts as cut (#1255).
         policy_cut = read.cap <= capped and len(rows) >= read.cap
-        truncated = len(rows) > capped or policy_cut
+        full = len(rows) > capped or policy_cut
         server_cap = min(settings.max_rows, read.cap)
         # A policy maxrows BELOW the limit and max_rows cut it, not either of
         # those: named `policy`, as the charts name it (FRONTPY-18), where it
         # was reported as max_rows. At or above them, theirs is the cut.
+        # No row limit cut it, but the request gave no start and the policy's window
+        # left older rows unread: `no rows` alone would read as `none are stored`.
         cut_by = (
-            None
-            if not truncated
+            (None if read.since is None else "window")
+            if not full
             else "policy"
             if policy_cut and read.cap < capped
             else "limit"
@@ -247,6 +249,7 @@ def install(app: FastAPI, *, settings: Settings) -> None:
             tier=req.tier,
             rows=rows[:capped],
             row_count=min(len(rows), capped),
-            truncated=truncated,
+            truncated=cut_by is not None,
             cut_by=cut_by,
+            window_from=read.since,
         )

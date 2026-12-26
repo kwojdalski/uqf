@@ -198,6 +198,16 @@ def test_a_cut_made_by_the_callers_own_limit_is_truncated_too(gw):
     assert (body["row_count"], body["truncated"], body["cut_by"]) == (7, True, "limit")
 
 
+@pytest.mark.parametrize("stored, limit, cut_by", [(0, 7, "window"), (8, 7, "limit")])
+def test_a_read_the_policys_window_cut_says_so_and_from_when(gw, stored, limit, cut_by):
+    """With no `time` filter a read covers only the policy's last maxrange: 0 rows of a table
+    whose rows are older was answered as a complete result."""
+    gw.browsed_since = "2026-12-25T18:00:00.000000000Z"
+    body = _query_n_rows(gw, stored, max_rows=50, limit=limit)
+    assert (body["truncated"], body["cut_by"]) == (True, cut_by)
+    assert body["window_from"] == gw.browsed_since
+
+
 def test_a_result_that_exactly_fills_the_callers_limit_is_not_truncated(gw):
     """Seven rows asked for, seven exist: the row past the limit is not
     there, so nothing was cut."""

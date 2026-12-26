@@ -775,6 +775,7 @@ function DeskView() {
                     {selected?.description ? " · " : ""}
                     {resource.data.row_count.toLocaleString()} rows returned
                     {resource.data.truncated &&
+                      resource.data.cut_by !== "window" &&
                       (resource.data.cut_by === "max_rows"
                         ? " · Server row cap reached; more rows exist"
                         : resource.data.cut_by === "policy"
@@ -783,6 +784,13 @@ function DeskView() {
                             resource.data.row_count.toLocaleString() +
                             "; more rows exist")}
                   </p>
+                  {resource.data.window_from && (
+                    <p className="notice pending" role="status">
+                      Only rows from {resource.data.window_from} on were read:
+                      with no start, the query policy reads its longest span
+                      back. Add a filter on time to read older rows.
+                    </p>
+                  )}
                   {display === "Plot" ? (
                     <PlotPanel
                       result={resource.data}

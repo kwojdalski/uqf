@@ -38,6 +38,25 @@ The wrapping is in
 getdata calls both wrapped functions by name, so redefining them is enough; the
 vendored tree is not edited.
 
+## One answer from two tiers
+
+A request over history and today is answered by `hdb1` and `rdb1`, each for its
+own dates, and joined on the gateway:
+
+- The tiers are joined oldest dates first, whatever order `procs` names them in,
+  so `first`, `last` and a grouping's last row follow time.
+- `avg`, `var`, `dev`, `wavg`, `cov`, `cor`, `first` and `last` are reduced from
+  parts each tier computes, and leave out nulls as q's own functions do. TorQ's
+  reductions counted them. The parts are taught to the tiers by
+  [`handlers/dataaccess.q`](../../scripts/torqcode/handlers/dataaccess.q), which
+  also makes every condition on a table's `sym` apply: TorQ dropped one of two.
+- An aggregate that no two partial answers combine into, such as `med`, is
+  refused when a group has rows on both tiers:
+
+```text
+querypolicy: duckdb_deals cannot join med over hdb and rdb - each tier holds only its own days' share of a group; group by date, or ask one tier (procs)
+```
+
 ## What a policy says
 
 [`scripts/torqconfig/dataaccess/querypolicy.csv`](../../scripts/torqconfig/dataaccess/querypolicy.csv)
@@ -131,12 +150,14 @@ call goes through `.pm.req`, and a login can run only what its roles grant.
   truncated, never refused for size, and `/query` reports `truncated` with
   `cut_by: "max_rows"` (#1255, #2220). A hidden table has no policy and is
   refused. An open read covers the latest window its policy allows; a `time`
-  filter sets the window instead. Every plant table and every dataset a bounded
-  worker writes is listed for getdata (`tableproperties.csv` is generated), and
-  listing a table grants nothing: the policies decide. A worker dataset that is
-  not a plant table is handed to a runtime only while its HDB's newest partition
-  holds it, because TorQ exits at start when the list names a table the HDB
-  lacks.
+  filter sets the window instead. When the tiers hold older dates than an open
+  read reached, `/query` says so - `truncated`, `cut_by: "window"` unless a row
+  limit cut it too, and `window_from`, where the read began - and the Desk and
+  the charts show it. Every plant table and every dataset a bounded worker
+  writes is listed for getdata (`tableproperties.csv` is generated), and listing
+  a table grants nothing: the policies decide. A worker dataset that is not a
+  plant table is handed to a runtime only while its HDB's newest partition holds
+  it, because TorQ exits at start when the list names a table the HDB lacks.
 - **Ordinary users.** Each user in
   [`permissions/gateway_users.csv`](../../scripts/torqconfig/permissions/gateway_users.csv)
   gets only the role named there. The roles are defined in

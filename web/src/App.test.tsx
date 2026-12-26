@@ -447,6 +447,33 @@ it("asks a table's first glimpse for no more rows than the server's max_rows (WE
   expect(field).toHaveValue(50);
   expect(field).not.toHaveAttribute("aria-invalid", "true");
 });
+it("says an empty answer was read from the policy's window, not the whole table", async () => {
+  mockApi((path) =>
+    path === "/catalog"
+      ? ok({
+          tables: [{ name: "executions", description: "", columns: [] }],
+          operators: ["eq"],
+        })
+      : ok({
+          table: "executions",
+          tier: "hdb",
+          row_count: 0,
+          truncated: true,
+          cut_by: "window",
+          window_from: "2026-12-25T18:00:00.000000000Z",
+          rows: [],
+          poll_seconds: 10,
+        }),
+  );
+  render(<App />);
+  fireEvent.click(screen.getByRole("button", { name: /Desk/ }));
+  expect(
+    await screen.findByText(
+      /Only rows from 2026-12-25T18:00:00.000000000Z on were read.*Add a filter on time/,
+    ),
+  ).toBeInTheDocument();
+  expect(screen.queryByText(/more rows exist/)).toBeNull();
+});
 it("shows a long past 2^53 with its own digits (WEB-4)", async () => {
   const body =
     '{"table":"trades","tier":"rdb","row_count":1,"truncated":false,' +
