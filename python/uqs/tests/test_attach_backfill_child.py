@@ -20,6 +20,7 @@ import pytest
 from attach_backfill_support import UQF_ROOT
 from test_attach_backfill_ship import (  # noqa: F401
     Remote,
+    _batch_ids,
     _ship,
     approved,
     exported,
@@ -177,7 +178,8 @@ def _spooled(world) -> tuple[Path, str, int]:  # noqa: F811
     def importer(contract, there):
         shutil.copytree(there, spool)
         kept["contract"] = contract
-        return {"committed": [], "duplicate": [], "unreloaded": [], "refused": []}
+        refused = [{"batch_id": i, "error": "not yet"} for i in _batch_ids(there)]
+        return {"committed": [], "duplicate": [], "unreloaded": [], "refused": refused}
 
     _ship(world, Remote(world.tmp / "remote", importer))
     script = world.tmp / "spool.q"

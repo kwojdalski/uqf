@@ -1,7 +1,7 @@
 // attached_ship_cover.q - move coverage for the batches an import committed (#3548).
 //
 //   UQF_STATUS_DIR=<destination's state dir> q scripts/jobs/attached_ship_cover.q -spool DIR \
-//       -committed FILE [-unreloaded] [-owed DATASET] [-asked TIME] [-calendar TEXT]
+//       -committed FILE [-refused FILE] [-unreloaded] [-owed DATASET] [-asked TIME] [-calendar TEXT]
 //
 // Run by `uqs job backfill --writer [USER@]HOST:/PATH` on the EXTRACTING machine, after the spool it
 // wrote (src/etl/core/io_remote_spool.q) was shipped and `uqs job receiver import` named what it committed.
@@ -12,6 +12,10 @@
 // the import refused or never reported moves nothing. A window already covered is left alone, so a second
 // run over the same spool files no second claim.
 //
+// The two files together must name the spool's batches. Those of the spool in neither are printed as `unnamed`: the
+// import never said what became of them. One named that the spool does not hold is `foreign`: the report is another
+// spool's, and nothing is filed.
+//
 // Coverage is released to the readers (the readiness watermark) only when the import's readers reloaded
 // (no -unreloaded); otherwise it is filed and the next run on the key asks again (#1094): that run's import
 // may commit nothing, and -owed names the dataset. A release covers the dataset's claims an earlier run filed too,
@@ -21,7 +25,7 @@
 // in `held`, and the next run asks again.
 // -calendar is the destination stack's roll calendar (the import's report names it): a claim names the
 // partitions the stack filed the rows under, which a UTC date is not for a stack that rolls off midnight.
-// Prints COVERED {json}: the batch ids it filed and those already covered.
+// Prints COVERED {json}: the batch ids it filed and those already covered, `held`, and `unnamed` - or `foreign` alone.
 
 if[not all `spool`committed in key opts:.Q.opt .z.x;
     -1 "attached_ship_cover: -spool and -committed are required";
@@ -42,8 +46,9 @@ dir:first o`spool;
 msgs:{[dir;f] -9!get hsym `$dir,"/",string f}[dir] each .qetl.io.remote.spool.files dir;
 reqs:msgs[;1];
 by_id:group `symbol$reqs[;`batch_id];
-if[count missing:ids except key by_id;
-    -1 "attached_ship_cover: the spool holds no batch ",", " sv string missing; exit 2];
+named:ids,$[`refused in key o; `$read0 hsym `$first o`refused; `symbol$()];
+if[count foreign:distinct named except key by_id;
+    -1 "COVERED ",.j.j enlist[`foreign]!enlist string foreign; exit 0];
 
 / the ledger as earlier runs left it: is_covered reads memory, which a new process starts without
 .qetl.coverage.attach[];
@@ -78,5 +83,5 @@ if[not `unreloaded in key o;
     / this report's own claims were recorded just now, so their keys are released as of now
     `.qetl.coverage.unready set .qetl.coverage.unready except late;
     .qetl.coverage.release_ready .z.p];
--1 "COVERED ",.j.j `filed`already`held!(string ids where how=`filed;string ids where how=`seen;count late);
+-1 "COVERED ",.j.j `filed`already`held`unnamed!(string ids where how=`filed;string ids where how=`seen;count late;string (key by_id) except named);
 exit 0;

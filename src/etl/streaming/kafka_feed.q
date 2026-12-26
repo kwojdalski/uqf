@@ -288,27 +288,74 @@
     if[0=count ms; :flip c!(`symbol$();`symbol$();`int$();`long$();`timestamp$();();())];
     flip c!{[ms;k] ms@\:k}[ms] each c}
 
+/ What went wrong in the turn being run: the cycle traps a failed poll, publish or commit and goes on, so it is kept here.
+.qpipe.job.kafka_feed.fault:""
+
+/ Private: call f, keeping the error in `fault` before raising it again.
+/ @private
+.qpipe.job.kafka_feed.noting:{[what;f;args]
+    .[f;args;{[what;e] `.qpipe.job.kafka_feed.fault set what," failed: ",e; 'e}[what]]}
+
 / The transport kafka_ingest.q's cycle drives, over the real (or a fake) api.
 / @return the transport dictionary
 .qpipe.job.kafka_feed.transport:{[]
     .qetl.kafka.transport_keys!(
-        {[n] .qpipe.job.kafka_feed.api[`poll][.qpipe.job.kafka_feed.client;5;n];
+        {[n] .qpipe.job.kafka_feed.noting["poll";.qpipe.job.kafka_feed.api`poll;(.qpipe.job.kafka_feed.client;5;n)];
              ms:.qpipe.job.kafka_feed.inbox;
              `.qpipe.job.kafka_feed.inbox set ();
              .qpipe.job.kafka_feed.messages_table ms};
         {[t;x]
              if[not t=`kafka_message; '"kafka_feed publishes only kafka_message, not ",string t];
-             .qpipe.job.kafka_feed.publish[`kafka_message;x]};
-        {[t;o] .qpipe.job.kafka_feed.api[`commit][.qpipe.job.kafka_feed.client;t;o]};
+             .qpipe.job.kafka_feed.noting["publish";.qpipe.job.kafka_feed.publish;(`kafka_message;x)]};
+        {[t;o] .qpipe.job.kafka_feed.noting["offset commit";.qpipe.job.kafka_feed.api`commit;(.qpipe.job.kafka_feed.client;t;o)]};
         {[u] a:.qpipe.job.kafka_feed.api[`assignment] .qpipe.job.kafka_feed.client;
              $[0=count a; flip `topic`partition!(`symbol$();`int$()); flip `topic`partition!(a@\:`topic;a@\:`partition)]})}
 
+/ The topics this consumer holds partitions of -> when it was first seen to.
+.qpipe.job.kafka_feed.held:(`symbol$())!`timestamp$()
+
+/ Private: bring `held` up to date with the assignment.
+/ @private
+.qpipe.job.kafka_feed.note_held:{[]
+    a:.qetl.kafka.try[.qpipe.job.kafka_feed.transport[]`assigned;enlist 0b];
+    topics:$[first a; distinct (last a)`topic; `symbol$()];
+    `.qpipe.job.kafka_feed.held set topics!.z.p^.qpipe.job.kafka_feed.held topics;
+    }
+
+/ When a record last arrived, null for never.
+.qpipe.job.kafka_feed.delivered_at:0Np
+
+/ When a failed turn was last raised, for the runner to log.
+.qpipe.job.kafka_feed.raised_at:0Np
+
+/ Why the turn just run got nothing through, "" when it did or there was nothing to get: what the cycle trapped, else - in a
+/ turn that polled no record - what the client says keeps every record from it. An idle topic is not a failure, nor is one
+/ broker down of several.
+/ @param polled the records polled before the turn
+/ @return a string
+.qpipe.job.kafka_feed.trouble:{[polled]
+    if[got:polled<.qpipe.job.kafka_feed.state[`stats;`polled]; `.qpipe.job.kafka_feed.delivered_at set .z.p];
+    if[count .qpipe.job.kafka_feed.fault; :.qpipe.job.kafka_feed.fault];
+    if[got; :""];
+    .qetl.kafka.diag.trouble[.qpipe.job.kafka_feed.held;.qpipe.job.kafka_feed.delivered_at;.z.p]}
+
 / One turn: poll, publish, commit - in that order (kafka_ingest.q).
+/ .
+/ A turn that failed is counted in .qetl.stream_health, so the job reads as failing until one works: librdkafka reconnects
+/ and the cycle retries by themselves, so nothing else would say that no record gets through. It is RAISED - which logs it,
+/ and ends a `--once` run as failed - once a minute; at five turns a second the rest are only counted.
 .qpipe.job.kafka_feed.on_timer:{[]
+    `.qpipe.job.kafka_feed.fault set "";
+    .qpipe.job.kafka_feed.note_held[];
+    polled:.qpipe.job.kafka_feed.state[`stats;`polled];
     `.qpipe.job.kafka_feed.state set .qetl.kafka.cycle[.qpipe.job.kafka_feed.transport[];.qpipe.job.kafka_feed.state];
     / @[f;::;e], not .[f;();e]: the dot form never calls a niladic f (#1492)
     @[.qpipe.job.kafka_feed.report_readiness;::;{[e] ::}];
-    }
+    why:.qpipe.job.kafka_feed.trouble polled;
+    if[0=count why; :()];
+    if[.z.p<.qpipe.job.kafka_feed.raised_at+0D00:01; .qetl.stream_health.record[`kafka_feed;0b;why]; :()];
+    `.qpipe.job.kafka_feed.raised_at set .z.p;
+    'why}
 
 / Leave cleanly: publish and commit what is held, then close the client.
 / Each step is protected so one failure does not skip the close.

@@ -63,7 +63,7 @@
 / job -> the plant `time` of the last batch its carried state applied.
 .qetl.job.stream.carried_to:(`symbol$())!`timestamp$()
 
-/ job -> why its carried snapshot, replayed, could not be restored (#2893):
+/ job -> why its carried snapshot, replayed, could not be (wholly) restored (#2893):
 / what missed_end_of_day reports once the replay is over. Cleared with the
 / replay's other records (`replayed`).
 .qetl.job.stream.unrestored:(`symbol$())!`symbol$()
@@ -187,14 +187,15 @@
     c:.qetl.job.stream.def[job]`carry;
     r:$[job in key .qetl.job.stream.carry_log; .qetl.job.stream.carry_log job; (`recording;0;();0Np)];
     hwm:$[(`carried_to in cols x) and count x; max x`carried_to; 0Np];
-    if[((r 0) in `full`restored_full) and (null hwm) or hwm<r 3;
+    capped:((r 0) in `full`restored_full) and (null hwm) or hwm<r 3;
+    if[capped;
         .qetl.log.ch.err[`eod;"carry snapshot arrived after its recording hit the cap - batches logged before it are not re-applied, so the restored state is missing them";
             (enlist[`job]!enlist job),`table`held`cap!(c`table;r 1;.qetl.job.stream.carry_cap[job])]];
     v:` sv (.qetl.job.stream.def[job]`ns),c`state;
     cur:get v;
     if[count lacks:(cols 0!cur) except cols x;
         '"carry snapshot on ",string[c`table]," lacks ",(", " sv string lacks),", which ",string[c`state]," now has - the state changed shape since it was published"];
-    rows:.qetl.job.stream.carry_keep[job;(cols 0!cur)#x];
+    rows:.qetl.job.stream.carry_keep[job;.qetl.job.stream.without_blank[0!cur;(cols 0!cur)#x]];
     v set $[99h=type cur; (keys cur) xkey rows; rows];
     / The state now holds what the snapshot applied, so the next snapshot says
     / so too (#2337). Neither null nor -0Wp (max over nulls) is a boundary.
@@ -210,6 +211,9 @@
     e:@[{[h;hwm;led;final;bs] {[h;hwm;led;final;b] rs:b 1; if[(not null hwm) and `time in cols rs; rs:select from rs where time>hwm]; if[count rs; if[not null led; led set $[count b 2; b 2; 0#final]]; h[b 0;rs]]}[h;hwm;led;final] each bs; ::}[h;hwm;led;final];r 2;{x}];
     if[not null led; led set final];
     if[10h=type e; 'e];
+    / whole again from here, whatever an earlier day lacked - unless its own recording did (#1015)
+    if[count x; .qetl.job.stream.healed job];
+    if[capped; .qetl.job.stream.unrestored[job]:`$"it arrived after its recording hit the cap of ",string[.qetl.job.stream.carry_cap job]," rows, so batches logged before it are not re-applied"];
     }
 
 / Publish a job's carried state onto its snapshot table - what end_of_day
@@ -220,9 +224,24 @@
 / @param job the job's name
 / @return how many rows were published
 / @eg .qetl.job.stream.snapshot[`fx_positions]
-.qetl.job.stream.snapshot:{[job]
+.qetl.job.stream.snapshot:{[job] .qetl.job.stream.snapshot_as[job;0b]}
+
+/ Private: one row of nulls in a state's columns: an empty state, in a snapshot. No state holds one, a null key naming nothing.
+/ @private
+.qetl.job.stream.blank_row:{[state] flip (cols state)!{$[0h=type x; enlist ""; 1#0#x]} each value flip state}
+
+/ Private: a snapshot's rows, none when they are the blank one: the state is empty as of its `carried_to`.
+/ @private
+.qetl.job.stream.without_blank:{[state;rows]
+    $[1=count rows; $[(first rows)~first .qetl.job.stream.blank_row state; 0#rows; rows]; rows]}
+
+/ Private: `snapshot`, where with `blank` 1b an empty state is published as its blank row. End of day publishes nothing for
+/ one - a log with no snapshot means the same - but one accepted in the middle of a day must undo what the log holds already.
+/ @private
+.qetl.job.stream.snapshot_as:{[job;blank]
     c:.qetl.job.stream.def[job]`carry;
     rows:.qetl.job.stream.carry_keep[job;0!get ` sv (.qetl.job.stream.def[job]`ns),c`state];
+    if[blank and 0=count rows; rows:.qetl.job.stream.blank_row 0!get ` sv (.qetl.job.stream.def[job]`ns),c`state];
     if[count rows;
         hwm:$[job in key .qetl.job.stream.carried_to; .qetl.job.stream.carried_to job; 0Np];
         rows:update carried_to:hwm from rows;

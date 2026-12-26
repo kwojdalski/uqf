@@ -12,6 +12,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import os
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -96,6 +97,22 @@ def test_a_record_its_writer_stopped_renewing_is_stale(status, paths):
     rows = [_row("cross1")]
     stream_health.attach_batches_column(rows, paths)
     assert rows[0]["Batches"] == "stale"
+
+
+def test_a_record_from_before_a_clock_was_set_back_is_not_fresh(status, paths):
+    """Stamped in the future, the last beat of a dead job read `ok` until the clock caught up -
+    and outranked another file for its process written since."""
+    now = datetime.now(UTC)
+    ahead = f"{now + timedelta(hours=1):%Y-%m-%dT%H:%M:%S}.000000000"
+    _write(status, at=ahead)
+    rows = [_row("cross1")]
+    stream_health.attach_batches_column(rows, paths)
+    assert rows[0]["Batches"] == "stale"
+    _write(status, job="cross_renamed", at=f"{now:%Y-%m-%dT%H:%M:%S}.000000000", failing=True)
+    assert stream_health.read(paths)["cross1"]["job"] == "cross_renamed"
+    # another host's clock may be a little ahead
+    _write(status, at=f"{now + timedelta(seconds=30):%Y-%m-%dT%H:%M:%S}.000000000")
+    assert stream_health.cell(stream_health.read(paths)["cross1"], "4242") == "ok"
 
 
 def test_a_non_utf8_error_does_not_hide_a_failing_job(status, paths):

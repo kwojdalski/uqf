@@ -59,6 +59,20 @@
     .qunit.assertEquals[exec last_seen from s where job=`posbook;enlist .qt.qetl.uptime.h 1;
         "another process's session is left alone"]};
 
+/ A host suspended for a night left one session running over it, which read as time up.
+.qt.qetl.uptime.test_a_session_that_went_without_beats_for_hours_ends_at_the_last:{[t]
+    id:.qetl.uptime.begin[`crypto_markout];
+    slept:.z.p-0D09;
+    update started_at:slept-0D01, last_seen:slept from `etl_stream_uptime where session=id;
+    .qetl.job.bounded.state.durable_set[.qetl.uptime.path[];.qetl.uptime.sessions[]];
+    .qetl.uptime.beat[];
+    s:`started_at xasc .qetl.uptime.sessions[];
+    .qunit.assertEquals[(count s;first s`last_seen);(2;slept);"it ends at its last beat"];
+    .qunit.assertTrue[(last s`started_at)>slept+0D08;"and another begins now"];
+    .qunit.assertEquals[count .qetl.uptime.gaps[`crypto_markout;slept;.z.p];1;"the night is a gap"];
+    h:.j.k first read0 hsym `$.qt.qetl.uptime.dir,"/stream_health_crypto_markout.txt";
+    .qunit.assertEquals[h`failing;0b;"but no batch failed"]};
+
 / A session the table lost (a reload fell back to the .bak the newest write was missing from, or retention removed it)
 / is put back by the next beat, under its own job: before, the beat moved nothing, silently, and the job read as down.
 .qt.qetl.uptime.test_a_beat_puts_back_a_session_the_table_lost:{[t]

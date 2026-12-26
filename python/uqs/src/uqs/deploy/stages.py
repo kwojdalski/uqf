@@ -312,9 +312,18 @@ class Deployment(Soaking):
             why = "a source failed" if r.returncode == 1 else f"exit {r.returncode}"
             raise DeployError("live-check", f"the live check failed ({why}):\n" + diagnostic(r, 20))
 
-    def ports_free(self, release: str) -> None:
-        sel = Selection(processes=self.selection.processes)
-        command = verify_command(self.cfg.profile, sel, False, "--ports-free")
+    def ports_free(
+        self,
+        release: str,
+        profile: str | None = None,
+        processes: list[str] | None = None,
+        hint: str = "",
+    ) -> None:
+        """Refuse when something listens on a port `release` is about to start on: this
+        deployment's profile and processes, unless others are given - a rollback's, with a
+        `hint` at what may hold them."""
+        sel = Selection(processes=self.selection.processes if processes is None else processes)
+        command = verify_command(profile or self.cfg.profile, sel, False, "--ports-free")
         r = self.remote.run(
             script(*self.in_release(release, command)), self.cfg.command_timeout, "ports"
         )
@@ -331,7 +340,8 @@ class Deployment(Soaking):
             ) from None
         raise DeployError(
             "ports",
-            f"ports the profile needs are already in use: {what}{left_running.holding(self)}",
+            f"ports the profile needs are already in use: {what}"
+            f"{hint or left_running.holding(self)}",
         )
 
     def activate(self, rid: str, deployed: dict | None = None) -> None:

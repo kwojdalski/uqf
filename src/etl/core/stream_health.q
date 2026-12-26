@@ -39,8 +39,9 @@
       .qetl.stream_health.batches job;
       `ok`failed`last_error`last_failure_at!(0;0;"";0Np)]}
 
-/ job -> why it is GAPPED: it resubscribed after its plant rolled and so missed an end of day (torq_pipeline.q, sub_check_roll). In
-/ this process only: a restart replays the missed days (catch_up) and clears it. While it stands the job's stream_health file says
+/ job -> why it is GAPPED: it resubscribed after its plant rolled and so missed an end of day (torq_pipeline.q, sub_check_roll), or
+/ it started on a carried state known to be incomplete (stream_carry_recovery.q, missed_end_of_day). In this process only: a
+/ restart replays the missed days (catch_up), and is gapped again if it still cannot. While it stands the job's stream_health file says
 / failing, with this reason, whatever its batches do, and it publishes no carry snapshot and moves no end-of-day marker.
 .qetl.stream_health.gapped:(`symbol$())!()
 

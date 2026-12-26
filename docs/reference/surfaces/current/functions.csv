@@ -629,6 +629,7 @@ qetl.job.continuous,load_cursor,function,1,worker
 qetl.job.continuous,load_cursor_value,function,1,worker
 qetl.job.continuous,save_cursor,function,2,worker cursor
 qetl.job.continuous,save_cursor_value,function,2,worker cursor
+qetl.job.stream,accept_carry,function,1,job
 qetl.job.stream,as_declared,function,2,t x
 qetl.job.stream,as_rows,function,2,c x
 qetl.job.stream,at_bars,function,2,name decl
@@ -636,12 +637,15 @@ qetl.job.stream,at_horizons,function,2,name decl
 qetl.job.stream,at_rolling,function,2,name decl
 qetl.job.stream,bars,dict,,
 qetl.job.stream,carried_to,dict,,
+qetl.job.stream,carries,function,1,job
 qetl.job.stream,carry_end_of_day,function,2,dt j
 qetl.job.stream,carry_inputs,function,2,job tbls
 qetl.job.stream,carry_log,dict,,
 qetl.job.stream,carry_marker_path,function,1,job
 qetl.job.stream,catch_up,function,4,job tr tbls h
 qetl.job.stream,catch_up_restore,function,4,job tr tbls h
+qetl.job.stream,catch_up_to_plant,function,4,job tr tbls h
+qetl.job.stream,catching_day,value,,
 qetl.job.stream,catching_up,function,2,job on
 qetl.job.stream,catchup_position,dict,,
 qetl.job.stream,caught_up,dict,,
@@ -660,6 +664,7 @@ qetl.job.stream,end_of_day,function,1,dt
 qetl.job.stream,evict,function,2,table_name mask
 qetl.job.stream,for_procname,function,1,procname
 qetl.job.stream,gap_advice,function,1,job
+qetl.job.stream,gap_rolled,function,2,job why
 qetl.job.stream,gap_unsubscribed,function,2,dt job
 qetl.job.stream,handler,function,1,job
 qetl.job.stream,hdb_handle,function,1,
@@ -671,6 +676,7 @@ qetl.job.stream,jobs,dict,,
 qetl.job.stream,lag_of,function,2,replaying x
 qetl.job.stream,last_day_ran,function,1,job
 qetl.job.stream,last_end_seen,function,1,job
+qetl.job.stream,log_fault,function,1,path
 qetl.job.stream,mark_day_ran,function,2,job day
 qetl.job.stream,mark_first_start,function,2,job today
 qetl.job.stream,memory_days,function,1,job
@@ -705,9 +711,11 @@ qetl.job.stream,require_recovery,function,2,job tr
 qetl.job.stream,required_declarations,value,,
 qetl.job.stream,reset,function,1,job
 qetl.job.stream,restores,function,1,job
+qetl.job.stream,rolled_in_start,function,4,job tr day got
 qetl.job.stream,rolling,dict,,
 qetl.job.stream,running,value,,
 qetl.job.stream,serial,dict,,
+qetl.job.stream,shortfalls,table,,
 qetl.job.stream,snapshot,function,1,job
 qetl.job.stream,start,function,2,job tr
 qetl.job.stream,subscribed_hook,dict,,
@@ -864,6 +872,7 @@ qetl.kafka.decoder,on_batch,function,3,job t x
 qetl.kafka.decoder,on_replayed,function,1,job
 qetl.kafka.decoder,state_names,value,,
 qetl.kafka.decoder,unpublished,function,1,job
+qetl.kafka.diag,all_down_at,value,,
 qetl.kafka.diag,causes,dict,,
 qetl.kafka.diag,classify,function,2,code reason
 qetl.kafka.diag,classify_topic,function,3,code reason topic
@@ -872,6 +881,7 @@ qetl.kafka.diag,clear_delivered,function,1,topics
 qetl.kafka.diag,clear_quiet,function,1,stages
 qetl.kafka.diag,context,dict,,
 qetl.kafka.diag,delivered,value,,
+qetl.kafka.diag,fresh,value,,
 qetl.kafka.diag,kind_of,function,2,code reason
 qetl.kafka.diag,kind_stage,dict,,
 qetl.kafka.diag,names,dict,,
@@ -881,8 +891,10 @@ qetl.kafka.diag,quiet,value,,
 qetl.kafka.diag,readiness,function,1,facts
 qetl.kafka.diag,report,function,2,code reason
 qetl.kafka.diag,report_topic,function,3,code reason topic
+qetl.kafka.diag,settling,value,,
 qetl.kafka.diag,take_delivered,function,1,
 qetl.kafka.diag,topic_chars,value,,
+qetl.kafka.diag,trouble,function,3,held delivered now
 qetl.kafka.topic,claims,function,1,
 qetl.kafka.topic,def,function,1,topic
 qetl.kafka.topic,define,function,2,topic decl
@@ -1003,6 +1015,7 @@ qetl.mapped.win,pairs,function,5,o parts syms venues clock
 qetl.mapped.win,reduce,function,5,method tau rows t0 t1
 qetl.mapped.win,rows_read,value,,
 qetl.mapped.win,windows,function,1,arg
+qetl.metrics,ahead,value,,
 qetl.metrics,beat,function,2,jb every
 qetl.metrics,beat_ok,function,1,
 qetl.metrics,check_job,function,2,jb decl
@@ -1781,6 +1794,7 @@ qetl.uptime,mine,value,,
 qetl.uptime,own,dict,,
 qetl.uptime,period,value,,
 qetl.uptime,sessions,function,1,
+qetl.uptime,slept,value,,
 qetl.uptime,twins,function,1,job
 qetl.variant,evaluate,function,6,names tob max_age syms times clocks
 qetl.variant,flat,function,2,name slice
@@ -3465,8 +3479,11 @@ qpipe.job.kafka_feed,await_assignment,function,1,
 qpipe.job.kafka_feed,client,value,,
 qpipe.job.kafka_feed,config_from,function,1,env
 qpipe.job.kafka_feed,defaults,dict,,
+qpipe.job.kafka_feed,delivered_at,value,,
 qpipe.job.kafka_feed,facts,function,1,
+qpipe.job.kafka_feed,fault,value,,
 qpipe.job.kafka_feed,fetch_wait,value,,
+qpipe.job.kafka_feed,held,dict,,
 qpipe.job.kafka_feed,inbox,value,,
 qpipe.job.kafka_feed,join_wait,value,,
 qpipe.job.kafka_feed,last_readiness,value,,
@@ -3482,6 +3499,7 @@ qpipe.job.kafka_feed,open,function,2,cfg topics
 qpipe.job.kafka_feed,pin_library,function,2,home lines
 qpipe.job.kafka_feed,properties,dict,,
 qpipe.job.kafka_feed,publish,projection,2,t x
+qpipe.job.kafka_feed,raised_at,value,,
 qpipe.job.kafka_feed,read_env,function,1,
 qpipe.job.kafka_feed,readiness,function,1,
 qpipe.job.kafka_feed,real_api,function,1,
@@ -3491,6 +3509,7 @@ qpipe.job.kafka_feed,state,dict,,
 qpipe.job.kafka_feed,suffixes,value,,
 qpipe.job.kafka_feed,topics_from,function,1,env
 qpipe.job.kafka_feed,transport,function,1,
+qpipe.job.kafka_feed,trouble,function,1,polled
 qpipe.job.kafka_flow,done,dict,,
 qpipe.job.kafka_flow,held,table,,
 qpipe.job.kafka_flow,marks,dict,,

@@ -132,4 +132,5 @@ def test_rollback_runs_the_target_on_its_own_q(server):
     dest, _, rts, log = server
     assert rollback.rollback(_dep(dest).cfg, LocalRemote())[0] == 0
     a, b = (f"{rts[n].directory(str(dest))}/q" for n in "AB")
-    assert log.read_text().splitlines() == [f"{R3} stop {b}", f"{R2} start {a}", f"{R2} deploy {a}"]
+    said = [f"{R3} stop {b}", f"{R2} deploy {a}", f"{R2} start {a}", f"{R2} deploy {a}"]
+    assert log.read_text().splitlines() == said, "its ports are asked for before it starts"

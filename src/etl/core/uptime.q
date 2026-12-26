@@ -92,6 +92,9 @@
     / (#2895). Taken as seen here, they never read failing anywhere.
     id}
 
+/ How long a session may go without a beat and still be one: far more than a long batch or replay holds the timer.
+.qetl.uptime.slept:0D01
+
 / Each job's failed-batch count at the last beat, to tell what failed since.
 .qetl.uptime.failed_seen:(`symbol$())!`long$()
 
@@ -102,6 +105,11 @@
 / lost either way. A fresh session that fails again is moved to now rather
 / than left behind, so a job that keeps failing keeps one empty row, not one
 / per beat. Each job's stream_health file is written on the way.
+/ .
+/ A session not beaten for longer than `slept` ends at its last beat too: the
+/ host was suspended, or the process stopped, and nothing was up in between -
+/ `uqs job gaps` and a carrying job's catch-up both read the span as time up.
+/ That is no failure, so it does not mark the job failing.
 / @return the number of sessions beaten
 .qetl.uptime.beat:{[]
     if[0=count .qetl.uptime.mine; :0];
@@ -109,7 +117,8 @@
     jobs:((exec session!job from .qetl.uptime.sessions[]),exec session!job from 0!.qetl.uptime.own) .qetl.uptime.mine;
     failed:{.qetl.stream_health.of[x]`failed} each jobs;
     broken:failed>0^.qetl.uptime.failed_seen jobs;
-    renew:.qetl.uptime.mine where broken;
+    ended:broken or .qetl.uptime.slept<now-(exec session!last_seen from .qetl.uptime.sessions[]) .qetl.uptime.mine;
+    renew:.qetl.uptime.mine where ended;
     fresh:.qetl.run.mint each til count renew;
     .qetl.uptime.update_shared[{[keep;renew;fresh;now]
         / a session of this process the table lost is put back from its start; one renewing now ends there
@@ -127,7 +136,7 @@
     `.qetl.uptime.failed_seen set .qetl.uptime.failed_seen,jobs!failed;
     `.qetl.uptime.mine set (.qetl.uptime.mine except renew),fresh;
     / the ended sessions go: own holds what mine does, not a row per renewal
-    `.qetl.uptime.own set select from (.qetl.uptime.own upsert ([] session:fresh; job:jobs where broken; started_at:count[fresh]#now)) where session in .qetl.uptime.mine;
+    `.qetl.uptime.own set select from (.qetl.uptime.own upsert ([] session:fresh; job:jobs where ended; started_at:count[fresh]#now)) where session in .qetl.uptime.mine;
     {[job;failing] .[.qetl.stream_health.write;(job;failing);{[job;e]
         .qetl.log.ch.warn[`storage;"could not write its stream_health file";(enlist[`job]!enlist job),enlist[`error]!enlist e];}[job]]}'[
         distinct jobs;(distinct jobs) in jobs where broken];

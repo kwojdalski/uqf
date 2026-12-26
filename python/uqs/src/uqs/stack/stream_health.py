@@ -28,6 +28,10 @@ PREFIX = "stream_health_"
 #: `failing` judged no batch since. Three of `.qetl.uptime.period` (60s, src/etl/core/uptime.q).
 STALE_AFTER = timedelta(minutes=3)
 
+#: A record stamped further ahead of this clock than this was written before a clock was set back,
+#: so its age is unknown and says nothing of now. A minute: two hosts' clocks differ a little.
+AHEAD = timedelta(minutes=1)
+
 
 def read(paths: UqsPaths) -> dict[str, dict]:
     """Every job's latest record, by the process that wrote it. Of several files for one
@@ -47,9 +51,11 @@ def read(paths: UqsPaths) -> dict[str, dict]:
     return found
 
 
-def _rank(record: dict) -> tuple[bool, str]:
-    """Live writer first, then the latest `at` (q's `.z.p` text sorts as a time)."""
-    return running(record), str(record.get("at") or "")
+def _rank(record: dict) -> tuple[bool, bool, str]:
+    """Live writer first, then the latest `at` (q's `.z.p` text sorts as a time) - behind any other
+    when it is in the future."""
+    age = _age(record)
+    return running(record), age is None or age >= -AHEAD, str(record.get("at") or "")
 
 
 def running(record: dict) -> bool:
@@ -77,13 +83,19 @@ def _is_pid(record: dict, pid: str) -> bool:
         return False
 
 
-def _stale(record: dict) -> bool:
-    """Whether the record's `at` is older than STALE_AFTER; no readable `at` is not judged."""
+def _age(record: dict) -> timedelta | None:
+    """How long ago the record was written by its `at`; None when it has no readable one."""
     try:
-        at = runs.ledger_moment(str(record["at"]))
+        return datetime.now(UTC) - runs.ledger_moment(str(record["at"]))
     except KeyError, TypeError, ValueError:
-        return False
-    return datetime.now(UTC) - at > STALE_AFTER
+        return None
+
+
+def _stale(record: dict) -> bool:
+    """Whether the record's `at` is older than STALE_AFTER, or in the future: a job that died
+    before the clock was set back read as fresh until it caught up. No `at` is not judged."""
+    age = _age(record)
+    return age is not None and not -AHEAD <= age <= STALE_AFTER
 
 
 def cell(record: dict | None, pid: str) -> str:
