@@ -215,6 +215,19 @@ def _paths(settings: Settings):
     return stack_paths.paths_for_root(root)
 
 
+def _reread_jobs() -> None:
+    """The jobs the tree declares, read again when one changed since: uqs reads them once, at
+    import, and a restart composed from those rewrote process.csv without every job added while
+    this server ran. Refused, with nothing changed, while the tree cannot be read whole."""
+    from uqs.model import registry
+    from uqs.paths import UqsError
+
+    try:
+        registry.refresh()
+    except UqsError as exc:
+        raise ValidationFailed(str(exc)) from None
+
+
 def lifecycle(settings: Settings, action: str, procs: str) -> CommandResult:
     """start, stop or restart one or more processes.
 
@@ -288,6 +301,7 @@ def _holding(paths: Any) -> Iterator[None]:
 
     try:
         with generated.lifecycle_lock(paths, wait=0):
+            _reread_jobs()  # under the lock every rewrite of process.csv holds
             yield
     except generated.StackBusy as exc:
         raise StackBusy(str(exc)) from None
@@ -407,6 +421,7 @@ def set_process_field(settings: Settings, procname: str, field: str, value: str)
     from uqs.paths import UqsError, UqsUnknownProcess
     from uqs.stack import procs as stack_procs
 
+    _reread_jobs()
     paths = _paths(settings)
     # Anything off the list, a site column declared in UQS_PROCESS_FIELDS too:
     # uqs would accept that one, and HTTP has no way to know what it runs.
@@ -459,6 +474,7 @@ def process_choices(settings: Settings) -> list[dict[str, Any]]:
     from uqs.paths import UqsError
     from uqs.stack import procs as stack_procs
 
+    _reread_jobs()
     try:
         rows = stack_procs.list_process_choices(_paths(settings))
     except UqsError as exc:  # an override uqs refuses: the problem named, as a write names it
@@ -535,6 +551,7 @@ def start_backfill(
     # died at once on `.proc.procname` with its output sent to /dev/null,
     # while this endpoint answered 200 with the pid of a process already gone.
     paths = _paths(settings)
+    _reread_jobs()
     try:
         procname = procname_for(worker)
         # start's own checks, before anything is acted on: a request refused

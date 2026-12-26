@@ -31,7 +31,7 @@ def _pipeline_rows() -> list[dict[str, str]]:
     return [
         {
             "host": "localhost",
-            "port": f"{{KDBBASEPORT}}+{PIPELINE_OFFSETS[pipeline.procname]}",
+            "port": f"{{KDBBASEPORT}}+{pipeline.offset}",
             "proctype": pipeline.proctype,
             "procname": pipeline.procname,
             "U": pipeline.access_list,
