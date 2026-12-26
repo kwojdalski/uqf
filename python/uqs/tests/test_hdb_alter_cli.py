@@ -148,7 +148,7 @@ def test_a_check_that_finds_days_lacking_the_table_fails_until_they_are_filled(w
     found = run_uqs(*line, "--json")
     d = doc(found)
     assert (found.exit_code, d["ok"], d["nothing_to_do"]) == (1, False, False)
-    assert d["error"] == "pb is incomplete in 2 partition(s): 2026.01.01, 2026.01.02"
+    assert d["error"] == "incomplete in 2 partition(s): 2026.01.01, 2026.01.02"
     text = run_uqs(*line)
     assert text.exit_code == 1 and d["error"] in " ".join(text.output.split())
     # writing what the check found is a success, and so is the check after it

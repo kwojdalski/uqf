@@ -189,7 +189,7 @@ def _one(handle, schema, declared, name, day, apply, yes, as_json) -> bool:
         with hdb_alter.declaration(schema, name, declared) as decl:
             req = Request(handle.hdb, name, "fill", schema=decl, template=day)
             what = f"Write an empty {name} into each partition lacking it"
-            run_scoped(handle, req, apply=apply, yes=yes, as_json=as_json, what=what, check=True)
+            run_scoped(handle, req, apply=apply, yes=yes, as_json=as_json, what=what)
     except UqsError as exc:
         if as_json:  # one table: its refusal is the document
             _die(exc)

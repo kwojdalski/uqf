@@ -77,7 +77,7 @@ def cli(stack, monkeypatch):
         ran.append(apply)
         if apply:
             return {"status": "applied", "partitions_touched": ["2026.10.15"]}
-        return {"status": "planned", "table": req.table,
+        return {"status": "planned", "operation": req.operation, "table": req.table,
                 "steps": [{"partition": "2026.10.15", "actions": ["fill"]}]}  # fmt: skip
 
     monkeypatch.setattr(hdb_scope.Handle, "run", run)
@@ -221,7 +221,7 @@ def test_a_waived_write_that_raises_still_records_its_outcome(cli, monkeypatch):
     def run(self, req, *, apply):
         if apply:
             raise UqsError("hdb/alter.q did not finish within 3600s")
-        return {"status": "planned", "table": req.table,
+        return {"status": "planned", "operation": req.operation, "table": req.table,
                 "steps": [{"partition": "2026.10.15", "actions": ["fill"]}]}  # fmt: skip
 
     monkeypatch.setattr(hdb_scope.Handle, "run", run)
