@@ -187,12 +187,14 @@ class Double:
             [str(binary), str(script), "-p", str(self.port), "-q"], stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=self.env, cwd=ROOT,
         )  # fmt: skip
-        for _ in range(100):
+        for _ in range(300):
             try:
                 socket.create_connection(("127.0.0.1", self.port), timeout=0.2).close()
-                return
+                if self.log.exists():  # q listens before it runs the script, which makes the log
+                    return
             except OSError:
-                time.sleep(0.1)
+                pass
+            time.sleep(0.1)
         self.proc.kill()
         raise AssertionError("the tickerplant double did not start")
 
