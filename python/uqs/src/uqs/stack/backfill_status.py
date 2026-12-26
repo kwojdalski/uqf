@@ -67,7 +67,8 @@ def _live(record: dict[str, Any]) -> bool:
     if _unreadable(record):
         return True  # a record this cannot read is not one it can prove dead
     pid, host = int(record["pid"]), str(record["host"])
-    return not process_gone(host, pid, record.get("started"), record.get("pid_space"))
+    seen = (record.get("started"), record.get("pid_space"), record.get("proc_start"))
+    return not process_gone(host, pid, *seen)
 
 
 def _record(path: Path) -> dict[str, Any]:

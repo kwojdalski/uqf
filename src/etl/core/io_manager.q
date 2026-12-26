@@ -66,8 +66,8 @@
 / `eod_waiting` takes a list of dates and returns the ones end of day has not
 / yet handed over (the plan reads it, #2186); `days_of` takes timestamps and
 / returns the dates they fall on in the store's own calendar (#2193); `holds`
-/ takes (target;batch) and returns one boolean per partition the batch falls on:
-/ is it still there (a remote receiver asks, #2845). The HDB manager carries all
+/ takes (target;batch;opts) and returns one symbol per partition the batch falls on:
+/ are `all, `part or `none of its rows still there (a remote receiver asks, #2845). The HDB manager carries all
 / three, and its `partition_column` (the column it partitions by when a batch has no `time`); a manager without them is taken as having nothing waiting, calendar days,
 / and rows always held.
 / .
@@ -111,7 +111,7 @@
     if[(`days_of in key mgr) and not .qetl.declared.callable mgr`days_of;
         '"require_manager: an io manager's days_of must be a function taking timestamps"];
     if[(`holds in key mgr) and not .qetl.declared.callable mgr`holds;
-        '"require_manager: an io manager's holds must be a function taking (target;batch)"];
+        '"require_manager: an io manager's holds must be a function taking (target;batch;opts)"];
     if[`stream in key mgr;
         if[not $[99h=type mgr`stream; all `open`append`commit`abort`spared`spared_syms`held in key mgr`stream; 0b];
             '"require_manager: an io manager's stream must be a dictionary of open, append, commit, abort, spared, spared_syms and held (io_hdb_stream.q)"]];

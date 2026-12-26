@@ -66,7 +66,7 @@ FIELDS = (
 #: a file written before q recorded them (#2986, #3194, #3317, #3601) says nothing about
 #: its pid space, mode or clip, which `liveness` and the sensor read as "unknown"
 #: - a file with no `clipped_to` is judged by its state alone, as before.
-OPTIONAL_FIELDS = ("pid_space", "mode", "clipped_to", "deadline")
+OPTIONAL_FIELDS = ("pid_space", "proc_start", "mode", "clipped_to", "deadline")
 
 #: A run in one of these states will not change again -
 #: `.qetl.status.terminal_states`.
@@ -104,6 +104,8 @@ class WorkerStatus:
     #: The writer's pid space (`.qetl.job.bounded.state.pid_space`), "" where it
     #: has none: two containers sharing a hostname do not share it (#2986).
     pid_space: str = ""
+    #: Which process the writer's pid was (`.qetl.job.bounded.state.proc_start`), "" as above.
+    proc_start: str = ""
     #: The run's mode (`.qetl.job.bounded.runtime.modes`: `run`, `dry_run`), ""
     #: when the writer could not say - so a rehearsal is not the run (#3194).
     mode: str = ""
@@ -235,6 +237,7 @@ def read_status_file(path: Path) -> WorkerStatus:
         host=str(raw["host"]),
         run_id=_text_or_none(raw["run_id"]),
         pid_space=_text_or_none(raw.get("pid_space")) or "",
+        proc_start=_text_or_none(raw.get("proc_start")) or "",
         mode=_text_or_none(raw.get("mode")) or "",
         clipped_to=clipped_to,
         deadline=deadline,

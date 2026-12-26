@@ -96,9 +96,9 @@
     .qetl.io.write[m;`deals;b];
     .qetl.io.write[m;`other;([] time:enlist 2026.01.02D10:00:00; sym:enlist `z)];
     .qetl.io.finish m;
-    before:m[`holds][`deals;b];
+    before:m[`holds][`deals;b;()!()];
     .qetl.io.locked[root;.qetl.io.retire;(root;2026.01.02;`deals)];
-    .qunit.assertEquals[(before;m[`holds][`deals;b]);(enlist 1b;enlist 0b);"held while it has rows, not once retire empties it"]};
+    .qunit.assertEquals[(before;m[`holds][`deals;b;()!()]);(enlist `all;enlist `none);"held while it has rows, not once retire empties it"]};
 
 / COREB-9: when every table of a date is empty, retire removes the date, so retention does not find it forever.
 .qt.qetl.io.writes.test_retiring_the_last_table_with_rows_removes_the_date:{[t]

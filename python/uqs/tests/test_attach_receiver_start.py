@@ -109,19 +109,16 @@ def test_a_receiver_that_cannot_start_is_refused_by_name(tmp_path, started, monk
 def test_stop_never_signals_a_process_that_took_an_exited_receivers_pid(tmp_path, monkeypatch):
     """A receiver's pid reused by a process started after its claim is the receiver gone:
     the stop's wait follows the record, not the bare pid (#3343)."""
-    from datetime import UTC, datetime
-
     from uqs import liveness
 
     record = {"worker": "fx.receiver", "pid": 424242, "host": socket.gethostname(),
-              "started": "2026-12-06T10:00:00+00:00", "pid_space": None}  # fmt: skip
+              "started": "2026-12-06T10:00:00+00:00", "pid_space": None,
+              "proc_start": "boot-a/7"}  # fmt: skip
     monkeypatch.setattr(br.backfill_owner, "active", lambda *a: [dict(record)])
     monkeypatch.setattr(br.backfill_owner, "release", lambda *a, **k: None)
     monkeypatch.setattr(br.config, "locked", lambda *a: nullcontext())
     monkeypatch.setattr(liveness, "pid_alive", lambda pid: True)
-    monkeypatch.setattr(
-        liveness, "process_started", lambda pid: datetime(2026, 12, 6, 10, 5, tzinfo=UTC)
-    )
+    monkeypatch.setattr(liveness, "process_mark", lambda pid: "boot-a/900")
     seen = {}
 
     def stop_pids(pids, *, running, **kw):

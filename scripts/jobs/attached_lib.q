@@ -159,7 +159,7 @@
 .qdev.attached.claim:{[opts]
     path:first opts`owner;
     .qetl.job.bounded.state.ensure_dir (neg 1+count last "/" vs path)_path;
-    r:`pid`host`pid_space`worker`attachment`destination`started!(.z.i;string .z.h;.qetl.job.bounded.state.pid_space;first opts`worker;first opts`attachment;first opts`destid;.qdev.attached.iso .z.p);
+    r:`pid`host`pid_space`proc_start`worker`attachment`destination`started!(.z.i;string .z.h;.qetl.job.bounded.state.pid_space;.qetl.job.bounded.state.proc_start .z.i;first opts`worker;first opts`attachment;first opts`destid;.qdev.attached.iso .z.p);
     (hsym `$path) 0: enlist .j.j r;
     path}
 

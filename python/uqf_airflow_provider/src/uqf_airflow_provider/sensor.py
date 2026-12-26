@@ -137,7 +137,7 @@ def process_gone(status: WorkerStatus) -> bool:
     and its `pid_space` another container sharing this hostname (#2986, #3194).
     """
     return not status.terminal and liveness.process_gone(
-        status.host, status.pid, status.updated_at, status.pid_space
+        status.host, status.pid, status.updated_at, status.pid_space, status.proc_start
     )
 
 

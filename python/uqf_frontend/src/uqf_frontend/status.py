@@ -66,7 +66,7 @@ TERMINAL_STATES = STATUS_TERMINAL_STATES
 FIELDS = STATUS_FIELDS
 
 #: Fields a file written before q recorded them lacks, read as "none" (#3317).
-OPTIONAL_FIELDS = ("clipped_to", "deadline", "pid_space", "mode")
+OPTIONAL_FIELDS = ("clipped_to", "deadline", "pid_space", "proc_start", "mode")
 
 
 @dataclass(frozen=True)
@@ -97,6 +97,7 @@ class WorkerStatus:
     #: The writer's pid space - boot id and pid namespace, "" with no /proc: a
     #: container sharing this hostname numbers its pids apart (#2986, #3194).
     pid_space: str = ""
+    proc_start: str = ""
     #: The run's mode, `run` or `dry_run`; "" when the writer had none to give.
     mode: str = ""
     #: Where the run's plan cut the range short because the source is not
@@ -258,6 +259,7 @@ def _parse(text: str) -> WorkerStatus:
         host=str(raw["host"]),
         run_id=_or_none(raw["run_id"]),
         pid_space=str(raw.get("pid_space") or ""),
+        proc_start=str(raw.get("proc_start") or ""),
         mode=str(raw.get("mode") or ""),
         # absent from a file written before q recorded it: no clip (#3317)
         clipped_to=_instant_or_none(raw.get("clipped_to")),
@@ -272,11 +274,11 @@ def _process_gone(status: WorkerStatus) -> bool:
     The heartbeat dies with its process, so without this a killed run read
     as running forever. Whether the process is gone is uqs.liveness's rule,
     the one `uqs job backfill --wait` and the Airflow sensor apply too (#1362):
-    `updated_at` lets it see a recycled pid for what it is (#2652), and
+    `proc_start` lets it see a recycled pid for what it is (#2652), and
     `pid_space` another container sharing this hostname (#2986, #3194).
     """
     return not status.terminal and process_gone(
-        status.host, status.pid, status.updated_at, status.pid_space
+        status.host, status.pid, status.updated_at, status.pid_space, status.proc_start
     )
 
 

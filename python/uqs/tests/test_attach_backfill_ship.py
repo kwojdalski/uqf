@@ -666,7 +666,7 @@ def test_a_ship_killed_before_its_first_message_leaves_no_run_behind(tmp_path):
         return where
 
     dead = run("dead", {**me, "pid": done.pid})
-    reused = run("reused", {**me, "started": "2020-01-01T00:00:00+00:00"})
+    reused = run("reused", {**me, "proc_start": "another-boot/1"})
     starting = run("starting", me)
     # a state directory shared with another machine: its pid is no process here
     elsewhere = run("elsewhere", {**me, "pid": done.pid, "host": "another-host"})
@@ -690,7 +690,7 @@ def test_a_spool_a_running_uqs_is_shipping_is_not_taken_over(world, approved, re
         _ship(world, never)
     assert ship_state.read(run)["uqs"] == me and any((run / "spool").glob("*.msg"))
     # once it is gone, the spool is this one's to resume, and no third uqs's
-    ship_state.write(run, uqs={**me, "started": "2020-01-01T00:00:00+00:00"})
+    ship_state.write(run, uqs={**me, "proc_start": "another-boot/1"})
     ship_state.take(run)
     assert ship_state.read(run)["uqs"]["pid"] == os.getpid()
 

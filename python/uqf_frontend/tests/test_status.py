@@ -58,6 +58,7 @@ def write_status_file(directory: Path, instance: str, **overrides) -> Path:
         "pid": os.getpid(),
         "host": socket.gethostname().lower(),
         "pid_space": "",
+        "proc_start": "",
         "run_id": "",
         "mode": "run",
         "clipped_to": "",

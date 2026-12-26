@@ -18,7 +18,7 @@ from typing import Any
 
 from uqs import state
 from uqs.attach.backfill import Destination
-from uqs.liveness import local_pid_space, on_this_host, process_gone
+from uqs.liveness import local_pid_space, on_this_host, process_gone, process_mark
 from uqs.paths import UqsError
 
 #: The coverage ledger's file in a state directory (.qetl.coverage.ledger_path).
@@ -69,7 +69,7 @@ def _runs(uqs: Any) -> bool | None:
     except KeyError, TypeError, ValueError:
         return None
     space = uqs.get("pid_space")
-    if process_gone(host, pid, uqs.get("started"), space):
+    if process_gone(host, pid, uqs.get("started"), space, uqs.get("proc_start")):
         return False
     return True if on_this_host(host, space) else None
 
@@ -100,6 +100,7 @@ def take(run_dir: Path) -> bool:
 def this_uqs() -> dict[str, Any]:
     """This process, as `process_gone` tells it from another given its pid."""
     return {"pid": os.getpid(), "host": socket.gethostname(), "pid_space": local_pid_space(),
+            "proc_start": process_mark(os.getpid()),
             "started": datetime.now(UTC).isoformat()}  # fmt: skip
 
 
