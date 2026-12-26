@@ -2969,6 +2969,7 @@ def test_hdb1_loads_the_metatables_after_its_database():
         "${UQF_ROOT}/src/metadata/metatables.q",
         # the query road the mapped reads are logged through, which stands alone
         "${UQF_ROOT}/src/etl/core/log.q",
+        "${UQF_ROOT}/src/etl/core/declared.q",
         "${UQF_ROOT}/src/etl/core/qsql_text.q",
         "${UQF_ROOT}/src/etl/core/query_log.q",
         # a markout's as-of join runs here, against the mapped partitions (#2288)

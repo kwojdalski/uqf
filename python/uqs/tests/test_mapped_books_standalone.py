@@ -3,7 +3,7 @@
 A markout's books are read where the partitions are mapped, over IPC, by
 `.qetl.mapped.tob_at` and `.qetl.mapped.depth_at`; hdb1 loads src/etl/core/mapped_books.q
 and mapped_depth.q after its database (procs.VENDORED_LOAD_OVERLAY), and the query road
-(log.q, qsql_text.q, query_log.q) their reads are logged through. Those files must
+(procs._ROAD) their reads are logged through. Those files must
 therefore stand on their own: this loads them into a bare q - no library, no etl tree - over a
 small partitioned database, and asks for the books and their depth.
 """
@@ -51,13 +51,16 @@ d:.qetl.mapped.depth_at`books`cols!(b;`bid_prices`ask_prices);
 w:.qetl.mapped.win.market`order`syms`times`method`window`tau`stale`venues`cap`skew!(o;`EURUSD`GBPUSD;2#2026.01.02D00:30:00;`twap_mid;0D00:10;0f;0D01;`all;1000;1);
 -1 "WINDOWS|",string count w;
 -1 "NEWEST|",string[.qetl.mapped.newest `order`market!(o;`)];
+/ and a logged read says its query, not the name it could not find
+.qetl.log.queries 1b;
+.qetl.mapped.tob_at`order`probes`read_from`skew`venues!(o;p;2026.01.01D00:00:00;1;`all);
 exit 0
 """
 
 
 def test_the_overlay_names_exactly_the_files_this_runs(q_binary, tmp_path: Path):
     _, after = procs.VENDORED_LOAD_OVERLAY["hdb1"]
-    for road in ("log.q", "qsql_text.q", "query_log.q"):
+    for road in (f"{f}.q" for f in procs._ROAD):
         assert f"${{UQF_ROOT}}/src/etl/core/{road}" in after
         assert after.index(f"${{UQF_ROOT}}/src/etl/core/{road}") < after.index(
             "${UQF_ROOT}/src/etl/core/mapped_books.q"
@@ -80,9 +83,7 @@ def test_the_two_files_stand_alone_on_a_partitioned_database(q_binary, kdbx, tmp
             # log.q finds src/foundation/render.q from UQF_ROOT when nothing loaded the library
             "UQF_ROOT": str(ROOT),
             "HDB": str(db),
-            "QUERY_ROAD": ",".join(
-                str(ROOT / "src/etl/core" / f) for f in ("log.q", "qsql_text.q", "query_log.q")
-            ),
+            "QUERY_ROAD": ",".join(str(ROOT / "src/etl/core" / f"{f}.q") for f in procs._ROAD),
             "MAPPED_BOOKS": str(ROOT / "src/etl/core/mapped_books.q"),
             "MAPPED_DEPTH": str(ROOT / "src/etl/core/mapped_depth.q"),
             "MAPPED_WINDOWS": str(ROOT / "src/etl/core/mapped_windows.q"),
@@ -99,3 +100,4 @@ def test_the_two_files_stand_alone_on_a_partitioned_database(q_binary, kdbx, tmp
     assert "ARRANGED|yes" in out, out
     assert "DEPTH|2|1" in out, "the ladders read through the rids start at the flat top"
     assert "NEWEST|2026.01.02D" in out, out
+    assert "qsql_form=`tree" in out and "qsql_form=`error" not in out, out
