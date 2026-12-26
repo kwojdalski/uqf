@@ -140,6 +140,8 @@ if[md in `validate`plan;
 / -once: the first planned window only, as torq_backfill.q does (#2798). A read-only mode ran no window.
 if[.qetl.once.requested .Q.opt .z.x; .qetl.job.bounded.once.request worker];
 .qdev.runbackfill.use_io[.Q.opt .z.x;worker];
+/ An HDB whose volume is not mounted: refused before a new one is made in the mount point and its days claimed
+if[`hdb in key .Q.opt .z.x; @[.qetl.io.require_mounted;hsym `$first (.Q.opt .z.x)`hdb;{[e] -1 "run_backfill: ",e; exit 2}]];
 
 / Three named parameters so {...}[ns;spec] is a PROJECTION: .Q.trp calls
 / what it is given with one argument, and a two-parameter lambda with both
@@ -154,5 +156,7 @@ result:.Q.trp[{[ns;spec;ignored] (` sv ns,`init)[spec]; (` sv ns,`run)[]}[ns;s`s
 / -once: the outcome file and the once exit codes (.qetl.once); conclude exits the process.
 if[.qetl.once.requested .Q.opt .z.x;
     .qetl.job.bounded.once.conclude[.qetl.once.context[worker;worker;`bounded];result]];
-code:.qetl.job.bounded.exit_code result`state;
+/ a success that left the end of its range uncovered exits 1, as `uqs job backfill --wait` does for it (#3317)
+code:.qetl.job.bounded.stop.result_code result;
+if[`uncovered in key result; .qetl.log.ch.err[`lifecycle;"the range is not covered to its end";(enlist[`worker]!enlist worker),enlist[`error]!enlist result`uncovered]];
 exit code;

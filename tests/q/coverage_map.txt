@@ -6,6 +6,7 @@
 # function never entered hands its verdict to a whole run.
 #
 # module<TAB>function<TAB>suite files, comma-separated
+# Mapped by hand (#3577): each suite below calls the function in its own code.
 scripts/bench/compression_lib.q	.qdev.cbench.absolute	test_bench_compression.q,test_docstring_examples.q
 scripts/bench/compression_lib.q	.qdev.cbench.aj_cols	test_bench_compression.q,test_docstring_examples.q
 scripts/bench/compression_lib.q	.qdev.cbench.algo_of	test_bench_compression.q,test_docstring_examples.q
@@ -602,7 +603,7 @@ src/etl/core/io_hdb.q	.qetl.io.flush_hdb	test_io_hdb_scoped.q,test_io_manager.q,
 src/etl/core/io_hdb.q	.qetl.io.hdb	test_bounded_batching.q,test_compression_write.q,test_demo_deals_backfill.q,test_fx_markout_characterization.q,test_io_hdb_crash.q,test_io_hdb_eod.q,test_io_hdb_scoped.q,test_io_manager.q,test_io_remote.q,test_rebuild_positions.q,test_retention.q
 src/etl/core/io_hdb.q	.qetl.io.hdb_lock	test_bounded_batching.q,test_compression_write.q,test_demo_deals_backfill.q,test_docstring_examples.q,test_fx_markout_characterization.q,test_io_hdb_crash.q,test_io_hdb_eod.q,test_io_hdb_scoped.q,test_io_manager.q,test_io_remote.q,test_rebuild_positions.q,test_retention.q,test_torq_compress_survey.q
 src/etl/core/io_hdb.q	.qetl.io.hdb_rows	test_bounded_batching.q,test_compression_write.q,test_demo_deals_backfill.q,test_fx_markout_characterization.q,test_io_hdb_crash.q,test_io_hdb_eod.q,test_io_hdb_scoped.q,test_io_manager.q,test_io_remote.q,test_rebuild_positions.q,test_retention.q
-src/etl/core/io_hdb.q	.qetl.io.holds_hdb	test_io_remote.q
+src/etl/core/io_hdb_held.q	.qetl.io.holds_hdb	test_io_remote.q
 src/etl/core/io_hdb.q	.qetl.io.in_order	test_io_manager.q
 src/etl/core/io_hdb.q	.qetl.io.is_finished	test_demo_deals_backfill.q,test_io_hdb_crash.q,test_io_hdb_scoped.q,test_io_manager.q,test_rebuild_positions.q,test_retention.q
 src/etl/core/io_hdb.q	.qetl.io.is_finished_in	test_local_source.q,test_io_manager.q
@@ -3090,8 +3091,6 @@ src/etl/core/mapped_books.q	.qetl.mapped.dates_of	test_docstring_examples.q,test
 src/etl/core/mapped_books.q	.qetl.mapped.part_of	test_docstring_examples.q,test_mapped_fallback.q
 src/etl/core/mapped_books.q	.qetl.mapped.window_fallback	test_docstring_examples.q,test_mapped_fallback.q
 src/etl/core/worker_config.q	.qetl.cfg.window_fallback	test_docstring_examples.q,test_mapped_fallback.q
-
-# Mapped by hand (#3577): each suite below calls the function in its own code.
 src/etl/core/io_hdb_claims.q	.qetl.io.adopt_hold	test_io_hdb_adopt.q
 src/etl/core/io_manager.q	.qetl.io.fill_counts	test_io_fill.q
 src/etl/core/lock_wait.q	.qetl.job.bounded.state.lock_say	test_lock_wait.q
@@ -3291,3 +3290,15 @@ src/etl/core/io_hdb_claims.q	.qetl.io.require_domain	test_io_hdb_claims.q,test_d
 src/etl/core/io_hdb_claims.q	.qetl.io.is_partition	test_io_hdb_claims.q,test_docstring_examples.q
 src/etl/core/io_hdb_claims.q	.qetl.io.record_domain	test_io_hdb_claims.q,test_uqs_sym_check.q,test_docstring_examples.q
 src/etl/core/io_hdb_claims.q	.qetl.io.domain_also	test_io_hdb_claims.q,test_uqs_hdb_fence.q
+src/etl/core/bounded_stop.q	.qetl.job.bounded.stop.short	test_bounded_deadline.q,test_docstring_examples.q
+src/etl/core/bounded_stop.q	.qetl.job.bounded.stop.with_short	test_bounded_deadline.q
+src/etl/core/bounded_stop.q	.qetl.job.bounded.stop.result_code	test_attached_outcome.q,test_bounded_deadline.q
+src/etl/core/io_hdb_held.q	.qetl.io.require_mounted	test_io_hdb_held.q
+src/etl/core/io_hdb_held.q	.qetl.io.lost_dates	test_io_hdb_held.q
+src/etl/core/io_hdb_held.q	.qetl.io.held_of	test_io_remote.q
+src/etl/core/materialisation_versions.q	.qetl.coverage.withdraw_future	test_materialisation.q
+src/etl/core/bounded_run_ledger.q	.qetl.job.bounded.withdraw_future	test_demo_deals_backfill.q
+src/etl/core/backfill_state.q	.qetl.job.bounded.state.has_proc	test_backfill_state.q
+src/etl/core/backfill_state.q	.qetl.job.bounded.state.read_proc_start	test_backfill_state.q
+src/etl/core/backfill_state.q	.qetl.job.bounded.state.proc_start	test_backfill_state.q
+src/etl/core/backfill_state.q	.qetl.job.bounded.state.recorded_start	test_backfill_state.q

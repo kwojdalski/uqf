@@ -180,3 +180,39 @@
     claims:select range_from,range_to,rows_published,touched,remainder:(null rows_published) or (0=rows_published) and ((`recorded_at`run_id#c) in gone) from c;
     observed:exec sum rows by date from metatable;
     .qetl.coverage.reconcile_date[claims;observed;]each distinct dates};
+
+/ Withdraw this key's claims recorded LATER THAN NOW whose windows meet a range: a run made them while the machine's clock was
+/ ahead, over windows that had not happened, so they came out empty. A read hides a claim until its recorded_at - and then
+/ believed it, so the day was skipped for good once its time came. The run that calls this plans the range afresh. Stamped
+/ withdrawn now, before their own recorded_at, such claims count at no as-of; no row leaves the ledger.
+/ .
+/ The key's readiness watermark goes no further than now either, or a claim this run records would read as queryable at once.
+/ shortcut: a clock set BACK makes good claims look like these; a run under it fetches their windows again. Which clock was
+/ right cannot be told from the ledger, and a window fetched twice costs less than one never fetched.
+/ @param ds the dataset
+/ @param part the partition, or `
+/ @param version the source version
+/ @param from_ts the range's start
+/ @param to_ts its exclusive end - the end the run was asked for, not the one its plan was clipped to
+/ @return the number of claims withdrawn
+/ @eg .qetl.coverage.withdraw_future[`no_such_dataset;`;`v1;2026.09.12D00:00;2026.09.13D00:00]  ->  0
+.qetl.coverage.withdraw_future:{[ds;part;version;from_ts;to_ts]
+    hit:{[ds;part;version;from_ts;to_ts;now]
+        cur:.qetl.coverage.still_current;
+        exec i from .qetl.coverage.ledger[] where dataset=ds, partition=part, source_version=version, superseded_at=cur,
+            recorded_at>now, range_from<to_ts, from_ts<range_to}[ds;part;version;from_ts;to_ts];
+    .qetl.coverage.reload[];
+    / looked at without the lock first: nearly every run has none, and then nothing is written
+    if[0=count hit .z.p; :0];
+    n:.qetl.coverage.with_lock[{[hit]
+        .qetl.coverage.reload[];
+        now:.z.p;
+        idx:hit now;
+        `etl_coverage set update superseded_at:now from .qetl.coverage.ledger[] where i in idx;
+        .qetl.coverage.persist[];
+        count idx};enlist hit];
+    .qetl.job.bounded.state.with_file_lock[`etl_ready;{[k]
+        t:.qetl.coverage.ready_table[]; now:.z.p;
+        if[now<t[k]`ready_at; .qetl.job.bounded.state.durable_set[.qetl.coverage.ready_path[];t upsert k,enlist[`ready_at]!enlist now]]};
+        enlist `dataset`partition`source_version!(ds;part;version)];
+    n}

@@ -324,6 +324,8 @@
     / handed over (#3499): opening it writes nothing
     if[md~`plan; .qproc.backfill.use_hdb decl; :.qproc.backfill.report[worker;.qetl.job.bounded.plan_only[worker;spec]]];
     .qproc.backfill.use_hdb decl;
+    / an HDB whose volume is not mounted: refused before a new one is made in the mount point and its days claimed
+    .qetl.io.require_mounted .qproc.backfill.hdb_root[];
     / The run ledger, attached HERE and unprotected: the worker's own
     / begin_run tolerates any failure, so a ledger it cannot write - one from
     / before etl_runs gained its range and counts columns - would leave this
@@ -441,8 +443,9 @@ result:.Q.trp[{.qproc.backfill.run[]};::;{[e;bt]
 if[.qetl.once.requested .Q.opt .z.x;
     {[r] w:`$first (.Q.opt .z.x)`worker;
      .qetl.job.bounded.once.conclude[.qetl.once.context[.qetl.once.instance w;w;`bounded];r]} result];
-code:.qetl.job.bounded.exit_code result`state;
+/ and a success that left the end of its range uncovered exits 1, as `uqs job backfill --wait` does for it (#3317)
+code:.qetl.job.bounded.stop.result_code result;
 / A non-zero exit is a run that did not do its job, so it is an ERROR line - at
 / INFO, `state=failed` read as routine in a log filtered for problems.
-$[0=code; .qetl.log.ch.info; .qetl.log.ch.err][`lifecycle;"exiting";`state`code!(result`state;code)];
+$[0=code; .qetl.log.ch.info; .qetl.log.ch.err][`lifecycle;"exiting";`state`code!(result`state;code),$[`uncovered in key result; enlist[`error]!enlist result`uncovered; ()!()]];
 exit code;

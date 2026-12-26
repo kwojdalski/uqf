@@ -8,6 +8,7 @@ and where they do not, what the run leaves behind, and who owns the attachment w
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import socket
@@ -828,6 +829,32 @@ def test_a_covered_date_with_an_incompatible_column_type_is_not_queryable(world)
     )
     assert "data check --attachment" not in why
     assert not (first.state_dir / "etl_ready").exists()
+
+
+def test_an_idle_rerun_over_a_day_that_left_the_hdb_is_not_queryable(world):
+    """The day's table was removed under its coverage: the rerun planned nothing, looked at
+    nothing, and said queryable, exit 0."""
+
+    def go():
+        text = _cli("--mode", "run", "--wait", "--json").output
+        said = json.loads(text[text.index("{") :])
+        return said["exit_code"], said["result"]
+
+    day = world.hdb / "2015.01.07" / DATASET
+    code, result = go()
+    assert (code, result["queryable"]) == (0, True)
+    # the reader still lists the table: another day holds it, as after a restore
+    shutil.copytree(day, world.hdb / "2015.01.09" / DATASET)
+    day.rename(world.tmp / "removed")
+    code, result = go()
+    assert (result["state"], result["outcome"], result["queryable"]) == (
+        "idle",
+        "not_in_hdb",
+        False,
+    )
+    assert code == 1 and "2015.01.07" in result["error"]
+    (world.tmp / "removed").rename(day)
+    assert go()[1]["queryable"] is True
 
 
 def test_one_reader_failing_leaves_no_qualified_readiness(world):

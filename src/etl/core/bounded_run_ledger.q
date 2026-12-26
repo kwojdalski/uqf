@@ -67,4 +67,15 @@
 .qetl.job.bounded.run_counts:{[planned;completed;failed;rows]
     `windows_planned`windows_completed`windows_failed`rows_published!(planned;completed;failed;rows)}
 
+/ Private: withdraw the claims an earlier run made over this run's range while the clock was ahead, before the plan reads the
+/ ledger (.qetl.coverage.withdraw_future). Not in a run that records no coverage: it would leave them to nobody.
+/ @private
+.qetl.job.bounded.withdraw_future:{[worker]
+    if[not .qetl.job.bounded.runtime.allows`publish_coverage; :0];
+    s:.qetl.job.bounded.spec worker; cfg:.qetl.job.bounded.def worker;
+    n:.qetl.coverage.withdraw_future[cfg`dataset;cfg`partition;s`source_version;s`range_from;s`range_to];
+    if[n>0; .qetl.log.ch.warn[`coverage;"withdrew coverage recorded later than now: a run made it while this machine's clock was ahead - its windows are planned again";
+        (enlist[`worker]!enlist worker),`dataset`source_version`claims`now!(cfg`dataset;s`source_version;n;.z.p)]];
+    n}
+
 \d .

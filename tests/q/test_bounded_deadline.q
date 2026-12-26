@@ -100,7 +100,7 @@
     r:.qt.qetl.job.bounded.deadline.run[];
     d:.qt.qetl.job.bounded.deadline.d;
     .qunit.assertEquals[(r`state;r`windows_completed);(`completed;2);"two windows finished and the run is completed, not failed or stopped"];
-    .qunit.assertEquals[.qetl.job.bounded.exit_code r`state;0i;"exit 0: it did what a time-boxed job does"];
+    .qunit.assertEquals[(.qetl.job.bounded.stop.result_code r;r[`uncovered] like "its plan stopped at 2026.09.13D*");(1i;1b);"exit 1, as --wait exits for it: the end of its range is not covered (#3317)"];
     s:.qt.qetl.job.bounded.deadline.status[];
     .qunit.assertEquals[(s`state;s`clipped_to);("completed";"2026-09-13T00:00:00.000000000");"clipped_to is the start of the first window it did not begin, so the rest reads as not covered"];
     .qunit.assertEquals[.qetl.coverage.is_covered[`demo_deals;`;`$"v1~fixture";.z.p;d 3;d 4];0b;"and it is not covered"];

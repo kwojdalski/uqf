@@ -69,6 +69,10 @@
 //   dry_run      0  nothing written
 //   written_not_queryable  3  written and covered; some reader has not reloaded: re-run to retry
 //   written_forced  0  -force: appended into the writer's HDB unchecked; no reader was told to reload
+//   not_in_hdb   1  the range is covered, but a date of it holds no row on disk: it was removed under its
+//                   coverage. Nothing was planned for it, and no reload brings it back
+//   incomplete   1  the plan stopped short of -to (the source is not complete after it, or the run
+//                   reached its max_duration): what it did is written, the rest is not covered (#3317)
 //   partial      1  some windows failed; those are neither written nor covered
 //   stopped      4  an operator asked for a stop (<state>/<worker>.<pid>.stop, bounded_stop.q): the run
 //                   stopped between two windows, what it finished is written and covered, the rest
@@ -220,21 +224,6 @@ system"l scripts/jobs/attached_forced.q";
     `.qdev.attached.reload_state set s;
     done}
 
-/ The outcome of a run, and the exit code that says it.
-/ @param result the lifecycle's result dictionary
-/ @param dry whether the run wrote nothing by mode
-/ @param forced whether it wrote through -force, where no reader is told: written_forced, never queryable
-/ @return dict: outcome, queryable, code
-.qdev.attached.outcome:{[result;dry;forced]
-    code:.qetl.job.bounded.exit_code result`state;
-    owed:.qdev.attached.reload_state`dirty;
-    o:$[not 0=code; $[result[`state] in `partial`stopped; result`state; `failed];
-        dry; `dry_run;
-        forced; `written_forced;
-        owed; `written_not_queryable;
-        `queryable];
-    `outcome`queryable`code!(o;o~`queryable;$[o~`written_not_queryable; 3; code])}
-
 \d .
 
 o:.Q.opt .z.x;
@@ -283,6 +272,8 @@ $[remote;
     [root:hsym `$first o`hdb;
      col:(.qetl.source.def decl`source)`time_column;
      bounds:@[.qdev.attached.bounds;o;{[e] -1 "attached_backfill: bad bounds: ",e; exit 2}];
+     / its volume not mounted: refused before anything is written into the mount point
+     @[.qetl.io.require_mounted;root;{[e] -1 "attached_backfill: ",e; exit 2}];
      mgr:.[.qetl.io.hdb_scoped;(root;col;bounds);{[e] -1 "attached_backfill: ",e; exit 2}];
      / written is not queryable: coverage is released to the readers only once each has reloaded (#1094)
      .qdev.attached.readers_named:.qdev.attached.readers o;
@@ -307,8 +298,10 @@ result:.Q.trp[{[ns;spec;w;ignored] (` sv ns,`init)[spec]; .qdev.attached.catch_u
 if[count .qetl.coverage.unready;
     $[remote; [.qetl.io.finish .qetl.io.default]; .qdev.attached.on_ready `finished`pending`final!(0;0;1b)]];
 .qdev.attached.release o;
+/ the destination on another machine is the receiver's to read, not this process's
+if[(not remote) and .qetl.job.bounded.runtime.allows`finish_store; result:.qdev.attached.with_lost[result;root;worker]];
 fin:.qdev.attached.outcome[result;not .qetl.job.bounded.runtime.allows`finish_store;forced];
 .qetl.log.ch.info[`lifecycle;"attached backfill finished";(enlist[`worker]!enlist worker),result,fin,`destination`reload_owed!(bounds`destination;.qdev.attached.reload_state`dirty)];
 / the launcher reads this line: written and queryable are different things
--1 "RESULT ",.j.j `worker`state`outcome`queryable`error`destination`readers`failed_readers!(string worker;string result`state;string fin`outcome;fin`queryable;$[`error in key result;$[10h=type e:result`error;e;string e];""];string bounds`destination;string .qdev.attached.readers_named`name;.qdev.attached.last_failed);
+-1 "RESULT ",.j.j `worker`state`outcome`queryable`error`destination`readers`failed_readers!(string worker;string result`state;string fin`outcome;fin`queryable;$[`lost in key result;result`lost;`uncovered in key result;result`uncovered;`error in key result;$[10h=type e:result`error;e;string e];""];string bounds`destination;string .qdev.attached.readers_named`name;.qdev.attached.last_failed);
 exit fin`code;

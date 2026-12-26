@@ -911,3 +911,21 @@
     .qunit.assertEquals[(lines[;1];lines[;2]);(`coverage`coverage;("coverage recorded";"upstream coverage check"));
         "recording and checking coverage are the coverage channel's"];
     .qunit.assertEquals[(first lines)[3]`dataset;`markouts;"the dataset is a field, not the id"]};
+
+/ A run while the clock was 2 days ahead claimed days that had not happened, empty. The corrected clock hid those claims only
+/ until their recorded_at came, and then the days were skipped for good.
+.qt.qetl.coverage.test_claims_recorded_later_than_now_are_withdrawn_for_good:{[t]
+    d:.qt.qetl.coverage.d; now:.z.p;
+    .qetl.coverage.stage_completion[`demo_deals;`;`v1;;;1]'[d 0 1 2;d 1 2 3];
+    .qetl.coverage.stage_completion[`other;`;`v1;d 1;d 2;1];
+    / the clock was ahead when all but the first were written
+    `etl_coverage set update recorded_at:recorded_at+2D from .qetl.coverage.ledger[] where i>0; .qetl.coverage.persist[];
+    .qetl.coverage.mark_ready[([] dataset:enlist `demo_deals; partition:enlist `; source_version:enlist `v1);now+2D];
+    later:now+5D;
+    .qunit.assertEquals[.qetl.coverage.is_covered[`demo_deals;`;`v1;later;d 0;d 3];1b;"once their time comes, the claims would count"];
+    .qunit.assertEquals[.qetl.coverage.withdraw_future[`demo_deals;`;`v1;d 0;d 2];1;"the one whose window meets the range"];
+    .qunit.assertEquals[.qetl.coverage.withdraw_future[`demo_deals;`;`v1;d 0;d 2];0;"once"];
+    .qunit.assertEquals[.qetl.coverage.is_covered[`demo_deals;`;`v1;later;;]'[d 0 1 2;d 1 2 3];101b;"it counts at no later time; the honest claim and the one outside the range stay"];
+    .qunit.assertEquals[.qetl.coverage.is_covered[`other;`;`v1;later;d 1;d 2];1b;"another dataset's stays"];
+    .qunit.assertEquals[count .qetl.coverage.read_disk[];4;"no row leaves the ledger"];
+    .qunit.assertTrue[.z.p>=first exec ready_at from .qetl.coverage.ready_table[];"nor is a claim to come queryable before its reload"]};

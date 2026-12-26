@@ -66,4 +66,37 @@
             if[rewriting and not .qetl.io.is_finished[root;d;target]; `.qetl.io.touched upsert (root;d;target)]}[root;target] each ds where .qetl.io.parked[root;;target] each ds;
         .qetl.io.holds_hdb[root;partition_column;target;batch;opts]};(root;partition_column;target;batch;opts)]}
 
+/ Refuse a run into an HDB root that holds no date at all while its own ledger says rows were written there: its volume is not
+/ mounted, and the run would make a new HDB in the empty mount point and claim its days - gone, claims and all, from every
+/ later plan once the volume is back. The ledger is the status directory's, which belongs to one destination (#2844). Only
+/ claims that name the dates they wrote count: a store with no date partitions names none. Claims are withdrawn with the rows
+/ by `uqs clean`, a replay and retention, so none of those leaves a root this refuses.
+/ .
+/ A root with any date in it is taken as mounted: a site's own cleanup may have removed every claimed day of a stack.
+/ @param root the HDB root, a file symbol
+/ @return the root
+/ @throws error, writing nothing, naming both ways out
+/ @eg .qetl.io.require_mounted `:/tmp  ->  `:/tmp
+.qetl.io.require_mounted:{[root]
+    if[any (string (),key root) like "[0-9][0-9][0-9][0-9].[0-9][0-9].[0-9][0-9]"; :root];
+    led:.qetl.io.read_ledger[];
+    if[0b~led; :root];
+    days:asc distinct raze exec touched from led where superseded_at=.qetl.coverage.still_current, rows_published>0;
+    if[0=count days; :root];
+    .qetl.job.bounded.state.refuse "hdb: the root holds no date, but its ledger claims rows in ",string[count days],". Volume not mounted? Mount it. Emptied on purpose?",
+        " Move etl_coverage* out of the status directory (`uqs clean` does it itself): ",(1_string root),", ",string[first days]," to ",string[last days],", ledger in ",.qetl.status.status_dir[]}
+
+/ The dates whose rows a range's claims stand for that the HDB no longer holds a row of: removed by a restore, by hand or by a
+/ site's own cleanup, under claims nobody withdrew. A run over the range plans nothing for them.
+/ @param root the HDB root, a file symbol
+/ @param target the table
+/ @param claimed the dataset, partition and source_version, a list
+/ @param range_from the range's start
+/ @param range_to its exclusive end
+/ @return the dates, ascending; empty when every claimed date holds rows
+.qetl.io.lost_dates:{[root;target;claimed;range_from;range_to]
+    c:.qetl.coverage.claims_recorded . claimed,.z.p;
+    days:asc distinct `date$raze c[`touched] where (c[`rows_published]>0) and (c[`range_from]<range_to) and c[`range_to]>range_from;
+    days where 0={[root;t;d] .qetl.io.part_rows[root;d;t]}[root;target] each days}
+
 \d .
