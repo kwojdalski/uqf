@@ -69,6 +69,24 @@ def steps(monkeypatch):
     return seen
 
 
+def test_a_replay_that_lost_rows_fails_the_command_once_the_readers_have_reloaded(
+    steps, monkeypatch, tmp_path
+):
+    paths = dataclasses.replace(stack_paths.default_paths(), torqdata=tmp_path)
+    paths.log_dir.mkdir()
+
+    def started(paths, args, **kw):
+        lost = "errors were hit when replaying the following tables: quote = 30\n"
+        paths.torq_log("tpreplay1", "err").write_text(lost)
+        return subprocess.CompletedProcess(args, 0)
+
+    monkeypatch.setattr(runtime, "run_torq_sh", started)
+    monkeypatch.setattr(replay, "own_readers", lambda *a: steps.append(("reload",)) or [])
+    with pytest.raises(UqsError, match="quote = 30"):
+        replay.start(paths, _plan())
+    assert [s[0] for s in steps][-2:] == ["reload", "release"]
+
+
 def test_the_root_is_held_from_before_the_start_until_the_replay_is_gone(steps):
     replay.start(stack_paths.default_paths(), _plan())
     assert steps == [

@@ -1,15 +1,62 @@
 # Upgrading
 
-What an existing HDB needs when a release renames a stored column. Each entry
-gives the exact commands, per table. One test
-(`python/uqs/tests/test_upgrade_guide.py`) builds an HDB in the old layout, runs
-every command on this page in order and requires `uqs data check` to find
-nothing, so the page is not prose only.
+How to move an existing stack to a release that changed the columns of a table:
+how to end the day before it, and what the HDB needs. Each entry below gives the
+exact commands, per table. One test (`python/uqs/tests/test_upgrade_guide.py`)
+builds an HDB in the old layout, runs every command on this page in order and
+requires `uqs data check` to find nothing, so the page is not prose only.
 
-**Before any entry: roll the tickerplant's end of day.** An old tickerplant log
-carries the old column names, and a replay of it into the new schema is refused
-or, worse, lands in the wrong column. End the day on the old release, let the
-log close, and upgrade after that.
+## End the day on the old release first
+
+A tickerplant log holds rows under the columns of the release that wrote it, and
+a new release cannot insert them where a column was added, renamed or changed
+type. The plant opens the NEXT day's log at the roll and writes to it until it
+is stopped, so closing the day is not enough: that log must stay empty. On the
+old release:
+
+1. Shortly before the plant's day ends, stop every process that publishes: the
+   feeds, the jobs and the workers. Leave up `discovery1`, `stp1`, `rdb1`,
+   `wdb1`, `sort1` with its `sortworker` processes, and the hdbs.
+2. Let the day roll, and wait until the HDB has it.
+3. Stop the stack, upgrade, run the commands below, and start.
+
+Stop the jobs too, not only the feeds. A job that carries positions
+(`fx_positions1`, `posbook1`) publishes them into the new log at the roll. One
+that was down across it rebuilds them from the closed day's log instead, and
+reads fill ids that an older release logged as symbols as the strings they are
+now.
+
+If rows of a changed table are in the open log all the same, `stp1` does not
+start: it names the table and the columns, and `uqs start` shows it. `rdb1` and
+`wdb1` would replay those rows and then refuse every row of the table for the
+rest of the day. Start the old release again and do the steps above at the next
+roll. Moving the log's directory (`tplogs/stp1_<date>`) out of the way also lets
+the plant start, but gives up what it holds: its rows reach neither the RDB nor
+the HDB, and positions carried into that day restart without their opening
+snapshot. The same holds for new code pulled in the middle of a day: restart the
+plant on it only after the roll.
+
+## Replaying a day an older release logged
+
+`uqs data replay` compares the columns recorded with the log with those of the
+schema file, and refuses a table whose columns differ, before it deletes
+anything. Replay such a day with the schema it was logged under. The release
+that wrote it makes the file. From a checkout of that release, with a scratch
+data directory (this starts nothing):
+
+```bash
+mkdir /tmp/old-schema
+UQS_DATA_ROOT=/tmp/old-schema uv run uqs exec -- summary
+```
+
+Give `/tmp/old-schema/uqs/database.q` to the replay, run from the current
+release, as `--schema-file`. The replayed partition then has the old columns.
+`uqs data check` names each difference, and `uqs data check --apply` adds the
+missing columns and turns a fill or request id into a string. A renamed column,
+or a `side` that is a symbol, needs its command from the entries below, before
+the check: they change only the partitions that still have the old column.
+
+## Stored columns
 
 Stop the stack, then run every command below, in the order given, with `HDB` the
 HDB root (see [`hdb.md`](hdb.md)).

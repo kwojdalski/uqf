@@ -24,10 +24,12 @@ from uqs.paths import UqsError, UqsUsageError, default_paths, repo_root
 from uqs.stack import (
     attach_state,
     hdb_settle,
+    rehearsal_outcome,
     replay,
     replay_claims,
     replay_hold,
     replay_refills,
+    replay_schema,
     replay_tables,
     runs,
     runtime,
@@ -59,7 +61,9 @@ f:{[l;t;s;m] p:` sv l,`$"stp1_",string[t],"_20261202",s; p set (); o:hopen p;
 m:{[n] value flip rows[n;2026.12.02]};
 p:(f[l;`quote;"000000";(m 4;m 3)];f[l;`quote;"120000";enlist m 2];f[l;`trade;"000000";(m 5;m 1)];
   f[l;`fx_markout;"000000";enlist 0#/:m 1]);
-(` sv l,`stpmeta) set ([] seq:0 1 0 0i; logname:p; tbls:enlist each `quote`quote`trade`fx_markout);
+t:`quote`quote`trade`fx_markout; system "l ",.z.x 2;
+(` sv l,`stpmeta) set ([] seq:0 1 0 0i; logname:p; tbls:enlist each t;
+  schema:{(enlist x)!enlist 0#value x} each t);
 exit 0
 """
 
@@ -107,7 +111,7 @@ def day(tmp_path):
     schema.write_text(SCHEMA)
     setup = tmp_path / "setup.q"
     setup.write_text(SETUP_Q)
-    done = _q(setup, str(hdb), str(logs))
+    done = _q(setup, str(hdb), str(logs), str(schema))
     assert (hdb / DAY / "quote" / ".d").exists(), done.stdout + done.stderr
     (tmp_path / "tpreplay1.q").write_text(TPREPLAY_Q)
     paths = dataclasses.replace(default_paths(), torqdata=tmp_path / "data")
@@ -829,3 +833,62 @@ def test_a_delete_that_is_refused_leaves_the_compression_where_its_recovery_look
     said = _tpreplay1(day, _settle(day).flags())
     assert "replay complete" in said and not marker.exists() and not backup.exists()
     assert (_count(day, "quote"), _count(day, "trade")) == (9, 6)
+
+
+NEW_QUOTE = {
+    "a column added": ("bid:`float$())", "bid:`float$();size:`long$())", "size is not in the log"),
+    "a column dropped": (";bid:`float$())", ")", "bid is only in the log"),
+    "a type changed": ("bid:`float$())", "bid:())", "bid is a float in the log, now a string"),
+    "a column renamed": ("bid:`float$())", "offer:`float$())",
+                         "offer is not in the log, bid is only in the log"),
+    "two columns swapped": ("time:`timestamp$();sym:`g#`symbol$()",
+                            "sym:`g#`symbol$();time:`timestamp$()",
+                            "the same columns in another order"),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("change", NEW_QUOTE)
+def test_a_day_logged_under_other_columns_is_refused_before_it_is_deleted(day, change):
+    """HIGH: TorQ deleted the day, failed on every row of the log, saved the empty table and
+    said it was done; a renamed or swapped column it stored under the wrong name."""
+    old, new, how = NEW_QUOTE[change]
+    written = day.tmp / "written.q"
+    written.write_text(SCHEMA)
+    head, quote = SCHEMA.split("trade:")[0], SCHEMA.split("trade:")[0].replace(old, new)
+    assert quote != head
+    day.schema.write_text(SCHEMA.replace(head, quote))
+    with pytest.raises(UqsError) as said:
+        _settle(day)
+    assert f"quote: {how}. TorQ deletes the day" in str(said.value)
+    assert "--schema-file" in str(said.value) and str(day.schema) in str(said.value)
+    assert _settle(day, "trade").tables == ("trade",), "a table that fits is replayed alone"
+    plan = dataclasses.replace(day.plan, schema_file=written)  # the way out it names
+    plan = replay_tables.settle(day.paths, plan)
+    assert plan.tables == ("quote", "trade")
+    said = _tpreplay1(day, plan.flags())
+    assert "replay complete" in said and _count(day, "quote") == 9, said
+
+
+def test_a_log_with_no_recorded_columns_is_refused(day):
+    ask = day.tmp / "bare.q"
+    ask.write_text("f:hsym `$.z.x 0; f set delete schema from get f; exit 0;")
+    _q(ask, str(day.logs / "stpmeta"))
+    with pytest.raises(UqsError, match="does not record the columns quote, trade was logged"):
+        _settle(day)
+
+
+def test_a_replay_that_lost_rows_does_not_report_success(day, tmp_path):
+    """TorQ counts the rows it cannot insert, skips them and ends as a whole replay does."""
+    logs = dataclasses.replace(day.paths, torqdata=tmp_path / "data")
+    logs.log_dir.mkdir()
+    err = logs.torq_log("tpreplay1", "err")
+    said = "errors were hit when replaying the following tables: quote = 3"
+    err.write_text(said)
+    before = rehearsal_outcome.marks(logs, "tpreplay1")
+    replay_schema.refuse_lost_rows(logs, "tpreplay1", before, day.hdb)  # an earlier run's
+    plan = _settle(day)
+    day.schema.write_text(SCHEMA.replace("bid:`float$())", "bid:`float$();size:`long$())"))
+    err.write_text(f"{said}\n{_tpreplay1(day, plan.flags())}")
+    assert "replay complete" in err.read_text()
+    with pytest.raises(UqsError, match="could not insert every row .*quote = 7; .*quote = 2"):
+        replay_schema.refuse_lost_rows(logs, "tpreplay1", before, day.hdb)

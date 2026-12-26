@@ -56,7 +56,8 @@ def marks(paths: UqsPaths, procname: str) -> Marks:
     return found
 
 
-def _new_lines(paths: UqsPaths, procname: str, before: Marks) -> list[str]:
+def new_lines(paths: UqsPaths, procname: str, before: Marks) -> list[str]:
+    """What the process has logged since `before`."""
     lines: list[str] = []
     for file in _files(paths, procname):
         try:
@@ -93,7 +94,7 @@ def read(lines: list[str]) -> tuple[int, str] | None:
 
 def logged(paths: UqsPaths, procname: str, before: Marks) -> tuple[int, str] | None:
     """`read` over what the process has logged since `before`."""
-    return read(_new_lines(paths, procname, before))
+    return read(new_lines(paths, procname, before))
 
 
 def wait(
@@ -118,14 +119,14 @@ def wait(
     began = clock()
     deadline = began + timeout
     while True:
-        if (found := read(_new_lines(paths, procname, before))) is not None:
+        if (found := read(new_lines(paths, procname, before))) is not None:
             return found
         if clock() >= deadline:
             return None
         if (
             clock() - began >= STARTUP_GRACE and not is_up()
         ):  # it may have logged and exited since the read above
-            return read(_new_lines(paths, procname, before))
+            return read(new_lines(paths, procname, before))
         sleep(poll_seconds)
 
 
