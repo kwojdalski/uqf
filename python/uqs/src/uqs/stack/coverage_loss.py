@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from uqs.logger import get_logger
+from uqs.model import producers
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import replay_claims, replay_tables, runs
 from uqs.stack.backfill_status import STATE_SUBDIR
@@ -246,11 +247,49 @@ def of_removed(
     if not gone:
         return []
     days = {day for day, _table in gone} - {day.name for day in partitions(hdb)}
-    return lost(
-        paths, hdb, gone, undone="nothing was removed",
-        leaving=leaving, whole=whole, writer_of=writer_of,
-        absent=frozenset(gone) - here, missing=frozenset(days),
-    )  # fmt: skip
+    return [
+        *lost(
+            paths, hdb, gone, undone="nothing was removed",
+            leaving=leaving, whole=whole, writer_of=writer_of,
+            absent=frozenset(gone) - here, missing=frozenset(days),
+        ),
+        *_derived(paths, hdb, set(gone)),
+    ]  # fmt: skip
+
+
+def _derived(paths: UqsPaths, hdb: Path, gone: set[tuple[str, str]]) -> list[Emptied]:
+    """What rebuilds the tables of `gone` a reaction writes while the rows it reads stay: no claim
+    is of those tables, and the reaction's outcome says its windows are done."""
+    if not gone:
+        return []
+    made = producers.producers(paths.repo_root)
+    found = []
+    for table in sorted({t for _day, t in gone}):
+        for reads in sorted(
+            {p.job.partition("~")[0] for p in made.get(table, ()) if p.kind == producers.REACTION}
+        ):
+            days = sorted(d for d, t in gone if t == table and (d, reads) not in gone)
+            fills = [p.job for p in made.get(reads, ()) if p.kind == producers.BOUNDED]
+            if days and fills:
+                note = _rebuild(paths, table, reads, days, " or ".join(fills))
+                found.append(Emptied(hdb, (table,), tuple(days), "", notes=(note,)))
+    return found
+
+
+def _rebuild(paths: UqsPaths, table: str, reads: str, days: list[str], fills: str) -> str:
+    state = runs.status_dir(paths)
+    forget = f"remove {state}/etl_reactions*"
+    if state.is_relative_to(paths.torqdata):
+        at = re.escape(str(state.relative_to(paths.torqdata)))
+        forget = f"`uqs clean --match '^{at}/etl_reactions'`"
+    first, last = (date.fromisoformat(d.replace(".", "-")) for d in (days[0], days[-1]))
+    return (
+        f"{table} is computed by a reaction as {reads} is backfilled, and that backfill alone "
+        f"answers that these days are done. To rebuild it: {forget}, so that no reaction counts "
+        f"as run, then `uqs job backfill {fills} --from {first} --to {last + timedelta(days=1)} "
+        "--source-version V` with the version it ran at (`uqs job runs list`): days that are "
+        "covered are not written again, and their reactions run"
+    )
 
 
 def _all_claims(paths: UqsPaths, hdb: Path, leaving: tuple[Path, ...]) -> list[dict[str, Any]]:

@@ -142,6 +142,13 @@ it copies over. A ledger that `UQF_STATUS_DIR` keeps elsewhere is left as it is
 and named: it may serve several runtimes, and does not say whose HDB a claim is
 of. A backfill of the days that went then needs another `--source-version`.
 
+A table a [reaction](../scaffolding/reaction.md) writes, such as
+`deal_positions`, has no claims of its own. When its rows go and the rows it is
+computed from stay, repeating the backfill finds nothing to do. The list then
+says how to rebuild it: remove the ledger of what the reactions have done, and
+repeat the backfill over those days, which runs the reactions again and writes
+nothing twice.
+
 `uqs clean` refuses while any of the stack's processes is up, or while a start,
 stop or restart is under way: the running stack is writing these files, and
 today's tickerplant log may be the only copy of data not yet in the HDB. Run

@@ -897,3 +897,26 @@ def test_an_entries_lock_held_past_its_wait_costs_the_run_its_outcome_not_its_ex
         code = runs.run(entries.entry("d", "0 6 * * *", "job run x --once"), check.RUN, tmp_path)
     assert code == 3
     assert "outcome not recorded" in entries.log_path("d").read_text()
+
+
+def test_a_run_recorded_while_the_clock_was_ahead_is_not_the_last_one(cron_dir):
+    """It stayed the last until its date came: `ok` over every failing run since, and over none."""
+    e = entries.entry("d", "0 6 * * *", "job run x --once")
+
+    def write(*runs_: tuple[str, str, int]) -> None:
+        entries.outcomes_path("d").parent.mkdir(parents=True, exist_ok=True)
+        entries.outcomes_path("d").write_text("".join(
+            json.dumps({"started": f"2026-{a}+00:00", "finished": f"2026-{b}+00:00",
+                        "exit_code": c}) + "\n"
+            for a, b, c in runs_
+        ))  # fmt: skip
+
+    ahead = ("12-27T06:00:00", "12-27T06:01:00", 0)
+    write(ahead, ("11-27T06:00:00", "11-27T06:01:00", 1))
+    assert runs.status(e, at("2026-11-27T12:00"))["state"] == "failing"
+    assert runs.status(e, at("2026-11-29T12:00"))["state"] == "overdue"
+    write(ahead)
+    assert runs.status(e, at("2026-11-29T12:00"))["state"] == "overdue"
+    # a run that overlaps another ends after one that started later, which is then the last
+    write(("11-27T06:30:00", "11-27T06:40:00", 0), ("11-27T06:00:00", "11-27T07:00:00", 1))
+    assert runs.status(e, at("2026-11-27T12:00"))["state"] == "ok"

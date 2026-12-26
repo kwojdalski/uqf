@@ -513,17 +513,23 @@ _STATE_RANK = {
     "starting": 3,
     "completed": 2,
     "idle": 1,
+    # A finished run whose coverage was withdrawn since - its rows are gone - or is not known
+    # (coverage_runs.py). Past _PARTIAL, as no claim that the day is there.
+    coverage_runs.GONE: 7,
+    coverage_runs.UNKNOWN: 8,
 }
 #: A day that a `completed` or `idle` run covered only part of: the run's own
 #: claim of data does not hold for the rest of the day (#3317, #3519).
 _PARTIAL = 6
 #: A cell's colour by its number: 0 no run covers the day, 1 idle (ran, nothing
-#: to do), 2 completed, 3 running, 4 abandoned, 5 failed, 6 partly covered.
+#: to do), 2 completed, 3 running, 4 abandoned, 5 failed, 6 partly covered,
+#: 7 no longer covered, 8 unknown.
 _CELL_COLOURS = ["#eef1f5", "#c8d1dc", "#2f9e6e", "#3b7dd8", "#e0a020", "#d1453b", "#b7dcc9"]
+_CELL_COLOURS += ["#8a5a9e", "#9aa3ad"]
 
 
 def _state_colours() -> list[tuple[float, str]]:
-    """Plotly's colorscale for zmax = _PARTIAL: each number owns the band
+    """Plotly's colorscale for zmax = the last colour: each number owns the band
     around it, so a cell never sits on the edge between two colours."""
     top = len(_CELL_COLOURS)
     scale: list[tuple[float, str]] = []
@@ -685,7 +691,7 @@ def _coverage_build(read: Read, p: CoverageParams, cap: int) -> Built:
             text=[[names[v] for v in r] for r in z],
             hovertemplate="%{y} · %{x}: %{text}<extra></extra>",
             zmin=0,
-            zmax=_PARTIAL,
+            zmax=len(_CELL_COLOURS) - 1,
             colorscale=_STATE_COLOUR,
             showscale=False,
             xgap=2,
@@ -964,7 +970,7 @@ CHARTS: dict[str, Chart] = {
         Chart(
             name="backfill_coverage",
             title="Backfill coverage",
-            description="Each backfill worker's last run per day, from its status file",
+            description="Each backfill worker's last run per day, where its rows are still covered",
             params=CoverageParams,
             max_points=4000,
             read=_coverage_read,

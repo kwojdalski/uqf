@@ -315,11 +315,13 @@
     / which is what opening one should do. repair also cuts off a torn tail.
     existing:$[() ~ key path; 0; .qetl.tick.repair[path]];
     if[() ~ key path; path set ()];
+    / before anything is remembered: a log that cannot be opened leaves the plant on the one it has
+    h:hopen path;
     `.qetl.tick.log_path set path;
     `.qetl.tick.log_dir set d;
     `.qetl.tick.log_name set name;
     `.qetl.tick.log_date set dt;
-    `.qetl.tick.log_handle set hopen path;
+    `.qetl.tick.log_handle set h;
     `.qetl.tick.torn_at set 0N;
     `.qetl.tick.msg_count set existing;
     existing}
@@ -394,8 +396,10 @@
 .qetl.tick.record:{[msg]
     if[null .qetl.tick.log_handle; :0];
     if[not null .qetl.tick.torn_at; .qetl.tick.mend[]];
-    ended:hcount .qetl.tick.log_path;
+    / null when the file was removed under the plant: its handle still takes the message, as it always did
+    ended:@[hcount;.qetl.tick.log_path;0N];
     @[.qetl.tick.append;msg;{[ended;err]
+        if[null ended; 'err];
         `.qetl.tick.torn_at set ended;
         .qetl.tick.mend[];
         .qetl.log.ch.err[`storage;"a batch could not be logged - it was refused, and the log cut back to its whole messages";`path`bytes`error!(.qetl.tick.log_path;ended;err)];
