@@ -124,6 +124,24 @@
     .qunit.assertEquals[f d[2000 1;2#`lp;1.10 1.10;1.12 0n;2#0D];1.11 1.11;"the two-sided book is in the partition before"];
     .qunit.assertEquals[f d[5 4 1;`lp`ox`lp;1.10 1.20 1.10;1.12 1.22 0n;3#0D];1.21 1.21;"another venue's newer two-sided book stands"]};
 
+/ A day written before the pointer was stored answers by its latest book, and costs the other days nothing.
+.qt.qpipe.job.posbook.test_a_partition_without_the_pointer_costs_only_its_own_answer:{[t]
+    one:{[sym;st;ask] ([] sym:enlist sym; venue:enlist `lp; market:enlist `fx; source_time:enlist st; bid:enlist 1f; ask:enlist ask; clock:enlist `receipt; time:enlist st)};
+    rows:raze (one[`EURUSD;2026.10.09D12:00;2f];one[`GBPUSD;2026.10.08D12:00;3f];one[`USDJPY;2026.10.08D11:00;4f];one[`USDJPY;2026.10.08D13:00;0n];one[`USDJPY;2026.10.07D13:00;5f]);
+    real:.qetl.mapped.part;
+    .qetl.mapped.part:{[real;sel;d] if[(d=2026.10.08) and `two_sided_rid in value sel; '"io"]; real[sel;d]}[real];
+    `market_data set .qt.support.stand_in_market_data rows;
+    r:@[{.qetl.mapped.last_tops x};`order`before`read_from`two_sided!(.qetl.mapped.market_order[];2026.10.10D0;2026.10.03D0;1b);{[e] `threw,`$e}];
+    ![`.;();0b;enlist `market_data];
+    .qetl.mapped.part:real;
+    .qunit.assertEquals[exec sym!ask from r;`EURUSD`GBPUSD`USDJPY!2 3 5f;"the old day's two-sided book, and past its one-sided one the day before"]};
+
+/ An HDB process not yet restarted after an upgrade answers in the old shape: the job says so and starts unseeded, it does not stop.
+.qt.qpipe.job.posbook.test_an_hdb_process_of_an_older_version_leaves_the_job_unseeded:{[t]
+    `.qetl.job.stream.hdb_handle set {[] {[q] ([] sym:enlist `EURUSD; venue:enlist `lp; market:enlist `fx; source_time:enlist 2026.10.09D23:59; bid:enlist 1.1; ask:enlist 1.2; clock:enlist `receipt)}};
+    n:@[.qpipe.job.posbook.seed_mids;2026.10.10D00:00:00;{[e] `threw,`$e}];
+    .qunit.assertEquals[n;0;"nothing seeded, nothing thrown"]};
+
 / Two venues' books of one source_time: the running job marks to the one it received last, whichever venue sorts last.
 .qt.qpipe.job.posbook.test_the_seed_breaks_a_venue_tie_by_arrival:{[t]
     f:.qt.qpipe.job.posbook.running_and_restarted; d:.qt.qpipe.job.posbook.day_rows;

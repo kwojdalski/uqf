@@ -69,13 +69,14 @@ FEATURE_FILES = (
 @dataclass(frozen=True)
 class Hook:
     """Text in a shared file that is there for the feature: removed whole, and present exactly
-    once - or every line holding `line_with`, or everything from `from_marker` to the end of
-    the file (a block appended last) - so a hook that moved fails the drill."""
+    once - or every line holding `line_with`, or everything from `from_marker` up to
+    `to_marker`, the next feature's block - so a hook that moved fails the drill."""
 
     path: str
     text: str = ""
     line_with: str = ""
     from_marker: str = ""
+    to_marker: str = ""
     #: `uqs job remove` may already have taken it with a worker: absent is then fine.
     optional: bool = False
 
@@ -88,8 +89,16 @@ _SYMBOL_ID = (
 )
 
 HOOKS = (
-    Hook("src/etl/plant_tables.q", from_marker="\n/ The volatility measures of #3064"),
-    Hook("scripts/processes/uqs_catalog.q", from_marker=".qcat.describe[`vol_measure]:"),
+    Hook(
+        "src/etl/plant_tables.q",
+        from_marker="/ The volatility measures of #3064",
+        to_marker="/ One FIX ExecutionReport (35=8) per row",
+    ),
+    Hook(
+        "scripts/processes/uqs_catalog.q",
+        from_marker=".qcat.describe[`vol_measure]:",
+        to_marker=".qcat.describe[`order_events]:",
+    ),
     Hook("scripts/gates/policy/symbol_ids.py", _SYMBOL_ID.format(t="vol_measure")),
     Hook("scripts/gates/policy/symbol_ids.py", _SYMBOL_ID.format(t="vol_fit"), optional=True),
     Hook("tests/q/test_stack_tables.q", "`vol_measure`vol_fit", optional=True),
@@ -203,11 +212,14 @@ def apply_hook(root: Path, hook: Hook) -> None:
     path = root / hook.path
     text = path.read_text()
     if hook.from_marker:
-        if text.count(hook.from_marker) != 1:
+        before, start, rest = text.partition(hook.from_marker)
+        _, end, after = rest.partition(hook.to_marker)
+        if not (start and end) or text.count(start) != 1 or text.count(end) != 1:
             raise DrillFailed(
-                f"{hook.path}: the block to remove does not start once at {hook.from_marker!r}"
+                f"{hook.path}: the block to remove does not run once from "
+                f"{hook.from_marker!r} to {hook.to_marker!r}"
             )
-        path.write_text(text[: text.index(hook.from_marker)].rstrip("\n") + "\n")
+        path.write_text(before + end + after)
         return
     if hook.text:
         want = hook.text
