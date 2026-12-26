@@ -76,7 +76,7 @@
     .qetl.coverage.withdraw_future[cfg`dataset;cfg`partition;s`source_version;s`range_from;s`range_to;1b]}
 
 / Refuse a run into an HDB whose volume is not mounted (.qetl.io.require_mounted), by the claims of its own dataset, partition and
-/ release over its own range. A launcher that writes an HDB calls it before anything is opened, and in every mode, so that a
+/ release. A launcher that writes an HDB calls it before anything is opened, and in every mode, so that a
 / plan, a rehearsal and --once say what the run would.
 / @param worker the worker's name
 / @param spec the run asked for: source_version, range_from, range_to
@@ -85,6 +85,6 @@
 / @throws as .qetl.io.require_mounted
 .qetl.job.bounded.require_mounted:{[worker;spec;root]
     cfg:.qetl.job.bounded.def worker;
-    .qetl.io.require_mounted[root;(cfg`dataset;cfg`partition;.qetl.job.bounded.runtime.run_version[cfg;spec`source_version]);spec`range_from;spec`range_to]}
+    .qetl.io.require_mounted[root;(cfg`dataset;cfg`partition;.qetl.job.bounded.runtime.run_version[cfg;spec`source_version])]}
 
 \d .

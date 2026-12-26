@@ -15,21 +15,20 @@
     root}
 
 / With the HDB's volume away, a run made a new HDB in the empty mount point and claimed the days, which were then missing for
-/ good once it was back. Refused on claims of the run's own key and range alone: the ledger may be shared by several HDBs.
-.qt.qetl.io.claimed_rows.test_a_root_without_a_date_is_refused_over_claims_of_the_same_run:{[t]
+/ good once it was back. Refused on claims of the run's own key, whatever its range: a daily run asks for a day nobody claimed.
+.qt.qetl.io.claimed_rows.test_a_root_without_a_date_is_refused_over_claims_of_its_own_key:{[t]
     empty:.qt.qetl.io.claimed_rows.root `date$(); gone:`$string[empty],"/away/hdb";
-    ask:{[root;v;f;to] .qetl.io.require_mounted[root;(`held_t;`;v);f;to]};
-    .qunit.assertEquals[ask[;`v1;2026.09.11D;2026.09.13D] each (empty;gone);(empty;gone);"a first run: nothing is claimed, so a new HDB is made"];
+    ask:{[root;v] .qetl.io.require_mounted[root;(`held_t;`;v)]};
     .qt.qetl.io.claimed_rows.claim[2026.09.11;0;`date$()];
+    .qunit.assertEquals[ask[;`v1] each (empty;gone);(empty;gone);"a first run, or claims of windows without rows: a new HDB is made"];
     .qt.qetl.io.claimed_rows.claim[2026.09.12;3;enlist 2026.09.12];
-    {[ask;r] .qunit.assertThrows[ask[r;`v1;2026.09.11D;];2026.09.14D;"hdb: the root holds no date, but the ledger claims 1 window(s) of held_t (v1) with rows in this range. Volume not mounted? Mount it. A new or emptied HDB? Give it a status directory of its own*";
-        "missing or empty, both ways out are named"]}[ask] each (empty;gone);
-    .qunit.assertEquals[(ask[empty;`v1;2026.09.11D;2026.09.12D];ask[empty;`v2;2026.09.11D;2026.09.14D];ask[empty;`v1;2026.09.13D;2026.09.14D]);3#empty;
-        "a claim without rows, another release, or days nobody claimed: a new HDB beside another's ledger"];
+    {[ask;r] .qunit.assertThrows[ask[r;];`v1;"hdb: the root holds no date, but the ledger claims rows of held_t (v1) in 1 window(s). Volume not mounted? Mount it. A new HDB, or one emptied (by hand, by retention)? Use a status directory of its own*";
+        "missing or empty, the ways out are named"]}[ask] each (empty;gone);
+    .qunit.assertEquals[ask[empty;`v2];empty;"a new HDB beside another's ledger, under another release"];
     other:.qt.qetl.io.claimed_rows.root enlist 2026.10.01;
-    .qunit.assertEquals[ask[other;`v1;2026.09.11D;2026.09.14D];other;"a root with other days is mounted: a site's cleanup may have removed the claimed ones"];
+    .qunit.assertEquals[ask[other;`v1];other;"a root with other days is mounted: a site's cleanup may have removed the claimed ones"];
     .qetl.coverage.supersede[`held_t;`;`v1;2026.09.12D;2026.09.13D];
-    .qunit.assertEquals[ask[empty;`v1;2026.09.11D;2026.09.14D];empty;"claims withdrawn with their rows (uqs clean, retention) refuse nothing"]};
+    .qunit.assertEquals[ask[empty;`v1];empty;"claims withdrawn with their rows (uqs clean, uqf's retention) refuse nothing"]};
 
 .qt.qetl.io.claimed_rows.test_a_claimed_date_without_its_table_is_lost:{[t]
     root:.qt.qetl.io.claimed_rows.root 2026.09.11 2026.09.13;

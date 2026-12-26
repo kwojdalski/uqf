@@ -348,15 +348,18 @@
     root:first system "mktemp -d"; range:" -from 2026.09.11 -to 2026.09.13";
     first_:run[root;range];
     system "mv ",root,"/hdb ",root,"/away; mkdir ",root,"/hdb";
-    said:run[root;] each range,/:("";" -mode plan";" -mode dry_run";" -once");
+    / the next day's run, over days nobody has claimed yet, as well as the same one
+    newer:" -from 2026.09.13 -to 2026.09.14";
+    said:run[root;] each (range;newer),newer,/:(" -mode plan";" -mode dry_run";" -once");
     made:key hsym `$root,"/hdb";
     system "rmdir ",root,"/hdb; mv ",root,"/away ",root,"/hdb";
-    again:run[root;range];
-    (first_ 1;0<said[;1];{any x like\: "*hdb: the root holds no date*"} each said[;0];made;again 1)}
+    again:run[root;newer];
+    days:string key hsym `$root,"/hdb";
+    (first_ 1;0<said[;1];{any x like\: "*hdb: the root holds no date*"} each said[;0];made;again 1;asc "D"$days where days like "2*")}
 .qt.qproc.backfill.test_the_dev_launcher_refuses_an_unmounted_hdb:{[t]
-    .qunit.assertEquals[.qt.qproc.backfill.check_unmounted .qt.qproc.backfill.run_dev_in;(0;1111b;1111b;`symbol$();0);"refused in every mode, nothing made, and the HDB is as it was once back"]};
+    .qunit.assertEquals[.qt.qproc.backfill.check_unmounted .qt.qproc.backfill.run_dev_in;(0;11111b;11111b;`symbol$();0;2026.09.11+til 3);"refused over any range and in every mode, nothing made, and the next day lands beside the others once it is back"]};
 .qt.qproc.backfill.test_torq_backfill_refuses_an_unmounted_hdb:{[t]
-    .qunit.assertEquals[.qt.qproc.backfill.check_unmounted .qt.qproc.backfill.run_torq;(0;1111b;1111b;`symbol$();0);"refused in every mode, nothing made, and the HDB is as it was once back"]};
+    .qunit.assertEquals[.qt.qproc.backfill.check_unmounted .qt.qproc.backfill.run_torq;(0;11111b;11111b;`symbol$();0;2026.09.11+til 3);"refused over any range and in every mode, nothing made, and the next day lands beside the others once it is back"]};
 
 / A range that ends in days the source cannot be complete for: both exit 1, as --wait does (#3317).
 .qt.qproc.backfill.test_a_launcher_whose_run_ends_short_exits_1:{[t]

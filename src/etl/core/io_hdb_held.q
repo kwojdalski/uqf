@@ -70,36 +70,27 @@
 / @private
 .qetl.io.root_dates:{[root] n:string (),key root; asc "D"$n where n like "[0-9][0-9][0-9][0-9].[0-9][0-9].[0-9][0-9]"}
 
-/ Refuse a run into an HDB root that holds no date at all while the ledger claims, WITH ROWS, windows of the very run: its volume
-/ is not mounted, and the run would make a new HDB in the empty mount point and claim more days - gone, claims and all, from
-/ every later plan once the volume is back. `uqs clean`, a replay and retention withdraw claims with their rows.
+/ Refuse a run into an HDB root that holds no date at all while the ledger claims rows of the run's own dataset, partition and
+/ release, over ANY range: its volume is not mounted, and the run would make a new HDB in the empty mount point and claim more
+/ days - gone, claims and all, from every later plan once the volume is back. A daily run asks for a day nobody has claimed yet,
+/ so its range says nothing. `uqs clean`, a replay and uqf's retention withdraw claims with their rows.
 / .
-/ By the run's own dataset, partition, release and range only: one status directory may keep the ledger of several HDBs, which
-/ does not say whose a claim is, and a new HDB there has none of the others' days. Claims of the same key over OTHER ranges are
-/ warned of, not refused, for the same reason.
-/ shortcut: a run over days never claimed, its volume away, is only warned; the HDB's root in each claim would tell.
+/ By that key only: one status directory may keep the ledger of several HDBs, which does not say whose a claim is. A new HDB
+/ there is let in under another dataset or release; under the same one it could not be filled anyway, as its days read covered.
 / .
 / A root with any date in it is taken as mounted: a site's own cleanup may have removed every claimed day of a stack.
 / @param root the HDB root, a file symbol
 / @param claimed the dataset, partition and source_version, a list
-/ @param range_from the run's start
-/ @param range_to its exclusive end
 / @return the root
-/ @throws error, writing nothing, naming both ways out
-/ @eg .qetl.io.require_mounted[`:/tmp;(`no_such;`;`v1);2026.09.11D;2026.09.12D]  ->  `:/tmp
-.qetl.io.require_mounted:{[root;claimed;range_from;range_to]
+/ @throws error, writing nothing, naming the ways out
+/ @eg .qetl.io.require_mounted[`:/tmp;(`no_such;`;`v1)]  ->  `:/tmp
+.qetl.io.require_mounted:{[root;claimed]
     if[count .qetl.io.root_dates root; :root];
     c:.qetl.coverage.claims_recorded . claimed,.qetl.coverage.plan_as_of[];
-    c:c where c[`rows_published]>0;
-    if[0=count c; :root];
-    what:string[first claimed]," (",string[last claimed],")";
-    n:sum (c[`range_from]<range_to) and c[`range_to]>range_from;
-    if[0=n;
-        .[{.qetl.log.ch.warn[x;y;z]};(`storage;"the HDB holds no date and will be made anew, while the ledger claims rows of this dataset over other ranges - if its volume is not mounted, stop the run";
-            `root`dataset`claims`status_dir!(root;`$what;count c;.qetl.status.status_dir[]));::];
-        :root];
-    .qetl.job.bounded.state.refuse "hdb: the root holds no date, but the ledger claims ",string[n]," window(s) of ",what," with rows in this range. Volume not mounted? Mount it. ",
-        "A new or emptied HDB? Give it a status directory of its own (UQF_STATUS_DIR) or another -version: ",(1_string root),", ledger in ",.qetl.status.status_dir[]}
+    if[0=n:sum c[`rows_published]>0; :root];
+    .qetl.job.bounded.state.refuse "hdb: the root holds no date, but the ledger claims rows of ",string[first claimed]," (",string[last claimed],") in ",string[n],
+        " window(s). Volume not mounted? Mount it. A new HDB, or one emptied (by hand, by retention)? Use a status directory of its own (UQF_STATUS_DIR) or another -version: ",
+        (1_string root),", ledger in ",.qetl.status.status_dir[]}
 
 / The dates of a range whose rows its claims stand for and the HDB no longer has the table on: removed by a restore, by hand or
 / by a site's own cleanup, under claims nobody withdrew. A run over the range plans nothing for them.
