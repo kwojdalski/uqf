@@ -1225,7 +1225,8 @@ publish_reconnecting:{[name;t;x] with_reconnect[name;"publish ",string t;{[t;x;h
 / @private
 sub_unrolled:{[x]
     j:sub_job;
-    if[not (j in key .qetl.stream_health.gapped) and (j in key .qetl.job.stream.bars.registry) and (98h=type x) and `bar_start in cols x; :x];
+    if[not 98h=type x; :x];  / a feed publishes a list of columns, and `and` below would still ask it for its cols
+    if[not (j in key .qetl.stream_health.gapped) and (j in key .qetl.job.stream.bars.registry) and `bar_start in cols x; :x];
     roll:.qetl.job.stream.rolling.plant_roll[j;(get ` sv (.qetl.job.stream.namespace j),`now)[]];
     if[null roll; :x];
     x where not ((x`bar_start)+(.qetl.job.stream.bars.def j)`width)<=roll}
