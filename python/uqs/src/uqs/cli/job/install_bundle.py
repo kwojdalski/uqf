@@ -18,7 +18,7 @@ import typer
 from rich.markup import escape
 from rich.table import Table
 
-from uqs.checks.traced_queries import untraced_lines
+from uqs.checks.traced_queries import untraced_in
 from uqs.cli.common import safety
 from uqs.cli.common.safety import dry_run_note
 from uqs.cli.common.shared import _die, console, log
@@ -64,12 +64,7 @@ def refuse_untraced(sources: list[Path]) -> None:
     about - the trace is needed exactly when it is too late to add it. A
     bundle is held to it as a loose folder is (DOCS-14).
     """
-    untraced = [
-        f"{source.name}:{number}  {line}"
-        for source in sources
-        if source.suffix == ".q"
-        for number, line in untraced_lines(source.read_text(errors="replace"))
-    ]
+    untraced = untraced_in(sources)
     if not untraced:
         return
     console.print(

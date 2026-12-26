@@ -28,10 +28,14 @@ src/etl/init.q, which loads every declaration under src/etl/, the bundle's
 among them. Declarations and transform examples are checked when they are
 defined, so a plant table that gained a column the bundle's example lacks, or
 a declaration the tree's define machinery now refuses, fails the load, named
-by the bundle and q's own message. No test runs: about a second a bundle, not
-the minutes of a whole suite. The `bundle-load` hook runs it on a change to
-the plant tables, the ETL tree, the installer or sidecars/, on KDB-X or PeachQ:
-CI's hooks job runs it on PeachQ (#3132).
+by the bundle and q's own message. So does a file that prints as it loads (a
+top-level line with no closing `;`): the generators read q's stdout, so every
+later install would fail in the tree that has it. And a bundle is held to the
+trace check `uqs job install` refuses on (uqs.checks.traced_queries). No test
+runs: about a second a bundle, not the minutes of a whole suite. The
+`bundle-load` hook runs it on a change to the plant tables, the ETL tree, the
+installer or sidecars/, on KDB-X or PeachQ: CI's hooks job runs it on PeachQ
+(#3132).
 
 Run through `uv run pytest tests/qrun/test_bundle_suites.py -m release`, a test
 per bundle (#1808). --install-into is how CI's
@@ -51,6 +55,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from uqs.checks.traced_queries import untraced_in
 from uqs.paths import INSTALLED_CONNECTORS, PACKAGE_DIR, TEST_DIR
 from uqs.scaffold import write
 from uqs.scaffold.plan import FileAction, ScaffoldPlan
@@ -243,7 +248,12 @@ def load_tree(tree: Path, q: str, timeout: float) -> str | None:
         )
     except subprocess.TimeoutExpired:
         return f"the tree did not load within {timeout:g}s"
-    if LOADED in r.stdout.splitlines():
+    printed = r.stdout.splitlines()
+    if LOADED in printed:
+        if noise := [line for line in printed if line.strip() and line != LOADED]:
+            return "it prints while it loads, and the generators read what q prints - end each " + (
+                "top-level line with `;`:\n" + "\n".join(noise[:8])
+            )
         return None
     said = [line for line in r.stderr.splitlines() if line.startswith(LOAD_FAILED)]
     if said:
@@ -260,7 +270,10 @@ def check_load(folder: Path, q: str, timeout: float) -> str | None:
         tree = Path(tmp)
         copy_checkout(tree)
         try:
-            bundles.install(bundles.plan(bundles.read_bundle(folder), tree), tree)
+            plan = bundles.plan(bundles.read_bundle(folder), tree)
+            if untraced := untraced_in(item.source for item in plan.jobs):
+                return "does not install - queries --trace cannot see:\n" + "\n".join(untraced)
+            bundles.install(plan, tree)
         except bundles.BundleError as exc:
             return f"does not install - {exc}"
         return load_tree(tree, q, timeout)

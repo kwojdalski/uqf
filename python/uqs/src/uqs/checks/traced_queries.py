@@ -22,6 +22,8 @@ does not start a comment.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
+from pathlib import Path
 
 from uqs.model.q_source import code_lines, q_lines
 
@@ -43,14 +45,15 @@ def direct(names: frozenset[str] = frozenset({"h"})) -> re.Pattern[str]:
     as a word, so not `.qetl.source.ipc[h;`. Bracket application was missed
     (#2522), the rest with any name but `h` (UQSREST-5), juxtaposition, adverbs
     and `value` (#3254), and `(-h)` (UQSMISC3-6). A name followed by an infix
-    keyword (`h from t`) is not a call."""
+    keyword (`h from t`) is not a call, nor is one `_` follows: no q name starts
+    with it, so `h _ rows` drops `h` rows."""
     h = "(?:" + "|".join(map(re.escape, sorted(names))) + ")"
     word = rf"(?<![\w.`]){h}(?![\w.])"
     return re.compile(
         rf"\(\s*-?\s*{h}\s*\)\s*[(@\"\[]"
         rf"|\(\s*-\s*{h}\s*\)"
         rf"|{word}\s*[(@\"\[`]|{word}\s+\.\s|{word}\s+(?:each|peach)\b"
-        rf"|{word}\s+(?!(?:{_INFIX})\b)[A-Za-z_.`(\"]|{word}(?:'|/:|\\:)"
+        rf"|{word}\s+(?!(?:{_INFIX})\b)[A-Za-z.`(\"]|{word}(?:'|/:|\\:)"
         rf"|(?<![\w.])neg\s*\[?\s*{h}\b|(?<![\w])[.@]\[\s*{h}\s*;"
         rf"|(?<![\w.])value\s*\(\s*{h}\s*;"
         # a handle opened and applied in one expression: `(hopen p)"q"`, `hopen[p] "q"`
@@ -156,3 +159,14 @@ def untraced_lines(text: str) -> list[tuple[int, str]]:
         if EXEMPT not in line and (pattern.search(code) or (slot and slot.search(code))):
             found.append((number, line.strip()))
     return found
+
+
+def untraced_in(sources: Iterable[Path]) -> list[str]:
+    """`file:line  text` for each direct handle call in the .q files among `sources`: what
+    `uqs job install` refuses, and scripts/dev/bundle_suite.py --load with it."""
+    return [
+        f"{source.name}:{number}  {line}"
+        for source in sources
+        if source.suffix == ".q"
+        for number, line in untraced_lines(source.read_text(errors="replace"))
+    ]

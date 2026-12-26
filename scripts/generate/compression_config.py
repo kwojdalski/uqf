@@ -116,6 +116,10 @@ def render() -> str:
     )
     if result.returncode != 0 or not result.stdout.strip():
         raise SystemExit(f"the q exporter failed:\n{result.stdout}\n{result.stderr}")
-    text = result.stdout.strip() + "\n"
+    # from the CSV's header: a loaded file may print before it
+    head = result.stdout.find("table,minage,")
+    if head < 0:
+        raise SystemExit(f"the q exporter printed no compressionconfig.csv:\n{result.stdout}")
+    text = result.stdout[head:].strip() + "\n"
     torq_check(text)
     return text

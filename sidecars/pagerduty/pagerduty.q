@@ -408,7 +408,7 @@
     {[row] row`book};
     {[row] row`metric};
     `sym`book`product`metric`observed`cap`severity`utilisation;
-    0D00:11)]
+    0D00:11)];
 
 / connections has an explicit up row, so it resolves on it and never by silence.
 .qpipe.job.pagerduty.define_rule[`connections;`identity`decide`severity`summary`source`component`group`class`details`clear_after!(
@@ -421,7 +421,7 @@
     {[row] "connections"};
     {[row] "connection down"};
     `venue`host`port`status`last_heartbeat;
-    0Nn)]
+    0Nn)];
 
 \d .
 
