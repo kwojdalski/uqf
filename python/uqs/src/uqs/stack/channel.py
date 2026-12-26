@@ -204,6 +204,7 @@ def _print(
         try:
             kind, procname, payload = out.get(timeout=_POLL_SECONDS)
         except queue.Empty:
+            reader.check()
             continue
         if kind == "msg":
             for rec in records(payload):

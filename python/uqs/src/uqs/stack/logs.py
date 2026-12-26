@@ -6,7 +6,6 @@ consistent levels and formatting."""
 
 from __future__ import annotations
 
-import sys
 from collections.abc import Iterable
 from datetime import datetime
 from pathlib import Path
@@ -142,7 +141,7 @@ def log_sink() -> Any:
     from uqs.logger.core import setup_logging
 
     # TRACE, not DEBUG, which drops a `--trace` backfill's lines: uqs itself logs none.
-    out: Any = reader.Noted(sys.stdout)
+    out: Any = reader.noted_stdout()
     return setup_logging(level="TRACE", format_string=_kdb_or_uqs_format, stream=out)
 
 

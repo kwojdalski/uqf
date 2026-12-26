@@ -213,7 +213,11 @@ def follow_files(
             threading.Thread(target=await_new, args=(list(awaited),), daemon=True).start()
         on = dict(shown)
         while True:
-            stem, line = line_queue.get()
+            try:
+                stem, line = line_queue.get(timeout=1.0)
+            except queue.Empty:  # a quiet process: `| head -1` may still have gone
+                reader.check()
+                continue
             rec = parse(line)
             if rec is not None and rec.get("unleveled") and rec["procname"] == "-":
                 # the process the file is of: q's error and its caret carry none
