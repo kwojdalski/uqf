@@ -616,4 +616,5 @@ def test_a_parquet_export_names_the_columns_whose_values_changed(
     assert result.exit_code == 0, result.output
     assert pl.read_parquet(out).to_dict(as_series=False) == {"i": [1, None, None]}
     said = log_text()
+    assert "in a list, the largest integer" in said
     assert "by column: i (1) - " in said and ".csv and --json spell them out" in said

@@ -74,15 +74,17 @@
 /   up to 1       1e-9 of m: variances of 1e-13, or a coin priced 0.0000081, are told apart
 /   1 to 1000     1e-9, far below any price or P&L precision this library reports
 /   past 1000     1e-12 of m: a sum of volumes taken in another order is the same sum
-/ A value is the same as 0, or as one of the other sign, only when both are within 1e-12
-/ of it: what is left of a subtraction that should give 0. Two nulls are the same, a null
+/ A value is the same as 0, or as one of the other sign, only when both are what a
+/ subtraction that should give 0 leaves: within 1e-11 of it (bps of a price), or within
+/ 1e-12 of the column's largest value (a flat position's P&L among ordinary ones). Two nulls are the same, a null
 / and a number are not, and an infinity is the same as itself alone.
 .qetl.transform.float_tolerance:1e-9
 .qetl.transform.float_tolerance_large:1e-12
-.qetl.transform.float_zero:1e-12
+.qetl.transform.float_zero:1e-11
+.qetl.transform.float_zero_of_column:1e-12
 
 / Whether each float of x is the same value as the one beside it in y.
-/ @param x a float or real vector
+/ @param x a float or real vector, a whole column: its largest value says how near 0 is 0
 / @param y another, as long
 / @return booleans
 / @eg .qetl.transform.same_floats[1e-10 1 22345679.1 0 0n 0w;4e-10 1.0000000001 22345679.099999996 1e-15 0n 1]  ->  011110b
@@ -90,7 +92,8 @@
     x:`float$x; y:`float$y;
     m:abs[x]|abs y;
     allowed:(.qetl.transform.float_tolerance*m)&.qetl.transform.float_tolerance|.qetl.transform.float_tolerance_large*m;
-    nought:(m<=.qetl.transform.float_zero) and 1>signum[x]*signum y;
+    largest:max 0f,m where m<0w;
+    nought:(m<=.qetl.transform.float_zero|largest*.qetl.transform.float_zero_of_column) and 1>signum[x]*signum y;
     / x=y first: it is all that holds for an infinity, whose difference from anything is no distance
     (null[x]=null y) and null[x] or (x=y) or (m<0w) and nought or allowed>=abs x-y}
 
@@ -164,7 +167,8 @@
     / Name the first differing value, not just the column: "mismatched column(s)
     / unrealized_pnl" sends the reader back to recompute every row by hand.
     c:first bad;
-    row:first where not {[typ;e;a] .qetl.transform.col_equal[typ;enlist e;enlist a]}[t c]'[expected c;actual c];
+    / a float is judged beside its whole column, as col_equal judged it
+    row:first where not $[t[c] in "fe"; .qetl.transform.same_floats[expected c;actual c]; expected[c]~'actual c];
     enlist "mismatched column(s) ",(", " sv string bad),
         " - first at row ",string[row]," of ",string[c],
         ": expected ",(.qf.util.full expected[c] row),", got ",.qf.util.full actual[c] row}

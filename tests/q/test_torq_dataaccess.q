@@ -53,6 +53,9 @@
     r:.qt.qtorq.dataaccess.rolling[0D;2026.01.01 2026.01.02;ask;q];
     .qunit.assertEquals[(r 0)`date;2026.01.01 2026.01.01 2026.01.02;"each row its own"];
     .qunit.assertEquals[r 1;2026.01.01 2026.01.02;"what the rdb holds is as it was"];
+    / a WDB killed in its save never tells the rdb to drop its day, which it then holds after the next end of day too
+    r:.qt.qtorq.dataaccess.rolling[0D;2025.12.31 2026.01.01 2026.01.02;ask;q];
+    .qunit.assertEquals[(r 0)`date;2026.01.01 2026.01.01 2026.01.02;"however many dates it still holds"];
     r:.qt.qtorq.dataaccess.rolling[-0D01;2026.01.01 2026.01.02;ask;enlist[`rdb]!enlist q];
     .qunit.assertEquals[(r 0)`date;2026.01.01 2026.01.02 2026.01.02;"the plant's day where it rolls at 23:00, of a request split by tier"];
     r:.qt.qtorq.dataaccess.rolling[0D;2026.01.01 2026.01.02;{[ask;q] e:@[ask;q;{x}]; (e;.rdb.rdbpartition)}[ask];@[q;`fail;:;1b]];

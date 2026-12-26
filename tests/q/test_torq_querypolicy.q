@@ -837,6 +837,23 @@ if[not `rolltimeoffset in key `.eodtime; .eodtime.rolltimeoffset:0D; .eodtime.ro
     .qunit.assertEquals[.qt.qtorq.querypolicy.handover[2026.01.01;enlist 2026.01.02;w];eve,morn;"dropped"];
     .qunit.assertEquals[.qt.qtorq.querypolicy.handover[2026.01.01;two;2026.01.01 2026.01.01];2026.01.01D00:00 2026.01.01D23:59:59.999999999,none;"a window of dates, both holding it"]};
 
+/ A request that arrives while the WDB's reload runs was held by TorQ and run as it was split before: the day that ended was on
+/ neither side, and nothing said so.
+.qt.qtorq.querypolicy.test_the_day_that_ended_is_refused_while_it_is_being_saved:{[t]
+    ask:{[eod;procs;w]
+        d:`tablename`starttime`endtime!(`mkt_orderbook;w 0;w 1);
+        part:`hdb`rdb!(2025.12.01 2025.12.31;2026.01.01 2026.01.02);
+        .qt.qtorq.querypolicy.with_global[`.gw.eod;eod;{[d;procs;part;u]
+            @[{[d;procs;part] if[not count procs; :.dataaccess.attributesrouting[d;part]]; .dataaccess.adjustqueries[d,enlist[`procs]!enlist procs;part]; procs}[d;;part];procs;{x}]}[d;procs;part]]};
+    said:"querypolicy: mkt_orderbook - unable to query multiple servers during eod reload: 2026.01.01 is being saved, ask again in a moment";
+    both:`hdb`rdb;
+    .qunit.assertEquals[ask[1b;both;2025.12.31 2026.01.02];said;"both tiers, by dates"];
+    .qunit.assertEquals[ask[1b;both;2026.01.01D22:00 2026.01.02D02:00];said;"by instants"];
+    .qunit.assertEquals[ask[1b;();2026.01.01D01:00 2026.01.01D05:00];said;"no tiers named, routed to the rdb, which may have dropped it"];
+    .qunit.assertEquals[ask[1b;();2025.12.30 2025.12.31];enlist `hdb;"a window without that day is routed as ever"];
+    .qunit.assertEquals[ask[1b;();2026.01.02D01:00 2026.01.02D05:00];enlist `rdb;"and the new day"];
+    .qunit.assertEquals[ask[0b;();2025.12.31 2026.01.02];both;"no reload: nothing is refused"]};
+
 / A stack that rolls at 17:00 holds the evening under the next date, on the rdb.
 .qt.qtorq.querypolicy.test_the_tiers_split_where_the_plant_rolls:{[t]
     r:.qt.qtorq.querypolicy.with_global[`.eodtime.rolltimeoffset;-0D07;{[u]

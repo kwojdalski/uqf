@@ -48,6 +48,10 @@ own dates, and joined on the gateway:
   hold the day that ended, and before and after. An RDB row carries the date the
   plant files it under (`.eodtime`), which is not the calendar's where the stack
   rolls at another hour than midnight.
+- While the WDB's reload runs (`.gw.eod`, seconds), the day that ended is
+  changing hands and a request for it is refused:
+  `unable to query multiple servers during eod reload: ... is being saved, ask again in a moment`.
+  The frontend answers that as a 503 to retry. Other days are answered.
 - The tiers are joined oldest dates first, whatever order `procs` names them in,
   so `first`, `last` and a grouping's last row follow time.
 - `avg`, `var`, `dev`, `wavg`, `cov`, `cor`, `first` and `last` are reduced from

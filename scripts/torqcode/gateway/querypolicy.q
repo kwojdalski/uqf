@@ -452,6 +452,26 @@ checkmergeable:{[options;res]
             " ",(" and "sv string (),options`procs)," - each tier holds only its own days' share of a group; ",
             $[`freeformcolumn in key options; "ask for it with aggregations, "; ""],"group by date, or ask one tier (procs)"];}
 
+/ While the WDB's reload runs (.gw.eod) TorQ holds a request for two tiers until reloadend, but it was split on
+/ arrival: the hdb was told to stop before the day that ended, and the rdb has dropped it by then - the day was
+/ missing with no error, as it was from a request routed to the rdb alone. Refused in the words TorQ's own
+/ synchronous path uses, which a client reads as `ask again`. A window without that day is answered as it was.
+/ @param options the request: its starttime and endtime
+/ @param part the dates of each tier, as partdict returned them
+/ @param tiers those the request is for
+/ @throws error naming the table, while the day it asks for changes hands
+refusehandover:{[options;part;tiers]
+    if[not 1b~@[value;`.gw.eod;0b]; :(::)];
+    if[(not `rdb in tiers) or not (type options`starttime) in -12 -14 -15h; :(::)];
+    if[not -14h=type ended:first part`rdb; :(::)];
+    days:.uqf.plant_day each askedwindow . options`starttime`endtime;
+    if[not ended within days; :(::)];
+    said:"querypolicy: ",string[options`tablename]," - unable to query multiple servers during eod reload: ",
+        string[ended]," is being saved, ask again in a moment";
+    / a caller waiting on an async request, which TorQ would have answered, is told too
+    if[not @[{.gw.call x};.z.w;1b]; @[neg .z.w;.gw.errorprefix,said;()]];
+    'said}
+
 / Private: the count that rides with ungrouped aggregates the tiers' answers cannot be reduced from.
 tierrows:`tierrows
 
@@ -544,8 +564,11 @@ timeordered:{[options;r]
     $[(98h=type r) and (c in cols r) and not `ordering in key options; c xasc r; r]}
 
 if[(not ()~key`.dataaccess.autojoin)&not`querypolicywrapped in key`.dataaccess;
-    adjustqueries:{[f;options;part] askrows[options;clipqueries[options;part;f[options;part]]]}[adjustqueries];
-    attributesrouting:{[f;options;part] f[$[-14h=type first first value part; plantwindow options; options];part]}[attributesrouting];
+    adjustqueries:{[f;options;part] if[1<count options`procs; refusehandover[options;part;options`procs]]; askrows[options;clipqueries[options;part;f[options;part]]]}[adjustqueries];
+    attributesrouting:{[f;options;part]
+        tiers:f[$[-14h=type first first value part; plantwindow options; options];part];
+        refusehandover[options;part;tiers];
+        tiers}[attributesrouting];
     / enlisted: TorQ's razeresults razes again, and raze of a bare table is not that table
     razeresults:{[f;options;res] res:heldrows[options;res]; checkmergeable[options;res]; f[options;enlist timeordered[options;.uqf.tiermerge res]]}[razeresults];
     aggadjust,:tierparts;

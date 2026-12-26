@@ -237,8 +237,8 @@ def lost_text(changed: dict[str, int]) -> str:
     named = ", ".join(f"{column} ({n})" for column, n in changed.items())
     return (
         f"values changed to fit their column's type, by column: {named} - an infinity of an "
-        "integer is null, one of a time a far date, and a time of day outside 24 hours the "
-        "nearest inside; --export x.csv and --json spell them out"
+        "integer is null (in a list, the largest integer), one of a time a far date, and a time "
+        "of day outside 24 hours the nearest inside; --export x.csv and --json spell them out"
     )
 
 
