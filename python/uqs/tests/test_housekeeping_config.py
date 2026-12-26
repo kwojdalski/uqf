@@ -340,3 +340,30 @@ def test_a_process_log_is_gzipped_where_there_is_no_bin_gzip(stack):
     said = run(gz=False)
     assert not [x for x in said if "Failed to zip" in x], said
     assert _listing(logs) == ["out_x.log.gz", "out_y.log"]
+
+
+def test_a_quiet_log_a_process_still_holds_is_not_zipped_under_it(stack, tmp_path):
+    """A connector with nothing to say for ten days kept its log open: gzipped and unlinked, what
+    it said next went to a file nobody could read. One no process holds is zipped as before."""
+    run, *_ = stack
+    held, done = tmp_path / "logs" / "kafka feed's.log", tmp_path / "logs" / "out_rdb1.log"
+    done.write_text("yesterday's\n")
+    with held.open("w") as log:
+        connector = subprocess.Popen(
+            ["sh", "-c", "read go; echo 'kafka error: authentication failed'"],
+            stdin=subprocess.PIPE, stdout=log,
+        )  # fmt: skip
+    try:
+        old = time.time() - 12 * DAY
+        for path in (held, done):
+            os.utime(path, (old, old))
+        lines = run(gz=False)
+        assert _listing(tmp_path / "logs") == ["kafka feed's.log", "out_rdb1.log.gz"], lines
+        assert connector.stdin is not None
+        connector.stdin.write(b"go\n")
+        connector.stdin.close()
+        connector.wait(timeout=30)
+        assert "authentication failed" in held.read_text()
+    finally:
+        connector.kill()
+        connector.wait()

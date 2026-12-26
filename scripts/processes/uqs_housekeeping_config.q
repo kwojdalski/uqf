@@ -57,12 +57,34 @@
   cmd:"gzip -f",$[keep;"k";""]," \"",file,"\"";
   @[{[c] .proc.sys c; 1b};cmd;{[f;e] .lg.e[`housekeeping;"Failed to zip ",f," : ",e]; 0b}[file]]};
 
-/ The rule function for a process log: gzip it in place. TorQ's own `zip` runs
+/ Which processes hold a file open: their pids, or an error when this host cannot tell. A process keeps writing to a file
+/ that was gzipped and unlinked under it, so what it says from then on is lost.
+/ .
+/ One subshell, as q reads only the last command's output; $PPID of its child is its own pid.
+/ The shell that asks holds the file open too, and must be in the answer: that proves the look works at all (no lsof, a
+/ /proc that hides descriptors). Linux: /proc's descriptors by inode, which needs nothing installed; else lsof. A process of
+/ another user is not seen - the logs here are this user's own processes'.
+/ @param file string   the file's path
+/ @return long list    the pids, empty when none
+/ @throws "cannot tell who holds ..." when the look does not see its own handle
+.qtorq.hk.holders:{[file]
+  f:"'",ssr[file;"'";"'\\''"],"'";
+  look:"if [ -d /proc/self/fd ]; then find -L /proc/[0-9]*/fd -maxdepth 1 -samefile ",f," | cut -d/ -f3; else PATH=$PATH:/usr/sbin lsof -t -- ",f,"; fi";
+  out:@[system;"(exec 9<",f," && sh -c 'echo $PPID' 9<&- && (",look,") 9<&- 2>/dev/null; true)";{[e] ()}];
+  pids:"J"$out;
+  if[not (first pids) in 1_pids; '"cannot tell who holds ",file," open"];
+  distinct (1_pids) except first pids};
+
+/ The rule function for a process log: gzip it in place, unless a process still holds it open: a quiet one (a connector with
+/ nothing to say for ten days) went on writing to the unlinked file. It is looked at again on the next run. TorQ's own `zip` runs
 / /bin/gzip, which macOS does not have, so no log was zipped there and the gzipped
 / ones the next rule removes never existed (#3508); this runs the gzip on the PATH.
 / @param file string   the file, as housekeeping's find returns it
 / @return ::
 logzip:{[file]
+  held:@[.qtorq.hk.holders;file;{[e] e}];
+  if[10h=type held; .lg.w[`housekeeping;"left ",file," as it is: ",held]; :(::)];
+  if[count held; .lg.o[`housekeeping;"left ",file," as it is: process ",(", " sv string held)," holds it open"]; :(::)];
   .lg.o[`housekeeping;"zipping ",file];
   .qtorq.hk.gzip[0b;file];
   };
