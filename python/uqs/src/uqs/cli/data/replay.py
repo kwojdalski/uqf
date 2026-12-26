@@ -233,7 +233,7 @@ def replay(
             log_dir=Path(dir_).absolute() if dir_ else None,
             hdb_dir=hdb_dir.absolute() if hdb_dir else None,
             schema_file=Path(schema).absolute() if schema else None,
-            tables=list(dict.fromkeys(tables_given(table))) or None,
+            tables=tables_given(table) or None,
             base_port=_paths().runtime_declaration.resolve_base_port(port),
             base_port_given=port is not None,
             wdb_dir=_paths().torqdata / "wdbhdb",

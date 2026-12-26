@@ -560,7 +560,7 @@ def seeded(monkeypatch, tmp_path):
     monkeypatch.setattr(cli_seed, "_die", refuse)
 
     def seed(target, source, tables, first, last, overwrite, dry_run=False, hdb=None, schema=None):
-        seen.update(source=source.runtime, first=first, last=last, hdb=hdb)
+        seen.update(source=source.runtime, tables=tables, first=first, last=last, hdb=hdb)
         return "seeded"
 
     monkeypatch.setattr(cli_seed.hdb_seed, "seed", seed)
@@ -602,6 +602,15 @@ def test_a_range_off_whole_days_is_refused_with_nothing_copied(seeded, argv, sai
     assert "first" not in seen
     assert seen["refused"].startswith("`data seed` copies whole partitions: ")
     assert said in seen["refused"]
+
+
+@pytest.mark.parametrize(
+    "argv", [["--table", "trade", "--table", "quote,trade"], ["--table", "trade,quote,trade"]]
+)
+def test_a_table_named_twice_is_seeded_once(seeded, argv):
+    """Its partitions were staged once and swapped in twice: --apply stopped halfway, at the
+    second swap of the first partition, on every rerun."""
+    assert seeded("--from-runtime", "uqf", *argv)["tables"] == ["trade", "quote"]
 
 
 def test_no_runtime_to_copy_from_is_refused(seeded):
