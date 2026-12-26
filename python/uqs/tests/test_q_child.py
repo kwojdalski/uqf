@@ -24,6 +24,13 @@ for _ in range(600):
 """
 
 
+@pytest.fixture(autouse=True)
+def no_signal_is_a_later_one(monkeypatch):
+    """A second signal ends the child at once when it comes FORCE_AFTER_S after the first, which
+    a loaded machine can make of two sent together. The test of that sets its own."""
+    monkeypatch.setattr(q_child, "FORCE_AFTER_S", 600.0)
+
+
 def _run(on_line, *, looks: bool = True, stoppable: bool = True) -> q_child.Ended:
     script = CHILD.replace("@LOOKS@", str(looks))
     return q_child.run(
