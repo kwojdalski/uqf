@@ -57,6 +57,13 @@ class ReplayPlan:
     #: What a refusal says was not done.
     undone: str = "nothing was replayed"
 
+    #: The (day, table) pairs whose rows were gone before: a clean's (stack/coverage_loss.py).
+    absent: frozenset[tuple[str, str]] = frozenset()
+
+    def holds(self, _day: str) -> bool:
+        """Whether the HDB had the day's partition when the plan was made."""
+        return self.day_in_hdb
+
     @property
     def days(self) -> tuple[str, ...]:
         """The partitions whose rows go, once the log's day is known."""

@@ -10,6 +10,7 @@ import re
 import shlex
 import shutil
 import subprocess
+import sys
 from datetime import date
 from pathlib import Path
 
@@ -263,8 +264,8 @@ def test_a_clean_of_the_hdb_withdraws_the_claims_of_the_rows_it_removes(site):
     assert _covered(site) == ["2026-09-12", "2026-09-14"]
 
     (rest,) = coverage_loss.of_removed(site.paths, [site.hdb])
-    (table, refill), *more = rest.told
-    assert (table, more) == ("demo_deals", []) and "job backfill demo_deals_backfill" in refill
+    spans = [re.findall(r"--(?:from|to) (\S{10})", refill) for _table, refill in rest.told]
+    assert spans == [["2026-09-12", "2026-09-13"], ["2026-09-14", "2026-09-15"]]
     clean.clean(site.paths, "^hdb$")
     assert _covered(site) == [] and not site.hdb.exists()
 
@@ -301,6 +302,84 @@ def test_a_removal_stopped_half_way_withdraws_only_the_days_that_went(site, stuc
     for command in said:
         site.follow(command)
     assert site.rows() == before
+
+
+def test_the_refills_of_a_whole_hdb_leave_a_day_restated_since_to_its_own_version(
+    site, monkeypatch
+):
+    """v1's ran from its first claim to its last, over the day v2 has now: stored twice."""
+    v1 = WORKER
+
+    def fill(start: str, end: str, version: str) -> None:
+        text = v1.replace("(`v1;", f"(`{version};")
+        monkeypatch.setattr(sys.modules[__name__], "WORKER", text)
+        site.fill(start, end, "append")
+
+    fill("2026.09.12", "2026.09.15", "v1")
+    clean.clean(site.paths, f"^hdb/{DAY}$")
+    fill(DAY, "2026.09.14", "v2")
+    before = site.rows()
+    (plan,) = coverage_loss.of_removed(site.paths, [site.hdb])
+    clean.clean(site.paths, "^hdb$")
+    commands = [text.removeprefix("refill: ") for _, text in plan.told]
+    assert len(commands) == 3
+    for command in commands:
+        words = shlex.split(command)
+        start, end = (words[words.index(f) + 1][:10].replace("-", ".") for f in ("--from", "--to"))
+        fill(start, end, words[words.index("--source-version") + 1])
+    assert site.rows() == before
+
+
+def test_two_versions_of_one_day_are_not_both_told_to_be_appended(tmp_path, monkeypatch):
+    how = [{"label": "on_conflict", "text": "append"}]
+    ran = {
+        n: {"worker": "w", "range_from": f, "range_to": t, "source_version": n}
+        for n, f, t in (("v1", "2026-09-12", "2026-09-15"), ("v2", "2026-09-13", "2026-09-14"))
+    }
+    monkeypatch.setattr(runs, "show", lambda paths, run, **k: ([ran[run]], how))
+    monkeypatch.setattr(replay_refills, "_declared", lambda paths, worker: ("append", True))
+    claims = [
+        {"table": "t", "partition": "", "run_id": n, "ledger": str(tmp_path), "touched": [], **r}
+        for n, r in ran.items()
+    ]
+    commands, (said,) = replay_refills.refills(default_paths(), claims, [], whole=True)
+    spans = [
+        [*re.findall(r"--(?:from|to) (\S{10})", c), c.split("version ")[1][:2]] for c in commands
+    ]
+    assert spans == [["2026-09-12", "2026-09-13", "v1"], ["2026-09-14", "2026-09-15", "v1"],
+                     ["2026-09-13", "2026-09-14", "v2"]]  # fmt: skip
+    assert "v1 is not refilled where a later backfill covers it too" in said
+    how[0]["text"] = "upsert"  # each row once, however often it is written
+    assert len(replay_refills.refills(default_paths(), claims, [], whole=True)[0]) == 2
+
+
+def test_a_clean_of_the_whole_hdb_lets_go_of_a_day_that_went_before(site):
+    """Its claim outlived every clean, and the same backfill went on writing nothing for it."""
+    site.fill("2026.09.12", "2026.09.15", "own")
+    shutil.rmtree(site.hdb / DAY)  # as an older uqs did
+    (plan,) = coverage_loss.of_removed(site.paths, [site.hdb])
+    assert f"demo_deals had no rows any more for {DAY}, which these claims still covered" in (
+        plan.said()
+    )
+    clean.clean(site.paths, "^hdb$")
+    assert _covered(site) == []
+
+
+def test_the_runtime_s_own_ledger_is_known_through_a_link(tmp_path, monkeypatch):
+    """A seed given the target of a linked hdb took the ledger for one shared by $UQF_STATUS_DIR."""
+    monkeypatch.delenv("UQF_STATUS_DIR", raising=False)
+    data, disk = tmp_path / "data", tmp_path / "disk" / "hdb"
+    disk.mkdir(parents=True)
+    (data / "status").mkdir(parents=True)
+    (data / "status" / "etl_coverage").write_text("x")
+    (data / "hdb").symlink_to(disk)
+    paths = dataclasses.replace(default_paths(), torqdata=data)
+    assert coverage_loss._shared(paths, disk) == coverage_loss._shared(paths, data / "hdb") == []
+    # one kept elsewhere by the last start, in a shell without the variable
+    monkeypatch.setattr(replay_tables, "_ledger_q", lambda *a: [{"dataset": "t"}])
+    plan = coverage_loss.Emptied(disk, ("t",), (DAY,), "")
+    (said,) = coverage_loss._left_standing(paths, plan, tmp_path / "else")
+    assert "UQF_STATUS_DIR" not in said and "last started with it" in said
 
 
 def test_a_seed_stopped_half_way_keeps_the_coverage_of_the_days_it_did_not_replace(site, log_text):

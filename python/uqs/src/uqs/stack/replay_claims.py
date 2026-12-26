@@ -57,7 +57,7 @@ def withdraw(paths: UqsPaths, plan: ReplayPlan | Emptied, done: Withdrawal | Non
     assert plan.days
     done = done or Withdrawal()
     for day in plan.days:
-        if replay_tables._holds_day(plan.hdb_dir, day) != plan.day_in_hdb:
+        if replay_tables._holds_day(plan.hdb_dir, day) != plan.holds(day):
             raise UqsError(
                 f"{plan.hdb_dir} gained or lost its {day} partition since the plan was made "
                 f"(a killed write's is put back first) - {plan.undone}; run this again"
@@ -118,7 +118,11 @@ def put_back(paths: UqsPaths, plan: ReplayPlan | Emptied, done: Withdrawal) -> N
     `went` in each: for a day that did go, or for a claim another run filed over it since."""
     now = _stamps(plan)
     done.gone = {
-        t: tuple(d for d, a, b in zip(plan.days, was, now[t], strict=True) if a != b)
+        t: tuple(
+            d
+            for d, a, b in zip(plan.days, was, now[t], strict=True)
+            if a != b or (d, t) in plan.absent
+        )
         for t, was in done.before.items()
     }
     if all(days == plan.days for days in done.gone.values()):

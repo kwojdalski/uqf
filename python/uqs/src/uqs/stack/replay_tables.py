@@ -345,7 +345,7 @@ def _ledger_q(paths: UqsPaths, plan: ReplayPlan | Emptied, ledger: Path, expr: s
 
 def _claims(paths: UqsPaths, plan: ReplayPlan | Emptied) -> list[dict[str, Any]]:
     """The coverage claims over the rows that go; none on a day the HDB lacks."""
-    if not plan.day_in_hdb:
+    if not any(map(plan.holds, plan.days)) and not plan.absent:
         return []
     ours, unknown = _ledgers(paths, plan.hdb_dir)
     for ledger in (u for u in unknown if u not in plan.leaving):
