@@ -1086,22 +1086,60 @@
 / rescore, and the twin's as-of (the transform over the books now held) differs from the live row: it is that window a
 / rebuild resolves. An event the book cannot reach is left alone.
 .qt.qetl.job.stream.horizons.test_a_reordered_book_marks_the_scored_events_it_could_reach_for_rescore:{[t]
-    nm:.qt.qetl.job.stream.horizons.msjob[`hz_rescore;`retain_by`identity`lookback!(`sym`venue;`sym`time;0D00:00:10)];
+    nm:.qt.qetl.job.stream.horizons.msjob[`hz_rescore;`retain_by`identity`lookback!(`sym`venue;`sym`time;0D00:00:01)];
     ob:.qt.qetl.job.stream.horizons.ns[nm;`on_batch];
     t0:.qt.qetl.job.stream.horizons.t0;
-    / e1 at t0, priced from the 1.0 book; e2 a day later, from its own
+    / e1 at t0, priced from the 1.0 book; e2 an hour later, from its own, which is there before e2's window starts
     ob[`hz_refs;([] time:(t0-0D00:00:02),(t0+0D01)-0D00:00:02; sym:2#`a; venue:2#`s1; mid:1 1f)];
     ob[`hz_events;.qt.qetl.job.stream.horizons.ev[`a;t0],.qt.qetl.job.stream.horizons.ev[`a;t0+0D01]];
     (.qt.qetl.job.stream.horizons.ns[nm;`score_ready]) t0+0D01+0D00:00:05;
     live:exec ref from raze {x 1} each .qt.qetl.job.stream.horizons.sent;
     .qunit.assertEquals[live;1 1f;"both events were scored on the books they had"];
     .qunit.assertEquals[count .qetl.job.stream.horizons.rescore nm;0;"nothing arrived out of order: nothing is marked"];
-    / stamped t0-1s, behind the day-later book its own source already delivered
+    / stamped t0-1s, behind the hour-later book its own source already delivered
     late:([] time:enlist t0-0D00:00:01; sym:enlist `a; venue:enlist `s1; mid:enlist 3f);
     ob[`hz_refs;late];
     r:.qetl.job.stream.horizons.rescore nm;
-    .qunit.assertEquals[(r`event_time;r`behind);(enlist t0;enlist t0-0D00:00:01);"e1 is marked with the book that could have priced it; the day-later event is not"];
+    .qunit.assertEquals[(r`event_time;r`behind);(enlist t0;enlist t0-0D00:00:01);"e1 is marked with the book that could have priced it; the hour-later event is not"];
     twin:exec ref from .qt.qetl.job.stream.horizons.mprice[.qt.qetl.job.stream.horizons.ev[`a;t0];.qt.qetl.job.stream.horizons.ns[nm;`history]];
     .qunit.assertEquals[twin;enlist 3f;"the twin's as-of uses that book, so the live 1.0 is the row to rescore"];
     ob[`hz_refs;late];
     .qunit.assertEquals[count .qetl.job.stream.horizons.rescore nm;1;"a second arrival marks nothing twice"]};
+
+/ The events a job defined with `extra` marks when a book of s1 stamped `off` arrives behind s1's book at t0+20s; the scored events
+/ are at t0 + the seconds in `at`.
+.qt.qetl.job.stream.horizons.marked:{[nm;extra;at;off]
+    nm:.qt.qetl.job.stream.horizons.msjob[nm;(`retain_by`identity!(`sym`venue;`sym`time)),extra];
+    ob:.qt.qetl.job.stream.horizons.ns[nm;`on_batch];
+    t0:.qt.qetl.job.stream.horizons.t0;
+    ob[`hz_refs;([] time:t0+-0D00:01 0D00:00:20; sym:2#`a; venue:2#`s1; mid:1 1f)];
+    ob[`hz_events;raze .qt.qetl.job.stream.horizons.ev[`a] each t0+0D00:00:01*at];
+    (.qt.qetl.job.stream.horizons.ns[nm;`score_ready]) t0+0D00:00:01*1+max at;
+    ob[`hz_refs;([] time:enlist t0+off; sym:enlist `a; venue:enlist `s1; mid:enlist 3f)];
+    `long$((exec event_time from .qetl.job.stream.horizons.rescore nm)-t0)%0D00:00:01}
+
+/ A book prices a probe up to max_age after its stamp, and the earliest probe is lookback before the event: the band ends at lookback + max_age.
+.qt.qetl.job.stream.horizons.test_a_reordered_book_reaches_events_up_to_lookback_and_max_age_after_it:{[t]
+    f:.qt.qetl.job.stream.horizons.marked;
+    / the horizon is 1s: the book at +5s reaches back to an event at +4s
+    .qunit.assertEquals[f[`hz_reach1;`lookback`max_age!(0D00:00:02;0D00:00:05);3 4 5 12 13;0D00:00:05];4 5 12;"+4s by its horizon to +12s, 2s of lookback and 5s of max_age"];
+    .qunit.assertEquals[f[`hz_reach2;enlist[`max_age]!enlist 0D;4 5 6;0D00:00:05];4 5;"a max_age of nothing: a book at the probe itself"]};
+
+/ With no bound on the age the book answers until the next one of its series (s1's at +20s), and no further: the job does not
+/ mark everything it scored since.
+.qt.qetl.job.stream.horizons.test_with_no_age_limit_a_reordered_book_reaches_the_next_of_its_series:{[t]
+    f:.qt.qetl.job.stream.horizons.marked;
+    .qunit.assertEquals[f[`hz_reach3;()!();3 4 19 20 25;0D00:00:05];4 19;"none declared: up to s1's next book"];
+    .qunit.assertEquals[f[`hz_reach4;`lookback`max_age!(0D00:00:02;0Wn);3 4 19 21 22 25;0D00:00:05];4 19 21;"0Wn is the same, and 2s of lookback reach over the next book"]};
+
+/ The band near the ends of the timestamp range: a sum past the last timestamp wraps, and neither a null stamp nor a wrapped one may mark.
+.qt.qetl.job.stream.horizons.test_the_rescore_band_does_not_wrap_at_the_ends_of_time:{[t]
+    nm:.qt.qetl.job.stream.horizons.msjob[`hz_ends;`identity`lookback!(`sym`time;0D00:00:01)];
+    cq:` sv (.qetl.job.stream.namespace nm),`completed;
+    et:(-0Wp+0D01;2026.09.17D10:00:00;0Wp-0D01);
+    mark:{[cq;et;nm;ma;tb]
+        cq set ([] id:3#0Ng; at:et; event_time:et; behind:3#0Np);
+        .qetl.job.stream.horizons.mark_rescore[nm;`horizon`lookback`max_age!(0D00:00:01;0D00:00:01;ma);tb;(count tb)#0Np];
+        (get cq)`behind}[cq;et;nm];
+    .qunit.assertEquals[mark[10D;(0Np;0Wp-0D02)];(0Np;0Np;0Wp-0D02);"the late book reaches the last event alone, and the null stamp none"];
+    .qunit.assertEquals[mark[0Wn-1;enlist 2026.01.01D00:00:00];(0Np;2026.01.01D00:00:00;2026.01.01D00:00:00);"a max_age of centuries reaches every later event"]};

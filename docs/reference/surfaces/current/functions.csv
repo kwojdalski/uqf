@@ -751,7 +751,7 @@ qetl.job.stream.horizons,earliest_need,function,3,d left now
 qetl.job.stream.horizons,expired_keep,value,,
 qetl.job.stream.horizons,installed,value,,
 qetl.job.stream.horizons,is_shared,function,1,d
-qetl.job.stream.horizons,mark_rescore,function,3,name d tb
+qetl.job.stream.horizons,mark_rescore,function,4,name d tb nx
 qetl.job.stream.horizons,note_reordered,function,3,name d x
 qetl.job.stream.horizons,optional_keys,value,,
 qetl.job.stream.horizons,ready_rules,value,,
