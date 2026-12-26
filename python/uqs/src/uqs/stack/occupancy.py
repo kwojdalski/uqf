@@ -98,7 +98,7 @@ def holders(
     # directory reached through a symlink is still this stack's (STACK3-11).
     own_dir = paths.torqdata.resolve()
     for pid, command in alive._command_lines(timeout):
-        words = command.split()
+        words = alive.words_of(command)
         stackid, procname, procfile = (
             _switch(words, n) for n in ("stackid", "procname", "procfile")
         )
