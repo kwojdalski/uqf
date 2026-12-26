@@ -135,10 +135,12 @@ leaves them. `--yes` skips the question, and a script without a terminal needs
 it.
 
 When the pattern takes the HDB, or days or tables of it, and the coverage ledger
-stays (in `status/`, or wherever `UQF_STATUS_DIR` puts it), the claims of the
-backfilled rows that go are withdrawn, so the same backfill fetches them again.
-The list says which, and the command that refills them.
-`uqs data seed --on-conflict replace` does the same for the rows it copies over.
+in `status/` stays, the claims of the backfilled rows that go are withdrawn, so
+the same backfill fetches them again. The list says which, and the command that
+refills them. `uqs data seed --on-conflict replace` does the same for the rows
+it copies over. A ledger that `UQF_STATUS_DIR` keeps elsewhere is left as it is
+and named: it may serve several runtimes, and does not say whose HDB a claim is
+of. A backfill of the days that went then needs another `--source-version`.
 
 `uqs clean` refuses while any of the stack's processes is up, or while a start,
 stop or restart is under way: the running stack is writing these files, and

@@ -17,7 +17,7 @@ import pytest
 
 from uqs.interpreter import q_interpreter
 from uqs.model import load_plan_q
-from uqs.paths import default_paths, repo_root
+from uqs.paths import UqsError, default_paths, repo_root
 from uqs.stack import (
     clean,
     coverage_loss,
@@ -301,6 +301,24 @@ def test_a_removal_stopped_half_way_withdraws_only_the_days_that_went(site, stuc
     for command in said:
         site.follow(command)
     assert site.rows() == before
+
+
+def test_a_seed_stopped_half_way_keeps_the_coverage_of_the_days_it_did_not_replace(site, log_text):
+    """It swaps in one table's day at a time."""
+    site.fill("2026.09.12", "2026.09.15", "append")
+    days = ["2026.09.12", "2026.09.13"]
+    found = coverage_loss.lost(
+        site.paths, site.hdb, [(d, "demo_deals") for d in days], undone="nothing was written"
+    )
+    with pytest.raises(UqsError, match="disk"), coverage_loss.withdrawn(site.paths, found):
+        live = site.hdb / days[0] / "demo_deals"
+        shutil.copytree(live, site.tmp / "staged")
+        shutil.rmtree(live)
+        (site.tmp / "staged").rename(live)
+        raise UqsError("disk")
+    assert _covered(site) == ["2026-09-13", "2026-09-14"]
+    (said,) = [ln for ln in log_text().splitlines() if "refill: " in ln]
+    assert "--from 2026-09-12T00:00:00 --to 2026-09-13T00:00:00" in said
 
 
 def test_a_ledger_shared_by_several_runtimes_is_left_and_named(site, monkeypatch, log_text):
