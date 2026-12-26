@@ -57,23 +57,44 @@
   cmd:"gzip -f",$[keep;"k";""]," \"",file,"\"";
   @[{[c] .proc.sys c; 1b};cmd;{[f;e] .lg.e[`housekeeping;"Failed to zip ",f," : ",e]; 0b}[file]]};
 
-/ Which processes hold a file open: their pids, or an error when this host cannot tell. A process keeps writing to a file
-/ that was gzipped and unlinked under it, so what it says from then on is lost.
+/ Which files of a directory running processes hold open. A process keeps writing to a file that was gzipped and unlinked under
+/ it, so what it says from then on is lost.
 / .
-/ One subshell, as q reads only the last command's output; $PPID of its child is its own pid.
-/ The shell that asks holds the file open too, and must be in the answer: that proves the look works at all (no lsof, a
-/ /proc that hides descriptors). Linux: /proc's descriptors by inode, which needs nothing installed; else lsof. A process of
+/ One look for the whole directory: a look costs a tenth of a second, which one per log made 16 minutes for 10,000 of them.
+/ Files are matched by inode, as lsof escapes a name it cannot print. Linux: /proc's descriptors, which needs nothing
+/ installed; else lsof. The shell that asks holds `file` open too, and must be in the answer: that proves the look works at
+/ all (no lsof, a find without -printf, a /proc that hides descriptors). $PPID of its child is its own pid. A process of
 / another user is not seen - the logs here are this user's own processes'.
+/ @param dir string    the directory
+/ @param file string   the name of a file in it
+/ @return dict         name (a symbol) to the pids holding it, for the files held
+/ @throws "cannot tell who holds ..." when the look does not see its own handle
+.qtorq.hk.look:raze(
+  "if [ -d /proc/self/fd ]; then { find . -maxdepth 1 -type f -printf 'F %i.%D %f\\n'; find -L /proc/[0-9]*/fd -maxdepth 1 -type f -printf 'H %i.%D %p\\n'; }";
+  " | awk '$1==\"F\"{k=$2; sub(/^F [^ ]* /,\"\"); n[k]=$0; next} $2 in n{split($3,a,\"/\"); print a[3]\" \"n[$2]}';";
+  " else { find . -maxdepth 1 -type f -exec stat -f 'F %i %N' {} +; PATH=$PATH:/usr/sbin lsof -F pi +d \"$(pwd -P)\"; }";
+  " | awk '/^F /{k=$2; sub(/^F [^ ]* \\.\\//,\"\"); n[k]=$0; next} /^p/{p=substr($0,2); next} /^i/{k=substr($0,2); if(k in n) print p\" \"n[k]}'; fi");
+.qtorq.hk.held_in:{[dir;file]
+  q1:{"'",ssr[x;"'";"'\\''"],"'"};
+  out:@[system;"(cd ",q1[dir]," && exec 9<",q1[file]," && sh -c 'echo $PPID' 9<&- && (",.qtorq.hk.look,") 9<&- 2>/dev/null; true)";{[e] ()}];
+  own:first out; at:(1_out)?\:" "; pids:at#'1_out; names:`$(1+at)_'1_out;
+  if[$[0=count own; 1b; not any (pids~\:own) and names=`$file]; '"cannot tell who holds the files of ",dir," open"];
+  i:where not pids~\:own;
+  distinct each ("J"$pids i) group names i};
+
+/ The last look, for the files after the first: a minute old at most. A log quiet for ten days that a process opens within it
+/ would be missed.
+.qtorq.hk.last_look:`dir`at`held!("";0Np;(`symbol$())!());
+
+/ Which processes hold a file open, by one look at its directory for all of them.
 / @param file string   the file's path
 / @return long list    the pids, empty when none
-/ @throws "cannot tell who holds ..." when the look does not see its own handle
+/ @throws as .qtorq.hk.held_in
 .qtorq.hk.holders:{[file]
-  f:"'",ssr[file;"'";"'\\''"],"'";
-  look:"if [ -d /proc/self/fd ]; then find -L /proc/[0-9]*/fd -maxdepth 1 -samefile ",f," | cut -d/ -f3; else PATH=$PATH:/usr/sbin lsof -t -- ",f,"; fi";
-  out:@[system;"(exec 9<",f," && sh -c 'echo $PPID' 9<&- && (",look,") 9<&- 2>/dev/null; true)";{[e] ()}];
-  pids:"J"$out;
-  if[not (first pids) in 1_pids; '"cannot tell who holds ",file," open"];
-  distinct (1_pids) except first pids};
+  i:last where file="/"; dir:$[null i; "."; 0=i; "/"; i#file]; name:$[null i; file; (1+i)_file];
+  look:.qtorq.hk.last_look;
+  if[not (dir~look`dir) and .z.p<look[`at]+0D00:01; .qtorq.hk.last_look:look:`dir`at`held!(dir;.z.p;.qtorq.hk.held_in[dir;name])];
+  $[(`$name) in key look`held; look[`held]`$name; `long$()]};
 
 / The rule function for a process log: gzip it in place, unless a process still holds it open: a quiet one (a connector with
 / nothing to say for ten days) went on writing to the unlinked file. It is looked at again on the next run. TorQ's own `zip` runs

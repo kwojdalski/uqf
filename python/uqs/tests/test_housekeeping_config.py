@@ -200,9 +200,9 @@ def stack(q_binary, repo_root, tmp_path):
     # Inside the window by an hour: housekeeping must leave it alone.
     _age(recent, WINDOW * DAY - 3600)
 
-    def run(gz: bool) -> list[str]:
+    def run(gz: bool, edit=lambda text: text) -> list[str]:
         script = tmp_path / "run.q"
-        script.write_text(_RUN)
+        script.write_text(edit(_RUN))
         out = subprocess.run(
             [q, str(script)], capture_output=True, text=True, timeout=120,
             env={**env, "GZ": "1" if gz else "0"}, cwd=repo_root,
@@ -357,6 +357,7 @@ def test_a_quiet_log_a_process_still_holds_is_not_zipped_under_it(stack, tmp_pat
         old = time.time() - 12 * DAY
         for path in (held, done):
             os.utime(path, (old, old))
+        # one look for the directory: the file that asks first is not the one held
         lines = run(gz=False)
         assert _listing(tmp_path / "logs") == ["kafka feed's.log", "out_rdb1.log.gz"], lines
         assert connector.stdin is not None
@@ -367,3 +368,16 @@ def test_a_quiet_log_a_process_still_holds_is_not_zipped_under_it(stack, tmp_pat
     finally:
         connector.kill()
         connector.wait()
+
+
+def test_a_log_is_left_alone_when_nothing_can_say_who_holds_it(stack, tmp_path):
+    """No lsof, or a /proc that hides descriptors: a look that misses itself proves nothing."""
+    run, *_ = stack
+    log = tmp_path / "logs" / "out_rdb1.log"
+    log.write_text("x\n")
+    old = time.time() - 12 * DAY
+    os.utime(log, (old, old))
+    blind = '.qtorq.hk.look:"true";\nhkrun[];'
+    lines = run(gz=False, edit=lambda text: text.replace("hkrun[];", blind))
+    assert _listing(tmp_path / "logs") == ["out_rdb1.log"], lines
+    assert any("cannot tell who holds" in x for x in lines), lines
