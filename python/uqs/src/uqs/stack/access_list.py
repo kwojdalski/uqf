@@ -11,9 +11,8 @@ has a list (KDB-X exits on two). And under KDBSECURE a site's own TorQ code deci
 may connect, so an empty `U` is the site's choice, whatever files its application holds.
 
 A LIST THE STACK'S OWN LOGINS ARE NOT ON stops the data: a site may keep its own
-passwords/ and leave the starter pack's accesslist.txt where it shipped. So a start is
-refused (stack/access_check.py) before anything stops or starts when a process that would be
-given the list is one that others connect to with a login it does not hold.
+passwords/ and leave the starter pack's accesslist.txt where it shipped. A start warns of
+that (stack/access_check.py).
 """
 
 from __future__ import annotations
@@ -44,6 +43,18 @@ def site_authenticates() -> bool:
     return bool(os.environ.get(KDBSECURE_ENV, "").strip())
 
 
+def secure_directory(refused: str, nothing: str) -> str:
+    """The KDBSECURE directory, "" when it is not set; UqsError, worded by `refused` and
+    `nothing`, when it names no directory."""
+    secure = os.environ.get(KDBSECURE_ENV, "").strip()
+    if secure and not Path(secure).is_dir():
+        raise UqsError(
+            f"{refused}: {KDBSECURE_ENV}={secure!r} is not a directory - it should be where "
+            f"the site keeps the credentials its own TorQ code reads. {nothing}"
+        )
+    return secure
+
+
 def flags(row: dict[str, str]) -> list[str]:
     """What follows each -u and -U in the row's extras."""
     return _FLAG.findall(row.get("extras") or "")
@@ -69,12 +80,17 @@ def refuse_open_setting(procname: str, field: str, value: str) -> None:
         )
 
 
+def read_lines(path: Path) -> list[str]:
+    """A list's or password file's lines, whatever bytes are in it: q reads any."""
+    return path.read_text(errors="surrogateescape").splitlines()
+
+
 def logins(paths: UqsPaths) -> list[str]:
     """The starter pack's `user:password` lines; UqsError when there are none (a q given
     a missing list exits, and one given an empty list refuses everyone)."""
     listed = paths.torqapphome / STARTER_ACCESS_LIST
     try:
-        lines = [line.strip() for line in listed.read_text().splitlines() if line.strip()]
+        lines = [line.strip() for line in read_lines(listed) if line.strip()]
         why = "holds no login"
     except FileNotFoundError:
         lines, why = [], "does not exist"

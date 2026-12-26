@@ -117,7 +117,8 @@ def test_run_torq_sh_runs_a_site_launcher_under_the_generated_env(monkeypatch, t
     # q installed, the guard would ask it through the stubbed subprocess.run.
     monkeypatch.setattr(runtime.qtree, "refuse_unloadable", lambda paths, env: None)
     # nor the access lists: this checkout has no process.csv
-    monkeypatch.setattr(runtime.start_policy.access_check, "refuse_unfit", lambda *_: None)
+    asked = runtime.start_policy.access_check
+    monkeypatch.setattr(asked, "_started", lambda *_: ([], set(), False))
     monkeypatch.setattr(subprocess, "run", lambda cmd, **kw: seen.update(cmd=cmd, **kw))
     runtime.run_torq_sh(_paths(), ["start", "all"])
     assert seen["cmd"] == [str(launcher), "start", "all"]

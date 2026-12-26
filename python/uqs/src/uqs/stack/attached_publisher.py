@@ -39,14 +39,13 @@ and say nothing.
 
 from __future__ import annotations
 
-import os
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import attach_state
-from uqs.stack.access_list import KDBSECURE_ENV, STARTER_ACCESS_LIST
+from uqs.stack.access_list import KDBSECURE_ENV, STARTER_ACCESS_LIST, secure_directory
 from uqs.stack.start_policy import started_procs
 
 #: Set to "1" for a publisher whose site authenticates its own way: uqf's
@@ -108,13 +107,7 @@ def auth_for(app: Path | None, refused: str, nothing: str) -> Auth | None:
     application `app` has the starter pack's access list, None when neither -
     the caller says why, for what it was doing. `refused` and `nothing` word
     the refusal of a KDBSECURE that names no directory."""
-    secure = os.environ.get(KDBSECURE_ENV, "").strip()
-    if secure:
-        if not Path(secure).is_dir():
-            raise UqsError(
-                f"{refused}: {KDBSECURE_ENV}={secure!r} is not a directory - it should be where "
-                f"the site keeps the credentials its own TorQ code reads. {nothing}"
-            )
+    if secure := secure_directory(refused, nothing):
         return Auth(SITE, secure)
     if app is not None and (app / STARTER_ACCESS_LIST).is_file():
         return Auth(STARTER_PACK)

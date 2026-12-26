@@ -197,7 +197,8 @@ def _write_private(path: Path, lines: list[str]) -> None:
     target = state.real(path)
     if target.exists():
         target.chmod(0o600)
-    state.write_atomic(target, "\n".join(lines) + "\n", mode=0o600)
+    data = ("\n".join(lines) + "\n").encode(errors="surrogateescape")
+    state.write_atomic(target, data, mode=0o600)
 
 
 def write(paths: UqsPaths) -> None:

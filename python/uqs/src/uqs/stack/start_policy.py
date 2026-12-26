@@ -65,8 +65,8 @@ def refuse_start(
     The processes are the words between the verb and torq.sh's first flag
     (`-extras`, `-csv`): `uqs job backfill` starts `<procname> -extras ...`.
 
-    So is one that would leave a process open, or lock the stack's own logins out of
-    one (stack/access_check.py).
+    So is one that would leave a process open; a login of the stack's own that a list
+    lacks is a warning (stack/access_check.py).
 
     The publisher of an attachment (`uqs job attachment add`, #1424) is refused here
     too, unless the attachment is verified and the start is under its stack id.
@@ -94,7 +94,8 @@ def refuse_start(
         refuse_unsupported(paths, procs, env, skippable=overrides is not None)
     occupancy.refuse_if_taken(paths, base_port, procs)
     attach_state.refuse_unverified_start(paths, procs, base_port)
-    access_check.refuse_unfit(paths, procs)
+    access_check.refuse_open(paths, procs)
+    access_check.warn(paths, procs)
 
 
 def refuse_unsupported(

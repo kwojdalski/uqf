@@ -81,7 +81,7 @@ def plan(
         "hdb       " + facts.get("hdb", "not judged"),
         "smoke     "
         + " ".join(["q scripts/deploy/smoke.q", *smoke_args(cfg.profile, sel)])
-        + f" (timeout {cfg.smoke_timeout}s)",
+        + f" (timeout {cfg.smoke_timeout}s), then uqs start --dry-run",
         "restart   " + restart,
         "ports     "
         + " ".join(

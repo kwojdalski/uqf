@@ -528,9 +528,10 @@ schedule line looks like:
   starts.
 - cron runs a line with a bare environment, so the line carries what located the
   entry and the stack as `install` saw them: `UQS_DATA_ROOT`, `UQS_ATTACH_DIR`,
-  `TORQHOME`, `TORQAPPHOME`, `QCMD` and `QHOME`, each only when set, and not
-  from `.env`, which the run loads again. `status` reports a line whose carried
-  value differs from this shell's. Run `install` again after changing one.
+  `TORQHOME`, `TORQAPPHOME`, `KDBSECURE`, `QCMD` and `QHOME`, each only when
+  set, and not from `.env`, which the run loads again. `status` reports a line
+  whose carried value differs from this shell's. Run `install` again after
+  changing one.
 - `.envrc` is loaded through `direnv`, and cron's `PATH` is `/usr/bin:/bin`,
   which has no Homebrew `direnv`. There the line carries those variables from
   `.envrc` too, and `install` and `status` warn that the rest of the file, such
