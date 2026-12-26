@@ -422,6 +422,25 @@
     system "rm -f ",.qetl.job.stream.day_marker_path[`kafka_flow],"*";
     .qunit.assertEquals[count .qt.qpipe.job.kafka_flow.published;n;"the broker resends 0-4 after the restart: nothing is published"]};
 
+/ A decoder installed and started at noon: the catch-all had dead-lettered the morning's records as `no_mapping`, and the
+/ replay counted those rows as this job's handling, so the records were never decoded and nothing said so.
+.qt.qpipe.job.kafka_flow.test_records_dead_lettered_before_the_topic_had_a_decoder_are_decoded_when_it_starts:{[t]
+    .qt.qpipe.job.kafka_flow.drive_ready[];
+    raw:.qt.qpipe.job.kafka_flow.batch[4#0j;til 4];
+    env:.qetl.kafka.envelope_columns#raw;
+    / 0 and 1 before the topic was owned; 2 is a dead letter of the decoder's own
+    dead:(.qetl.kafka.dead_rows[env 0 1;`no_mapping;2#enlist "no mapping"]),.qetl.kafka.dead_rows[env enlist 2;`mapping;enlist "refused"];
+    log0:((`kafka_message;raw);(`kafka_dead_letter;dead));
+    .qetl.job.stream.start[`kafka_flow;.qt.qpipe.job.kafka_flow.replay_transport log0];
+    .qunit.assertEquals[exec offset from .qt.qpipe.job.kafka_flow.all_rows[];0 1 3j;"what nobody decoded, in order; its own dead letter is handled"];
+    n:count .qt.qpipe.job.kafka_flow.published;
+    .qt.qpipe.job.kafka_flow.push[4#0j;til 4];
+    .qunit.assertEquals[count .qt.qpipe.job.kafka_flow.published;n;"the marks cover them: a redelivery publishes nothing"];
+    log1:log0,.qt.qpipe.job.kafka_flow.published;
+    .qt.qpipe.job.kafka_flow.drive_ready[];
+    .qetl.job.stream.start[`kafka_flow;.qt.qpipe.job.kafka_flow.replay_transport log1];
+    .qunit.assertEquals[count .qt.qpipe.job.kafka_flow.published;0;"and a restart after the catch-up decodes nothing twice"]};
+
 .qt.qpipe.job.kafka_flow.test_during_a_replay_raw_rows_are_held_not_published:{[t]
     .qt.qpipe.job.kafka_flow.drive_ready[];
     `.qetl.job.stream.replaying set 1b;

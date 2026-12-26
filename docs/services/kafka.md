@@ -302,7 +302,15 @@ job owns and dead-letters it as `no_mapping`. The load plan
 installed bundles, which is how `kafka_flow1` knows to leave a sidecar's topics
 to the sidecar. The consumer subscribes to those topics too. If `kafka_flow1` is
 not running, a record for an unowned topic is kept raw on `kafka_message` and
-nothing reports it; a decoder started later catches up from the log.
+nothing reports it.
+
+**A decoder installed during the day catches up.** It decodes the records of its
+topic already in the log it replays, in the order they arrived, before it takes
+live ones. That includes those `kafka_flow1` had dead-lettered as `no_mapping`:
+nobody had decoded them. Their `kafka_dead_letter` rows stay, so such a record
+is then in both tables. The decoder's own dead letters count as handled, and a
+later restart decodes nothing twice. Records of earlier days, outside the logs
+it replays, are not decoded.
 
 ## cryptorust book snapshots
 
