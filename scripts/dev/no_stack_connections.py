@@ -51,4 +51,6 @@ def install() -> None:
     lib = ctypes.CDLL(None)
     if not lib.sandbox_check(os.getpid(), None, 0):
         error = ctypes.c_char_p()
-        lib.sandbox_init(profile().encode(), ctypes.c_uint64(0), ctypes.byref(error))
+        if lib.sandbox_init(profile().encode(), ctypes.c_uint64(0), ctypes.byref(error)):
+            why = (error.value or b"no reason given").decode(errors="replace")
+            raise RuntimeError(f"cannot keep the tests off a running stack: {why}")
