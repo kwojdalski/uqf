@@ -537,6 +537,12 @@ python3 -c 'import os,sys; os.replace(sys.argv[1], sys.argv[2])' /opt/uqf/.curre
 python3 -c 'import os,sys; os.replace(sys.argv[1], sys.argv[2])' /opt/uqf/releases/20261007T000000Z-0123456789ab/deploy-report.json.moving /opt/uqf/releases/20261007T000000Z-0123456789ab/deploy-report.json
 
 =====
+[inspect]
+set -euo pipefail
+(cd /opt/uqf/releases 2>/dev/null && pwd -P) || echo
+crontab -l 2>/dev/null || true
+
+=====
 [done]
 set -euo pipefail
 cat > /opt/uqf/releases/20261007T000000Z-0123456789ab/deploy-report.json.new <<'DEPLOYREPORT'

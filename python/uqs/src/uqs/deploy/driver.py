@@ -27,6 +27,7 @@ from uqs.deploy import (
     fetch,
     hdb,
     overrides,
+    scheduled,
     site_edits,
 )
 from uqs.deploy import previous as previous_release
@@ -286,6 +287,7 @@ def _run(
         # From here the push has succeeded: the new release is verified and
         # `current`. Nothing after this may roll it back (#2174).
         activated = True
+        scheduled.warn(dep)
         if cfg.keep is not None:
             prune_after(dep, report, cfg.keep)
     except LockLost as exc:

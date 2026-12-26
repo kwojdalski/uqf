@@ -516,6 +516,10 @@ schedule line looks like:
   from `.env` or `.envrc`, which the run loads again. `status` reports a line
   whose carried value has changed as stale. Run `install` again after changing
   one.
+- On a deployed server the line names `<dest>/current`, not the release that
+  wrote it, so it runs the release a push or rollback left current. A line
+  installed before 2026-12-26 names its release: `status` calls it stale, and
+  `install` writes it again.
 - If the block was edited by hand, `install` refuses and shows it. Make the
   change with `uqs cron`, or delete the block with `crontab -e` and install
   again.

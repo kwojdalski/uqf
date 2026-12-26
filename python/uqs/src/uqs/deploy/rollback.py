@@ -40,7 +40,7 @@ from collections.abc import Callable
 
 from uqs.deploy import previous as previous_release
 from uqs.deploy import report as deploy_report
-from uqs.deploy import rollback_report
+from uqs.deploy import rollback_report, scheduled
 from uqs.deploy.config import (
     REPORT,
     UNREADABLE_REPORT,
@@ -247,6 +247,7 @@ def rollback(
         if on_done:
             on_done(done, False)
         done["confirmed"] = rollback_report.confirm(dep, target, body)
+        scheduled.warn(dep)
         given = True
         return 0, done
     except BaseException as exc:

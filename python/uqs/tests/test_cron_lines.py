@@ -296,3 +296,46 @@ def test_in_words_reads_a_day_of_month_and_of_week_as_either_and_one_day_as_one(
     both = crontab.in_words(entries.entry("syn", "10 6 1 * 1-5", "job x"))
     assert "Mon-Fri or day 1" in both  # U13: cron fires on either
     assert "Sun-Sun" not in crontab.in_words(entries.entry("syn", "10 6 * * 0-0", "job x"))
+
+
+# ------------------------------------------------------------ a deployed release
+
+
+def _release(dest: Path, rid: str) -> crontab.Context:
+    """The context of release `rid`'s own uqs, on a server laid out as a push leaves it."""
+    root = dest / "releases" / rid
+    (root / ".venv/bin").mkdir(parents=True)
+    data = dest / "data"
+    uqs = str(root / ".venv/bin/uqs")
+    return crontab.Context(root, uqs, data / "cron.toml", data / "cron", "UTC", NOW)
+
+
+def test_a_deployed_releases_line_follows_current_across_a_push_and_a_prune(tmp_path):
+    """The line named the release that installed it: after a push it went on running the old
+    release, and once that one was pruned it never ran again."""
+    r1, r2 = _release(tmp_path, "r1"), _release(tmp_path, "r2")
+    current = tmp_path / "current"
+    current.symlink_to("releases/r1")
+    installed = crontab.plan("", {DAILY.name: DAILY}, r1).after
+    line = installed.splitlines()[-2]
+    assert cron_command(line)[:4] == ["cd", str(current), "&&", f"UQS_CRON_ENTRY={DAILY.name}"]
+    assert f" {current}/.venv/bin/uqs cron run " in line and "/releases/" not in installed
+    current.unlink()
+    current.symlink_to("releases/r2")
+    assert not crontab.findings(installed, {DAILY.name: DAILY}, r2)
+    assert not crontab.plan(installed, {DAILY.name: DAILY}, r2).changed
+    # and one an earlier uqs wrote, naming its release, is stale until it is installed again
+    old = installed.replace(str(current), str(tmp_path / "releases/r1"))
+    body = old.splitlines()[2:-1]
+    old = "\n".join([crontab.BEGIN, crontab.BLOCK_SHA + crontab._lines_sha(body), *body,
+                     crontab.END, ""])  # fmt: skip
+    assert [f.kind for f in crontab.findings(old, {DAILY.name: DAILY}, r2)] == ["stale"]
+    assert crontab.plan(old, {DAILY.name: DAILY}, r2).after == installed
+
+
+def test_a_checkout_that_is_no_deployed_release_is_named_as_it_is(tmp_path):
+    here = _release(tmp_path, "r1")  # no `current`
+    assert f"cd {here.repo} " in crontab.plan("", {DAILY.name: DAILY}, here).after
+    (tmp_path / "elsewhere").mkdir()
+    (tmp_path / "current").symlink_to("elsewhere")
+    assert f"cd {here.repo} " in crontab.plan("", {DAILY.name: DAILY}, here).after
