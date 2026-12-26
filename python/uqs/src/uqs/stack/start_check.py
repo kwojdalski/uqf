@@ -38,6 +38,10 @@ DEFAULT_GRACE = 3.0
 POLL_S = 0.5
 #: How much of a failed process's log the refusal shows.
 TAIL_LINES = 10
+#: The line TorQ's tickerplant floods its log with, and how far back to read for what is under
+#: it: q's stack ends the flood at 660 lines.
+FLOOD = "|stpexit|Bad exit!"
+FLOOD_LINES = 2000
 #: How far a log's mtime may read before `since` and still be this start's.
 #: A file's timestamp comes from the kernel's coarse clock (a jiffy behind
 #: `time.time()` on Linux ext4, a whole second on a 1s-granular filesystem),
@@ -184,6 +188,16 @@ def confirm(
         sleep(min(POLL_S, max(0.0, end - clock())))
 
 
+def _last_words(path: Path) -> tuple[str, ...]:
+    """The last lines of a failed start's log, without TorQ's "Bad exit!" flood: a tickerplant
+    whose load failed on KDB-X logs it hundreds of times over the line that says why, where
+    this tree's exit.q is not loaded (the torq runtime)."""
+    tail = tail_lines(path, TAIL_LINES)
+    if any(FLOOD in line for line in tail):
+        tail = [line for line in tail_lines(path, FLOOD_LINES) if FLOOD not in line][-TAIL_LINES:]
+    return tuple(tail)
+
+
 def log_tail(
     paths: UqsPaths, procname: str, since: float = 0.0
 ) -> tuple[Path | None, tuple[str, ...]]:
@@ -210,7 +224,7 @@ def log_tail(
     for floor in (since, since - MTIME_SLACK_S):
         for path, mtime in stamped:
             if mtime >= floor:
-                return path, tuple(tail_lines(path, TAIL_LINES))
+                return path, _last_words(path)
     return None, ()
 
 
