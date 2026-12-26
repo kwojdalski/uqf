@@ -294,6 +294,24 @@ uqs data locks --break             # frees the stale entries only
 
 ## The sym file
 
+A symbol column stores positions, so a sym file that is missing, or an earlier
+and shorter copy, must get no new entries: the next batch would take positions
+the stored partitions already use, and they would read as its symbols. Every uqf
+write, a TorQ WDB savedown in a stack uqs runs, `uqs data seed` and
+`uqs data sample --into-hdb` refuse such an HDB by name and write nothing: put
+its own sym file back from a backup, then run the write again.
+
+The check costs a file size and one short read. The size the file had when it
+was last extended is kept beside the root, in `<hdb>.write.size`; only a smaller
+file, or a root with no record yet, is judged by reading every symbol column of
+the partitions. That is once per HDB, about 5 to 15 seconds for 1,000 partitions
+of 50 columns, and it stops after a minute with a WARN naming how far it got.
+Deleting the record is safe: the next write makes it again.
+
+It does not see a sym file replaced by another of the same size or more, or an
+entry a tool outside uqf added and a restore then took away:
+`uqs data sym check` reads everything.
+
 Every enumerated column holds positions into a domain file at the HDB's root,
 `sym` usually, and nothing else in kdb+ looks after it. `uqs data sym check`
 reads every partition, table and enumerated column (nested ones too) and
@@ -533,6 +551,11 @@ row points that source alone elsewhere. From the files, a read:
   backfill rewriting the same date waits for it, and it for them; it never sees
   a partition half-written;
 - refuses a date a backfill appended to and has not finished sorting;
+- refuses a date whose columns have different lengths, whichever columns it
+  asked for, and a table directory with no `.d`: a killed append or a cut file.
+  Rerun the worker that writes the date, which repairs it or says why it cannot,
+  or restore it. Over IPC there is no such check: on KDB-X, q's own select
+  silently returns fewer rows;
 - runs the same mapped search (`.qetl.mapped.*`) the HDB process runs for a
   reference price, against the files.
 

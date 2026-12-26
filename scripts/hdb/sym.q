@@ -454,6 +454,7 @@ if[compacting and applying and interrupted;
     if[count stale; fail "the re-check after the renames found a domain with entries nobody uses or twice: ",", " sv string stale];
     if[not (count a 0)="j"$j`columns; fail "the re-check after the renames found ",string[count a 0]," enumerated columns, the compaction began with ",string "j"$j`columns];
     hdel journal;
+    .qetl.io.record_domain root;
     note[`status;"applied"]; note[`finished;n]; emit[]; exit 0];
 
 / ---------------------------------------------------------------- check and plan
@@ -553,6 +554,8 @@ if[count b 2; fail "the re-check after the renames found: ",first b 2];
 if[count stale; fail "the re-check after the renames found a domain with entries nobody uses or twice: ",", " sv string stale];
 if[not (count b 0)=count cols_; fail "the re-check after the renames found ",string[count b 0]," enumerated columns, the compaction began with ",string count cols_];
 hdel journal;
+/ the smaller sym file is what the next write finds, and has just been judged whole
+.qetl.io.record_domain root;
 note[`status;"applied"];
 note[`moved;n];
 say "compacted: ",string[n]," file(s) moved; the old domain(s) are in ",1_string backup;

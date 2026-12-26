@@ -652,3 +652,29 @@
     .qunit.assertEquals[(d`table;d`columns);(`trades;enlist `px);"the second symbol is the column"];
     d:.qetl.source.read_spec (`trades;`px`sym);
     .qunit.assertEquals[d`columns;`px`sym;"as it was for two"]};
+
+/ What a killed append leaves: columns of different lengths. Read as whole, the window column decided the rows and the shorter ones
+/ gave nulls, or it was the short one and rows were lost, and the window was claimed.
+.qt.qetl.source.local.cut:{[c;n] f:hsym `$.qt.qetl.source.local.dir[],"/2026.09.18/trades/",string c; v:get f; v:(neg n)_v til count v; hdel f; f set v}
+.qt.qetl.source.local.test_a_partition_with_columns_of_different_lengths_is_refused:{[t]
+    read:{[s] .qetl.source.local_read[.qt.qetl.source.local.root;s;2026.09.17D00:00;2026.09.19D00:00]};
+    .qt.qetl.source.local.cut[`px;1];
+    .qunit.assertThrows[read;`table`columns`time!(`trades;`time`px;`time);
+        "local: trades on 2026.09.18 has columns of different lengths (time 2, px 1)*";"the value column is short"];
+    .qunit.assertThrows[read;`table`columns`time!(`trades;`time`sym;`time);
+        "local: trades on 2026.09.18 has columns of different lengths (time 2, px 1)*";"a column not asked for counts: the partition is torn"];
+    .qunit.assertThrows[read;`trades;"local: trades on 2026.09.18 has columns of different lengths*";"a whole read"];
+    .qunit.assertEquals[.qetl.source.local_meta[.qt.qetl.source.local.root;`trades]`c;`date`time`sym`px;"its shape is still what the table's is"];
+    .qt.qetl.source.local.build[];
+    .qt.qetl.source.local.cut[`time;1];
+    .qunit.assertThrows[read;`table`columns`time!(`trades;`time`px;`time);
+        "local: trades on 2026.09.18 has columns of different lengths (time 1, *";"the window column is short"];
+    .qt.qetl.source.local.build[];
+    .qunit.assertEquals[count read `trades;4;"whole again, read again"]};
+
+/ A table directory without its .d read as a day without the table: no rows, and the day was claimed.
+.qt.qetl.source.local.test_a_table_directory_without_its_d_is_refused:{[t]
+    hdel hsym `$.qt.qetl.source.local.dir[],"/2026.09.18/trades/.d";
+    .qunit.assertThrows[{.qetl.source.local_read[.qt.qetl.source.local.root;x;2026.09.18D00:00;2026.09.19D00:00]};`trades;
+        "local: trades on 2026.09.18 is a directory with no .d*";"refused by name"];
+    .qt.qetl.source.local.build[]};

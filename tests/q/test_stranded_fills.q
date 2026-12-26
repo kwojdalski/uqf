@@ -127,3 +127,15 @@
     .qunit.assertEquals[.qetl.source.skew_facts[];()!();"nothing widened, nothing recorded"];
     .qetl.source.widen_skew[`hdb_fx_markouts;3];
     .qunit.assertEquals[.qetl.source.skew_facts[];enlist[`date_skew]!enlist `3;"the widened days are the fact"]};
+
+/ A partition of fills whose source_time file is gone counted as none stranded.
+.qt.qetl.stranded_fills.test_a_partition_without_its_source_time_is_refused_not_counted_as_none:{[t]
+    r:`$":build/test-stranded-lost";
+    system"rm -rf build/test-stranded-lost";
+    (` sv r,`2026.09.14,`executions,`) set ([] source_time:2#2026.09.11D18:00; size:1 2);
+    (` sv r,`2026.09.15,`executions,`) set ([] size:`long$());
+    of:{[r;d] .qetl.stranded.of_table[r;`executions;1;d;d]}[r];
+    .qunit.assertEquals[(exec sum n from of 2026.09.14;count of 2026.09.15;count of 2026.09.16);2 0 0;"whole; empty in an older shape; no partition"];
+    hdel ` sv r,`2026.09.14`executions`source_time;
+    .qunit.assertThrows[of;2026.09.14;"stranded: executions on 2026.09.14 cannot be read: it has no source_time file*";"refused by name"];
+    system"rm -rf build/test-stranded-lost"};

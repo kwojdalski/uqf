@@ -530,8 +530,7 @@
 / @return what f returns
 / @eg .qetl.io.sym_locked_within[`:/tmp/uqf_eg_claims/hdb;0D;{x+1};enlist 1]  ->  2
 .qetl.io.sym_locked_within:{[root;wait;f;args]
-    if[.qetl.io.locks_lifted[]; :f . args];
-    if[(`$.qetl.io.hdb_lock root) in .qetl.io.holding; :f . args];
+    if[.qetl.io.locks_lifted[] or (`$.qetl.io.hdb_lock root) in .qetl.io.holding; :.qetl.io.sym_judged[root;f;args]];
     if[count why:.qetl.io.compaction_refusal root; 'why];
     .qetl.job.bounded.state.with_lock_within[.qetl.io.hdb_sym_lock root;wait;.qetl.io.sym_guarded;(root;f;args)]}
 
@@ -541,7 +540,106 @@
 / @private
 .qetl.io.sym_guarded:{[root;f;args]
     if[count why:.qetl.io.compaction_refusal root; 'why];
-    f . args}
+    .qetl.io.sym_judged[root;f;args]}
+
+/ A SYM FILE THAT LOST ENTRIES GETS NO NEW ONES. A position names its symbol only while the sym file keeps every entry it had.
+/ With the file missing, or an earlier and shorter copy, q enumerates the next batch into it at positions the stored partitions
+/ already use, and every one of them then reads as other symbols, with no error anywhere. So whoever holds the sym mutex to
+/ enumerate judges the file first (require_domain), a uqf write and a TorQ savedown alike.
+/ .
+/ The file only grows, so its size when it was last extended here, kept beside the root (<root>.write.size), is the proof
+/ in the ordinary case: a size and one short read per enumeration. Only a file smaller than that, or a root with no
+/ record yet, is judged by the partitions themselves (domain_past): a compaction, an emptied HDB and a restored one are smaller
+/ and right. Without the mutex's holder writing it (a sym file extended by another tool, then cut back to no less than the record)
+/ a loss is not seen; nor is another file of the same length or more: `uqs data sym check` and backups are for those.
+
+/ How long the scan of a root's stored positions may take: it runs holding the sym mutex, on the first enumeration into a root with no
+/ record. Past it the rest is taken as whole, said at WARN.
+.qetl.io.domain_budget:0D00:01
+
+/ Private: root's record -> the size it says, for a root whose record cannot be written.
+/ @private
+.qetl.io.domain_sizes:(`symbol$())!`long$()
+
+/ Private: the size in bytes of a root's sym file, 0 when there is none.
+/ @private
+.qetl.io.domain_size:{[root] $[()~key f:` sv root,`sym; 0; hcount f]}
+
+/ Private: the record beside the root, as a file symbol.
+/ @private
+.qetl.io.domain_record:{[root] hsym `$(-4_.qetl.io.hdb_lock root),"size"}
+
+/ Private: f . args between the check of the sym file and the record of its new size.
+/ @private
+.qetl.io.sym_judged:{[root;f;args]
+    .qetl.io.require_domain root;
+    r:f . args;
+    .qetl.io.record_domain root;
+    r}
+
+/ Refuse a root whose sym file holds fewer entries than its stored partitions need. Called holding the sym mutex, or the root.
+/ Writes nothing, so a dry run may ask.
+/ @param root the HDB root, a file symbol
+/ @return ()
+/ @throws error naming a column and what it needs
+/ @eg .qetl.io.require_domain `:/no/such/hdb  ->  ()
+.qetl.io.require_domain:{[root]
+    size:.qetl.io.domain_size root;
+    rec:.qetl.io.domain_record root;
+    if[size>=0W^@[{"J"$first read0 x};rec;.qetl.io.domain_sizes rec]; :()];
+    n:@[{count get x};` sv root,`sym;{[e] 0}];
+    past:.qetl.io.domain_past[root;n];
+    if[count past;
+        '"hdb: the sym file holds ",string[n]," entries and ",past[0]," needs ",string[1+past 1],
+            ": writing now would make stored symbols read as others. Put the HDB's own sym file back from a backup (`uqs data sym check` names what needs it): ",1_string root];
+    ()}
+
+/ Private: record the size of the root's sym file, when it is not the one recorded. A record that cannot be written is kept in this process.
+/ @private
+.qetl.io.record_domain:{[root]
+    size:.qetl.io.domain_size root;
+    rec:.qetl.io.domain_record root;
+    if[size~@[{"J"$first read0 x};rec;{[e] 0N}]; :()];
+    if[()~key root; :()];
+    .qetl.io.domain_sizes[rec]:size;
+    @[{[rec;size] rec 0: enlist string size}[rec];size;{[e] ()}];}
+
+/ Private: the first stored position found at or past `n` of the root's sym domain, newest partition first, as (its table and
+/ column; the position), or () when there is none. Splayed tables and flat columns only: a nested column is not opened, since one a
+/ kill left torn crashes KDB-X when read. A column that cannot be read is another check's.
+/ @private
+.qetl.io.domain_past:{[root;n]
+    until:.z.p+.qetl.io.domain_budget;
+    par:` sv root,`par.txt;
+    segs:root,$[()~key par; (); {[root;l] hsym `$$["/"=first l; l; (1_string root),"/",l]}[root] each l where 0<count each l:trim each read0 par];
+    listed:{[p] k:key p; $[11h=type k; ` sv/:p,/:k where not k like ".*"; ()]};
+    dirs:desc distinct raze listed each segs;
+    i:0; past:();
+    while[(i<count dirs) and 0=count past;
+        if[.z.p>until;
+            msg:"checked the sym file against ",string[i]," of ",string[count dirs]," partitions only: run `uqs data sym check` for the rest";
+            .[{[m;d] .qetl.log.ch.warn[`storage;m;d]};(msg;enlist[`root]!enlist root);{[m;e] -2 m," (not logged: ",e,")";}[msg]];
+            :()];
+        d:dirs i;
+        ts:$[()~key ` sv d,`.d; listed d; enlist d];
+        past:raze 1 sublist p where 0<count each p:.qetl.io.table_past[n] each ts;
+        i+:1];
+    past}
+
+/ Private: domain_past over one table directory.
+/ @private
+.qetl.io.table_past:{[n;dir]
+    k:key dir;
+    if[not 11h=type k; :()];
+    cs:@[get;` sv dir,`.d;{[e] `symbol$()}];
+    cs:cs where not (`$string[cs],\:"#") in k;
+    tops:{[dir;c]
+        v:@[get;` sv dir,c;{[e] ()}];
+        if[not (type v) within 20 76h; :-1];
+        if[not `sym~key v; :-1];
+        / a parted column's distinct values come from its attribute, not its rows
+        max "j"$$[`p=attr v; distinct v; v]}[dir] each cs;
+    $[count w:where tops>=n; (("/" sv -2 sublist "/" vs string dir),".",string cs first w;tops first w); ()]}
 
 / THE OPT-OUT. A run may lift every lock this coordinator and the worker's instance lock take, for itself alone: a
 / process-global switch (.qetl.job.bounded.state.locks_lifted) that the three entry points above and

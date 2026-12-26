@@ -184,10 +184,8 @@
     f:` sv root,dom;
     if[()~key f; '"local: column ",string[c]," is enumerated against `",string[dom],", but ",(1_string f)," does not exist"];
     vals:.qetl.source.local_domain f;
-    ix:"j"$v;
-    if[(count ix) and (max ix)>=count vals;
-        '"local: column ",string[c]," needs ",string[1+max ix]," entries of `",string[dom],", and ",(1_string f)," holds ",string count vals];
-    vals ix}
+    .qetl.io.require_positions["local: column ",string c;f;vals;v];
+    vals "j"$v}
 
 / Private: the rows `idx` of one column as its file maps it, every enumeration decoded against its own
 / domain's file. A nested column of enumeration vectors is decoded razed, in one read of its domain, and
@@ -244,12 +242,15 @@
 
 / Private: does a partition hold a table? Refused when a killed write parked it in the HDB's staging area: read as
 / absent, the date's rows were left out of the window with no word. The caller holds a read claim, so no live
-/ writer is between its two renames.
+/ writer is between its two renames. Refused too when the table's directory is there without its .d: that is no day without
+/ the table, and claiming it would lose the day.
 / @private
 .qetl.source.local_has:{[root;table;part]
     if[not ()~key hsym `$(string ` sv part[`dir],table),"/.d"; :1b];
     if[.qetl.io.parked[root;part`date;table];
         '"local: ",string[table]," on ",string[part`date]," is only in ",.qetl.io.staging[root],"/old - a killed write left it there; the next write or recover of the table, or `uqs data check --apply`, puts it back"];
+    if[not ()~key ` sv part[`dir],table;
+        '"local: ",string[table]," on ",string[part`date]," is a directory with no .d, so its rows cannot be read - restore its .d, or remove the directory if it is no table: ",1_string ` sv part[`dir],table];
     0b}
 
 / Private: one partition of one table, the rows a read selects, with the partition's `date` first (as a
@@ -260,8 +261,6 @@
     base:string ` sv part[`dir],s`table;
     if[not .qetl.source.local_has[root;s`table;part]; :()];
     cs:get hsym `$base,"/.d";
-    if[(s`finished) and not .qetl.io.is_finished_in[root;base];
-        '"local: ",string[s`table]," on ",string[part`date]," is written but not finished - a writer appended to it and has not sorted it yet; read it once it has"];
     want:$[count s`columns; s[`columns] except `date; cs];
     absent:(distinct (s`columns),(s`time),s`sym_column) except cs,``date;
     if[count absent;
@@ -270,6 +269,12 @@
     need:distinct ((want,s`time),s`sym_column) except `;
     need:$[count need; need; 1#cs];
     m:need!{[base;c] get hsym `$base,"/",string c}[base] each need;
+    / refused, never trimmed: that is the writer's (trim_ragged), which has the ledger to judge by. A limited read is of the
+    / table's shape alone, which a torn newest partition still gives
+    if[null s`limit; if[count why:.qetl.io.uneven[1_base;m];
+        '"local: ",string[s`table]," on ",string[part`date]," has columns of different lengths (",why,"): a killed append or a cut file. Rerun the worker that writes it, which repairs or explains it, or restore it, then read again: ",1_base]];
+    if[(s`finished) and not .qetl.io.is_finished_in[root;base];
+        '"local: ",string[s`table]," on ",string[part`date]," is written but not finished - a writer appended to it and has not sorted it yet; read it once it has"];
     idx:$[null s`time; til count m first need; .qetl.source.local_within[m s`time;range_from;range_to]];
     if[count s`syms;
         v:(m s`sym_column) idx;

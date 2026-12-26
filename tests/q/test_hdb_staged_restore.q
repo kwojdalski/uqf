@@ -63,3 +63,27 @@
     .qunit.assertEquals[last r;0;"the seed ran: ",(" | " sv r 0)];
     .qunit.assertEquals[.qt.qproc.hdbstaged.rows root;3;"the target's own three rows stay"];
     .qunit.assertTrue[any (r 0) like "*skipped 1*";"and the day is reported skipped"]};
+
+/ A source position past the end of its sym file is the blank symbol, and a target whose sym file is gone gets the source's symbols
+/ at the positions its own partitions use. Both are refused before anything is written, by the plan (-check) as well,
+/ and before the engine is asked for kx.os: this one runs on both.
+.qt.qproc.hdbstaged.test_a_short_sym_file_on_either_side_is_refused:{[t]
+    base:.qt.qproc.hdbstaged.scratch[];
+    sr:hsym `$src:base,"/src";
+    dr:hsym `$dst:base,"/dst";
+    (` sv sr,`2025.01.01`tt`) set .Q.en[sr;([] time:2025.01.01D10+til 3; sym:`A`B`C; px:1 2 3f)];
+    (` sv dr,`2025.01.02`tt`) set .Q.en[dr;([] time:2025.01.02D10+til 2; sym:`X`Y; px:1 2f)];
+    sf:base,"/schema.q";
+    (hsym `$sf) 0: enlist "tt:([] time:`timestamp$(); sym:`symbol$(); px:`float$())\n";
+    seed:{[a;more] .qt.qproc.hdbstaged.run[a 0;"scripts/hdb/seed.q";a[1]," ",a[2]," ",a[3]," - 2025.01.01 2025.01.01 0",more]}[(base;src;dst;sf)];
+    k:get f:` sv sr,`sym;
+    f set -1_k;
+    {[seed;more] r:seed more;
+        .qunit.assertEquals[last r;1;"refused: ",(" | " sv r 0)];
+        .qunit.assertTrue[any (r 0) like "*tt.sym on 2025.01.01 needs 3 entries of `sym,*";"naming the column"]}[seed] each (" -check";"");
+    f set k;
+    g:` sv dr,`sym; hdel g;
+    {[seed;more] r:seed more;
+        .qunit.assertEquals[last r;1;"refused: ",(" | " sv r 0)];
+        .qunit.assertTrue[any (r 0) like "*the target - hdb: the sym file holds 0 entries and 2025.01.02/tt.sym*";"naming the stored column"]}[seed] each (" -check";"");
+    .qunit.assertTrue[(()~key g) and ()~key ` sv dr,`2025.01.01;"and nothing was written"]};

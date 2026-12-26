@@ -23,6 +23,7 @@
 
 \l src/etl/core/backfill_state.q
 \l src/etl/core/lock_wait.q
+\l src/etl/core/io_hdb_whole.q
 \l src/etl/core/io_hdb.q
 \l src/etl/core/io_hdb_staging.q
 \l src/etl/core/io_hdb_claims.q
@@ -114,11 +115,13 @@ if[count missing:source_for except source_cols;
 if[count extra:source_cols except source_for;
     fail "source holds unmapped column(s) ","," sv string extra];
 
-/ An enumerated column's indices have meaning only against root/sym.
-decoded:{[root;v]
+/ An enumerated column's indices have meaning only against root/sym: one past its end is refused, not staged as the blank symbol.
+decoded:{[root;c;v]
     if[not type[v] within 20 76h; :v];
     domain:key v;
-    domain set get ` sv root,domain;
+    f:` sv root,domain;
+    domain set get f;
+    .[.qetl.io.require_positions;(string[c]," on ",string part;f;get domain;v);{[e] fail e}];
     value v};
 
 / Enumerate a rebuilt table: each column that was enumerated against a domain other than sym goes back to that
@@ -175,7 +178,7 @@ with_attr:{[c;a;v]
 raw:{[dir;c] get ` sv dir,c}[source_dir] each source_for;
 source_attrs:attr each raw;
 doms:{$[type[x] within 20 76h; key x; `]} each raw;
-values:decoded[root] each raw;
+values:decoded[root]'[source_for;raw];
 values:converted[want;cast_names]'[target_cols;values];
 values:with_attr'[target_cols;source_attrs;values];
 rows:count first values;
@@ -212,7 +215,7 @@ if[count lost:target_cols where not source_attrs~'{[dir;c] attr get ` sv dir,c}[
 staged:select from get hsym `$stage_dir,"/";
 if[not target_cols~cols staged; fail "staged columns differ from the declaration"];
 if[rows<>count staged; fail "staged row count differs from the source"];
-check:decoded[root] each value flip staged;
+check:decoded[root]'[target_cols;value flip staged];
 same:{x~y}'[values;check];
 if[not all same;
     fail "staged values differ on ","," sv string target_cols where not same];

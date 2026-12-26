@@ -456,3 +456,63 @@
     system "chmod 755 ",w;
     .qunit.assertEquals[(r;r2) like\: "cannot list *";11b;"refused, naming it"];
     .qunit.assertTrue[took<0D00:00:02;"after one look of a second, not ten"]};
+
+/ --- a sym file that lost entries --------------------------------------------------------------------------
+
+/ A root of its own with a stored partition: `A`B`C enumerated, its sym file whole and its size recorded.
+.qt.qetl.io.claims.sym_root:{[]
+    r:hsym `$(first system"mktemp -d"),"/hdb";
+    (` sv r,`2026.01.02`trade`) set .qetl.io.sym_locked[r;.qetl.io.enum_rows;(r;([] time:2026.01.02D10+til 3; sym:`A`B`C; px:1 2 3f))];
+    r}
+
+.qt.qetl.io.claims.write:{[r;s] .qetl.io.sym_locked[r;.qetl.io.enum_rows;(r;([] sym:(),s))]}
+
+/ With the file gone or cut short the next batch was enumerated at positions the stored rows use, and those read as its symbols.
+.qt.qetl.io.claims.test_a_sym_file_the_partitions_outgrow_is_refused_before_it_is_extended:{[t]
+    r:.qt.qetl.io.claims.sym_root[]; f:` sv r,`sym; k:get f;
+    hdel f;
+    .qunit.assertThrows[.qt.qetl.io.claims.write[r];`Z;"hdb: the sym file holds 0 entries and 2026.01.02/trade.sym *";"missing"];
+    .qunit.assertTrue[()~key f;"and no new one was made"];
+    f set -1_k;
+    hdel .qetl.io.domain_record r;
+    .qunit.assertThrows[.qt.qetl.io.claims.write[r];`Z;"hdb: the sym file holds ",string[count[k]-1]," entries*";"short, on a root with no record"];
+    .qunit.assertEquals[get f;-1_k;"left as it was"];
+    .qetl.io.holding,:`$.qetl.io.hdb_lock r;
+    e:.[.qt.qetl.io.claims.write;(r;`Z);{[e] e}];
+    .qetl.io.holding:`symbol$();
+    .qunit.assertTrue[e like "hdb: the sym file holds *";"under an exclusive hold too"];
+    f set k;
+    .qt.qetl.io.claims.write[r;`Z];
+    .qunit.assertEquals[get f;k,`Z;"its own file back, it is extended"];
+    .qunit.assertEquals["J"$first read0 .qetl.io.domain_record r;hcount f;"and its size recorded"]};
+
+/ The record is no authority: what it says is smaller is judged by the partitions, so nothing whole is refused.
+.qt.qetl.io.claims.test_a_smaller_sym_file_that_holds_what_is_stored_is_not_refused:{[t]
+    r:.qt.qetl.io.claims.sym_root[]; f:` sv r,`sym;
+    rec:.qetl.io.domain_record r;
+    rec 0: enlist "100000";
+    .qt.qetl.io.claims.write[r;`D];
+    .qunit.assertEquals["J"$first read0 rec;hcount f;"a compacted one: the record is made again"];
+    rec 0: enlist "garbage";
+    .qt.qetl.io.claims.write[r;`E];
+    .qunit.assertEquals["J"$first read0 rec;hcount f;"a record that is not one"];
+    system "rm -rf ",.qetl.job.bounded.state.shell_word 1_string r;
+    .qt.qetl.io.claims.write[r;`Q];
+    .qunit.assertEquals[last get f;`Q;"an HDB emptied and started again under the old record"];
+    / a column enumerated against another domain, a link and a nested column are not this file's to judge
+    (` sv r,`venue) set `x`y`z;
+    `venue set `x`y`z;
+    (` sv r,`2026.01.02`other`) set ([] v:`venue$`z`z);
+    delete venue from `.;
+    hdel rec;
+    .qunit.assertEquals[.qetl.io.domain_past[r;count get f];();"another domain's positions are not read against sym"];
+    .qunit.assertEquals[.qetl.io.require_domain r;();"passes"]};
+
+/ The scan of a root with no record holds the sym mutex, so it ends at its budget: said, and not refused.
+.qt.qetl.io.claims.test_the_scan_of_an_unrecorded_root_ends_at_its_budget:{[t]
+    r:.qt.qetl.io.claims.sym_root[];
+    was:.qetl.io.domain_budget; .qetl.io.domain_budget:neg 0D00:00:01;
+    got:@[.qetl.io.domain_past[r];0;{[e] e}];
+    .qetl.io.domain_budget:was;
+    .qunit.assertEquals[got;();"unfinished, it finds nothing"];
+    .qunit.assertEquals[first .qetl.io.domain_past[r;0];"2026.01.02/trade.sym";"given its time it names the column"]};
