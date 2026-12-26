@@ -172,7 +172,8 @@
 / @eg .qpipe.transform.eq_markout_outputs.available[.qpipe.transform.markout_core.validate[.qpipe.transform.eq_domain.domain;.qpipe.transform.eq_markout_outputs.job_spec];([] sym:enlist `AAPL; t0:enlist 2035.03.12D13:30:01; t1:enlist 2035.03.12D13:30:06)]  ->  enlist 1b
 .qpipe.transform.eq_markout_outputs.available:{[spec;fr]
     hi_t:max (fr`t0)|fr`t1;
-    lo_t:min (fr`t0)&fr`t1;
+    / less the reference's lag, as eq_domain.available and `cap` read it: a fill stamped exactly at a close is in the session that ends there
+    lo_t:min ((fr`t0)-.qpipe.transform.markout_routes.t0_lag)&fr`t1;
     hz:.qpipe.transform.eq_markout_outputs.calendar_horizon;
     fl:.qpipe.transform.eq_markout_outputs.calendar_floor;
     / the message names the fill's own time (t0), not the instant its horizon reaches
