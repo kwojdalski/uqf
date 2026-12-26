@@ -387,7 +387,8 @@
     / and the shipped rule's floor is not the site's
     .qunit.assertEquals[r`kept;10b;"a fill of 2005 is queued, an infinite stamp is not"];
     .qunit.assertEquals[r`old;enlist 1b;"and in session, where the shipped calendar refuses it"];
-    .qunit.assertTrue[.qpipe.transform.eq_markout_outputs.shipped_calendar .qpipe.transform.eq_markout_outputs.job_spec;"the shipped spec's calendar is the one extended"]};
+    .qunit.assertTrue[.qpipe.transform.eq_markout_outputs.shipped_calendar .qpipe.transform.eq_markout_outputs.job_spec;"the shipped spec's calendar is the one extended"];
+    .qunit.assertEquals[.qpipe.transform.eq_markout_outputs.shipped_calendar each (@[saved;`sessions;reverse];@[saved;`sessions;1_]);10b;"in any row order; a day less is another calendar"]};
 
 / What the test above compares, with the job's spec set to a site's.
 .qt.qpipe.job.hdb_eq_markout_backfill.own_calendar_rows:{[]

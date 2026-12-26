@@ -77,8 +77,9 @@
 / The pairs the last evaluation could not evaluate, so each is warned about once, not every tick.
 .qpipe.job.cross_arbitrage.refused:`symbol$()
 
-/ (the notional as last read; the size it gave): what size_now compares and falls back to.
-.qpipe.job.cross_arbitrage.used:2#.qpipe.job.cross_arbitrage.notional
+/ (the notional as last read; the size it gave): what size_now compares and falls back to. Seeded with the shipped size, never with
+/ `notional` itself, so a value edited into this file is cast and checked like one set over IPC.
+.qpipe.job.cross_arbitrage.used:2#1000000f
 
 / The size this batch is judged at: the notional as a float, whatever number it was set to. An operator sets it over IPC with no
 / setter to check it (docs/guides/config-audit.md), and a long 5000000 threw 'type on every batch from then on, leaving an active

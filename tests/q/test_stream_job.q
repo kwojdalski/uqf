@@ -1552,7 +1552,15 @@
     .qpipe.job.fx_positions.on_timer[];
     .qunit.assertTrue[`fx_limit_breach in exec tbl from .qt.qetl.job.stream.published;"the breach is not withheld"];
     breach:first first exec rows from .qt.qetl.job.stream.published where tbl=`fx_limit_breach;
-    .qunit.assertEquals[first breach`cap;100000f;"and its cap is the plant's float"]};
+    .qunit.assertEquals[first breach`cap;100000f;"and its cap is the plant's float"];
+    / two caps of two types are a general column, the long one's and the float one's alike
+    .qt.qetl.job.stream.reset[];
+    two:raze 2#enlist .qt.qetl.job.stream.mk_limits[];
+    .qpipe.job.fx_positions.load_limits update metric:`base_qty`quote_qty, cap:(100000;100000f) from two;
+    .qt.qetl.job.stream.to_fx_positions[.qt.qetl.job.stream.orders_batch[]];
+    .qpipe.job.fx_positions.on_timer[];
+    mixed:first first exec rows from .qt.qetl.job.stream.published where tbl=`fx_limit_breach;
+    .qunit.assertEquals[mixed`cap;100000 100000f;"a column of mixed types publishes every breach"]};
 
 .qt.qetl.job.stream.test_a_standing_breach_does_not_republish_every_tick:{[t]
     / A breach is a state, not an event: without throttling the desk gets

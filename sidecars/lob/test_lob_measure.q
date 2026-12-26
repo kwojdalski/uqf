@@ -332,6 +332,21 @@
     .qunit.assertEquals[count select from (get `lob_measure) where as_of within (q;q+0D01);1;"and the live job's row for the quiet hour is still there"];
     .qunit.assertEquals[(.qetl.job.bounded.def `hdb_lob_measure_backfill)`on_conflict;`upsert;"declared upsert"]};
 
+/ The live job drops an undeclared source's books; the backfill refuses the window, or it would be covered without that source's rows for good.
+.qt.qpipe.job.hdb_lob_measure_backfill.test_an_undeclared_source_refuses_the_window_and_the_rerun_after_declaring_it_fills_it:{[t]
+    f:.qt.qpipe.job.lob_measure.t0;
+    saved:.qetl.venue.ladder_sources;
+    `.qt.qpipe.job.lob_measure.scn set `source_time xasc .qt.qpipe.job.lob_measure.scn,.qt.qpipe.job.lob_measure.books[`X;`LP_NEW;`fx;f+0D00:00:03;0D00:00:05;60;0];
+    before:.qt.qpipe.job.lob_measure.twin[f;f+0D01];
+    `.qetl.venue.ladder_sources set saved,enlist[`LP_NEW]!enlist `full_amount;
+    after:.qt.qpipe.job.lob_measure.twin[f;f+0D01];
+    `.qetl.venue.ladder_sources set saved;
+    .qunit.assertEquals[((before 0)`windows_completed;count before 1);(0;0);"nothing written and nothing completed"];
+    .qunit.assertEquals[(after 0)`windows_completed;1;"so the same command runs the window"];
+    .qunit.assertEquals[asc distinct (after 1)`venue;`LP_NEW`UQFDEPTH`UQFFX`XNAS;"with every source's rows"];
+    old:update venue:`LP_NEW from .qt.qpipe.job.lob_measure.before[];
+    .qunit.assertThrows[.qpipe.job.hdb_lob_measure_backfill.series[.qt.qpipe.job.lob_measure.books[`X;`UQFDEPTH;`fx;f;0D00:00:05;2;0];];old;"venue: no ladder kind declared for venue LP_NEW - declare it*";"a source in the history alone too: its hour windows reach into this one"]};
+
 .qt.qpipe.job.hdb_lob_measure_backfill.test_an_unaligned_range_is_refused_because_the_window_is_derived_from_the_hour:{[t]
     .qunit.assertThrows[{.qpipe.job.hdb_lob_measure_backfill.init x};.qt.qpipe.job.lob_measure.spec_for[`v1;.qt.qpipe.job.lob_measure.t0+0D00:00:30;.qt.qpipe.job.lob_measure.t0+0D01:00:30];"*multiples of*";"a run not on the hour is refused"]};
 

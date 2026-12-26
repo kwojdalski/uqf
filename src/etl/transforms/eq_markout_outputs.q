@@ -164,12 +164,12 @@
 / The sessions this file ships: the one calendar the NYSE rule may extend.
 .qpipe.transform.eq_markout_outputs.shipped_sessions:.qpipe.transform.eq_markout_outputs.regular_sessions[.qpipe.transform.eq_markout_outputs.calendar_from;.qpipe.transform.eq_markout_outputs.calendar_to]
 
-/ Is the spec's calendar the one shipped here, rather than a site's own? Any difference makes it the site's: adding New York's
+/ Is the spec's calendar the one shipped here, in any row order, rather than a site's own? Any other difference makes it the site's: adding New York's
 / sessions to another calendar capped its horizons, and priced its closed hours, by an exchange it never named.
 / @param spec a spec with sessions
 / @return a boolean
 / @eg .qpipe.transform.eq_markout_outputs.shipped_calendar .qpipe.transform.eq_markout_outputs.job_spec  ->  1b
-.qpipe.transform.eq_markout_outputs.shipped_calendar:{[spec] (spec`sessions)~.qpipe.transform.eq_markout_outputs.shipped_sessions}
+.qpipe.transform.eq_markout_outputs.shipped_calendar:{[spec] (`open_time`close_time`sym xasc spec`sessions)~.qpipe.transform.eq_markout_outputs.shipped_sessions}
 
 / The domain's availability rule over a calendar that reaches as far as the fills do: the declared
 / sessions, plus regular_sessions for every date between the end of the declared table and the

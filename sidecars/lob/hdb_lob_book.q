@@ -19,8 +19,8 @@
 /   1. keeps the window lengths due at that instant: every length every 30 seconds, except the hour, which is published only when the instant is
 /      a multiple of 5 minutes (the rolling kind has one period per job, so the slower cadence is decided here, by the instant alone, and a twin
 /      reading the same instant decides the same);
-/   2. asks .qetl.venue.ladder_of what kind of ladder each book is; the books of a source nobody declared are dropped and said once, never
-/      taken for additive, and every other source is published (declared_books);
+/   2. asks .qetl.venue.ladder_of what kind of ladder each book is; live, the books of a source nobody declared are dropped and said once,
+/      never taken for additive, and every other source is published (declared_books); the backfill refuses the window (its `series`);
 /   3. cuts each (sym; venue) window with .qf.mkt.lob_book: the opening book (the newest at or before the window's start, which the rolling
 /      kind's look-back offers) and every book up to the instant;
 /   4. expands the specs (below), computes each state feature's value per book ONCE over the longest due window (.qf.mkt.lob_series) and reduces
@@ -286,7 +286,7 @@
 .qpipe.transform.lob_measure.undeclared:`symbol$()
 
 / The books whose source declares its ladder kind (.qetl.venue.ladder_declared), logging those it drops: one source nobody declared must not
-/ silence the others that quote the same sym, nor fail the twin's whole hour (as book_liquidity_1m, #3199).
+/ silence the others that quote the same sym (as book_liquidity_1m, #3199). The backfill refuses the window before it gets here.
 / @param r books: market and venue are read
 / @return the books of the declared sources
 / @eg count .qpipe.transform.lob_measure.declared_books 0#.qpipe.transform.lob_measure.book_rows  ->  0

@@ -54,9 +54,15 @@ entry wins. To add an LP ladder:
 ```
 
 `.qetl.venue.ladder_of` refuses a source neither declares, rather than price it
-as additive. The sidecar drops that source's books, live and in the backfill,
-and logs the source once; every other source is published. The warning is
-`book dropped - its source declares no ladder kind in .qetl.venue.ladder_sources`.
+as additive. The live job and the backfill differ here, on purpose:
+
+- **Live**, the source's books are dropped and every other source is published.
+  It is logged once:
+  `book dropped - its source declares no ladder kind in .qetl.venue.ladder_sources`.
+- **The backfill** refuses the whole window, whose range stays uncovered:
+  `venue: no ladder kind declared for venue LP_A - declare it additive or full_amount in .qetl.venue.ladder_sources`.
+  Declare the source and run the same command again. A window written without
+  that source's rows would be recorded as covered, and never filled.
 
 ## Time weighting
 
