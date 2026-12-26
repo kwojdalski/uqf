@@ -706,9 +706,9 @@
         .qetl.job.stream.replayed[job];
         if[not first r; 'last r]; if[(.qetl.job.stream.restores job) and job in key .qetl.job.stream.bars.registry; .qetl.job.stream.bars.withhold_rolled job]; / N05 (#3516)
         / not a --once run: it never runs the timer that publishes the windows it replayed,
-        / so the next start must replay those days again (#3153)
-        if[(.qetl.job.stream.restores job) and not .qetl.job.stream.once.active; .qetl.job.stream.mark_day_ran[job;today]];
-        if[`on_replayed in key d; (d`on_replayed)[]]];
+        / so the next start must replay those days again (#3153). After on_replayed: one that dies publishing what those days left owed must too
+        if[`on_replayed in key d; (d`on_replayed)[]];
+        if[(.qetl.job.stream.restores job) and not .qetl.job.stream.once.active; .qetl.job.stream.mark_day_ran[job;today]]];
     / Protected: a record that cannot be written must never stop the job
     / it records. Logged, so a missing session is explained. Every job, not
     / only a subscriber: the beat is what writes the health file, and a feed
