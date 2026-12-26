@@ -149,6 +149,25 @@
     .qunit.assertEquals[cols p;cols .qpipe.transform.crypto_trade_markout_outputs.out;"the plant table without time, which the plant stamps"];
     .qunit.assertEquals[p;delete time from .qpipe.transform.crypto_trade_markout_outputs.sample_rows[];"the worked rows"]};
 
+/ A quote_group in the shared job spec: the legs leave the members' pairs out, so the job must offer them as alternatives, or it neither
+/ waits for their books nor hands them to its transform, and every row is `unavailable.
+.qt.qpipe.job.crypto_trade_markout.test_a_trade_of_a_quote_group_waits_for_and_is_priced_from_the_groups_books:{[tc]
+    sp:.qpipe.transform.crypto_markout_outputs.job_spec;
+    `.qpipe.transform.crypto_markout_outputs.job_spec set sp,(enlist `quote_group)!enlist `USDT`USD;
+    r:@[{[u]
+        .qpipe.transform.crypto_markout_outputs.pin[];
+        .qt.qpipe.job.crypto_trade_markout.feed[`crypto_public_trades;.qt.qpipe.job.crypto_trade_markout.worked[]];
+        .qt.qpipe.job.crypto_trade_markout.tick[.qt.qpipe.job.crypto_trade_markout.t+0D00:00:10];
+        early:count .qt.qpipe.job.crypto_trade_markout.sent;
+        .qt.qpipe.job.crypto_trade_markout.feed[`market_data;.qt.qpipe.job.crypto_trade_markout.books[]];
+        .qt.qpipe.job.crypto_trade_markout.tick[.qt.qpipe.job.crypto_trade_markout.t+0D00:00:11];
+        (early;.qt.qpipe.job.crypto_trade_markout.published[])};::;{[e] e}];
+    `.qpipe.transform.crypto_markout_outputs.job_spec set sp;
+    if[10h=type r; 'r];
+    .qunit.assertEquals[r 0;0;"no member of the group has a book yet: the trades wait"];
+    p:select from r[1] where fill_id like "t1", kind=`total;
+    .qunit.assertEquals[(p`status;p`ref_t0;p`ref_t1);(`ok`ok;62006 62006f;62006 62015f);"BTC-USDT's books price it, as they do without the group"]};
+
 .qt.qpipe.job.crypto_trade_markout.test_a_redelivered_trade_is_scored_once:{[tc]
     .qt.qpipe.job.crypto_trade_markout.feed[`market_data;.qt.qpipe.job.crypto_trade_markout.books[]];
     w:.qt.qpipe.job.crypto_trade_markout.worked[];

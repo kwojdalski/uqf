@@ -1899,6 +1899,7 @@ src/etl/streaming/crypto_mock.q	.qpipe.job.crypto_mock.touch	test_docstring_exam
 src/etl/streaming/crypto_mock.q	.qpipe.job.crypto_mock.trade_rows	test_crypto_mock_trades.q,test_docstring_examples.q,test_job_output_contracts.q,test_stream_job.q
 src/etl/streaming/crypto_mock.q	.qpipe.job.crypto_mock.venue_mids	test_docstring_examples.q,test_job_output_contracts.q,test_stream_job.q
 src/etl/streaming/crypto_mock.q	.qpipe.job.crypto_mock.walk	test_job_output_contracts.q,test_stream_job.q
+src/etl/streaming/crypto_trade_markout.q	.qpipe.job.crypto_trade_markout.any_of	test_crypto_trade_markout.q,test_docstring_examples.q
 src/etl/streaming/crypto_trade_markout.q	.qpipe.job.crypto_trade_markout.keep	test_crypto_markout.q,test_crypto_trade_markout.q,test_docstring_examples.q,test_eq_markout.q,test_fx_markout.q,test_fx_markout_characterization.q,test_job_output_contracts.q,test_stream_job.q
 src/etl/streaming/crypto_trade_markout.q	.qpipe.job.crypto_trade_markout.legs	test_crypto_trade_markout.q,test_docstring_examples.q,test_job_output_contracts.q,test_stream_job.q
 src/etl/streaming/demo_deals_feed.q	.qpipe.job.demo_deals_feed.close	test_demo_deals_feed.q,test_docstring_examples.q,test_verify_behaviour.q,test_verify_capture.q,test_verify_compare.q,test_verify_report.q

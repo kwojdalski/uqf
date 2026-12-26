@@ -2560,6 +2560,7 @@ qpipe.job.crypto_mock,venue_jitter,value,,
 qpipe.job.crypto_mock,venue_mids,function,2,mkt mids
 qpipe.job.crypto_mock,venues,value,,
 qpipe.job.crypto_mock,walk,function,1,m
+qpipe.job.crypto_trade_markout,any_of,function,1,pending
 qpipe.job.crypto_trade_markout,completed,table,,
 qpipe.job.crypto_trade_markout,expired,table,,
 qpipe.job.crypto_trade_markout,history,table,,
