@@ -67,6 +67,16 @@
     if[0=count p; :`date$()];
     dates where (dates in p) or not dates<max p}
 
+/ Private: which of these dates are left over in the wdb's directory: it has opened a later one, as it does after the move, so
+/ no end of day will move them. The stack was stopped in the evening, or the wdb died in its save. They wait for ever, and a
+/ write into them is refused like any other; `uqs data replay` writes them from the tickerplant's log, and asks this.
+/ @private
+.qetl.io.left_over:{[root;dates]
+    if[not root in key .qetl.io.eod_wdb; :`date$()];
+    p:.qetl.io.part_dates hsym `$first .qetl.io.eod_wdb root;
+    dates:(),dates;
+    asc distinct dates where (dates in p) and dates<max p}
+
 / Refuse a write into a date end of day has not yet handed over.
 / @param root the HDB root, a file symbol
 / @param target the table, for the message
@@ -75,6 +85,9 @@
 / @eg .qetl.io.require_eod_done[`:/no/such/hdb;`t;2026.01.01]
 .qetl.io.require_eod_done:{[root;target;dates]
     w:.qetl.io.eod_waiting[root;dates];
+    if[count l:.qetl.io.left_over[root;w];
+        '"hdb: ",string[target]," would write ",string[first l],", whose end the wdb did not see: nothing will move that day into the HDB.",
+         " Write it from the tickerplant's log with `uqs data replay --date ",ssr[string first l;".";"-"]," --apply`, then run this again"];
     if[count w;
         '"hdb: ",string[target]," would write ",string[first w],
          " into the HDB before TorQ's end of day has moved that date there:",

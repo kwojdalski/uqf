@@ -104,6 +104,11 @@ def test_a_check_not_ok_for_an_unnamed_reason_is_refused():
         hdb.check(_dep(FakeRemote({**CLEAN, "ok": False})), "/r")
 
 
+def test_a_day_the_end_of_day_missed_does_not_stop_a_push():
+    found = {**CLEAN, "ok": False, "days_not_in_hdb": ["2026-11-10"]}
+    assert hdb.check(_dep(FakeRemote(found)), "/r")["hdb"] == "ok"
+
+
 def test_the_fill_runs_only_the_additive_apply():
     """fix-hdb's pass is `--apply --additive`: the plain --apply folds and rewrites
     partitions, which needs the stack stopped (#3179)."""

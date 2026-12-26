@@ -41,7 +41,10 @@ from uqs.cli.summary import summary_live
 from uqs.cli.summary.summary_actions import process_actions
 from uqs.cli.summary.summary_columns import presets_help, resolve_columns, resolve_sort_column
 from uqs.cli.summary.summary_notes import (
+    days_not_in_hdb,
+    delivery_notes,
     heartbeat_note,
+    not_delivering,
     silent_notes,
     stranded_notes,
     unheard_notes,
@@ -49,7 +52,7 @@ from uqs.cli.summary.summary_notes import (
 from uqs.cli.summary.summary_table import exported, gather, record, render
 from uqs.model import dependencies, profiles
 from uqs.paths import UqsError, UqsUsageError
-from uqs.stack import deployment, listing, probe, startup
+from uqs.stack import deployment, left_over, listing, probe, startup
 from uqs.stack import env as stack_env
 from uqs.stack import procs as stack_procs
 from uqs.stack.listing import (
@@ -123,7 +126,8 @@ SummaryJson = json_opt(
     "batches, depends_on: [process | {external}], inputs: [], outputs: [], port_source}], "
     '"silent": [process], '
     '"failing": [{job, process, ...}], "starved": [{process, reasons}], "heartbeats_collected", '
-    '"live_schema": [{table, ts, version, columns, padded}]}'
+    '"live_schema": [{table, ts, version, columns, padded}], "not_delivering": [process], '
+    '"days_not_in_hdb": [date]}'
 )
 
 
@@ -165,6 +169,8 @@ def _json(rows: list[dict], gathered, status, port: int) -> None:
         ],
         "heartbeats_collected": gathered.heartbeats is not None,
         "live_schema": live,
+        "not_delivering": not_delivering(_paths(), rows),
+        "days_not_in_hdb": [d.iso for d in days_not_in_hdb(_paths(), rows)],
     })  # fmt: skip
 
 
@@ -338,8 +344,10 @@ def summary(
     ):
         console.print(f"\n{summary_live.line(change)}")
 
-    for line in stranded_notes(paths, rows, port):
+    for line in (*delivery_notes(paths, rows, port), *stranded_notes(paths, rows, port)):
         console.print(f"\n{line}")
+    for day in days_not_in_hdb(paths, rows):
+        console.print(f"\n[bold red]{left_over.message(paths, day, port)}[/]", highlight=False)
 
     if heartbeats is None:
         # The cause is read off the evidence, not assumed: monitor1 not started on

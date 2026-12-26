@@ -19,7 +19,7 @@ from rich.markup import escape
 from uqs import remedy
 from uqs.model import profiles
 from uqs.paths import UqsError, UqsPaths
-from uqs.stack import deployment, monitor_gaps, plant_consumers
+from uqs.stack import deployment, left_over, monitor_gaps, plant_consumers
 from uqs.stack import procs as stack_procs
 
 #: What each probe outcome that is not `ok` says (stack/probe.py), in the order printed.
@@ -64,10 +64,39 @@ def stranded_notes(
         return []
     return [
         f"[yellow]{plant} was restarted after {' '.join(names)} subscribed to it: they are "
-        "up but receive nothing, and every row since misses the RDB and the HDB.[/] "
-        f"Restart them: {remedy.command(f'restart {chr(32).join(names)}', port)}"
+        "up, but what it published until they subscribed again (within 5 minutes) is missing "
+        "from the RDB and, at end of day, from the HDB.[/] Restart them, which reads the day "
+        f"again from its log: {remedy.command(f'restart {chr(32).join(names)}', port)}"
         for plant, names in found.items()
     ]
+
+
+def delivery_notes(
+    paths: UqsPaths, rows: Sequence[dict[str, str]], port: int | None = None
+) -> list[str]:
+    """One line per tickerplant that is up and publishes nothing."""
+    return [
+        f"[bold red]{plant} accepts rows and delivers none:[/] its timer is off or its hourly "
+        "roll overdue, so nothing since reaches the RDB, the jobs or the HDB; it is all in its "
+        f"log. Restart it: {remedy.command(f'restart {plant} rdb1 wdb1', port)}"
+        for plant in not_delivering(paths, rows)
+    ]
+
+
+def not_delivering(paths: UqsPaths, rows: Sequence[dict[str, str]]) -> list[str]:
+    """The tickerplants of `delivery_notes`; none when the process list cannot be read."""
+    try:
+        plants = plant_consumers.plants_of(stack_procs.effective_process_rows(paths))
+    except Exception:  # noqa: BLE001 - advisory: unreadable, say nothing
+        return []
+    return plant_consumers.not_delivering(rows, plants)
+
+
+def days_not_in_hdb(paths: UqsPaths, rows: Sequence[dict[str, str]]) -> list[left_over.Day]:
+    """The days no end of day wrote (stack/left_over.py), as the WDB of `rows` is up or not."""
+    return left_over.days(
+        paths, wdb_up=any(r["Process"] == "wdb1" and r["Status"] == "up" for r in rows)
+    )
 
 
 def monitor_started(paths: UqsPaths) -> bool:

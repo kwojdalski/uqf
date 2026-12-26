@@ -196,7 +196,8 @@ def _refuse_migrations(found: dict) -> None:
             "it to .d or delete it by hand, then push again",
         )
     gaps = found.get("missing_tables") or found.get("missing_columns")
-    if found.get("ok") is False and not gaps:
+    # a day the end of day missed is the server operator's to replay, before or after a push
+    if found.get("ok") is False and not gaps and not found.get("days_not_in_hdb"):
         said = str(found)[:300]
         raise DeployError(
             "hdb", f"the release's data check is not ok for a reason deploy cannot name: {said}"

@@ -34,7 +34,7 @@ from uqs.interpreter import q_interpreter
 from uqs.logger import get_logger
 from uqs.model import load_plan_q
 from uqs.paths import UqsError, UqsPaths, UqsUsageError
-from uqs.stack import attach_state, runs
+from uqs.stack import attach_state, hdb_shape, left_over, runs
 from uqs.stack.attach_config_check import CONFIG_FILE
 from uqs.stack.backfill_status import STATE_SUBDIR
 from uqs.stack.env import with_interpreter
@@ -160,16 +160,9 @@ def _probe(paths: UqsPaths, plan: ReplayPlan, named: tuple[str, ...]) -> dict[st
     return json.loads(said[-1][3:])
 
 
-def _roots(hdb_dir: Path) -> list[Path]:
-    """Where the HDB's partitions may lie: its root and its par.txt segments."""
-    par = hdb_dir / "par.txt"
-    lines = par.read_text(errors="surrogateescape").split("\n") if par.is_file() else []
-    return [hdb_dir, *(hdb_dir / ln.strip() for ln in lines if ln.strip())]
-
-
 def _holds_day(hdb_dir: Path, day: str) -> bool:
     """Whether the HDB has a partition for `day`."""
-    return any((root / day).exists() for root in _roots(hdb_dir))
+    return any((root / day).exists() for root in hdb_shape.roots(hdb_dir))
 
 
 def _require_one_segment(plan: ReplayPlan, day: str, seg: list[Any]) -> None:
@@ -186,7 +179,7 @@ def _require_one_segment(plan: ReplayPlan, day: str, seg: list[Any]) -> None:
         return
     par = plan.hdb_dir / "par.txt"
     aim = (plan.hdb_dir / seg[0]).resolve()
-    if aim.parent not in {root.resolve() for root in _roots(plan.hdb_dir)[1:]}:
+    if aim.parent not in {root.resolve() for root in hdb_shape.roots(plan.hdb_dir)[1:]}:
         why = (
             f"{par} holds a blank line, which q counts as a segment, and {day} would be written "
             f"into {aim.parent} for it - remove the line first (a day q then assigns to another "
@@ -255,6 +248,8 @@ def settle(
             f"nothing was replayed (with rows: {_listed(held)})"
         )
     if not held:
+        if found["days"] and (left_over.wdb_dir(paths) / found["days"][0]).is_dir():
+            return replace(plan, day=found["days"][0], day_in_hdb=False)  # only its copy to clear
         raise UqsError(f"{here} holds no rows, so there is nothing to replay")
     if unknown := held - schema:
         raise UqsUsageError(

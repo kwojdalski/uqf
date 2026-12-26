@@ -48,6 +48,7 @@ from uqs.stack import (
     hdb_shape,
     hdb_sorting,
     hdb_types,
+    left_over,
 )
 from uqs.stack.hdb_alter import Request
 from uqs.timerange import DAY_FORMS, parse_day
@@ -56,7 +57,7 @@ CheckJson = json_opt(
     '{"ok", "hdb", "present", "segmented", "partitions", "missing_tables": {partition: [table]}, '
     '"missing_columns": {partition: {table: [column]}}, "types_checked", "type_changes": [...], '
     '"unsorted": [{partition, table, why}], "source_time_order": [{partition, table, checked, '
-    "backwards, null_pairs}]} "
+    'backwards, null_pairs}], "days_not_in_hdb": [date]} '
     '- or, with --table, --attachment or --hdb, {"ok", "hdb", "resolved_from", "plan", '
     '"result", "overrides": [{override, reason, requested, needed, accepted, effect}], '
     '"overrides_log", ...}'
@@ -105,8 +106,9 @@ def hdb_check(
     """Check the HDB for missing tables and columns, and columns of the wrong type.
 
     Reports HDB partitions missing a table or a column - the cause behind
-    "./2015.01.07/arbitrage. OS reports: No such file or directory" - and
-    columns stored as another type than the schema declares.
+    "./2015.01.07/arbitrage. OS reports: No such file or directory" -,
+    columns stored as another type than the schema declares, and whole days
+    that no end of day wrote, with the replay that writes each.
 
     A partitioned kdb+ database needs every table in every partition, each
     holding the same columns; a gap fails the whole query, naming whichever
@@ -272,9 +274,10 @@ def _whole_runtime(*, apply: bool, yes: bool, as_json: bool, additive: bool = Fa
     except UqsError as exc:
         _die(exc)
     unordered, stamps = (None, []) if found is None else found
+    missed = left_over.days(paths)
     if as_json:
         emit({
-            "ok": not (short or thin or odd or changed or unordered),
+            "ok": not (short or thin or odd or changed or unordered or missed),
             "hdb": str(hdb_root),
             "present": True,
             "segmented": layout.segmented,
@@ -291,9 +294,11 @@ def _whole_runtime(*, apply: bool, yes: bool, as_json: bool, additive: bool = Fa
             # a report: whether source_time ascends within each (sym, venue) of a table sorted by
             # sym, venue, time. It never changes "ok" or the exit code (#3006).
             "source_time_order": stamps,
+            # days no end of day wrote, and `uqs data replay` will (stack/left_over.py)
+            "days_not_in_hdb": [d.iso for d in missed],
             "readers": reloaded,
         })  # fmt: skip
-        if short or thin or odd or changed or unordered:
+        if short or thin or odd or changed or unordered or missed:
             raise typer.Exit(code=1)
         return
     if changed is None:
@@ -306,6 +311,8 @@ def _whole_runtime(*, apply: bool, yes: bool, as_json: bool, additive: bool = Fa
                 f"({st['null_pairs']} with a null source_time not judged)[/] - plant time still "
                 "orders the run; an as-of on source_time needs it ascending"
             )
+    for day in missed:
+        console.print(f"[red]{left_over.message(paths, day)}[/]", highlight=False)
     if not short and not thin and not odd and not changed and not unordered:
         where = " in the segments par.txt names" if layout.segmented else ""
         console.print(
@@ -313,6 +320,8 @@ def _whole_runtime(*, apply: bool, yes: bool, as_json: bool, additive: bool = Fa
             f"and every declared column[/] ({len(expected)} tables, "
             f"{len(layout.listing)} partitions{where})"
         )
+        if missed:
+            raise typer.Exit(code=1)
         return
     if short:
         console.print(f"[yellow]{hdb_shape.describe(short)}[/]")

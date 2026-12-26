@@ -79,6 +79,13 @@ def partitions(hdb_root: Path) -> list[str]:
     )
 
 
+def roots(hdb_dir: Path) -> list[Path]:
+    """Where the HDB's partitions may lie: its root and its par.txt segments."""
+    par = hdb_dir / "par.txt"
+    lines = par.read_text(errors="surrogateescape").split("\n") if par.is_file() else []
+    return [hdb_dir, *(hdb_dir / ln.strip() for ln in lines if ln.strip())]
+
+
 def declared_tables(paths: UqsPaths) -> set[str]:
     """Every table the runtime's database.q defines.
 

@@ -541,10 +541,19 @@ def test_an_explicit_live_day_is_refused_with_the_fences_error(tmp_path, monkeyp
 def test_a_day_the_wdb_still_holds_is_refused(tmp_path, monkeypatch):
     """Yesterday, with end of day not yet run: the wdb's directory still holds it."""
     plant, hdb, wdb, days = _live_stack(tmp_path)
-    (wdb / days[1]).mkdir()
+    (wdb / days[2]).rename(wdb / days[1])
     with pytest.raises(UqsError, match="before TorQ's end of day has moved that date"):
         _plan(plant, hdb, wdb, monkeypatch, date=days[1])
     assert _plan(plant, hdb, wdb, monkeypatch).log_dir.name == f"stp1_{days[0]}"
+
+
+def test_a_day_whose_end_the_wdb_did_not_see_replays(tmp_path, monkeypatch):
+    """The stack stopped in the evening: the wdb holds yesterday beside today and never moves it.
+    It was refused for ever, "run again once end of day has finished"."""
+    plant, hdb, wdb, days = _live_stack(tmp_path)
+    (wdb / days[1]).mkdir()
+    for named in ({"date": days[1]}, {}):
+        assert _plan(plant, hdb, wdb, monkeypatch, **named).log_dir.name == f"stp1_{days[1]}"
 
 
 def test_a_handed_over_day_replays(tmp_path, monkeypatch):

@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Any
 
 from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths
-from uqs.stack import replay_tables
+from uqs.stack import hdb_shape, replay_tables
 from uqs.stack.backfill_status import JOURNAL, journal_owner
 from uqs.stack.replay_plan import ReplayPlan
 from uqs.stack.replay_refills import attachment_of
@@ -95,7 +95,7 @@ def withdraw(paths: UqsPaths, plan: ReplayPlan | Emptied, done: Withdrawal | Non
 
 def _stamps(plan: ReplayPlan | Emptied) -> dict[str, list[tuple[int, int] | None]]:
     """What each claimed table's directory for each day is, to tell later whether one went."""
-    roots = replay_tables._roots(plan.hdb_dir)
+    roots = hdb_shape.roots(plan.hdb_dir)
 
     def stamp(day: str, table: str) -> tuple[int, int] | None:
         for root in roots:

@@ -16,7 +16,7 @@ from uqs.cli.common.shared import _paths, console, log
 from uqs.cli.fleet import start_follow
 from uqs.model import dependencies, profiles
 from uqs.paths import UqsError
-from uqs.stack import alive, deployment, listing, plant_consumers
+from uqs.stack import alive, deployment, left_over, listing, plant_consumers
 from uqs.stack import procs as procs_model
 
 
@@ -201,3 +201,18 @@ def stranded_subscribers(
             f"{remedy.command(f'restart {chr(32).join(consumers)}', port)}",
             highlight=False,
         )
+
+
+def days_not_in_hdb(port: int | None, up_before: set[str] | None) -> None:
+    """Name the days whose end wdb1 did not see, as after a stack stopped before the roll, and
+    the replay that writes each (stack/left_over.py). Before wdb1 has opened today's partition
+    the plant's log says which day it is - unless wdb1 was already up, and may be saving.
+    Advisory."""
+    try:
+        was_up = up_before is None or "wdb1" in up_before
+        found = left_over.days(_paths(), wdb_up=was_up)
+    except Exception as exc:  # noqa: BLE001 - advisory: never block a start
+        log.debug("could not tell which days the HDB lacks: {}", exc)
+        return
+    for day in found:
+        console.print(f"[bold red]{left_over.message(_paths(), day, port)}[/]", highlight=False)

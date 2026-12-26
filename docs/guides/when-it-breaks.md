@@ -1,8 +1,8 @@
 # When it breaks
 
-Three failures are worth walking through: a backfill that fails partway through
-its range, a streaming job that dies, and one that knows its carried positions
-are incomplete. What each log line means is in
+Four failures are worth walking through: a backfill that fails partway through
+its range, a streaming job that dies, one that knows its carried positions are
+incomplete, and a day that never reached the HDB. What each log line means is in
 [`logs.md`](logs.md#where-a-process-stopped); this page is the order to read
 things in.
 
@@ -246,3 +246,33 @@ subscribed on. Restart it, and it replays that day.
 
 A log cut off by a crash usually lacks only the message being written when the
 plant died. The job cannot tell how much followed it, so it asks all the same.
+
+## A day never reached the HDB
+
+TorQ writes a day to the HDB once, when the tickerplant ends it and `wdb1` is
+there to hear it. If the stack was stopped in the evening and started the next
+morning, or `wdb1` died in its save, or `stp1` was down across the roll, nothing
+moves that day later. `uqs start`, `uqs status` and `uqs data check` name it:
+
+```
+2026.11.10 never reached the HDB: wdb1 did not see that day end (...)
+```
+
+With `stp1`, `wdb1` and `hdb1` up, run the command they give, once per day:
+
+```
+uqs data replay --date 2026-11-10 --apply
+```
+
+It writes the whole day from the tickerplant's log, whatever `wdb1` had saved of
+it, and nothing twice: run again, it writes the same day. Then it removes
+`wdb1`'s part of the day from `wdbhdb/`. If that part has more rows of a table
+than the log, it is moved to `wdbhdb.kept/` instead and the command says so:
+those rows are in no log and not in the HDB.
+
+Until a day is written, no backfill can write it, and one over a longer range
+stops the day before it. A day on which nothing was published needs the same
+command, which then only clears `wdb1`'s empty copy.
+
+To stop a stack every evening without this, stop it after the plant's daily roll
+and once `wdb1` has logged `end of day is now complete`.

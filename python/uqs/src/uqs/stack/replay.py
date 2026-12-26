@@ -26,7 +26,8 @@ rather than replayed under a port the operator never chose.
 WHICH DAYS MAY BE REPLAYED (#2196). Only a day end of day has handed to the
 HDB. The plant's live day is the rdb's and the wdb's to write: a replay of it
 puts a partial partition in hdb/D, and the wdb's `movetohdb` then aborts the
-move of the full day ("present in both location"). The rule is the backfill
+move of the full day ("present in both location"). A day whose end the wdb did not see is not
+waiting for one: this replay is what writes it (stack/left_over.py). The rule is the backfill
 writer's own (`.qetl.io.require_handed_over`, #2186), asked of q rather than
 restated here: today and later, and any day the wdb's save directory still
 holds, are refused. So the default is the newest log day that IS handed over,
@@ -54,7 +55,7 @@ from uqs import remedy
 from uqs.interpreter import q_interpreter
 from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths, UqsUsageError
-from uqs.stack import alive, hdb_alter, hdb_settle, replay_claims, replay_hold, runtime
+from uqs.stack import alive, hdb_alter, hdb_settle, left_over, replay_claims, replay_hold, runtime
 from uqs.stack.alive import _command_lines
 from uqs.stack.env import with_interpreter
 from uqs.stack.replay_fence import Env, replayable_days, require_handed_over
@@ -310,10 +311,15 @@ def start(
     every other one does - registered with discovery, logged where `uqs logs`
     looks - and exits when the replay is done (`exitwhencomplete`). The HDB root is held
     exclusively until it has (stack/replay_hold.py), refusing when another writer holds it
-    or tpreplay1 is already up.
+    or tpreplay1 is already up. A day wdb1 still had is then cleared from its directory
+    (stack/left_over.py) - the whole of a day whose log holds no rows, which starts nothing.
     """
     if replay.day is None:
         raise UqsError("which tables the log holds was not established, so nothing is replayed")
+    if not replay.tables:
+        left_over.set_aside(paths, replay.day, replay.hdb_dir)
+        left_over.tell_tiers(paths, replay.day, replay.base_port)
+        return subprocess.CompletedProcess([], 0, "", "")
     flags = replay.flags()
     env = with_interpreter(paths)
     q = q_interpreter(env)
@@ -348,7 +354,7 @@ def start(
 
     try:
         # tpreplay1 writes the live HDB with none of uqf's locks (#3106): hold the root for it.
-        return replay_hold.run(
+        result = replay_hold.run(
             paths,
             replay.hdb_dir,
             REPLAY_PROCNAME,
@@ -359,6 +365,13 @@ def start(
         )
     finally:  # however it ended: the claims are gone, so the rows are to be backfilled again
         replay_claims.tell(replay, done)
+    if result.returncode == 0 and not replay.named and _same(replay.hdb_dir, paths.hdb_dir):
+        left_over.set_aside(paths, replay.day, replay.hdb_dir)
+    return result
+
+
+def _same(one: Path, other: Path) -> bool:
+    return one.resolve() == other.resolve()
 
 
 def own_readers(paths: UqsPaths, replay: ReplayPlan) -> list[dict]:
@@ -367,11 +380,15 @@ def own_readers(paths: UqsPaths, replay: ReplayPlan) -> list[dict]:
     A reader holds the partitions it mapped when it started or last reloaded, so the
     days a replay rewrote are stale there until it reloads (#3508). One serving
     another directory than `replay.hdb_dir` is not touched. With no HDB running there
-    is nothing to reload: it maps the replay's days when it starts."""
+    is nothing to reload: it maps the replay's days when it starts. The RDB and the gateway
+    are then told of the day, as at an end of day."""
     try:
         served = running_hdb_dir(replay.base_port)
     except UqsError:
         return []
-    if served.resolve() != replay.hdb_dir.resolve():
+    if not _same(served, replay.hdb_dir):
         return []
-    return hdb_alter.reload_own_readers(paths, replay.base_port)
+    rows = hdb_alter.reload_own_readers(paths, replay.base_port)
+    if replay.day is not None:
+        left_over.tell_tiers(paths, replay.day, replay.base_port)
+    return rows

@@ -1,0 +1,219 @@
+"""The days whose end wdb1 did not see, so no end of day wrote them to the HDB.
+
+TorQ writes a day to the HDB once, when the tickerplant says it is over and the WDB is there to
+hear it. A stack stopped in the evening and started the next morning, a wdb1 killed in its save,
+a tickerplant down across the roll: the day stays in the WDB's directory (as far as it was
+flushed) and, whole, in the plant's log. Nothing moves it later, and no query says it is missing.
+
+It is not finished automatically: the log is replayed over the day's partition, and a day is the
+operator's to rewrite. `uqs data replay` does it (stack/replay.py), from the log and not from the
+WDB's part of it, so a save stopped half-way is neither lost nor written twice. `set_aside` then
+clears the WDB's copy - once the HDB holds at least its rows, else it is kept beside.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path
+
+from uqs import remedy
+from uqs.interpreter import q_interpreter
+from uqs.liveness import pid_alive
+from uqs.logger import get_logger
+from uqs.paths import UqsError, UqsPaths
+from uqs.stack.compress import refused
+from uqs.stack.env import with_interpreter
+from uqs.stack.hdb_lock_path import write_lock
+from uqs.stack.hdb_shape import _PARTITION, roots  # noqa: PLC2701 - the one date rule
+from uqs.stack.listing import _list_processes
+from uqs.stack.replay_logs import LOG_DIR
+from uqs.stack.runtime import query
+
+log = get_logger()
+
+#: Logs TorQ keeps of its own tables, which no WDB saves.
+_NOT_SAVED = ("_heartbeat_", "_logmsg_", "_segmentederrorlogfile_")
+#: An empty q log: its header.
+_HEADER_BYTES = 8
+
+
+@dataclass(frozen=True)
+class Day:
+    """A day no end of day wrote: `YYYY.MM.DD`, and whether the plant's log of it is there."""
+
+    day: str
+    logged: bool
+
+    @property
+    def iso(self) -> str:
+        return self.day.replace(".", "-")
+
+
+def wdb_dir(paths: UqsPaths) -> Path:
+    """wdb1's directory (KDBWDB, stack/env.py)."""
+    return paths.torqdata / "wdbhdb"
+
+
+def _dates(directory: Path) -> set[str]:
+    try:
+        return {p.name for p in directory.iterdir() if _PARTITION.match(p.name)}
+    except OSError:
+        return set()
+
+
+def _has_rows(file: Path) -> bool:
+    if any(word in file.name for word in _NOT_SAVED) or file.name.startswith("stpmeta"):
+        return False
+    try:
+        if file.suffix != ".gz":
+            return file.stat().st_size > _HEADER_BYTES
+        with file.open("rb") as fh:  # gzip's last four bytes are the size it unzips to
+            fh.seek(-4, 2)
+            return int.from_bytes(fh.read(4), "little") > _HEADER_BYTES
+    except OSError:
+        return False
+
+
+def _logs(paths: UqsPaths) -> dict[str, list[Path]]:
+    """{day: the tickerplants' log directories of it}."""
+    found: dict[str, list[Path]] = {}
+    try:
+        for entry in (paths.torqdata / "tplogs").iterdir():
+            if entry.is_dir() and (named := LOG_DIR.match(entry.name)) is not None:
+                found.setdefault(named["date"], []).append(entry)
+    except OSError:
+        pass
+    return found
+
+
+def _being_written(paths: UqsPaths) -> bool:
+    """Whether a live process holds the HDB root, as an end of day under way does."""
+    try:
+        owner = json.loads((write_lock(paths.hdb_dir) / "owner").read_text())
+        return pid_alive(int(owner["pid"]))
+    except OSError, ValueError, KeyError, TypeError:
+        return False
+
+
+def days(paths: UqsPaths, *, wdb_up: bool = True) -> list[Day]:
+    """The days no end of day wrote and none will, oldest first.
+
+    A day's end is over when the WDB has opened a later one, as TorQ does after the move - so a
+    day being sorted is never named. With no WDB running (`wdb_up` False) no end of day is, and
+    the plant's newest log says which day it is."""
+    held = _dates(wdb_dir(paths))
+    if not held or _being_written(paths):
+        return []
+    logs = _logs(paths)
+    now = max(held if wdb_up else held | set(logs))
+    stored = {d for root in roots(paths.hdb_dir) for d in _dates(root)}
+    # A day the WDB never opened leaves only its log; one before the HDB's oldest was cleaned away.
+    missed = {d for d in logs if min(stored, default="") < d < now} - stored - held
+    lost = {d for d in missed if any(_has_rows(f) for at in logs[d] for f in at.iterdir())}
+    return [Day(d, d in logs) for d in sorted(held | lost) if d < now]
+
+
+def message(paths: UqsPaths, found: Day, port: int | None = None) -> str:
+    """What happened to a day, and the command that finishes it."""
+    said = (
+        f"{found.day} never reached the HDB: wdb1 did not see that day end (the stack was "
+        "stopped, or wdb1 or stp1 was down), so no query finds it. "
+    )
+    if not found.logged:
+        return (
+            said + f"The plant's log of it is gone, so it cannot be written whole: what wdb1 had "
+            f"saved of it is kept in {wdb_dir(paths) / found.day}"
+        )
+    command = remedy.command(f"data replay --date {found.iso} --apply", port)
+    return said + f"With stp1, wdb1 and hdb1 up, write it from the plant's log: {command}"
+
+
+#: The tables of which the first partition directory holds more rows than the second's: a
+#: column cut short by a killed save counts as many rows as it has.
+_MORE_Q = r"""
+rows:{[d;t] p:` sv (hsym `$d),t; @[{min count each get each ` sv' x,/:get ` sv x,`.d};p;0]};
+t:key hsym `$.z.x 0;
+-1 "OK "," " sv string t where rows[.z.x 0]'[t]>rows[.z.x 1]'[t];
+exit 0
+"""
+
+
+def _unread(paths: UqsPaths, wdb_day: Path, hdb_day: Path) -> list[str]:
+    """The tables whose day the HDB holds fewer rows of than wdb1's directory."""
+    env = with_interpreter(paths)
+    q = q_interpreter(env)
+    if q is None:
+        raise UqsError("no q interpreter to compare the day with - set QCMD")
+    with tempfile.TemporaryDirectory() as tmp:
+        script = Path(tmp) / "more.q"
+        script.write_text(_MORE_Q)
+        done = subprocess.run(  # noqa: S603 - argv, never a shell
+            [str(q), str(script), "-q", str(wdb_day), str(hdb_day)],
+            env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace",
+        )  # fmt: skip
+    said = [ln for ln in done.stdout.splitlines() if ln.startswith("OK")]
+    if not said:
+        raise UqsError(
+            f"the day could not be compared: {(done.stdout + done.stderr).strip()[:300]}"
+        )
+    return said[-1].split()[1:]
+
+
+#: An RDB that had the day's end but not the WDB's word that the day is saved: it still holds the
+#: day's rows, or only its date, beside the live day's.
+_RDB_Q = "{{if[x in @[value;`.rdb.rdbpartition;()]; reload x]; `ok}}[{day}]"
+#: What TorQ's own end of day sends: the gateway reads again which dates each tier holds.
+_GATEWAY_Q = "{[] reloadend[`]; `ok}[]"
+
+
+def tell_tiers(paths: UqsPaths, day: str, port: int | None) -> None:
+    """The end of `day` as a WDB tells it once the HDB serves it: the RDB lets go of the day, then
+    the gateway routes it to the HDB. A query over both tiers else misses the day, or fails."""
+    for proctype, expr in (("rdb", _RDB_Q.format(day=day)), ("gateway", _GATEWAY_Q)):
+        for row in _list_processes(paths, port):
+            if row["proctype"] != proctype:
+                continue
+            try:
+                query(expr, int(row["port"]), timeout=30)
+            except Exception as exc:  # noqa: BLE001 - kola raises its own, untyped, errors
+                if not refused(exc):
+                    name = row["procname"]
+                    log.warning(
+                        "{} was not told that {} is in the HDB ({}): {} does it",
+                        name, day, exc, remedy.command(f"restart {name}", port),
+                    )  # fmt: skip
+
+
+def set_aside(paths: UqsPaths, day: str, hdb_dir: Path) -> None:
+    """Clear wdb1's copy of a day the HDB now holds from the log: it keeps every backfill out of
+    the day. One with more rows of a table than the HDB is moved beside its directory, not
+    deleted: they are in no log.
+
+    @raise UqsError when it is kept, naming where and why"""
+    copy = wdb_dir(paths) / day
+    if day not in _dates(wdb_dir(paths)) or copy.is_symlink():
+        return
+    at = next((r / day for r in roots(hdb_dir) if (r / day).is_dir()), hdb_dir / day)
+    try:
+        more = _unread(paths, copy, at)
+    except UqsError as exc:
+        more = [f"({exc})"]
+    if not more:
+        shutil.rmtree(copy)
+        log.info("wdb1's part of {} is no longer needed and is removed: {}", day, copy)
+        return
+    kept = paths.torqdata / "wdbhdb.kept" / day
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    n = 1
+    while kept.exists():
+        n, kept = n + 1, kept.with_name(f"{day}.{n}")
+    copy.rename(kept)
+    raise UqsError(
+        f"{day} is written to the HDB from the plant's log, but wdb1 had saved more rows than "
+        f"the log holds of: {', '.join(more)}. Its files are kept in {kept}: they hold rows "
+        "that are not in the HDB"
+    )

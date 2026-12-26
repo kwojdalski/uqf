@@ -235,3 +235,14 @@
     .qunit.assertEquals[d `hdb_eq_markout_backfill;.qpipe.transform.markout_core.reach .qpipe.transform.eq_markout_outputs.job_spec;"equity"];
     .qunit.assertEquals[d each `hdb_fx_markouts_backfill`hdb_fx_markout_wide_backfill;2#.qpipe.transform.markout_core.reach .qpipe.transform.fx_markout_outputs.job_spec;"fx, long and wide"];
     .qunit.assertTrue[all 0D<d each `hdb_crypto_markout_backfill`hdb_eq_markout_backfill`hdb_fx_markouts_backfill;"and each is a real reach"]};
+
+/ The stack was stopped in the evening, or wdb1 died in its save: the day waits for an end of day that never comes, and the refusal
+/ said to wait for it, for ever.
+.qt.qetl.io.hdb_eod.test_a_day_the_wdb_left_behind_is_refused_with_the_replay_that_writes_it:{[t]
+    .qt.qetl.io.hdb_eod.setUp_clean[];
+    st:.qt.qetl.io.hdb_eod.stack[]; D:.qt.qetl.io.hdb_eod.D;
+    .qunit.assertEquals[.qetl.io.left_over[st`root;D];`date$();"waiting, while the wdb has opened no later day"];
+    .qt.qetl.io.hdb_eod.open_next st;
+    .qunit.assertEquals[.qetl.io.left_over[st`root;D+-3 0 1 1];enlist D;"left over once it has; the day it is on is not"];
+    .qunit.assertEquals[.qetl.io.left_over[`:/no/such/hdb;D];`date$();"no wdb registered"];
+    .qunit.assertThrows[.qetl.io.require_eod_done[st`root;`t;];D;"hdb: t would write 2026.11.05, whose end the wdb did not see:*`uqs data replay --date 2026-11-05 --apply`, then run this again";"whole, with the command"]};

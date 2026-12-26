@@ -25,12 +25,11 @@ from uqs.logger import get_logger
 from uqs.model.pipelines import _pipeline_rows
 from uqs.model.runtime_members import pipeline_procnames
 from uqs.paths import UqsPaths, UqsUnknownProcess, no_such
-from uqs.stack import housekeeping, schema_load
+from uqs.stack import fence_load, housekeeping, schema_load
 from uqs.stack import overrides as override_files
 from uqs.stack.carriable import refuse_unfit_setting, refuse_unsafe_override
 from uqs.stack.compression import with_cmp
 from uqs.stack.env import build_env
-from uqs.stack.fence_load import COORDINATOR_LOAD, FENCE_LOAD, REPLAY_LOAD, SYM_CHECK_LOAD
 from uqs.stack.monitor_budget import (
     MONITOR_QUIET_EXTRAS,
     monitor_connection_extras,
@@ -130,10 +129,11 @@ VENDORED_LOAD_OVERLAY: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "stp1": (("${UQF_ROOT}/src/etl/core/log_tail.q", *_STP), ()),
     "sctp1": (_ROLLS, ()),
     "monitor1": (("${UQF_SCRIPTS}/processes/uqs_monitor_config.q",), ()),
-    "wdb1": (SYM_CHECK_LOAD, ROW_IDS_LOAD + FENCE_LOAD),
-    "sort1": ((), ROW_IDS_LOAD + COORDINATOR_LOAD + FENCE_LOAD),
+    "rdb1": ((), fence_load.DAY_PASSED),
+    "wdb1": (fence_load.SYM_CHECK, ROW_IDS_LOAD + fence_load.FENCE + fence_load.DAY_PASSED),
+    "sort1": ((), ROW_IDS_LOAD + fence_load.COORDINATOR + fence_load.FENCE),
     **{p: ((), ROW_IDS_LOAD) for p in ("sortworker1", "sortworker2")},
-    "tpreplay1": (REPLAY_LOAD + ROW_IDS_LOAD, ()),
+    "tpreplay1": (fence_load.REPLAY + ROW_IDS_LOAD, ()),
     "housekeeping1": with_cmp((housekeeping.LOAD_BEFORE, ())),
 }
 
