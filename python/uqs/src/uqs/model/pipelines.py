@@ -34,7 +34,7 @@ def _pipeline_rows() -> list[dict[str, str]]:
             "port": f"{{KDBBASEPORT}}+{pipeline.offset}",
             "proctype": pipeline.proctype,
             "procname": pipeline.procname,
-            "U": pipeline.access_list,
+            "U": "",  # stack/access_list.py gives every row its list
             "localtime": pipeline.localtime,
             "g": "0",
             "T": "",

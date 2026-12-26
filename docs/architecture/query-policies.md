@@ -152,8 +152,10 @@ starter pack's, so this handler loads the tree's ones.
 **Going round the gateway.** An ordinary user is on `gateway1`'s access list and
 on no other process's. `uqs` writes `gateway1` its own list: the starter pack's,
 plus the users in `gateway_users.csv`. A direct connection to `rdb1` or `hdb1`
-is therefore refused at login. The backends keep the starter pack's list and run
-without `.pm`, so ingestion and every process-to-process call behave as before.
+is therefore refused at login, and so is one to a feed, `monitor1` or a sort
+worker. Every other process keeps the starter pack's list
+(`uqs.stack.access_list` gives it to each row that names none) and runs without
+`.pm`, so ingestion and every process-to-process call behave as before.
 
 The users shipped, `analyst:analyst` and `quant:quant`, are demonstration logins
 in the same sense as `admin:admin`.

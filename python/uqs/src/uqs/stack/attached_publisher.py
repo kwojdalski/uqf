@@ -46,15 +46,12 @@ from pathlib import Path
 
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import attach_state
+from uqs.stack.access_list import KDBSECURE_ENV, STARTER_ACCESS_LIST
 from uqs.stack.start_policy import started_procs
 
-#: Where a site keeps its encrypted credentials, for its own loader to read.
-KDBSECURE_ENV = "KDBSECURE"
 #: Set to "1" for a publisher whose site authenticates its own way: uqf's
 #: handlers then leave the site's credential loader and .pm users as they are.
 SITE_AUTH_ENV = "UQF_SITE_AUTH"
-#: The starter pack's access list, under TORQAPPHOME.
-STARTER_ACCESS_LIST = Path("appconfig") / "passwords" / "accesslist.txt"
 
 STARTER_PACK, SITE = "starter-pack", "site"
 

@@ -65,7 +65,8 @@ from pathlib import Path
 from uqs.attach import config
 from uqs.attach.config import Attachment, AttachmentError
 from uqs.paths import UqsError, UqsPaths, paths_for_root
-from uqs.stack.attached_publisher import STARTER_ACCESS_LIST, Auth, auth_for
+from uqs.stack.access_list import STARTER_ACCESS_LIST
+from uqs.stack.attached_publisher import Auth, auth_for
 from uqs.stack.odbc_home import ODBC_HOME_ENV
 
 #: The file in the attachment's folder a registered row's qcmd names.
