@@ -10,6 +10,10 @@
 / (io_hdb_stream.q); the publish phase commits it with the writer's atomic swap, inside the framework's coverage, version and run facts. At most
 / one sym's rows are in memory; a reader sees the old date or the new. The process's own HDB writer does it, so its reload hook (on_ready) is told through flush and finish as for any write.
 / .
+/ WHAT IT LEAVES. market_data has other producers (the databento bundle's eq_orderbook, venue XNAS), whose books no source here holds. Only the
+/ venues the sources make for the date are replaced (spare_by `venue`, normalizer_rebuild.q); any other venue's rows are carried over, and named
+/ in the log. A date holding book_levels books of a feed with no declared ladder kind is refused by name (hdb_market_data_sources.q).
+/ .
 / A rebuilt row keeps its source row's own `time`, the plant stamp, as the live row has it. A row the live normalizer published twice
 / for one source row is one row here; rows equal in every column of the source's row_key collapse to one, as an upsert's would.
 
@@ -31,10 +35,10 @@
 / align 1D: the window is ONE date, [midnight; the next midnight), so init refuses any other range up front. A stack whose day rolls off
 / UTC midnight is refused by the plan (.qetl.job.stream.normalizer.plan): its plant day is not a UTC day.
 .qetl.job.bounded.define[`hdb_market_data_rebuild_backfill;
-    `source`outputs`width`transform`procname`note`target_key`window_column`align`twin_of`on_conflict!
+    `source`outputs`width`transform`procname`note`target_key`window_column`align`twin_of`on_conflict`spare_by!
     (`hdb_market_data_sources;enlist `market_data;1D;`hdb_market_data_rebuild;`hdb_market_data_rebuild_backfill1;
-     "bounded: rebuilds a date of market_data from quote, fx_orderbook and crypto_book through the market_data normalizer's own mappings, replacing the date";
-     .qpipe.source.hdb_market_data_sources.row_key;`time;1D;`market_data;`replace)];
+     "bounded: rebuilds a date of market_data from quote, fx_orderbook and crypto_book through the market_data normalizer's own mappings, replacing the date's rows of the venues they make";
+     .qpipe.source.hdb_market_data_sources.row_key;`time;1D;`market_data;`replace;`venue)];
 
 / The normalizer this worker rebuilds, held to what a rebuild can honour (no replay key). Naming it here, in the worker, is what makes the load plan load the
 / normalizer with the worker; the source reaches it by this worker's dataset.

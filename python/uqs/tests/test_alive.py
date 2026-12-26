@@ -6,8 +6,11 @@ depends on what is running on the machine.
 
 from __future__ import annotations
 
+import dataclasses
 import subprocess
+import sys
 import time
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -217,3 +220,30 @@ def test_a_process_with_an_empty_host_is_seen_and_stoppable(fake_os, monkeypatch
     rows = [{"host": "", "proctype": "rdb", "procname": "rdb1"}]
     monkeypatch.setattr(alive, "_process_rows", lambda paths, base_port: rows)
     assert 104 in alive.instances(stack_paths.default_paths(), base_port=6050)["rdb1"]
+
+
+def _runs(argv: list[str]) -> subprocess.Popen[bytes]:
+    return subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)", *argv])
+
+
+@pytest.mark.parametrize("lang", ["C", "en_US.ISO8859-1", "en_US.UTF-8"])
+@pytest.mark.parametrize("folder", ["José", "東京　本店"])
+def test_a_stack_under_a_non_ascii_path_is_found_whatever_the_callers_locale(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, lang: str, folder: str
+) -> None:
+    """`ps` escapes a non-ASCII byte in the C locale (macOS: `JosM-CM-)`), so a cron or
+    LaunchAgent caller's `uqs stop` said nothing ran and its `uqs clean` deleted the data."""
+    paths = dataclasses.replace(stack_paths.default_paths(), torqdata=tmp_path / folder)
+    paths.generated_procs.parent.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("LC_ALL", lang)
+    argv = ["-stackid", "26100", "-proctype", "rdb", "-procname", "rdb1"]
+    up = _runs([*argv, "-procfile", str(paths.generated_procs)])
+    try:
+        until = time.monotonic() + 10
+        while not (found := alive.from_process_file(paths, 10)) and time.monotonic() < until:
+            time.sleep(0.05)
+        assert found == {"rdb1": [up.pid]}
+        assert alive.process_file_stacks(paths, 10) == {26100}
+    finally:
+        up.kill()
+        up.wait()

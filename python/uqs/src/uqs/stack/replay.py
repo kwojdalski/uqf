@@ -79,11 +79,11 @@ HDB_PROCTYPE = "hdb"
 def _switch(command: str, name: str) -> str | None:
     """The value of `-name` on a command line, or None when it is not there.
 
-    Split on whitespace rather than regex-matched, so a value is only ever the
+    Split on spaces rather than regex-matched, so a value is only ever the
     single word that follows the switch - which is what q's own `.Q.opt` would
     take from the same line.
     """
-    words = command.split()
+    words = alive.words_of(command)
     try:
         index = words.index(f"-{name}")
     except ValueError:
@@ -343,18 +343,8 @@ def start(
 
     def settled() -> None:
         """Undo the withdrawal over rows the replay never deleted."""
-        if not done.claims or REPLAY_PROCNAME in alive.running(paths, replay.base_port):
-            return
-        try:
-            replay_claims.put_back(paths, replay, done)
-        except UqsError as exc:
-            log.warning(
-                "the coverage of rows the replay did not delete could not be put back ({}): "
-                "look whether they are still there before you refill any", exc,
-            )  # fmt: skip
-            return
-        if not done.claims:
-            log.info("the replay deleted no backfilled row, and their coverage is back")
+        if done.claims and REPLAY_PROCNAME not in alive.running(paths, replay.base_port):
+            replay_claims.undo(paths, replay, done)
 
     try:
         # tpreplay1 writes the live HDB with none of uqf's locks (#3106): hold the root for it.
@@ -368,16 +358,7 @@ def start(
             after=settled,
         )
     finally:  # however it ended: the claims are gone, so the rows are to be backfilled again
-        gone = {c["table"] for c in done.claims}
-        for text in (x for table, x in replay.told if table in gone - done.kept):
-            log.warning("coverage of replaced backfilled rows was withdrawn - {}", text)
-        for table in sorted(gone & done.kept):
-            log.warning(
-                "the replay deleted no row of {} for {}, but coverage of it stays withdrawn: "
-                "another run filed coverage over the same window meanwhile, or it could not be put "
-                "back. Look which rows are there before you refill any: a backfill that appends "
-                "would store them twice", table, replay.day,
-            )  # fmt: skip
+        replay_claims.tell(replay, done)
 
 
 def own_readers(paths: UqsPaths, replay: ReplayPlan) -> list[dict]:

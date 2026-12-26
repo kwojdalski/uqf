@@ -178,6 +178,18 @@ def is_held(marker: Path) -> bool:
     return False
 
 
+@contextmanager
+def naming(path: Path | str) -> Iterator[None]:
+    """Give an OSError out of the block that names no path - a full disk's, from a write -
+    this one, so what the operator reads says where."""
+    try:
+        yield
+    except OSError as exc:
+        if exc.filename is None:
+            exc.filename = str(path)
+        raise
+
+
 def write_atomic(
     path: Path | str,
     data: str | bytes,
@@ -207,7 +219,7 @@ def write_atomic(
     tmp = str(target.parent / f".{target.name}.{secrets.token_hex(8)}.tmp")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666 if mode is None else 0o600)
     try:
-        with os.fdopen(fd, "wb") as handle:
+        with naming(target), os.fdopen(fd, "wb") as handle:
             handle.write(data.encode("utf-8") if isinstance(data, str) else data)
             handle.flush()
             os.fsync(handle.fileno())
@@ -248,7 +260,7 @@ def append_lines(path: Path | str, lines: list[str]) -> Path:
                 except ValueError:
                     pass
                 write_atomic(target, head)
-    with open(target, "a", encoding="utf-8") as handle:
+    with naming(target), open(target, "a", encoding="utf-8") as handle:
         handle.write("".join(line + "\n" for line in lines))
         handle.flush()
         os.fsync(handle.fileno())

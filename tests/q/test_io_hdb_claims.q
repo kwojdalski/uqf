@@ -456,3 +456,146 @@
     system "chmod 755 ",w;
     .qunit.assertEquals[(r;r2) like\: "cannot list *";11b;"refused, naming it"];
     .qunit.assertTrue[took<0D00:00:02;"after one look of a second, not ten"]};
+
+/ --- a sym file that lost entries --------------------------------------------------------------------------
+
+/ A root of its own with a stored partition: `A`B`C enumerated, its sym file whole and its size recorded.
+.qt.qetl.io.claims.sym_root:{[]
+    r:hsym `$(first system"mktemp -d"),"/hdb";
+    (` sv r,`2026.01.02`trade`) set .qetl.io.sym_locked[r;.qetl.io.enum_rows;(r;([] time:2026.01.02D10+til 3; sym:`A`B`C; px:1 2 3f))];
+    r}
+
+.qt.qetl.io.claims.write:{[r;s] .qetl.io.sym_locked[r;.qetl.io.enum_rows;(r;([] sym:(),s))]}
+
+/ With the file gone or cut short the next batch was enumerated at positions the stored rows use, and those read as its symbols.
+.qt.qetl.io.claims.test_a_sym_file_the_partitions_outgrow_is_refused_before_it_is_extended:{[t]
+    r:.qt.qetl.io.claims.sym_root[]; f:` sv r,`sym; k:get f;
+    hdel f;
+    .qunit.assertThrows[.qt.qetl.io.claims.write[r];`Z;"hdb: the sym file holds 0 entries and hdb/2026.01.02/trade.sym *";"missing"];
+    .qunit.assertTrue[()~key f;"and no new one was made"];
+    f set -1_k;
+    hdel .qetl.io.domain_record r;
+    .qunit.assertThrows[.qt.qetl.io.claims.write[r];`Z;"hdb: the sym file holds ",string[count[k]-1]," entries*";"short, on a root with no record"];
+    .qunit.assertEquals[get f;-1_k;"left as it was"];
+    .qetl.io.holding,:`$.qetl.io.hdb_lock r;
+    e:.[.qt.qetl.io.claims.write;(r;`Z);{[e] e}];
+    .qetl.io.holding:`symbol$();
+    .qunit.assertTrue[e like "hdb: the sym file holds *";"under an exclusive hold too"];
+    f set k;
+    .qt.qetl.io.claims.write[r;`Z];
+    .qunit.assertEquals[get f;k,`Z;"its own file back, it is extended"];
+    .qunit.assertEquals["J"$first read0 .qetl.io.domain_record r;hcount f;"and its size recorded"]};
+
+/ The record is no authority: what it says is smaller is judged by the partitions, so nothing whole is refused.
+.qt.qetl.io.claims.test_a_smaller_sym_file_that_holds_what_is_stored_is_not_refused:{[t]
+    r:.qt.qetl.io.claims.sym_root[]; f:` sv r,`sym;
+    rec:.qetl.io.domain_record r;
+    rec 0: enlist "100000";
+    .qt.qetl.io.claims.write[r;`D];
+    .qunit.assertEquals["J"$first read0 rec;hcount f;"a compacted one: the record is made again"];
+    rec 0: enlist "garbage";
+    .qt.qetl.io.claims.write[r;`E];
+    .qunit.assertEquals["J"$first read0 rec;hcount f;"a record that is not one"];
+    system "rm -rf ",.qetl.job.bounded.state.shell_word 1_string r;
+    .qt.qetl.io.claims.write[r;`Q];
+    .qunit.assertEquals[last get f;`Q;"an HDB emptied and started again under the old record"];
+    / a column enumerated against another domain is not this file's to judge
+    (` sv r,`venue) set `x`y`z;
+    `venue set `x`y`z;
+    (` sv r,`2026.01.02`other`) set ([] v:`venue$`z`z);
+    delete venue from `.;
+    hdel ` sv r,`sym;
+    .qunit.assertEquals[.qetl.io.domain_past[r;0;(`2026.01.02;` sv r,`2026.01.02)];();"another domain's positions are not read against sym"]};
+
+/ An empty record, or a garbled one, gave 'type and refused every write for good.
+.qt.qetl.io.claims.test_a_record_that_is_no_size_is_no_record:{[t]
+    r:.qt.qetl.io.claims.sym_root[]; rec:.qetl.io.domain_record r;
+    {[r;rec;ln] rec 0: ln;
+        .qunit.assertEquals[.qetl.io.domain_known rec;(0N;"");"no record: ",.Q.s1 ln];
+        .qt.qetl.io.claims.write[r;`A];
+        .qunit.assertEquals[.qetl.io.domain_known rec;(hcount ` sv r,`sym;"");"the write went through and made it again"]}[r;rec] each (();enlist "";enlist "garbage";enlist "-1");
+    system "mv ",(1_string rec)," ",(1_string rec),".was && mkdir ",1_string rec;
+    .qunit.assertEquals[count .qt.qetl.io.claims.write[r;`A];1;"one that cannot be written stops no write"];
+    .qunit.assertEquals[key rec;`symbol$();"and nothing is left in its place"]};
+
+/ Only what q maps is judged: a directory of the root holding another HDB, with a sym of its own, blocked every write.
+.qt.qetl.io.claims.test_a_foreign_directory_in_the_root_is_not_judged:{[t]
+    r:.qt.qetl.io.claims.sym_root[];
+    old:` sv r,`old; wide:([] s:`$"Z",/:string til 50);
+    (` sv old,`big`) set .Q.en[old;wide];
+    (` sv old,`2025.01.01`big`) set .Q.en[old;wide];
+    hdel .qetl.io.domain_record r;
+    .qunit.assertEquals[.qetl.io.require_domain r;"";"another HDB's splays are not this one's"];
+    (` sv r,`ref`) set .Q.en[old;wide];
+    .qetl.io.domain_judged:(`symbol$())!();
+    .qunit.assertThrows[.qetl.io.require_domain;r;"*hdb/ref.s needs 50:*";"a splayed table at the root is"]};
+
+/ What q cannot map either is passed over and named once; it refused every write with an error that named nothing, or ended the process.
+.qt.qetl.io.claims.test_what_the_scan_cannot_read_is_passed_over_and_named:{[t]
+    r:.qt.qetl.io.claims.sym_root[]; d:` sv r,`2026.01.02;
+    (` sv d,`cut`) set .Q.en[r;([] s:3#`A)]; f:` sv d,`cut`s; f 1: 100#read1 f;
+    (` sv d,`nod`.d) set 1 2 3;
+    system "mkdir ",(1_string d),"/shut && chmod 000 ",(1_string d),"/shut";
+    hdel .qetl.io.domain_record r;
+    said:.qt.support.captured_log[0b;{[r;u] .qetl.io.require_domain r}[r]];
+    system "chmod 755 ",(1_string d),"/shut";
+    .qunit.assertEquals[count where said[;2] like "the check of the sym file passed over 2 file(s) or directories*";1;"both, in one line"];
+    hdel ` sv r,`sym;
+    .qunit.assertThrows[.qetl.io.require_domain;r;"hdb: the sym file holds 0 entries and hdb/2026.01.02/trade.sym*";"and the rest is judged"]};
+
+/ A column is read a chunk at a time: whole, it was copied, 8 bytes a row.
+.qt.qetl.io.claims.test_a_long_column_is_judged_in_chunks:{[t]
+    r:.qt.qetl.io.claims.sym_root[];
+    `sym set get ` sv r,`sym;
+    f:` sv r,`2026.01.02`long`s; f set `sym$@[2500000#`A;2400000;:;`C];
+    .qunit.assertEquals[.qetl.io.domain_top f;2;"the position in the last chunk"];
+    .qt.qetl.io.claims.long:f;
+    if[not .qetl.io.on_peachq; .qunit.assertTrue[(last system "ts .qetl.io.domain_top .qt.qetl.io.claims.long")<20*1024*1024;"one chunk's memory, not the column's 20 MB and more"]]};
+
+/ The scan runs before the sym mutex is taken: a writer with a short wait was refused while another judged the root.
+.qt.qetl.io.claims.test_the_scan_holds_no_mutex:{[t]
+    r:.qt.qetl.io.claims.sym_root[];
+    hdel .qetl.io.domain_record r;
+    .qetl.io.domain_judged:(`symbol$())!();
+    real:.qetl.io.domain_scan; .qt.qetl.io.claims.scans:();
+    `.qetl.io.domain_scan set {[real;root;from;until] .qt.qetl.io.claims.scans,:not ()~key hsym `$.qetl.io.hdb_sym_lock root; real[root;from;until]}[real];
+    .[.qt.qetl.io.claims.write;(r;`A);{[e] e}];
+    `.qetl.io.domain_scan set real;
+    .qunit.assertEquals[.qt.qetl.io.claims.scans;enlist 0b;"one scan, with the mutex free"]};
+
+/ A scan cut short is not done for good: the record names where it stopped, this process does not scan again, the next goes on.
+.qt.qetl.io.claims.test_a_scan_cut_short_is_continued_by_the_next_process:{[t]
+    r:.qt.qetl.io.claims.sym_root[]; rec:.qetl.io.domain_record r;
+    {[r;d] (` sv r,d,`trade`) set select from get ` sv r,`2026.01.02`trade`}[r] each `2026.01.03`2026.01.04;
+    fresh:{[] .qetl.io.domain_judged:(`symbol$())!()};
+    was:.qetl.io.domain_budget; .qetl.io.domain_budget:neg 0D00:00:01;
+    hdel rec; fresh[];
+    seen:{[r;rec;fresh;x] .qt.qetl.io.claims.write[r;`A]; .qt.qetl.io.claims.write[r;`A]; fresh[]; last .qetl.io.domain_known rec}[r;rec;fresh] each til 3;
+    .qetl.io.domain_budget:was;
+    .qunit.assertEquals[seen;("2026.01.03";"2026.01.02";"");"a partition a process, down to the end"];
+    / a sym file that shrank is judged to the end whatever the budget
+    rec 0: enlist "100000"; fresh[]; .qetl.io.domain_budget:neg 0D00:00:01;
+    f:` sv r,`sym; k:get f; f set -1_k;
+    e:@[.qetl.io.require_domain;r;{[e] e}];
+    .qetl.io.domain_budget:was;
+    .qunit.assertTrue[e like "hdb: the sym file holds 2 entries*";"refused"]};
+
+/ A process that lives on wrote the partition its own scan stopped at back over what the others had judged since, a finished scan too.
+.qt.qetl.io.claims.test_a_record_never_goes_back:{[t]
+    r:.qt.qetl.io.claims.sym_root[]; rec:.qetl.io.domain_record r; n:string .qetl.io.domain_size r;
+    after:{[r;rec;was;stopped] rec 0: enlist was; .qetl.io.record_domain[r;stopped]; last .qetl.io.domain_known rec}[r;rec];
+    .qunit.assertEquals[after[n," 2026.01.02";"2026.01.04"];"2026.01.02";"another got further"];
+    .qunit.assertEquals[after[n," 2026.01.04";"2026.01.02"];"2026.01.02";"this one did"];
+    .qunit.assertEquals[after[n;"2026.01.02"];"";"a finished scan stays finished"];
+    .qunit.assertEquals[after[enlist "1";"2026.01.02"];"";"and of a file that has grown since"];
+    .qunit.assertEquals[after["100000";"2026.01.02"];"2026.01.02";"a larger file's record is not this one's"];
+    / the whole way: a WDB that judged a part, a process that finished, the WDB's next savedown
+    (` sv r,`2026.01.03`trade`) set select from get ` sv r,`2026.01.02`trade`;
+    hdel rec; .qetl.io.domain_judged:(`symbol$())!();
+    was:.qetl.io.domain_budget; .qetl.io.domain_budget:neg 0D00:00:01;
+    .qt.qetl.io.claims.write[r;`A]; wdb:.qetl.io.domain_judged;
+    .qetl.io.domain_budget:was;
+    part:last .qetl.io.domain_known rec;
+    .qetl.io.domain_judged:(`symbol$())!(); .qt.qetl.io.claims.write[r;`A];
+    .qetl.io.domain_judged:wdb; .qt.qetl.io.claims.write[r;`A];
+    .qunit.assertEquals[(part;last .qetl.io.domain_known rec);("2026.01.02";"");"finished, and still so"]};

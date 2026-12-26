@@ -205,6 +205,17 @@
     old:update time:time-0D00:01 from ended`failed where name=`run_ended;
     .qunit.assertEquals[first st old;`running;"an end state older than the last beat is not this run's"]};
 
+/ After a clock set back an hour, the runs from before it have the highest run_ids, and beats in the future.
+.qt.qetl.metrics.test_a_clock_set_back_does_not_put_an_older_run_first:{[t]
+    n:.z.p; s:{[p] (`long$p)%1000000000};
+    was:update time:n+0D00:40 from .qt.qetl.metrics.rows[`long$n+0D00:30;`windows_planned`windows_completed`last_beat!(3;3;s n+0D00:40)];
+    failed:.qt.qetl.metrics.rows[`long$n-0D00:01;`windows_planned`windows_completed`windows_failed`last_beat!(5;1;4;s n)];
+    .qunit.assertEquals[exec (state;pct_complete) from .qetl.metrics.progress was,failed;(enlist `failed;enlist 1f);"the run written last, not the one with the highest id"];
+    dead:.qetl.metrics.progress update time:n+0D00:40 from .qt.qetl.metrics.rows[`long$n+0D00:30;`last_beat`lag_seconds!(s n+0D00:40;0)];
+    .qunit.assertEquals[(first dead`state;first dead`last_beat_age_seconds);(`stalled;0Nf);"a beat in the future is no proof of life"];
+    near:.qetl.metrics.progress .qt.qetl.metrics.rows[`long$n-0D01;`last_beat`lag_seconds!(s n+0D00:00:30;0)];
+    .qunit.assertEquals[(first near`state;first near`last_beat_age_seconds);(`running;0f);"but another host's clock may be a little ahead"]};
+
 .qt.qetl.metrics.test_a_stale_beat_is_stalled_and_a_passed_deadline_is_flagged:{[t]
     now:(`long$.z.p)%1000000000;
     r:.qetl.metrics.progress .qt.qetl.metrics.rows[`long$.z.p-0D01;`windows_planned`windows_completed`last_beat`deadline!(4;1;now-3600;now-60)];

@@ -18,10 +18,11 @@ from pathlib import Path
 
 from uqs.interpreter import q_interpreter
 from uqs.paths import UqsError, UqsPaths
-from uqs.stack import hdb_migrate
+from uqs.stack import coverage_loss, hdb_migrate
 from uqs.stack.env import with_interpreter
 from uqs.stack.hdb_fill import fill_hdb_partitions
 from uqs.stack.hdb_shape import declared_tables
+from uqs.stack.replay_refills import WriterOf
 
 #: The q that copies, relative to the scripts directory.
 SEED_SCRIPT = "hdb/seed.q"
@@ -39,6 +40,7 @@ def seed(
     dry_run: bool = False,
     hdb: Path | None = None,
     schema: Path | None = None,
+    writer_of: WriterOf | None = None,
 ) -> str:
     """Copy `source`'s HDB partitions of `tables` (every table the target
     declares when None), dated `first`..`last` inclusive, into `target`'s.
@@ -54,6 +56,8 @@ def seed(
     `schema` is the database.q to copy against, None the target's bootstrapped
     one: `--hdb DIR` passes the declared schema, so this runtime's own data
     directory is neither bootstrapped nor written (#3182).
+    Rows a backfill published that `overwrite` replaces lose their coverage claims, and the
+    plan says so (stack/coverage_loss.py); `writer_of` is replay_tables.settle's.
     """
     if target.runtime == source.runtime:
         raise UqsError(
@@ -98,6 +102,15 @@ def seed(
         last.strftime("%Y.%m.%d") if last else "-",
         "1" if overwrite else "0",
     ]
+
+    def lost(names: list[str] | None) -> list[coverage_loss.Emptied]:
+        if not overwrite:
+            return []
+        held = _held(_pairs(src_hdb, dst_hdb, names, first, last), dst_hdb, target)
+        return coverage_loss.lost(
+            target, dst_hdb, held, undone="nothing was written", writer_of=writer_of
+        )
+
     if dry_run:
         # seed.q's own pass one: a column the target declares another type is refused
         # here too (runtimes#8). shortcut: with no q or no schema the plan cannot check
@@ -116,7 +129,9 @@ def seed(
                 ) from None
             if checked.returncode != 0:
                 raise UqsError(_failure(checked))
-        return _plan(src_hdb, dst_hdb, tables or sorted(declared), first, last, overwrite, target)
+        names = tables or sorted(declared)
+        plan = _plan(src_hdb, dst_hdb, names, first, last, overwrite, target)
+        return "\n".join([plan, *(line for e in lost(names) for line in e.said())])
     if not (dst_hdb.is_dir() and schema.is_file()):
         raise UqsError(f"the {target.runtime} runtime is not bootstrapped: no {dst_hdb}")
     if q is None:
@@ -137,16 +152,17 @@ def seed(
         # stdin closed: a q whose script signals waits on stdin, so an inherited
         # terminal hung the seed silently (#1513). No timeout: killing q mid-copy
         # would leave the target half-written.
-        result = subprocess.run(
-            argv,
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            text=True,
-            errors="replace",
-            check=False,
-            cwd=target.repo_root,
-            env=env,
-        )
+        with coverage_loss.withdrawn(target, lost(tables), writer_of=writer_of):
+            result = subprocess.run(
+                argv,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                errors="replace",
+                check=False,
+                cwd=target.repo_root,
+                env=env,
+            )
         if result.returncode != 0:
             raise UqsError(_failure(result))
         fill_hdb_partitions(target, hdb=dst_hdb, schema=schema, strict=True, holder=os.getpid())
@@ -232,6 +248,31 @@ def _held(
     return [c for c, flag in zip(candidates, flags, strict=True) if flag == "1"]
 
 
+def _pairs(
+    src_hdb: Path, dst_hdb: Path, tables: list[str] | None, first: date | None, last: date | None
+) -> list[tuple[str, str]]:
+    """The (partition, table) pairs in range that both HDBs have, of `tables` or of any."""
+    return [
+        (d.name, t.name)
+        for d in _days(src_hdb, first, last)
+        for t in sorted(d.iterdir())
+        if (tables is None or t.name in tables) and (dst_hdb / d.name / t.name / ".d").exists()
+    ]
+
+
+def _days(src_hdb: Path, first: date | None, last: date | None) -> list[Path]:
+    """The source's day directories in range."""
+    return sorted(
+        d
+        for d in src_hdb.iterdir()
+        if d.is_dir()
+        and len(d.name) == 10
+        and d.name.replace(".", "").isdigit()
+        and (first is None or d.name >= first.strftime("%Y.%m.%d"))
+        and (last is None or d.name <= last.strftime("%Y.%m.%d"))
+    )
+
+
 def _plan(
     src_hdb: Path,
     dst_hdb: Path,
@@ -246,17 +287,9 @@ def _plan(
     the destination already holds unless `overwrite` (STACK3-8). A table is held
     when it has rows: the empty one the filler writes into every new partition is
     not (held_rows, #3508)."""
-    days = sorted(
-        d.name
-        for d in src_hdb.iterdir()
-        if d.is_dir()
-        and len(d.name) == 10
-        and d.name.replace(".", "").isdigit()
-        and (first is None or d.name >= first.strftime("%Y.%m.%d"))
-        and (last is None or d.name <= last.strftime("%Y.%m.%d"))
-    )
+    days = [d.name for d in _days(src_hdb, first, last)]
     pairs = [(d, t) for d in days for t in tables if (src_hdb / d / t).is_dir()]
-    held = _held([(d, t) for d, t in pairs if (dst_hdb / d / t / ".d").exists()], dst_hdb, target)
+    held = _held(_pairs(src_hdb, dst_hdb, tables, first, last), dst_hdb, target)
     writes = len(pairs) - (0 if overwrite else len(held))
     span = f"{days[0]}..{days[-1]}" if days else "none"
     kept = f"; {len(held)} the destination already holds would be " + (

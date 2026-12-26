@@ -52,6 +52,23 @@ class ReplayPlan:
     #: Both again, each with the table it is for: a table the replay did not delete needs none.
     told: tuple[tuple[str, str], ...] = ()
 
+    #: Status directories whose own ledger goes too, so nothing in it is withdrawn: never here.
+    leaving: tuple[Path, ...] = ()
+    #: What a refusal says was not done.
+    undone: str = "nothing was replayed"
+
+    #: The (day, table) pairs whose rows were gone before: a clean's (stack/coverage_loss.py).
+    absent: frozenset[tuple[str, str]] = frozenset()
+
+    def holds(self, _day: str) -> bool:
+        """Whether the HDB had the day's partition when the plan was made."""
+        return self.day_in_hdb
+
+    @property
+    def days(self) -> tuple[str, ...]:
+        """The partitions whose rows go, once the log's day is known."""
+        return (self.day,) if self.day else ()
+
     def flags(self) -> list[str]:
         """tpreplay1's switches. TorQ's own default, every table of the schema, only for a day
         the HDB does not hold: there it deletes nothing, and it gives the new partition the

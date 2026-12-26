@@ -354,3 +354,14 @@
     .qpipe.job.pagerduty.ingest[`connections;update host:` from .qt.qpipe.job.pagerduty.link[`down;t0];t0];
     .qpipe.job.pagerduty.flush t0;
     .qunit.assertEquals[(((.qt.qpipe.job.pagerduty.sent 0)`payload)`source);string .z.h;"the source is this host's"]}
+
+/ Events PagerDuty never took left the job healthy in `uqs status`.
+.qt.qpipe.job.pagerduty.test_undelivered_events_read_failing_until_one_is_delivered:{[t]
+    .qt.qpipe.job.pagerduty.ready[];
+    `.qt.qpipe.job.pagerduty.script set (.qt.qpipe.job.pagerduty.raw[400;"";"bad"];.qt.qpipe.job.pagerduty.raw[400;"";"bad"];.qt.qpipe.job.pagerduty.raw[202;"";"ok"]);
+    batch:{[syms] .qpipe.job.pagerduty.on_batch[`fx_limit_breach;.qt.qpipe.job.pagerduty.breach[syms;`hard;.qt.qpipe.job.pagerduty.t0]]};
+    batch `EURUSD`GBPUSD;
+    during:$[`pagerduty in key .qetl.stream_health.standing; 2#first .qetl.stream_health.standing `pagerduty; ()];
+    batch enlist `USDJPY;
+    .qunit.assertEquals[during;(2;"2 event(s) not delivered, the last dropped: answered 400");"how many, and why"];
+    .qunit.assertEquals[`pagerduty in key .qetl.stream_health.standing;0b;"over with the next delivery"]};

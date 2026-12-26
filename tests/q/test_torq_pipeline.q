@@ -560,6 +560,34 @@
     h2:.qtorq.plant_hooks[.qt.qtorq.pipeline.ask[root;` sv root,`stp1_2026.10.09];enlist `pos];
     .qunit.assertEquals[h2[`has_log] 2026.10.09;0b;"day two's only pos log was lost: the file must be there, not just listed"]};
 
+/ earlier_days replays what it can of a day whose logs are gone in part or cut off, and says nothing: this does.
+.qt.qtorq.pipeline.test_log_fault_names_a_days_missing_or_torn_logs:{[t]
+    root:.qt.qtorq.pipeline.plant_root[];
+    hooks:.qtorq.plant_hooks[.qt.qtorq.pipeline.ask[root;` sv root,`stp1_2026.10.10];`pos`fill];
+    .qunit.assertEquals[hooks[`log_fault] each 2026.10.07 2026.10.08;("";"");"a day with no logs is has_log's to report, and a whole one has none"];
+    .qunit.assertTrue[(hooks[`log_fault] 2026.10.09) like "its log */stp1_pos_lost is gone";"a listed log that is not there"];
+    f:` sv root,`stp1_2026.10.08`stp1_fill20261008000000;
+    f 1: -4_read1 f;
+    .qunit.assertTrue[(hooks[`log_fault] 2026.10.08) like "its log */stp1_fill20261008000000 is cut off after 0 whole message(s)";"and one cut off part way"]};
+
+/ The hooks keep where the plant's logs are, and kept its day with it: a roll while a job caught up was never seen.
+.qt.qtorq.pipeline.test_plant_day_is_asked_again_each_time:{[t]
+    root:.qt.qtorq.pipeline.plant_root[];
+    `.qt.qtorq.pipeline.on_day set `stp1_2026.10.08;
+    hooks:.qtorq.plant_hooks[{[root;unused] (root;`stp1;` sv root,.qt.qtorq.pipeline.on_day)}[root];enlist `pos];
+    a:hooks[`plant_day][];
+    `.qt.qtorq.pipeline.on_day set `stp1_2026.10.09;
+    .qunit.assertEquals[(a;hooks[`plant_day][]);2026.10.08 2026.10.09;"the day the plant is on now"]};
+
+.qt.qtorq.pipeline.test_a_subscription_answers_the_day_of_the_log_it_replayed:{[t]
+    was:.qtorq.subscribe_tables;
+    logs:((3;`:/tplogs/stp1_2026.10.08/stp1_pos1);(0Wj;`:/tplogs/stp1_2026.10.09/stp1_pos2));
+    .qtorq.subscribe_tables:{[logs;nm;tbls;replay] if[replay; `.qtorq.replayed_day set .qtorq.day_of_logs logs]}[logs];
+    r:.qtorq.subscribe_on_day[`j;enlist `pos] each 10b;
+    .qtorq.subscribe_tables:was;
+    .qunit.assertEquals[r;(2026.10.09;0Nd);"the latest its files say, and none without a replay"];
+    .qunit.assertEquals[.qtorq.day_of_logs each (();enlist (1;"x"));0N 0Nd;"nor for a list that names no file"]};
+
 / The #1190 case on TorQ: the job's clock is a day ahead of a plant that has
 / not rolled. Logs for the 8th and the 9th, plant still on the 9th, marker the
 / 7th: the 9th is the log `subscribe` replays, so catch_up reads the 8th only.
@@ -910,6 +938,12 @@
     .qunit.assertTrue[0<count ss[a;"A restart does not bring them back"];"no carry: a restart is not the remedy"];
     .qunit.assertTrue[0<count ss[a;"`uqs job gaps executions --last 7d`"];"`uqs job gaps` lists the days and what refills them"];
     .qunit.assertTrue[0=count ss[a;"no bounded twin"];"and the job's twin is not said to be missing - it is not loaded in a stream process"]};
+
+/ The same of the bars a restart withheld after the plant's roll: exec_bars has a twin, which its own process does not load.
+.qt.qtorq.pipeline.test_a_bars_job_alone_does_not_deny_its_twin:{[t]
+    a:.qt.qtorq.pipeline.advice_in_a_process_loading_only[`exec_bars;"{[] n:`exec_bars; ns:.qetl.job.stream.namespace n; .qetl.job.stream.rolling.roll_hooks[n]:enlist {[] 2026.10.09D00:00:00}; (` sv ns,`now) set {[] 2026.10.09D00:01:10}; q:` sv ns,`pending; b:0#get q; q set update bar_start:2026.10.08D23:59:00 from enlist cols[b]!first each value flip b; .qetl.log.ch.warn:{[c;m;f] -1 m}; string .qetl.job.stream.bars.withhold_rolled n}[]"];
+    .qunit.assertTrue[0<count ss[a;"`uqs job gaps exec_bars --last 7d` names, if the job has a twin: --from 2026.10.08D23:59:00"];"the command that knows the twin, and the span"];
+    .qunit.assertTrue[0=count ss[a;"no bounded twin"];"and no twin is denied"]};
 
 / A job already gapped is still told of a LATER missed day, once, and its reason names it.
 .qt.qtorq.pipeline.test_a_later_unsubscribed_day_is_logged_and_added_to_a_gapped_job:{[t]

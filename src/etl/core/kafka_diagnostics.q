@@ -59,8 +59,8 @@
 / `topics` is the subscribed list: a report that names one of them is about that topic.
 .qetl.kafka.diag.context:`bootstrap`group`topics!(();"";`symbol$())
 
-/ The causes seen and not yet cleared. `repeats` counts the occurrences after the logged first, `touched` is when it was last reported, `subject` the topic it is about (null when unknown or not about one).
-.qetl.kafka.diag.causes:([cause:`symbol$()] stage:`symbol$(); kind:`symbol$(); endpoint:(); first_seen:`timestamp$(); repeats:`long$(); subject:`symbol$(); touched:`timestamp$())
+/ The causes seen and not yet cleared. `repeats` counts the occurrences after the logged first, `touched` is when it was last reported, `detail` the text it first came with, `subject` the topic it is about (null when unknown or not about one).
+.qetl.kafka.diag.causes:([cause:`symbol$()] stage:`symbol$(); kind:`symbol$(); endpoint:(); first_seen:`timestamp$(); repeats:`long$(); subject:`symbol$(); touched:`timestamp$(); detail:())
 
 / How long a cause must go unreported before a stage proved elsewhere may retire it. librdkafka repeats a failing connection every second or so (reconnect.backoff.max.ms defaults to 10s), so this is several of its periods.
 .qetl.kafka.diag.quiet:0D00:00:30
@@ -176,6 +176,47 @@
     cause:`$"|" sv (string stage;string kind;ep;string $[null code; `; code]),$[null subject; (); enlist string subject];
     `stage`kind`endpoint`node`code`detail`hint`subject`cause!(stage;kind;ep;p`node;code;reason;hint;subject;cause)}
 
+/ The open cause that keeps a consumer from its records now, as a text; "" when none does.
+/ .
+/ Being listed in `causes` is not enough: librdkafka reports things it then gets over by itself (the first address of
+/ localhost refused, an idle connection dropped), and things the consumer works in spite of (one broker of three down).
+/ So:
+/ .
+/   a topic refused or unknown, until it delivers - or, for an unknown one, until a partition of it is assigned after that
+/   the group refused, while no partition is held
+/   a connection, only while it is still being reported (`fresh`), and only when nothing works:
+/     no partition is held - credentials refused or no broker answering at once, another failure once it has repeated and
+/     gone on for `settling`; or
+/     one is held, and every broker was reported down since then and since the last record
+/ .
+/ A consumer with no partition and no cause is joining, or a spare member of its group: nothing is wrong.
+/ @param held the topics it holds partitions of -> since when, empty when it holds none
+/ @param delivered when the last record arrived, null for none
+/ @param now the time
+/ @return a string
+/ @eg .qetl.kafka.diag.trouble[(`symbol$())!`timestamp$();0Np;2026.10.09D10:00]  ->  ""
+.qetl.kafka.diag.trouble:{[held;delivered;now]
+    c:0!.qetl.kafka.diag.causes;
+    member:0<count held;
+    consume:(c[`stage]=`consume) and (not c[`kind]=`unknown_topic) or c[`touched]>held c`subject;
+    conn:(not c[`stage]=`consume) and c[`touched]>now-.qetl.kafka.diag.fresh;
+    down:.qetl.kafka.diag.all_down_at>delivered|min value held;
+    stuck:(c[`kind] in `sasl`all_down) or (0<c`repeats) and c[`first_seen]<now-.qetl.kafka.diag.settling;
+    w:c where consume or $[member; conn and down and not c[`kind]=`other; (conn and stuck) or c[`kind]=`group_auth];
+    if[0=count w; :""];
+    d:first w;
+    string[d`stage]," stage failed: ",string[d`kind],$[count d`endpoint; " at ",d`endpoint; ""],$[null d`subject; ""; ", topic ",string d`subject],$[count d`detail; " (",d[`detail],")"; ""]}
+
+/ How long a connection that keeps failing may still be a client starting up.
+.qetl.kafka.diag.settling:0D00:00:10
+
+/ How long after its last report a connection's failure still stands. librdkafka says the same error of a broker again
+/ only every 30 seconds or so, so this is several of those.
+.qetl.kafka.diag.fresh:0D00:02
+
+/ When every broker was last reported down at once, null for never: said once, as the last of them goes.
+.qetl.kafka.diag.all_down_at:0Np
+
 / Characters a Kafka topic name may hold.
 .qetl.kafka.diag.topic_chars:.Q.an,".-"
 
@@ -229,6 +270,7 @@
     if[not first r; :0b];
     d:last r;
     c:d`cause;
+    if[d[`kind]=`all_down; `.qetl.kafka.diag.all_down_at set .z.p];
     / "N/N brokers are down" names no endpoint and follows the failure that took them down: it is that failure's repeat, not a second cause.
     if[(d[`kind]=`all_down) and 0<count open:select from .qetl.kafka.diag.causes where stage in `bootstrap`advertised, not kind=`all_down;
         update repeats:repeats+1, touched:.z.p from `.qetl.kafka.diag.causes where cause=first exec cause from open;
@@ -236,7 +278,7 @@
     if[c in key .qetl.kafka.diag.causes;
         update repeats:repeats+1, touched:.z.p from `.qetl.kafka.diag.causes where cause=c;
         :0b];
-    `.qetl.kafka.diag.causes upsert (c;d`stage;d`kind;d`endpoint;.z.p;0;d`subject;.z.p);
+    `.qetl.kafka.diag.causes upsert (c;d`stage;d`kind;d`endpoint;.z.p;0;d`subject;.z.p;.qetl.kafka.diag.shorten d`detail);
     / A report nothing classified may be benign, so it is a WARNING, once; a named stage failing is an ERROR.
     .qetl.kafka.diag.say[$[d[`kind]=`other; `warn; `err];string[d`stage]," stage failed: ",d`hint;
         `stage`kind`endpoint`code`topic`error!(d`stage;d`kind;d`endpoint;d`code;d`subject;.qetl.kafka.diag.shorten[d`detail])];

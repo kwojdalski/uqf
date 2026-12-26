@@ -249,6 +249,14 @@ subscribe_tables:{[nm;sub_tables;replay]
     .qetl.log.ch.dbg[`ipc;"subscribed";(enlist[`job]!enlist nm),enlist[`result]!enlist r];
     r}
 
+/ subscribe_tables, answering the plant day of the log it replayed: which day a job subscribed on, when the plant rolls while it starts.
+/ @return a date, 0Nd when nothing was replayed
+/ @private
+subscribe_on_day:{[nm;sub_tables;replay]
+    `.qtorq.replayed_day set 0Nd;
+    subscribe_tables[nm;sub_tables;replay];
+    .qtorq.replayed_day}
+
 / Tell the plant, on the handle this job subscribed through, that it takes a schema notice (uqs_live_schema.q does the same for
 / the processes that load it). A plant with no such function only logs the call on its side.
 / @param proc the plant's row, as .sub.subscribe takes it
@@ -371,10 +379,22 @@ one_read_per_log:{[logfilelist]
     g:group f;
     ({[l;g;k] (max l[g k;0]; k)}[logfilelist;g]) each distinct f}
 
+/ The plant day of the logs TorQ's last replay was given, 0Nd before one or when they do not say.
+replayed_day:0Nd
+
+/ The plant day a list of log files belongs to: their directory's (dir_day), the latest of several.
+/ @param logfilelist a list of (message count; file) pairs, as `.sub.replay` takes it
+/ @return a date, 0Nd for none
+/ @eg .qtorq.day_of_logs enlist (2;`:/data/tplogs/stp1_2026.10.09/stp1_trade)  / 2026.10.09
+day_of_logs:{[logfilelist]
+    if[2<>count first logfilelist,enlist 0 0; :0Nd];
+    d:{$[-11h=type x; dir_day first ` vs x; 0Nd]} each logfilelist[;1];
+    $[count d:d where not null d; max d; 0Nd]}
+
 / TorQ's replay, behind one_read_per_log. Wrapped once, where this file loads: a process that loads it twice is not wrapped twice.
 if[(`replay in key `.sub) and not `sub_replay_orig in key `.qtorq;
     `.qtorq.sub_replay_orig set .sub.replay;
-    `.sub.replay set {[tabs;realsubs;schemalist;logfilelist] .qtorq.sub_replay_orig[tabs;realsubs;schemalist;.qtorq.one_read_per_log logfilelist]}];
+    `.sub.replay set {[tabs;realsubs;schemalist;logfilelist] `.qtorq.replayed_day set .qtorq.day_of_logs logfilelist; .qtorq.sub_replay_orig[tabs;realsubs;schemalist;.qtorq.one_read_per_log logfilelist]}];
 
 / Whether housekeeping gzipped a plant day (tplogzip): its `stpmeta.gz` is there and its
 / `stpmeta` is not (OPSSCR-6).
@@ -396,6 +416,19 @@ has_log:{[root;plant;want;day]
     if[gzipped_day dir:day_dir[root;plant;day]; :0b];
     logs:day_logs[dir;(),want];
     any {not () ~ key x} each logs`logname}
+
+/ What is wrong with a plant day's logs of the wanted tables, for the transport's `log_fault`: a file stpmeta lists that is
+/ not there, or one cut off part way (a crash or a full disk) - earlier_days replays what it can of either.
+/ @param root the plant's log root
+/ @param plant the plant's procname
+/ @param want the wanted table names
+/ @param day the plant day, a date
+/ @return a string, "" when nothing is; a day with no logs at all is has_log's to report
+/ @eg .qtorq.log_fault[`:/nonexistent;`stp1;enlist `trade;2026.10.09]  / ""
+log_fault:{[root;plant;want;day]
+    if[not has_log[root;plant;want;day]; :""];
+    f:{[path] $[()~key path; "its log ",(1_string path)," is gone"; .qetl.job.stream.log_fault path]} each exec logname from day_logs[day_dir[root;plant;day];(),want];
+    "; " sv f where 0<count each f}
 
 / Name a logged message's columns from the schemas recorded with the day's
 / logs, not from the plant's tables as they are today (#2195). A log holds
@@ -520,9 +553,9 @@ plant_try:{[id;ask;what;degraded;f]
     .qetl.log.ch.warn[`ipc;"the plant could not say where its logs are - ",what;enlist[`error]!enlist last r];
     degraded}
 
-/ The three recovery hooks a carrying job's transport needs of the plant's
+/ The recovery hooks a carrying job's transport needs of the plant's
 / logs (#1072, #1190, #1189), over whatever answers for the plant. Always
-/ all three: the plant is asked where it keeps its logs (the root, its
+/ all of them: the plant is asked where it keeps its logs (the root, its
 / procname, and the directory of the day it is on) on the first use of a
 / hook, which is after the transport has connected, and the answer is kept.
 / A plant that cannot answer costs that call a warning and the degraded
@@ -531,12 +564,12 @@ plant_try:{[id;ask;what;degraded;f]
 / empty list (#3153): the catch-up reports that day lost.
 / @param ask a niladic function returning (log root; plant procname; current day directory)
 / @param want the tables the job subscribes to
-/ @return a dictionary of `earlier_days`plant_day`has_log to functions
+/ @return a dictionary of `earlier_days`plant_day`has_log`log_fault to functions
 / @eg .qtorq.plant_hooks[{(`:/nonexistent;`stp1;`:/nonexistent/stp1_2026.10.09)};enlist `trade][`plant_day][]  / 2026.10.09
 plant_hooks:{[ask;want]
     id:1+plant_hook_seq;
     `.qtorq.plant_hook_seq set id;
-    `earlier_days`plant_day`has_log!(
+    `earlier_days`plant_day`has_log`log_fault!(
         {[id;ask;tbls;first_day;last_day]
             / only the plant's silence degrades: a log it names that cannot be read throws,
             / so the catch-up says the day is lost rather than call it replayed (#3153)
@@ -544,10 +577,14 @@ plant_hooks:{[ask;want]
             $[loc~`; (); earlier_days[loc 0;loc 1;tbls;first_day;last_day]]}[id;ask];
         {[id;ask;unused]  / called as plant_day[]: the generic null fills `unused`
             / null, never the host's .z.D: east of the plant's roll zone that is the plant's
-            / tomorrow, and today's log was replayed as a missed day and again (#3153)
+            / tomorrow, and today's log was replayed as a missed day and again (#3153).
+            / Asked anew each time: the plant rolls, and the answer kept is where its logs were
+            `.qtorq.plant_found set (enlist id) _ plant_found;
             plant_try[id;ask;"plant_day cannot say which day the plant is on";0Nd;{[loc] dir_day loc 2}]}[id;ask];
         {[id;ask;want;day]
-            plant_try[id;ask;"has_log says no log";0b;{[want;day;loc] has_log[loc 0;loc 1;want;day]}[want;day]]}[id;ask;want])}
+            plant_try[id;ask;"has_log says no log";0b;{[want;day;loc] has_log[loc 0;loc 1;want;day]}[want;day]]}[id;ask;want];
+        {[id;ask;want;day]
+            plant_try[id;ask;"log_fault says nothing is wrong";"";{[want;day;loc] log_fault[loc 0;loc 1;want;day]}[want;day]]}[id;ask;want])}
 
 / How long after a roll the plant may take to open the new day's logs and still have them stand for
 / that roll (#3383): its timer's next tick after the roll, then the end of day itself.
@@ -874,12 +911,8 @@ sub_check_roll:{[hooks]
     missed:" " sv string want+til now-want;
     why:"missed the end of day of ",missed," while cut off from its tickerplant: the rows logged on those days and the state they carried are not applied. ",.qetl.job.stream.gap_advice[job],". Until then it publishes no carry snapshot and moves no end-of-day marker";
     .qetl.log.ch.err[`ipc;"resubscribed after the plant rolled - ",why;`job`expected_day`plant_day!(job;want;now)];
-    .qetl.stream_health.gap[job;why];
     .qtorq.sub_gap_day[job]:now;
-    / a bars job's windows of the missed day would be published in the day they close in, not the day they belong to
-    if[job in key .qetl.job.stream.bars.registry; .qetl.job.stream.bars.withhold_rolled job];
-    / a rolling job's windows reaching across the missed rows would be published understated
-    if[job in key .qetl.job.stream.rolling.registry; .qetl.job.stream.rolling.withhold_rolled job];
+    .qetl.job.stream.gap_rolled[job;why];
     1b}
 
 / TorQ's own resubscription (.sub.autoreconnect, switched on by AUTORECONNECT)
@@ -1059,6 +1092,9 @@ install_period_handlers:{[]
 / the error log is exactly what it was), and returns the error text instead
 / of swallowing it. A plant without error mode has no .stp.upd, so .u.upd is
 / called plainly and a failure reaches the publisher as the error it is.
+/ While it runs it says that the sender hears of a refusal (told): only then does
+/ the plant take back the rows of a batch it could not log, as only that sender
+/ sends them again (uqs_whole_log.q). A plant without that file ignores it.
 / Every name is qualified, because the lambda is evaluated in the plant's
 / context.
 / @param t the table
@@ -1066,9 +1102,10 @@ install_period_handlers:{[]
 / @return 1b when the plant accepted the batch, otherwise the error text
 / @private
 accept_fn:{[t;x]
-    if[not `upd in key `.stp; .u.upd[t;x]; :1b];
-    r:.[{[t;x] .stp.upd[t;x]; 1b};(t;x);{[e] $[10h=type e; e; "refused"]}];
-    if[10h=type r; .stplg.badmsg[r;t;x]];
+    .qtorq.wholelog.told:1b;
+    r:.[{[t;x] $[`upd in key `.stp; .stp.upd; .u.upd][t;x]; 1b};(t;x);{[e] $[10h=type e; e; "refused"]}];
+    .qtorq.wholelog.told:0b;
+    if[10h=type r; $[`upd in key `.stp; .stplg.badmsg[r;t;x]; 'r]];
     r}
 
 / Send one batch to the plant and refuse it unless the plant accepted it.

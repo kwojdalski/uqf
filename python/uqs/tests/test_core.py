@@ -425,7 +425,7 @@ def test_clean_holds_the_lifecycle_lock_through_the_whole_removal(fake_paths, mo
     monkeypatch.setattr(stack_clean.shutil, "rmtree", rmtree_then_contend)
     stack_clean.clean(fake_paths)
     assert not fake_paths.torqdata.exists()
-    assert answers == ["refused"], "a start after the removal must still wait for clean"
+    assert set(answers) == {"refused"}, "a start after the removal must still wait for clean"
     assert stack_clean.clean_targets(fake_paths, "lock") == [], "nor can --match select it"
 
 
@@ -2969,6 +2969,7 @@ def test_hdb1_loads_the_metatables_after_its_database():
         "${UQF_ROOT}/src/metadata/metatables.q",
         # the query road the mapped reads are logged through, which stands alone
         "${UQF_ROOT}/src/etl/core/log.q",
+        "${UQF_ROOT}/src/etl/core/declared.q",
         "${UQF_ROOT}/src/etl/core/qsql_text.q",
         "${UQF_ROOT}/src/etl/core/query_log.q",
         # a markout's as-of join runs here, against the mapped partitions (#2288)

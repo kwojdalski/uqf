@@ -266,16 +266,49 @@ def record(name: str, outcome: dict[str, Any], machine_root: Path | None = None)
         return state.append_lines(file, [json.dumps(outcome, sort_keys=True)])
 
 
-def last_outcome(name: str, machine_root: Path | None = None) -> dict[str, Any] | None:
-    """The outcome of a run's last finished run, or None when it has never run here."""
-    file = outcomes_path(name, machine_root)
+def _of_layer(line: str, layer: str) -> dict[str, Any] | None:
+    """The outcome `line` holds when it is of `layer`'s preset; one naming none is of any."""
     try:
-        lines = [line for line in file.read_text().splitlines() if line.strip()]
-    except FileNotFoundError:
+        found = json.loads(line)
+    except json.JSONDecodeError:
         return None
-    for line in reversed(lines):
+    return found if isinstance(found, dict) and found.get("layer", layer) == layer else None
+
+
+def _generations(name: str, machine_root: Path | None) -> list[tuple[Path, list[str]]]:
+    """The outcomes file and the one a rotation kept, those there are, with their lines."""
+    from uqs.cron import retention
+
+    file, found = outcomes_path(name, machine_root), []
+    for at in (file, retention.rotated(file)):
         try:
-            return json.loads(line)
-        except json.JSONDecodeError:
+            found.append((at, [ln for ln in at.read_text().split("\n") if ln.strip()]))
+        except FileNotFoundError:
             continue
+    return found
+
+
+def last_outcome(
+    name: str, layer: str = "machine", machine_root: Path | None = None
+) -> dict[str, Any] | None:
+    """The outcome of the last finished run of `layer`'s preset `name`, or None when it has never
+    run here. The other layer's preset of that name, which it hides or is hidden by, is another."""
+    for _file, lines in _generations(name, machine_root):
+        for line in reversed(lines):
+            if (found := _of_layer(line, layer)) is not None:
+                return found
     return None
+
+
+def forget(name: str, layer: str, machine_root: Path | None = None) -> None:
+    """Drop the outcomes of `layer`'s preset `name`: one saved later under it has not run. The
+    other layer's preset of that name keeps its own."""
+    if not _generations(name, machine_root):
+        return
+    with state.locked(outcomes_path(name, machine_root), LOCK_WAIT_SECONDS):
+        for file, lines in _generations(name, machine_root):
+            left = [ln for ln in lines if _of_layer(ln, layer) is None]
+            if left:
+                state.write_atomic(file, "".join(f"{ln}\n" for ln in left))
+            else:
+                file.unlink(missing_ok=True)

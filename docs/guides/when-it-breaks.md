@@ -1,7 +1,8 @@
 # When it breaks
 
-Two failures happen often enough to walk through: a backfill that fails partway
-through its range, and a streaming job that dies. What each log line means is in
+Three failures are worth walking through: a backfill that fails partway through
+its range, a streaming job that dies, and one that knows its carried positions
+are incomplete. What each log line means is in
 [`logs.md`](logs.md#where-a-process-stopped); this page is the order to read
 things in.
 
@@ -158,6 +159,10 @@ uqs start <procname>
 
 or `uqs start <procname> -f` to start it and watch its log in the foreground.
 
+If the disk was full, free space first. Each batch the tickerplant could not log
+was refused, and its publisher told: a polling feed fetches the page again by
+itself, and anything else has to send those rows again.
+
 ### 4. Decide what to do about the gap
 
 **Rows the job would have published while it was down are not published when it
@@ -203,3 +208,41 @@ Runs from before uptime was recorded have no sessions, and `uqs job gaps`
 reports the whole range as down. For those, the log still tells you: the gap
 runs from the job's last line before it died to `streaming job wired - running`
 after the restart.
+
+## A job that carries positions says its state is incomplete
+
+`uqs status` shows `fxpositions1`, `posbook1` or `order_lifecycle1` as `failing`
+with *its carried state is incomplete*, then the day and what is missing. The
+job was down across an end of day, and could not replay all of the days it
+missed. Its book lacks those rows. Until this is settled, it publishes no
+end-of-day snapshot and moves no end-of-day marker, on this day or any later
+one.
+
+**If what is missing can come back, put it back and restart the job.** Restore
+the tickerplant log of the day named, or `gunzip` a day that housekeeping
+compressed, or restore the marker (`carry_<job>` in the status directory), then:
+
+```
+uqs stop fxpositions1 && uqs start fxpositions1
+```
+
+It replays the same days again. Once it reads `ok`, its book is whole.
+
+**If it cannot, take the state as it is:**
+
+```bash
+uqs query fxpositions1 '.qetl.job.stream.accept_carry `fx_positions'
+```
+
+This publishes the book the job holds as today's snapshot, records yesterday as
+the last end of day it saw, and answers with what was accepted. The job is
+healthy from its next beat, and a restart restores that snapshot. What was
+missing stays missing: work out the difference from the HDB or your upstream
+records, and book it as adjusting fills.
+
+A job that was starting at the very moment the plant ended its day can say so
+too: the day that ended fell between the logs it replayed and the one it
+subscribed on. Restart it, and it replays that day.
+
+A log cut off by a crash usually lacks only the message being written when the
+plant died. The job cannot tell how much followed it, so it asks all the same.

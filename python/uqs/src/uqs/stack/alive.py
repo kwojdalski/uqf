@@ -27,6 +27,7 @@ from __future__ import annotations
 import re
 import socket
 import subprocess
+import sys
 import time
 from collections import defaultdict
 from collections.abc import Iterable
@@ -35,6 +36,7 @@ from pathlib import Path
 
 from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths
+from uqs.ps_env import ps_env
 from uqs.stack import attach_state
 from uqs.stack.env import build_env
 from uqs.stack.placeholders import resolve_process_config
@@ -153,8 +155,9 @@ def _command_lines(timeout: float | None) -> list[tuple[int, str]]:
         result = subprocess.run(
             ["ps", "-eww", "-o", "pid=,etime=,args="],
             capture_output=True,
-            text=True,
+            encoding=sys.getfilesystemencoding(),  # as Path spells the same bytes
             errors="surrogateescape",
+            env=ps_env(),
             check=False,
             timeout=timeout,
         )
@@ -163,8 +166,8 @@ def _command_lines(timeout: float | None) -> list[tuple[int, str]]:
     if result.returncode != 0:
         raise UqsError(f"ps failed ({result.returncode}): {result.stderr.strip()[:200]}")
     found = []
-    for line in result.stdout.splitlines():
-        pid, etime, args = ([*line.split(None, 2), "", ""])[:3]
+    for line in result.stdout.split("\n"):
+        pid, etime, args = ([*line.split(None, 2), "", "", ""])[:3]
         if pid.isdigit():
             found.append((-_elapsed(etime), int(pid), args))
     return [(pid, args) for _, pid, args in sorted(found)]
@@ -177,8 +180,9 @@ def _lsof_listening(selector: list[str], timeout: float | None) -> dict[int, lis
         result = subprocess.run(
             ["lsof", "-nP", "-a", *selector, "-sTCP:LISTEN", "-Fpn"],
             capture_output=True,
-            text=True,
+            encoding=sys.getfilesystemencoding(),  # as Path spells the same bytes
             errors="surrogateescape",
+            env=ps_env(),
             check=False,
             timeout=timeout,
         )
@@ -318,7 +322,7 @@ def from_process_file(paths: UqsPaths, timeout: float | None = None) -> dict[str
     for pid, args in commands:
         if _procfile(args) != mine:
             continue
-        words = args.split()
+        words = words_of(args)
         name = next(
             (v for f, v in zip(words, words[1:], strict=False) if f == "-procname"), f"pid {pid}"
         )
@@ -335,16 +339,22 @@ def process_file_stacks(paths: UqsPaths, timeout: float | None = None) -> set[in
     for _pid, args in _command_lines(timeout):
         if _procfile(args) != mine:
             continue
-        words = args.split()
+        words = words_of(args)
         stack = next((v for f, v in zip(words, words[1:], strict=False) if f == "-stackid"), "")
         if stack.isdigit():
             found.add(int(stack))
     return found
 
 
+def words_of(args: str) -> list[str]:
+    """A command line's words. Split on the space `ps` joins them with alone: str.split
+    also cuts a path at U+3000, U+00A0 and every other space Unicode knows."""
+    return [word for word in args.split(" ") if word]
+
+
 def _procfile(args: str) -> Path | None:
     """The process.csv a start line names with `-procfile`, resolved; None without one."""
-    words = args.split()
+    words = words_of(args)
     for flag, value in zip(words, words[1:], strict=False):
         if flag == "-procfile":
             return Path(value).resolve()

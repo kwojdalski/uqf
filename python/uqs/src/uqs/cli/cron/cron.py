@@ -139,10 +139,10 @@ def _uqs() -> list[str]:
     return [str(Path(found).absolute())] if found else [sys.executable, "-m", "uqs"]
 
 
-def _context(now: datetime) -> crontab.Context:
+def _context(now: datetime, table: str) -> crontab.Context:
     return crontab.Context(repo=repo_root(), uqs=_uqs(), schedules=entries.path(),
                            log_dir=entries.directory(), host_tz=schedule.host_zone(),
-                           now=now, shell=crontab_env.shell())  # fmt: skip
+                           now=now, shell=crontab_env.shell(table, repo_root()))  # fmt: skip
 
 
 def _load(only: str | None = None) -> dict[str, Entry]:
@@ -295,7 +295,7 @@ def install(dry_run: safety.DryRunOpt = False, as_json: InstallJson = False) -> 
         with crontab.locked():
             current = _load()  # under the lock: an add + install may have finished meanwhile
             text = crontab.read()
-            ctx = _context(datetime.now(UTC))
+            ctx = _context(datetime.now(UTC), text)
             planned = crontab.plan(text, current, ctx)
             orphans = [
                 f for f in crontab.findings(text, current, ctx) if f.kind in ("orphan", "zone")
@@ -383,7 +383,7 @@ def status(as_json: StatusJson = False) -> None:
     now = datetime.now(UTC)
     rows = [runs.status(e, now) for e in current.values()]
     try:
-        found = crontab.findings(crontab.read(), current, _context(now))
+        found = crontab.findings(table := crontab.read(), current, _context(now, table))
     except UqsError as exc:
         _die(exc)
     if as_json:

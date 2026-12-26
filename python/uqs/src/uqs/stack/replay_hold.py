@@ -28,8 +28,9 @@ from uqs import remedy
 from uqs.interpreter import q_interpreter
 from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths
-from uqs.stack import alive, hdb_migrate
+from uqs.stack import alive, hdb_migrate, rehearsal_outcome
 from uqs.stack.env import with_interpreter
+from uqs.stack.replay_schema import refuse_lost_rows
 
 log = get_logger()
 
@@ -143,7 +144,8 @@ def run(
 
     torq.sh's exit says only that it launched `procname`: a replay that died while
     loading (a bad schema file, an unreadable log, a q error) reported success. So
-    once it has gone, its out_ log must say FINISHED, or this refuses (STACKB3-9).
+    once it has gone, its out_ log must say FINISHED, or this refuses (STACKB3-9) - as it
+    does, after the reload, when TorQ counted rows it could not insert.
 
     `reload` asks the stack's own HDB readers to reload, and runs while the hold is
     still taken: the replay rewrites partitions under a reader that has them mapped,
@@ -151,7 +153,7 @@ def run(
     files (#3508). A reader that did not reload is reported, not hidden.
 
     `after` is called with the hold still taken, however the replay ended or was refused."""
-    mark = log_mark(paths, procname)
+    mark, before = log_mark(paths, procname), rehearsal_outcome.marks(paths, procname)
     with held(paths, hdb_dir) as holder, _then(after):
         if procname in alive.running(paths, base_port):
             raise UqsError(
@@ -180,6 +182,7 @@ def run(
             confirm_finished(paths, procname, mark, hdb_dir)
             if reload is not None:
                 report_readers(reload(), base_port)
+            refuse_lost_rows(paths, procname, before, hdb_dir)
     return done
 
 

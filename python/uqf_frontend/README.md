@@ -721,12 +721,18 @@ The reduction is done here, not with `xbar` in q, because the data login may run
 `.uqf.browse` and nothing else (#889). Bucketing in q would need a second
 gateway function with its own policy.
 
-  | chart               | reads                                                              | draws                                                     |
-  | ---                 | ---                                                                | ---                                                       |
-  | `markout_curve`     | `fx_markout` (pips) or `crypto_markout` (bps), `kind` total        | mean markout per horizon, a line per venue                |
-  | `backfill_coverage` | the status files `/ops/backfill` reads                             | each worker's last run per day, coloured by state         |
-  | `mid_spread_fills`  | `market_data`'s flat `bid` and `ask`, and `executions` or `trades` | mid and spread per `venue`, with buys and sells overlaid  |
-  | `ops_latency`       | `.usage.usage` on every process, as `/ops/usage` does              | completed query durations per process, as box plots       |
+  | chart               | reads                                                                    | draws                                                     |
+  | ---                 | ---                                                                      | ---                                                       |
+  | `markout_curve`     | `fx_markout` (pips) or `crypto_markout` (bps), `kind` total              | mean markout per horizon, a line per venue                |
+  | `backfill_coverage` | the status files `/ops/backfill` reads, and the run and coverage ledgers | each worker's last run per day, colored by state          |
+  | `mid_spread_fills`  | `market_data`'s flat `bid` and `ask`, and `executions` or `trades`       | mid and spread per `venue`, with buys and sells overlaid  |
+  | `ops_latency`       | `.usage.usage` on every process, as `/ops/usage` does                    | completed query durations per process, as box plots       |
+
+`backfill_coverage` draws a finished run's day as `completed` only while the
+coverage ledger (`etl_coverage`) still claims it. Where a clean, a replay, a
+seed or retention has withdrawn the claim since, the day reads
+`no longer covered`. Where the ledger cannot be read, or the gateway cannot be
+reached, it reads `unknown`, with a note.
 
 `markout_curve` selects fills on their own `source_time`, and tells the gateway
 where to look with bounds on `time` (fill + horizon): from `range_from`, and to

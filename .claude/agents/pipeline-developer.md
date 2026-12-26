@@ -43,6 +43,7 @@ asked to do, and it records what was decided against.
   | `core/io_manager.q`        | `.qetl.io`                      | where a pipeline's output goes (`memory`, `discard`)    |
   | `core/io_hdb.q`            | `.qetl.io`                      | the HDB writer: what a write puts in a partition        |
   | `core/io_hdb_staging.q`    | `.qetl.io`                      | its staging area: stage, swap, retire, recovery         |
+  | `core/io_hdb_whole.q`      | `.qetl.io`                      | are stored columns whole: lengths, symbol positions     |
   | `core/singlestore_odbc.q`  | `.qetl.io.odbc`                 | the SingleStore ODBC adapter                            |
   | `core/heartbeat.q`         | `.qetl.hb`                      | worker liveness                                         |
   | `core/dag.q`               | `.qetl.dag`                     | the job graph, derived from declared inputs/outputs     |

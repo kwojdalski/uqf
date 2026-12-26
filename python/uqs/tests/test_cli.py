@@ -49,6 +49,7 @@ from which_support import fake_which
 
 from uqs import cli, runtimes, timefmt
 from uqs import paths as stack_paths
+from uqs.attach import backfill_remote
 from uqs.checks import schema_view
 from uqs.cli.common import json_out, pipelines, safety, shared, sorting, table_browser
 from uqs.cli.fleet import lifecycle, start_warnings
@@ -66,6 +67,7 @@ from uqs.model.pipeline_edges import LICENCE_CONNECTION_LIMIT
 from uqs.paths import UqsError, UqsPaths, UqsUsageError
 from uqs.stack import (
     alive,
+    coverage_loss,
     deployment,
     listing,
     log_follow,
@@ -1659,7 +1661,7 @@ def test_remove_output_delegates(monkeypatch):
     _patch(monkeypatch, stack_clean, "refuse_while_running", result=None)
     rec = _patch(monkeypatch, stack_clean, "clean", result=[])
     assert runner.invoke(cli.app, ["clean", "--yes"]).exit_code == 0
-    assert len(rec.calls) == 1
+    assert [kw["dry_run"] for _args, kw in rec.calls] == [True, False], "the plan, then the clean"
 
 
 @pytest.mark.parametrize(
@@ -1677,7 +1679,7 @@ def test_remove_output_passes_its_flags_through(monkeypatch, argv, expected):
     _patch(monkeypatch, stack_clean, "refuse_while_running", result=None)
     rec = _patch(monkeypatch, stack_clean, "clean", result=[])
     assert runner.invoke(cli.app, ["clean", *argv]).exit_code == 0
-    assert rec.calls[-1][1] == expected
+    assert rec.calls[-1][1] == {**expected, "lost": [], "writer_of": backfill_remote.writer_of}
 
 
 @pytest.fixture
@@ -1691,7 +1693,9 @@ def data_dir(tmp_path, monkeypatch):
     (root / "hdb" / "2026.09.01").mkdir(parents=True)
     (root / "hdb" / "2026.09.01" / "trade").write_bytes(b"x" * 900)
     (root / "logs").mkdir()
-    paths = SimpleNamespace(torqdata=root, hdb_dir=root / "hdb")
+    paths = SimpleNamespace(
+        torqdata=root, hdb_dir=root / "hdb", generated_setenv=root / "setenv.sh"
+    )
     monkeypatch.setattr(cleanup, "_paths", lambda: paths)
     _stack_running(monkeypatch)
     return root
@@ -1774,6 +1778,7 @@ def test_clean_json_is_what_went(data_dir):
 def test_remove_output_reports_what_it_removed(monkeypatch):
     rec_result = [(Path("/data/logs"), 800), (Path("/data/tplogs"), 200)]
     _patch(monkeypatch, stack_clean, "clean", result=rec_result)
+    monkeypatch.setattr(coverage_loss, "of_removed", lambda *_a, **_k: [])
     result = runner.invoke(cli.app, ["clean", "--dry-run"])
     assert result.exit_code == 0
     assert "would remove 2 entries" in result.output

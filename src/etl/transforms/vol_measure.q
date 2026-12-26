@@ -122,12 +122,13 @@
 
 / Every fitted volatility model in the snapshot store, as a table: its key, the span it was fitted on and its id. The parameters stay
 / in the store (read by id), because a column of dictionaries is not one q keeps.
-/ @return sym, venue, measure, fit_from, fit_to, model_id and recorded (when the snapshot was stored); one row per snapshot of kind vol_model whose digest holds
+/ @return sym, venue, measure, fit_from, fit_to, model_id and recorded (when the snapshot was stored, or last chosen again); one row per snapshot of kind vol_model whose digest holds
 / @eg cols .qpipe.transform.vol_measure.stored[]  ->  `sym`venue`measure`fit_from`fit_to`model_id`recorded
 .qpipe.transform.vol_measure.stored:{[]
     / a process with no status directory has no snapshot store, so no fits - the transform's examples run in one
     if[0=count @[.qetl.status.status_dir;::;{[e] ""}]; :([] sym:`symbol$(); venue:`symbol$(); measure:`symbol$(); fit_from:`timestamp$(); fit_to:`timestamp$(); model_id:`symbol$(); recorded:`timestamp$())];
     a:.qetl.snapshot.audit[];
+    a:update created_at:.qetl.snapshot.chosen_at a from a;
     a:select snapshot_id, content, created_at from a where kind=.qpipe.transform.vol_measure.model_kind, digest_ok;
     c:.qetl.snapshot.decode each a`content;
     ([] sym:{x`sym} each c; venue:{x`venue} each c; measure:{x`measure} each c; fit_from:{x`fit_from} each c; fit_to:{x`fit_to} each c; model_id:a`snapshot_id; recorded:a`created_at)}

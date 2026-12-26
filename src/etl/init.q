@@ -76,6 +76,7 @@
 \l src/etl/core/config_snapshot.q
 \l src/etl/core/io_fill.q
 \l src/etl/core/io_manager.q
+\l src/etl/core/io_hdb_whole.q
 \l src/etl/core/io_hdb.q
 \l src/etl/core/io_hdb_staging.q
 \l src/etl/core/io_hdb_window.q
@@ -189,6 +190,7 @@ if[not ()~key `:lib/unparse/unparse.q; system "l lib/unparse/unparse.q"];
 \l src/etl/core/bars.q
 \l src/etl/core/rolling.q
 \l src/etl/core/enrich.q
+\l src/etl/core/log_tail.q
 \l src/etl/core/tick.q
 \l src/etl/core/verify_schema.q
 \l src/etl/core/verify_capture.q

@@ -14,15 +14,17 @@ something built on whichever laptop ran `uqs deploy build`.
     artifact downloaded - or, when it carries more than one (the plain and
     the --q-version 4.0 build), refused naming each, to be given by URL.
 
-Downloads land in a cache directory of their own, and the archive is then
-checked exactly as a local one is (deploy.artifact.read_artifact): against
-the published .sha256 beside it, and every member against the manifest,
-before preflight. A token in GH_TOKEN or GITHUB_TOKEN is sent for a private
-repository, and never printed.
+Downloads land in a cache directory of their own, whole and matching the
+published .sha256 or not at all, and the archive is then checked exactly as a
+local one is (deploy.artifact.read_artifact): against the .sha256 beside it,
+and every member against the manifest, before preflight. A
+token in GH_TOKEN or GITHUB_TOKEN is sent for a private repository, and never
+printed.
 """
 
 from __future__ import annotations
 
+import hashlib
 import http.client
 import json
 import os
@@ -33,6 +35,7 @@ from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import urlparse
 
+from uqs import state
 from uqs.deploy.config import DeployError
 from uqs.logger import get_logger
 
@@ -129,9 +132,14 @@ def _download(url: str, opener: Opener, dest: Path, assets: tuple[str, str] | No
         raise DeployError("artifact", f"{url} does not name an artifact (uqf-<release>.tar.gz)")
     dest.mkdir(parents=True, exist_ok=True)
     archive = dest / name
-    archive.write_bytes(opener(url))
-    # the published checksum, beside the archive, where read_artifact checks it
-    Path(f"{archive}.sha256").write_bytes(opener(sha))
+    # read whole, checked and renamed in: another push may be copying the cached one to its server
+    body, published = opener(url), opener(sha)
+    digest = hashlib.sha256(body).hexdigest()
+    if published.decode(errors="replace").split()[:1] != [digest]:
+        raise DeployError("artifact", f"{name} does not match {name}.sha256: it is {digest}")
+    state.write_atomic(archive, body)
+    # the published checksum, beside the archive, where read_artifact checks it again
+    state.write_atomic(f"{archive}.sha256", published)
     log.info("downloaded {} and its .sha256 into {}", name, dest)
     return archive
 

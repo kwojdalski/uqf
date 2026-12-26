@@ -48,7 +48,9 @@
 
 .qt.qpipe.job.book_liquidity_1m.restore_clock:{[] if[100h=type .qt.qpipe.job.book_liquidity_1m.saved; .qpipe.job.book_liquidity_1m.now:.qt.qpipe.job.book_liquidity_1m.saved]}
 
-.qt.qpipe.job.book_liquidity_1m.tearDown_clock:{[] .qt.qpipe.job.book_liquidity_1m.restore_clock[]; .qetl.job.stream.reset `book_liquidity_1m}
+.qt.qpipe.job.book_liquidity_1m.tearDown_clock:{[]
+    `.qpipe.transform.book_liquidity_1m.sizes`.qpipe.transform.book_liquidity_1m.used set' (1e6 5e6 10e6;2#enlist 1e6 5e6 10e6);
+    .qt.qpipe.job.book_liquidity_1m.restore_clock[]; .qetl.job.stream.reset `book_liquidity_1m}
 
 / What jobout drives it with: one FX book, then the day's end, which closes its window.
 .qt.qpipe.job.book_liquidity_1m.contract_driver:{[]
@@ -258,3 +260,23 @@
         .qt.qpipe.job.book_liquidity_1m.refused 1;"a ratio of 1.5"];
     .qunit.assertEquals[.qt.qpipe.job.book_liquidity_1m.check_with {[r] r[`ask_full_ratio]:-0.1; r};
         .qt.qpipe.job.book_liquidity_1m.refused 1;"a negative ratio"]};
+
+/ An operator sets the sizes with no setter to check them: whole numbers price as floats, live and backfilled, and a value that is no list of
+/ positive numbers is said once and the last usable sizes kept live - and refused by the backfill, which would replace stored rows.
+.qt.qpipe.job.book_liquidity_1m.test_sizes_set_as_whole_numbers_or_to_nonsense_do_not_stop_the_job:{[t]
+    minute:{[]
+        .qt.qpipe.job.book_liquidity_1m.fresh[];
+        .qt.qpipe.job.book_liquidity_1m.feed .qt.qpipe.job.book_liquidity_1m.lp_a .qt.qpipe.job.book_liquidity_1m.t0+0D00:00:10;
+        .qpipe.job.book_liquidity_1m.on_endofday 2026.10.09;
+        exec req_size from .qt.qpipe.job.book_liquidity_1m.published[]};
+    twin:{[] distinct exec req_size from .qetl.transform.apply[`hdb_book_liquidity_1m;enlist[`books]!enlist 5#.qpipe.source.hdb_market_data.fixture[]]};
+    `.qpipe.transform.book_liquidity_1m.sizes set 1000000 5000000 25000000;
+    .qunit.assertEquals[(minute[];twin[]);2#enlist 1e6 5e6 25e6;"whole numbers, live and in the twin"];
+    `.qpipe.transform.book_liquidity_1m.sizes set 2000000;
+    .qunit.assertEquals[minute[];enlist 2e6;"one size is a list of one"];
+    `.qpipe.transform.book_liquidity_1m.sizes set 1e6 0n;
+    lines:.qt.support.captured_log[0b;{[m;u] m[]; m[]}[minute]];
+    .qunit.assertEquals[count lines where lines[;2] like "the sizes set are not one or more positive numbers*";1;"nonsense is said once"];
+    .qunit.assertEquals[minute[];enlist 2e6;"and the last usable sizes stand"];
+    .qunit.assertThrows[twin;::;"*book_liquidity_1m.sizes is not one or more positive, finite numbers - a backfill replaces the window's rows*";"the backfill refuses the window"];
+    .qunit.assertEquals[count each .qpipe.transform.book_liquidity_1m.usable_sizes each (0W 1;0N 0Wi;1 0Wh;1 0we;1 0w;0 1;1 0N;`long$();`a);9#0;"an infinity of any type is no size, nor zero, a null, nothing or a name"]};

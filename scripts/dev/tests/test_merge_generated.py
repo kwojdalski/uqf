@@ -163,6 +163,25 @@ def test_a_squash_merge_from_a_merge_commit_is_regenerated(
     assert "derive.py" in out and "ignoring" not in out, out
 
 
+@pytest.mark.parametrize("how", ["merge", "pull"])
+def test_git_s_own_post_merge_hook_regenerates_what_was_kept(conflict: Path, how: str) -> None:
+    """MERGE_HEAD is still there when git runs the hook, and HEAD is the merge commit: the
+    other side read as one that had changed nothing, so the kept file stayed stale."""
+    mg.install(cwd=conflict)
+    hook = conflict / ".git" / "hooks" / "post-merge"
+    hook.write_text(
+        "#!/bin/sh\ngit rev-parse MERGE_HEAD > merge_head\n"
+        "exec python3 scripts/dev/merge_generated.py regenerate --dry-run\n"
+    )
+    hook.chmod(0o755)
+    words = ("merge",) if how == "merge" else ("pull", "--no-rebase", ".")
+    r = git(conflict, *words[:1], "-q", "--no-edit", *words[1:], "b", check=False)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (conflict / "merge_head").read_text().strip(), "control: it is still a merge to git"
+    said = r.stdout + r.stderr
+    assert "derive.py operational-docs" in said and "ignoring" not in said, said
+
+
 def test_regenerate_names_the_target_and_clears_the_record(conflict: Path, capsys) -> None:
     mg.install(cwd=conflict)
     git(conflict, "merge", "-q", "--no-edit", "b")

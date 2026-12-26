@@ -200,7 +200,7 @@
     .qpipe.job.dropcopy_file_feed.on_start[];}
 
 / Remove the saved read position.
-.qt.qpipe.job.dropcopy_file_feed.forget:{[] system "rm -f '",.qt.qpipe.job.dropcopy_file_feed.dir,"/status/dropcopy_file_feed.position'";}
+.qt.qpipe.job.dropcopy_file_feed.forget:{[] system "rm -f '",.qt.qpipe.job.dropcopy_file_feed.dir,"/status/dropcopy_file_feed.position'*";}
 
 / A restart: the process's state is gone, the files are not.
 .qt.qpipe.job.dropcopy_file_feed.restart:{[from]
@@ -373,7 +373,8 @@
     .qt.qpipe.job.dropcopy_file_feed.forget[];
     .qunit.assertEquals[n;1;"and it resumes from its own place too"]};
 
-/ The file holds every log's position, so a save replaces it whole: the copy it replaced is complete beside it.
+/ A save replaces the file whole, never writing into it: the copy it replaced is complete beside it. The place of the log
+/ it held goes to the others' file.
 .qt.qpipe.job.dropcopy_file_feed.test_a_save_replaces_the_position_file_and_never_writes_into_it:{[t]
     was:.qpipe.job.dropcopy_file_feed.position_file;
     f:"/tmp/uqf_dropcopy_replace_",string .z.i;
@@ -382,13 +383,37 @@
     before:read0 hsym `$f;
     .qpipe.job.dropcopy_file_feed.save_position["/b.log";5;2;"";0Np];
     kept:@[read0;hsym `$f,".bak";{[e] ()}];
-    now:count read0 hsym `$f;
-    .qetl.job.bounded.state.durable_remove f;
+    held:.qpipe.job.dropcopy_file_feed.position_lines[f]`path;
+    .qetl.job.bounded.state.durable_remove each (f;.qpipe.job.dropcopy_file_feed.others_file f);
     `.qpipe.job.dropcopy_file_feed.position_file set was;
     .qunit.assertEquals[kept;before;"the file as it was before the save is whole"];
-    .qunit.assertEquals[now;2;"and the new one holds both logs"]}
+    .qunit.assertEquals[held;("/a.log";"/b.log");"and both logs keep their places"]}
 
-/ A log named by its date is a new path every day: the file holds the newest kept_paths of them.
+/ Every release before 2026-12-26 reads the whole position file as ONE object, the place of the log being tailed. With a
+/ line per log in it, a rollback found none there: the feed began at the log's end and lost what was written while it was down.
+/ @param f the position file
+/ @return the object such a release reads
+.qt.qpipe.job.dropcopy_file_feed.read_as_one:{[f] .j.k raze read0 hsym `$f}
+
+.qt.qpipe.job.dropcopy_file_feed.test_an_earlier_release_reads_the_place_of_the_log_being_tailed:{[t]
+    was:.qpipe.job.dropcopy_file_feed.position_file;
+    f:.qt.qpipe.job.dropcopy_file_feed.dir,"/rollback.position";
+    `.qpipe.job.dropcopy_file_feed.position_file set f;
+    line:{[path;pos] .j.j `path`pos`offset`head`at!(path;pos;1;"";"")};
+    / the file as the releases of 2026-12-26 left it: read once, then in the form every release reads
+    (hsym `$f) 0: line'[("/day1";"/day2");3 5];
+    .qpipe.job.dropcopy_file_feed.save_position["/day2";7;2;"";0Np];
+    second:.qt.qpipe.job.dropcopy_file_feed.read_as_one f;
+    .qpipe.job.dropcopy_file_feed.save_position["/day3";9;1;"";0Np];
+    third:.qt.qpipe.job.dropcopy_file_feed.read_as_one f;
+    held:.qpipe.job.dropcopy_file_feed.position_lines f;
+    .qetl.job.bounded.state.durable_remove each (f;.qpipe.job.dropcopy_file_feed.others_file f);
+    `.qpipe.job.dropcopy_file_feed.position_file set was;
+    .qunit.assertEquals[(second`path;"j"$second`pos);("/day2";7);"the log being tailed, alone"];
+    .qunit.assertEquals[(third`path;"j"$third`pos);("/day3";9);"and the next day's"];
+    .qunit.assertEquals[held[`path],'" ",'{string "j"$(.j.k x)`pos} each held`line;("/day1 3";"/day2 7";"/day3 9");"with every log's newest place kept"]};
+
+/ A log named by its date is a new path every day: the newest kept_paths of them are kept.
 .qt.qpipe.job.dropcopy_file_feed.test_the_position_file_is_bounded:{[t]
     .qt.qpipe.job.dropcopy_file_feed.forget[];
     was:.qpipe.job.dropcopy_file_feed.kept_paths;
@@ -401,3 +426,39 @@
     .qpipe.job.dropcopy_file_feed.kept_paths:was;
     .qt.qpipe.job.dropcopy_file_feed.forget[];
     .qunit.assertEquals[r`path;("/day3";"/day2");"the newest two, each once"]};
+
+/ A log out of sight for one poll - a share unmounted - and back unchanged was read again from its start: every message of it
+/ published twice, under new offsets. Absent is not rotated.
+.qt.qpipe.job.dropcopy_file_feed.test_a_log_out_of_sight_keeps_its_place_and_a_rotated_one_does_not:{[t]
+    away:{[back]
+        .qt.qpipe.job.dropcopy_file_feed.forget[];
+        .qt.qpipe.job.dropcopy_file_feed.put "one\ntwo\nth";
+        .qt.qpipe.job.dropcopy_file_feed.restart "start";
+        .qpipe.job.dropcopy_file_feed.poll[];
+        system "rm -f '",.qt.qpipe.job.dropcopy_file_feed.path[],"'";
+        n:.qpipe.job.dropcopy_file_feed.poll[]; .qpipe.job.dropcopy_file_feed.poll[];
+        .qetl.stream_health.write[`dropcopy_file_feed;0b];
+        said:.j.k first read0 hsym `$.qetl.status.status_dir[],"/stream_health_dropcopy_file_feed.txt";
+        .qt.qpipe.job.dropcopy_file_feed.put back;
+        .qpipe.job.dropcopy_file_feed.poll[];
+        m:.qt.fixture.dropcopy.rows_of `kafka_message;
+        .qt.qpipe.job.dropcopy_file_feed.forget[];
+        (n;said`failing;said[`last_error] like "*dropcopy.log is not there*";`dropcopy_file_feed in key .qetl.stream_health.standing;m`payload;m`offset)};
+    .qunit.assertEquals[away "one\ntwo\nth";(0;1b;1b;0b;("one";"two");0 1j);"unchanged: nothing published again; failing while it was away, and not after"];
+    .qunit.assertEquals[(away "one\ntwo\nthree\n") 4 5;(("one";"two";"three");0 1 2j);"grown meanwhile: only what is new, the held half line whole"];
+    .qunit.assertEquals[(away "new\n") 4 5;(("one";"two";"new");0 1 2j);"a shorter file is a rotated one"];
+    .qunit.assertEquals[(away "a new and longer log\nmore\n") 4 5;(("one";"two";"a new and longer log";"more");0 1 2 3j);"and so is one with other first bytes"]};
+
+/ A start while the share was away began at 0 and stayed there: once back, the whole log was published again.
+.qt.qpipe.job.dropcopy_file_feed.test_a_log_that_comes_back_after_the_start_is_read_from_its_saved_place:{[t]
+    .qt.qpipe.job.dropcopy_file_feed.forget[];
+    .qt.qpipe.job.dropcopy_file_feed.put "one\ntwo\n";
+    .qt.qpipe.job.dropcopy_file_feed.restart "start";
+    .qpipe.job.dropcopy_file_feed.poll[];
+    system "rm -f '",.qt.qpipe.job.dropcopy_file_feed.path[],"'";
+    .qt.qpipe.job.dropcopy_file_feed.restart "end";
+    .qt.qpipe.job.dropcopy_file_feed.put "one\ntwo\nthree\n";
+    .qpipe.job.dropcopy_file_feed.poll[];
+    m:.qt.fixture.dropcopy.rows_of `kafka_message;
+    .qt.qpipe.job.dropcopy_file_feed.forget[];
+    .qunit.assertEquals[(m`payload;m`offset);(enlist "three";enlist 2j);"only the new line, its offset running on"]};

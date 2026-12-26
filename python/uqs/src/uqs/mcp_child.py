@@ -18,6 +18,7 @@ from typing import Any
 import anyio
 
 from uqs.paths import UqsError
+from uqs.ps_env import ps_env
 
 #: The variables under which typer colours its output even with NO_COLOR set.
 _FORCES_COLOUR = frozenset({"FORCE_COLOR", "PY_COLORS", "GITHUB_ACTIONS"})
@@ -89,6 +90,7 @@ def _group(pgid: int) -> list[tuple[int, int, str]] | None:
             capture_output=True,
             text=True,
             errors="surrogateescape",
+            env=ps_env(),
             check=False,
             timeout=10,
         )

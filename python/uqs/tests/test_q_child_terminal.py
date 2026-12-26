@@ -116,10 +116,14 @@ class Job:
         return int((self.box / "pid").read_text())
 
     def qs(self) -> list[int]:
-        """The q processes working on this test's HDB."""
-        ps = subprocess.run(["ps", "-axww", "-o", "pid=,command="], capture_output=True, text=True)
-        return [int(ln.split()[0]) for ln in ps.stdout.splitlines()
-                if str(self.hdb) in ln and ("_main.q" in ln or "wrapper.q" in ln)]  # fmt: skip
+        """The q processes working on this test's HDB. Not one's own fork: until its exec, the
+        child of a q's `system` is listed under the q's command line."""
+        ps = subprocess.run(
+            ["ps", "-axww", "-o", "pid=,ppid=,command="], capture_output=True, text=True
+        )
+        ours = {int(ln.split()[0]): int(ln.split()[1]) for ln in ps.stdout.splitlines()
+                if str(self.hdb) in ln and ("_main.q" in ln or "wrapper.q" in ln)}  # fmt: skip
+        return [pid for pid, parent in ours.items() if parent not in ours]
 
     def ended(self) -> bool:
         return self.read() and (self.box / "status").exists()

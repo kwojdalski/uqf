@@ -24,14 +24,17 @@ from uqs.paths import UqsError, UqsUsageError, default_paths, repo_root
 from uqs.stack import (
     attach_state,
     hdb_settle,
+    rehearsal_outcome,
     replay,
     replay_claims,
     replay_hold,
     replay_refills,
+    replay_schema,
     replay_tables,
     runs,
     runtime,
 )
+from uqs.stack.fence_load import SYM_CHECK_LOAD
 from uqs.stack.procs import VENDORED_LOAD_OVERLAY
 
 runner = PlainRunner()
@@ -59,7 +62,9 @@ f:{[l;t;s;m] p:` sv l,`$"stp1_",string[t],"_20261202",s; p set (); o:hopen p;
 m:{[n] value flip rows[n;2026.12.02]};
 p:(f[l;`quote;"000000";(m 4;m 3)];f[l;`quote;"120000";enlist m 2];f[l;`trade;"000000";(m 5;m 1)];
   f[l;`fx_markout;"000000";enlist 0#/:m 1]);
-(` sv l,`stpmeta) set ([] seq:0 1 0 0i; logname:p; tbls:enlist each `quote`quote`trade`fx_markout);
+t:`quote`quote`trade`fx_markout; system "l ",.z.x 2;
+(` sv l,`stpmeta) set ([] seq:0 1 0 0i; logname:p; tbls:enlist each t;
+  schema:{(enlist x)!enlist 0#value x} each t);
 exit 0
 """
 
@@ -77,6 +82,7 @@ system "l lib/torq/code/common/dbwriteutils.q"; system "d .";
 .save.manipulate:{[t;x] x};
 system "l scripts/processes/uqs_replay_clean.q";
 {[o;k] (`$k) set $[k like "*tablelist"; `$o `$k; `$first o `$k]}[opts] each string key opts;
+{system "l ",ssr[ssr[x;"${UQF_ROOT}/";""];"${UQF_SCRIPTS}";"scripts"]} each OVERLAY;
 fail:getenv `UQS_FAIL; n:0;
 if[fail~"delete"; .t.d:.os.deldir; .os.deldir:{[x] n+:1; if[n>1; '"injected"]; .t.d x}];
 if[fail~"rm"; .os.uqs_deldir:{'"injected"}];
@@ -85,6 +91,10 @@ if[fail~"sort"; .sort.sorttab:{[x] '"injected"}];
 @[system;"l lib/torq/code/processes/tickerlogreplay.q";{-1 "DIED ",x; exit 9}];
 exit 0
 """
+
+
+#: the sym file's check and what it needs, as tpreplay1 loads them once its switches are read
+TPREPLAY_Q = TPREPLAY_Q.replace("OVERLAY;", "(" + ";".join(f'"{f}"' for f in SYM_CHECK_LOAD) + ");")
 
 
 def _q(script: Path, *words: str, **env: str) -> subprocess.CompletedProcess[str]:
@@ -107,7 +117,7 @@ def day(tmp_path):
     schema.write_text(SCHEMA)
     setup = tmp_path / "setup.q"
     setup.write_text(SETUP_Q)
-    done = _q(setup, str(hdb), str(logs))
+    done = _q(setup, str(hdb), str(logs), str(schema))
     assert (hdb / DAY / "quote" / ".d").exists(), done.stdout + done.stderr
     (tmp_path / "tpreplay1.q").write_text(TPREPLAY_Q)
     paths = dataclasses.replace(default_paths(), torqdata=tmp_path / "data")
@@ -184,6 +194,24 @@ def test_a_replay_that_dies_leaves_every_other_table_as_it_was(day, step):
     assert (_count(day, "quote"), _count(day, "trade")) == (9, 6)
 
 
+def test_a_replay_into_an_hdb_whose_sym_file_is_gone_deletes_and_writes_nothing(day):
+    """tickerlogreplay.q made a new sym file from the day's rows, by which every other
+    partition read as other symbols. The way out it names, followed, ends in right data."""
+    sym = (day.hdb / "sym").read_bytes()
+    before = _bytes(day.hdb)
+    (day.hdb / "sym").unlink()
+    said = _tpreplay1(day, _settle(day).flags())
+    assert "replay complete" not in said and "ERR init not started" in said, said
+    assert "Put the HDB's own sym file back from a backup" in said
+    assert not (day.hdb / "sym").exists()
+    (day.hdb / "sym").write_bytes(sym)
+    assert _bytes(day.hdb) == before
+    assert "replay complete" in _tpreplay1(day, _settle(day).flags())
+    assert (_count(day, "quote"), _count(day, "trade")) == (9, 6)
+    size = len((day.hdb / "sym").read_bytes())
+    assert (day.hdb.parent / "hdb.write.size").read_text().strip() == str(size)
+
+
 def test_a_day_that_lacks_a_replayed_table_is_replayed(day):
     """The day holds only what a backfill wrote: cleanhdb's `rm -r` of the missing quote
     ended the replay, having deleted the tables before it."""
@@ -250,7 +278,8 @@ def test_a_segmented_hdb_is_replayed_inside_its_own_segment(day, relative):
     rows = {t: _count(day, t, seg["aim"]) for t in ("quote", "trade", "my_backfilled")}
     assert rows == {"quote": 9, "trade": 6, "my_backfilled": 7}
     assert not (day.tmp / "disk").exists(), "nothing is written outside the HDB"
-    assert {k.split("/")[1] for k in _bytes(day.hdb.parent) if k not in others} <= {seg["aim"].name}
+    new = {k for k in _bytes(day.hdb.parent) if k not in others} - {"hdb.write.size"}
+    assert {k.split("/")[1] for k in new} <= {seg["aim"].name}
 
 
 def test_a_day_held_by_another_segment_than_q_writes_it_into_is_refused(day):
@@ -558,7 +587,7 @@ def test_an_attached_claims_refill_names_its_attachment(attached, monkeypatch):
     claim = {**run, "table": "demo_deals", "partition": "", "run_id": "1",
              "ledger": str(attached.state), "touched": ["2026-12-02"]}  # fmt: skip
     writer_of = lambda ledger, r: {"writer": "wr1"}  # noqa: E731
-    _, (said,) = replay_refills.refills(attached.paths, [claim], DAY, writer_of)
+    _, (said,) = replay_refills.refills(attached.paths, [claim], [DAY], writer_of)
     command = said.split("here run: ")[1]
     assert command.startswith("uqs job backfill demo_deals_backfill") and "--writer wr1" in command
     # and that, as it is printed, on the receiver's machine
@@ -575,13 +604,13 @@ def test_an_attached_claims_refill_names_its_attachment(attached, monkeypatch):
     _q(script)
     assert _batches(SimpleNamespace(paths=attached.paths, state=state)) == {"next_day": "committed"}
     forced = lambda ledger, r: {"writer": "wr1", "forced": True}  # noqa: E731
-    (said,), _ = replay_refills.refills(attached.paths, [claim], DAY, forced)
+    (said,), _ = replay_refills.refills(attached.paths, [claim], [DAY], forced)
     attached.state.mkdir(parents=True)
     (attached.state / "remote_journal").touch()  # withdrawn from it by the replay itself
-    (said,), _ = replay_refills.refills(attached.paths, [claim], DAY, writer_of)
+    (said,), _ = replay_refills.refills(attached.paths, [claim], [DAY], writer_of)
     assert "--attachment desk" in said and "--writer wr1" in said
     own = {**claim, "ledger": str(attached.tmp / "data" / "status")}
-    (said,), _ = replay_refills.refills(attached.paths, [own], DAY, writer_of)
+    (said,), _ = replay_refills.refills(attached.paths, [own], [DAY], writer_of)
     assert "--attachment" not in said and "--writer" not in said
 
 
@@ -784,7 +813,7 @@ def test_coverage_another_run_withdrew_meanwhile_stays_withdrawn(started, window
                     ("2026.12.05", "v1" if window == DAY else "v2")}  # fmt: skip
     # nothing was deleted, so no refill is given: one that appends would store the rows twice
     assert "was withdrawn - " not in log_text()
-    assert ("the replay deleted no row of quote" in log_text()) == (window == DAY)
+    assert ("no row of quote for" in log_text()) == (window == DAY)
 
 
 def test_a_receiver_started_during_the_replay_keeps_its_journal(started, attached, log_text):
@@ -829,3 +858,62 @@ def test_a_delete_that_is_refused_leaves_the_compression_where_its_recovery_look
     said = _tpreplay1(day, _settle(day).flags())
     assert "replay complete" in said and not marker.exists() and not backup.exists()
     assert (_count(day, "quote"), _count(day, "trade")) == (9, 6)
+
+
+NEW_QUOTE = {
+    "a column added": ("bid:`float$())", "bid:`float$();size:`long$())", "size is not in the log"),
+    "a column dropped": (";bid:`float$())", ")", "bid is only in the log"),
+    "a type changed": ("bid:`float$())", "bid:())", "bid is a float in the log, now a string"),
+    "a column renamed": ("bid:`float$())", "offer:`float$())",
+                         "offer is not in the log, bid is only in the log"),
+    "two columns swapped": ("time:`timestamp$();sym:`g#`symbol$()",
+                            "sym:`g#`symbol$();time:`timestamp$()",
+                            "the same columns in another order"),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("change", NEW_QUOTE)
+def test_a_day_logged_under_other_columns_is_refused_before_it_is_deleted(day, change):
+    """HIGH: TorQ deleted the day, failed on every row of the log, saved the empty table and
+    said it was done; a renamed or swapped column it stored under the wrong name."""
+    old, new, how = NEW_QUOTE[change]
+    written = day.tmp / "written.q"
+    written.write_text(SCHEMA)
+    head, quote = SCHEMA.split("trade:")[0], SCHEMA.split("trade:")[0].replace(old, new)
+    assert quote != head
+    day.schema.write_text(SCHEMA.replace(head, quote))
+    with pytest.raises(UqsError) as said:
+        _settle(day)
+    assert f"quote: {how}. TorQ deletes the day" in str(said.value)
+    assert "--schema-file" in str(said.value) and str(day.schema) in str(said.value)
+    assert _settle(day, "trade").tables == ("trade",), "a table that fits is replayed alone"
+    plan = dataclasses.replace(day.plan, schema_file=written)  # the way out it names
+    plan = replay_tables.settle(day.paths, plan)
+    assert plan.tables == ("quote", "trade")
+    said = _tpreplay1(day, plan.flags())
+    assert "replay complete" in said and _count(day, "quote") == 9, said
+
+
+def test_a_log_with_no_recorded_columns_is_refused(day):
+    ask = day.tmp / "bare.q"
+    ask.write_text("f:hsym `$.z.x 0; f set delete schema from get f; exit 0;")
+    _q(ask, str(day.logs / "stpmeta"))
+    with pytest.raises(UqsError, match="does not record the columns quote, trade was logged"):
+        _settle(day)
+
+
+def test_a_replay_that_lost_rows_does_not_report_success(day, tmp_path):
+    """TorQ counts the rows it cannot insert, skips them and ends as a whole replay does."""
+    logs = dataclasses.replace(day.paths, torqdata=tmp_path / "data")
+    logs.log_dir.mkdir()
+    err = logs.torq_log("tpreplay1", "err")
+    said = "errors were hit when replaying the following tables: quote = 3"
+    err.write_text(said)
+    before = rehearsal_outcome.marks(logs, "tpreplay1")
+    replay_schema.refuse_lost_rows(logs, "tpreplay1", before, day.hdb)  # an earlier run's
+    plan = _settle(day)
+    day.schema.write_text(SCHEMA.replace("bid:`float$())", "bid:`float$();size:`long$())"))
+    err.write_text(f"{said}\n{_tpreplay1(day, plan.flags())}")
+    assert "replay complete" in err.read_text()
+    with pytest.raises(UqsError, match="could not insert every row .*quote = 7; .*quote = 2"):
+        replay_schema.refuse_lost_rows(logs, "tpreplay1", before, day.hdb)

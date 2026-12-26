@@ -351,3 +351,11 @@
     .qunit.assertEquals[(last first lines)`venues;enlist `LPB;"and the refusal is logged, naming the feed"];
     .qunit.assertEquals[(.qpipe.transform.fx_source_adapters.from_book_levels b[`LPA;1e6],b[`UNDECLARED;1e6])`venue;enlist `LPA;"so is an undeclared feed's"];
     .qunit.assertThrows[.qpipe.transform.fx_source_adapters.from_book_levels;b[`LPB;-1e6];"*with a negative quantity*";"a batch with no good snapshot is still refused by name"]};
+
+/ The feeds a rebuild refuses for: only those nobody declared, and only for a book that would be published.
+.qt.qpipe.transform.fx_source_adapters.test_only_an_undeclared_feed_with_a_usable_book_is_named:{[t]
+    t0:2026.09.17D10:00:00;
+    b:{[t0;f;q;c] ([] time:2#t0; ts:2#t0; instrument:2#`$"EUR/USD"; venue:2#f; category:2#c; settle:2#`SP; side:`bid`ask; lvl:0 0; px:1.0999 1.1001; qty:1e6,q)}[t0];
+    .qunit.assertEquals[.qpipe.transform.fx_source_adapters.undeclared_feeds raze b[;1e6;`FULL_AMOUNT] each `NEW2`LPA`NEW1;`s#`NEW1`NEW2;"the undeclared, not LPA"];
+    .qunit.assertEquals[count .qpipe.transform.fx_source_adapters.undeclared_feeds b[`NEW1;-1e6;`FULL_AMOUNT],b[`NEW1;1e6;`PARTIAL],b[`;1e6;`FULL_AMOUNT],b[`UQFDEPTH;1e6;`FULL_AMOUNT];0;
+        "not for a malformed book, another category, a level naming no feed, or a feed declared additive"]};

@@ -187,12 +187,14 @@ class Double:
             [str(binary), str(script), "-p", str(self.port), "-q"], stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=self.env, cwd=ROOT,
         )  # fmt: skip
-        for _ in range(100):
+        for _ in range(300):
             try:
                 socket.create_connection(("127.0.0.1", self.port), timeout=0.2).close()
-                return
+                if self.log.exists():  # q listens before it runs the script, which makes the log
+                    return
             except OSError:
-                time.sleep(0.1)
+                pass
+            time.sleep(0.1)
         self.proc.kill()
         raise AssertionError("the tickerplant double did not start")
 
@@ -800,6 +802,19 @@ def test_a_connection_lost_mid_run_fails_it_with_the_point_to_resume_from(q, hdb
     assert res["resume_from"] > "2026.11.17D00:00:00"
     doc = cli_replay.result_doc(req_for(hdb, target), res)
     assert doc["ok"] is False and "--from " + res["resume_from"] in doc["resume"]
+
+
+def test_a_symbol_past_the_sym_file_fails_the_run_and_is_not_published_blank(
+    q, hdb, target, tmp_path
+):
+    """A position past the end of sym was published, and stored by the target, as the blank
+    symbol, and the run said completed."""
+    f = tmp_path / "cut.q"
+    f.write_text('f:hsym `$getenv[`HDB],"/sym"; f set 1#get f; exit 0\n')
+    run_q(q[1], f, {"HDB": str(hdb)})
+    res = engine.apply(_paths(tmp_path), req_for(hdb, target))
+    assert res["state"] == "failed", res
+    assert "a batch could not be read: " in res["reason"] and "entries of `sym" in res["reason"]
 
 
 def test_a_progress_line_names_the_event_time_rows_and_lag(monkeypatch):

@@ -15,7 +15,7 @@ export function useResource<T>(
   const [paused, updatePaused] = useState(false);
   const pausedRef = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const lastCadence = useRef({ key: "", seconds: 5 });
+  const lastCadence = useRef({ key: "", seconds: 5, polls: false });
   // The workspace is part of what is asked (#2029): a switch is a new key,
   // so what was shown for the old one is dropped, not kept as "last result".
   // Not for a neutral route, which reads no stack: its answer stands, and a
@@ -33,6 +33,8 @@ export function useResource<T>(
     target?: string;
     updated?: Date;
     cadence?: number;
+    /** Whether the failure in `error` is asked again without the operator. */
+    retrying?: boolean;
   }>({ loading: false });
   useEffect(() => {
     if (!path) {
@@ -42,9 +44,10 @@ export function useResource<T>(
     let active = true;
     const controller = new AbortController();
     if (lastCadence.current.key !== key)
-      lastCadence.current = { key, seconds: 5 };
+      lastCadence.current = { key, seconds: 5, polls: false };
     let cadence = lastCadence.current.seconds;
     let retries = 0;
+    let foreign = 0;
     setState((previous) =>
       previous.key === key
         ? { ...previous, loading: true }
@@ -68,7 +71,7 @@ export function useResource<T>(
           seconds > 0;
         if (canPoll) {
           cadence = seconds;
-          lastCadence.current = { key, seconds };
+          lastCadence.current = { key, seconds, polls: true };
         }
         setState({
           key,
@@ -79,6 +82,7 @@ export function useResource<T>(
           cadence: canPoll ? cadence : undefined,
         });
         retries = 0;
+        foreign = 0;
         if (poll && canPoll && !pausedRef.current)
           timer.current = setTimeout(() => {
             noteResource("poll", path!);
@@ -88,17 +92,35 @@ export function useResource<T>(
         if (!active) return;
         const failure =
           error instanceof ApiError ? error : new ApiError(String(error));
+        // A body is a query the operator submitted: until it is answered it is
+        // sent once, unless our API says that it did not run. The server may
+        // still be at one a proxy gave up on. One that polls since goes on.
+        const submitted = body !== undefined && !lastCadence.current.polls;
+        const again =
+          poll && failure.transient && !(failure.unmarked && submitted);
         setState((previous) => ({
           ...previous,
           error: failure,
           target: workspace,
           loading: false,
+          retrying: again,
         }));
-        if (poll && failure.transient && !pausedRef.current)
+        if (again && !pausedRef.current) {
+          // An answer that is not our API's: each such retry waits twice as
+          // long as the last, up to a minute.
+          foreign =
+            failure.unmarked && (failure.status > 0 || body !== undefined)
+              ? foreign + 1
+              : 0;
+          const wait =
+            foreign > 1
+              ? Math.max(cadence, Math.min(cadence * 2 ** (foreign - 1), 60))
+              : cadence;
           timer.current = setTimeout(() => {
             noteResource("retry", path!, ++retries);
             void load();
-          }, cadence * 1000);
+          }, wait * 1000);
+        }
       }
     }
     void load();

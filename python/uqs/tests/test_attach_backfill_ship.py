@@ -154,7 +154,8 @@ class Remote:
         words = shlex.split(command)
         spool = self.local(words[words.index("--spool") + 1])
         report = self.importer(words[words.index("--contract") + 1], spool)
-        return subprocess.CompletedProcess(argv, 0, json.dumps(report) + "\n", "")
+        code = 1 if report["refused"] else 3 if backfill_ship.readers_owe(report) else 0
+        return subprocess.CompletedProcess(argv, code, json.dumps(report) + "\n", "")
 
 
 def _ship(world, remote, **kw):  # noqa: F811
@@ -192,6 +193,8 @@ def test_a_shipped_backfill_is_imported_once_and_covers_what_was_committed(
 
 
 def test_coverage_moves_only_for_the_batches_the_import_reports(world, approved, receivers):  # noqa: F811
+    """And a report that names none of them does not finish the spool: it was deleted on both
+    sides, exit 0, with nothing committed."""
     seen = {}
 
     def importer(contract, spool):
@@ -203,14 +206,22 @@ def test_coverage_moves_only_for_the_batches_the_import_reports(world, approved,
     before = sorted(p.relative_to(world.hdb) for p in world.hdb.rglob("*"))
     report, code = _ship(world, remote)
     assert seen["spool"], "the extractor spooled its windows"
-    assert report["covered"] == [] and code == 0
+    assert report["covered"] == [] and code == 1
+    assert report["unreported"] and report["kept"] is True
+    (left,) = (state / "ship").glob("*")
+    assert ship_state.read(left)["stage"] == "copied", "so the next run imports it again"
+    assert remote.local(report["remote_spool"]).is_dir() and any((left / "spool").glob("*.msg"))
     assert not (state / "etl_coverage").exists(), "nothing was committed, so nothing is covered"
     after = sorted(p.relative_to(world.hdb) for p in world.hdb.rglob("*"))
     assert after == before, "the ship path wrote no HDB itself"
 
 
-def _everything(contract, spool):
-    return {"committed": ["a"], "duplicate": [], "unreloaded": [], "refused": []}
+def _batch_ids(spool: Path) -> list[str]:
+    """The batches `spool` holds, as q reads them."""
+    return _q(
+        spool.parent / "state",
+        f'-1 "OUT ",/:string .qetl.io.remote.spool.batches "{spool}";',
+    )
 
 
 def test_a_rerun_ships_the_spool_a_dropped_link_left_and_extracts_nothing_twice(
@@ -242,9 +253,11 @@ def test_a_rerun_ships_the_spool_a_dropped_link_left_and_extracts_nothing_twice(
 
 
 def test_a_spool_holding_a_refused_batch_is_kept_and_named(world, approved, receivers):  # noqa: F811
-    refused = {"committed": [], "duplicate": [], "unreloaded": [],
-               "refused": [{"batch_id": "x", "error": "no"}]}  # fmt: skip
-    remote = Remote(world.tmp / "remote", lambda c, s: refused)
+    def importer(_contract, spool):
+        refused = [{"batch_id": i, "error": "no"} for i in _batch_ids(spool)]
+        return {"committed": [], "duplicate": [], "unreloaded": [], "refused": refused}
+
+    remote = Remote(world.tmp / "remote", importer)
     report, code = _ship(world, remote)
     assert code == 1 and report["kept"] is True
     assert (Path(report["spool"])).is_dir()
@@ -356,6 +369,62 @@ def test_a_remote_line_that_is_not_json_is_the_no_report_refusal():
 
     with pytest.raises(UqsError, match="printed no report"):
         backfill_ship.run_import(ship_writer.Ship("u@h", "/r"), "c", "a", "/r/s", runner)
+
+
+_WHOLE = {
+    "committed": ["b0", "b1"],
+    "duplicate": [],
+    "unreloaded": [],
+    "refused": [],
+    "reload": "ok",
+}
+
+
+@pytest.mark.parametrize(
+    ("said", "code", "why"),
+    [
+        ('{"motd": "welcome to prod", "host": "kdb1"}', 1, "printed no report"),
+        ('{"ok": false, "error": "the attachment is not verified"}', 1, "printed no report"),
+        ('{"dry_run": true, "batches": ["b0"], "held": []}', 0, "printed no report"),
+        (json.dumps({**_WHOLE, "committed": "b0"}), 0, "printed no report"),
+        (json.dumps(_WHOLE), 137, "did not end as it reported"),
+        (json.dumps(_WHOLE), 255, "did not end as it reported"),
+        (json.dumps({**_WHOLE, "refused": [{"batch_id": "b2", "error": "no"}]}), 0, "did not end"),
+    ],
+)
+def test_only_the_imports_own_report_with_its_own_exit_is_one(said, code, why):
+    """Any JSON object on stdout was the report and ssh's exit was dropped: an import that died
+    behind a login banner in JSON read as nothing committed, nothing refused - exit 0."""
+
+    def runner(argv, **_):
+        return subprocess.CompletedProcess(argv, code, f"{said}\n", "")
+
+    with pytest.raises(UqsError, match=why):
+        backfill_ship.run_import(ship_writer.Ship("u@h", "/r"), "c", "a", "/r/s", runner)
+
+
+def test_a_report_is_found_behind_a_banner():
+    def runner(argv, **_):
+        said = json.dumps(_WHOLE) + '\n{"motd": "bye"}\n'
+        return subprocess.CompletedProcess(argv, 0, said, "")
+
+    got = backfill_ship.run_import(ship_writer.Ship("u@h", "/r"), "c", "a", "/r/s", runner)
+    assert got == _WHOLE
+
+
+def test_a_report_of_another_spool_files_and_deletes_nothing(world, approved, receivers):  # noqa: F811
+    def importer(_contract, spool):
+        ids = [*_batch_ids(spool), "zz9"]
+        return {"committed": ids, "duplicate": [], "unreloaded": [], "refused": []}
+
+    remote = Remote(world.tmp / "remote", importer)
+    state = state_dir_of(world.paths, "pb-uat")
+    with pytest.raises(UqsError, match="reported batch.*zz9, which .* does not hold"):
+        _ship(world, remote)
+    assert not (state / "etl_coverage").exists()
+    (left,) = (state / "ship").glob("*")
+    assert ship_state.read(left)["stage"] == "copied", "the next run imports it again"
+    assert not any(c[-1].startswith("rm -rf") for c in remote.calls)
 
 
 def test_a_refused_resumed_batch_is_signalled_before_an_unreloaded_one(
@@ -582,7 +651,7 @@ def test_a_report_covered_late_releases_no_claim_filed_since_its_import(tmp_path
         paths_for_root(UQF_ROOT), state, one[0], {"committed": [], "reload": "reloaded"},
         attachment="a1", worker="w", owed="deals", asked=asked,
     )  # fmt: skip
-    assert ids == ([], False) and owed() == "00"
+    assert (ids.held, ids.unnamed) == (False, [one[1]]) and owed() == "00"
 
 
 def test_a_ship_killed_before_its_first_message_leaves_no_run_behind(tmp_path):
@@ -606,6 +675,45 @@ def test_a_ship_killed_before_its_first_message_leaves_no_run_behind(tmp_path):
     assert not dead.exists() and not reused.exists(), "they hold nothing to ship"
     assert starting.is_dir() and kept.is_dir(), "a live run's, and one with messages, stay"
     assert elsewhere.is_dir(), "nor is one of another machine shown dead from here"
+
+
+def test_a_spool_a_running_uqs_is_shipping_is_not_taken_over(world, approved, receivers):  # noqa: F811
+    """A second ship delivered and deleted it under the first, which then failed at its rsync."""
+    state = state_dir_of(world.paths, "pb-uat")
+    me = {**ship_state.this_uqs(), "pid": os.getppid()}
+    run = _kept_run(state, "first", worker=WORKER, writer=WRITER, stage="spooled", uqs=me)
+
+    def never(argv, **_kw):
+        raise AssertionError(f"reached the remote: {argv}")
+
+    with pytest.raises(UqsError, match=rf"another uqs \(pid {os.getppid()}, .*is shipping"):
+        _ship(world, never)
+    assert ship_state.read(run)["uqs"] == me and any((run / "spool").glob("*.msg"))
+    # once it is gone, the spool is this one's to resume, and no third uqs's
+    ship_state.write(run, uqs={**me, "started": "2020-01-01T00:00:00+00:00"})
+    ship_state.take(run)
+    assert ship_state.read(run)["uqs"]["pid"] == os.getpid()
+
+
+def test_a_spool_another_uqs_has_just_finished_is_skipped_not_made_again(tmp_path):
+    """The run it made again had no spool and no destination, and the ship died on it."""
+    gone = tmp_path / "ship" / "r1"
+    assert ship_state.take(gone) is False and not gone.exists()
+
+
+def test_a_stage_of_an_older_uqs_is_unknown_not_a_crash(tmp_path):
+    me = ship_state.this_uqs()
+    del me["pid_space"]
+    fields = {"worker": "w", "writer": "h:/r"}
+    live = _kept_run(tmp_path, "live", **fields, uqs={**me, "pid": os.getppid()})
+    with pytest.raises(UqsError, match="is shipping"):
+        ship_state.take(live)
+    bare = _kept_run(tmp_path, "bare", **fields, uqs={"pid": os.getppid()})
+    empty = tmp_path / "ship" / "empty"
+    (empty / "spool").mkdir(parents=True)
+    ship_state.write(empty, **fields, uqs={"pid": 1})
+    ship_state.drop_abandoned(tmp_path)
+    assert empty.is_dir() and ship_state.take(bare)
 
 
 @pytest.mark.parametrize("where", ["import", "resumed"])

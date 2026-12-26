@@ -559,7 +559,8 @@ def test_clean_is_a_dry_run_unless_confirmed(tmp_path, monkeypatch):
     monkeypatch.setattr(alive, "from_process_file", lambda *_a, **_k: {})
 
     dry = call("uqs_clean").structured_content
-    assert dry == {"dry_run": True, "entries": [{"path": str(data), "bytes": 13}], "bytes": 13}
+    assert dry == {"dry_run": True, "entries": [{"path": str(data), "bytes": 13}], "bytes": 13,
+                   "coverage": []}  # fmt: skip
     assert (data / "hdb" / "2026.01.02" / "price").exists()
 
     logs = call("uqs_clean", match="^logs$").structured_content
@@ -567,7 +568,8 @@ def test_clean_is_a_dry_run_unless_confirmed(tmp_path, monkeypatch):
     assert (data / "logs").exists()
 
     done = call("uqs_clean", match="^logs$", confirm=True).structured_content
-    assert done == {"dry_run": False, "entries": logs["entries"], "bytes": 3}
+    assert done == {"dry_run": False, "entries": logs["entries"], "bytes": 3,
+                    "coverage": []}  # fmt: skip
     assert not (data / "logs").exists()
     assert (data / "hdb").exists()
 
@@ -592,6 +594,7 @@ class _Paths:
     def __init__(self, torqdata):
         self.torqdata = torqdata
         self.hdb_dir = torqdata / "hdb"
+        self.generated_setenv = torqdata / "setenv.sh"
 
 
 def test_the_in_process_runner_is_what_the_tests_use():

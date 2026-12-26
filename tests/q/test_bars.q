@@ -146,7 +146,7 @@
     w:lines where (`WARNING=first each lines) and lines[;2] like "the catch-up closed windows of a day the plant had already rolled past*";
     .qunit.assertEquals[count w;1;"and the withholding is said once"];
     .qunit.assertEquals[(w[0;3]`job;w[0;3]`day;w[0;3]`windows);(nm;d1;2);"naming the job, the day and the windows"];
-    .qunit.assertTrue[0<count ss[w[0;2];"no bounded twin refills it"];"and what refills them: this job has no twin"]};
+    .qunit.assertTrue[0<count ss[w[0;2];"`uqs job gaps bt_midnight --last 7d` names, if the job has a twin"];"and what refills them: no twin is loaded here, so none is said to be missing"]};
 
 / #3516 N05: the warning names the bounded twin that refills the day, and a window of the plant's current day is kept.
 .qt.qetl.job.stream.bars.test_only_windows_ended_by_the_roll_are_withheld_and_the_real_twin_is_named:{[t]

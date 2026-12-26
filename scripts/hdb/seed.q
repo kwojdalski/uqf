@@ -102,7 +102,7 @@ if[not ()~key ` sv dst_root,`par.txt; fail "the target is a segmented HDB (par.t
 / is found from any working directory.
 script_dir:{[f] $[0=count i:where "/"=f; ""; (1+last i)#f]} string .z.f;
 / io_hdb_staging.q too: each table is staged beside the target and swapped in.
-lock_modules:hsym `$script_dir,/:"../../src/etl/core/",/:("backfill_state.q";"process_name.q";"lock_wait.q";"io_hdb.q";"io_hdb_staging.q";"io_hdb_claims.q");
+lock_modules:hsym `$script_dir,/:"../../src/etl/core/",/:("backfill_state.q";"process_name.q";"lock_wait.q";"io_hdb_whole.q";"io_hdb.q";"io_hdb_staging.q";"io_hdb_claims.q");
 if[count gone:lock_modules where ()~/:key each lock_modules; fail "no ",(1_string first gone)," - the write lock and the staging need it"];
 {load_file 1_string x} each lock_modules;
 holder:.Q.opt[.z.x]`holder;
@@ -143,19 +143,21 @@ parts:{[root]
 / A source column's values, with an enumerated one decoded against the
 / SOURCE's domain file - loaded fresh each time, because .Q.en below
 / replaces the same global with the target's.
-decoded:{[root;col]
-    if[(type col) within 20 76; :decode_one[root;col]];
+decoded:{[root;what;col]
+    if[(type col) within 20 76; :decode_one[root;what;col]];
     if[not (type col) in 0 77h; :col];
-    decode_one[root] each col}
+    decode_one[root;what] each col}
 
 / One enumerated vector or atom decoded against the source's domain file; anything else as it is.
 / A nested column (type 77, or 0 holding enumerated lists) is decoded element by element: each holds
 / indices into the source's sym file as a flat one does, and copied as they stand they read, in the
-/ target, as other symbols (#3539).
-decode_one:{[root;col]
+/ target, as other symbols (#3539). A position past the end of the source's domain file is refused: it is the blank symbol.
+decode_one:{[root;what;col]
     if[not (abs type col) within 20 76; :col];
     domain:key col;
-    domain set get ` sv root,domain;
+    f:` sv root,domain;
+    domain set get f;
+    .qetl.io.require_positions[what;f;get domain;(),col];
     value col}
 
 / One source partition's table, decoded, as (columns;values;attributes). Called holding the source's read claim.
@@ -163,7 +165,7 @@ read_table:{[root;part;table_name]
     dir:.Q.par[root;part;table_name];
     c:get ` sv dir,`.d;
     raw:{[dir;c] get ` sv dir,c}[dir] each c;
-    (c;decoded[root] each raw;attr each raw)}
+    (c;decoded[root]'[{[t;d;c] t,".",c," on ",d}[string table_name;string part] each string c;raw];attr each raw)}
 
 / f . args holding a READ claim on the source's `table/date`, as the local transport reads a partition (io_hdb_claims.q): a
 / backfill appending to the source column by column would otherwise be copied torn. The claim is for the read of the files
@@ -247,6 +249,8 @@ skipped:0;
         `plan insert (part;table_name);
         }[part] each wanted;
     } each parts src_root;
+/ A target whose sym file lost entries its partitions use would give their positions to the source's symbols (io_hdb_claims.q).
+stopped:@[.qetl.io.require_domain;dst_root;{[e] fail "the target - ",e," - nothing was written"}];
 if[check_only; exit 0];
 
 / A symbol vector enumerated against the TARGET's sym file, extending the
@@ -323,6 +327,7 @@ if[not @[{use`kx.os; 1b};::;{0b}];
     -1 "  ",string[part]," ",string[table_name],": ",string[held_rows[part;table_name]]," row(s)";
     }'[plan`part;plan`table_name];
 
+.qetl.io.record_domain[dst_root;stopped];
 -1 "seeded ",string[count plan]," table partition(s) from ",string[src_root]," into ",string[dst_root],
     $[skipped; "; skipped ",string[skipped]," the target already holds (overwrite to replace)"; ""];
 exit 0

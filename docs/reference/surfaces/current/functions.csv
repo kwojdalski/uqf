@@ -256,6 +256,8 @@ qetl.io,default_strategy,value,,
 qetl.io,defers_ready,function,1,mgr
 qetl.io,desym,function,1,t
 qetl.io,discard,dict,,
+qetl.io,domain_also,function,1,
+qetl.io,domain_budget,value,,
 qetl.io,due,function,4,state status now interval
 qetl.io,eod_waiting,function,2,root dates
 qetl.io,eod_waiting_for,function,3,cfg range_from range_to
@@ -279,6 +281,7 @@ qetl.io,hdb_lock_wait,value,,
 qetl.io,hdb_scoped,function,3,root partition_column bounds
 qetl.io,hdb_sym_lock,function,1,root
 qetl.io,holding,value,,
+qetl.io,is_partition,function,1,n
 qetl.io,is_scoped,function,1,root
 qetl.io,kept,function,4,mgr strategy batch row_key
 qetl.io,lift_locks,function,1,reason
@@ -299,12 +302,15 @@ qetl.io,plant_day_start,function,1,day
 qetl.io,plant_today,function,1,root
 qetl.io,read_claimed,function,4,root res f args
 qetl.io,read_claimed_within,function,5,root res wait f args
+qetl.io,record_domain,function,2,root stopped
 qetl.io,recover,function,4,mgr target range_from range_to
 qetl.io,remote,dict,,
+qetl.io,require_domain,function,1,root
 qetl.io,require_eod_done,function,3,root target dates
 qetl.io,require_handed_over,function,3,root target days
 qetl.io,require_manager,function,1,mgr
 qetl.io,require_output_reach,function,2,worker decl
+qetl.io,require_positions,function,4,what f vals ix
 qetl.io,require_strategy,function,1,strategy
 qetl.io,required,value,,
 qetl.io,resolve,function,4,strategy existing batch opts
@@ -324,6 +330,7 @@ qetl.io,stream_count,value,,
 qetl.io,stream_covers,function,2,root res
 qetl.io,stream_drop,function,1,root
 qetl.io,stream_for,function,3,root target day
+qetl.io,stream_held,function,2,id col
 qetl.io,stream_open,function,3,root target day
 qetl.io,stream_refuse,function,2,root what
 qetl.io,stream_settle,function,2,root upto
@@ -335,6 +342,7 @@ qetl.io,sym_locked,function,3,root f args
 qetl.io,sym_locked_within,function,4,root wait f args
 qetl.io,touched,table,,
 qetl.io,touched_since,function,1,n
+qetl.io,uneven,function,2,base held
 qetl.io,use_calendar,function,1,text
 qetl.io,use_default,function,1,manager
 qetl.io,use_no_lock,function,1,opts
@@ -628,18 +636,23 @@ qetl.job.continuous,load_cursor,function,1,worker
 qetl.job.continuous,load_cursor_value,function,1,worker
 qetl.job.continuous,save_cursor,function,2,worker cursor
 qetl.job.continuous,save_cursor_value,function,2,worker cursor
+qetl.job.stream,accept_carry,function,1,job
+qetl.job.stream,as_declared,function,2,t x
 qetl.job.stream,as_rows,function,2,c x
 qetl.job.stream,at_bars,function,2,name decl
 qetl.job.stream,at_horizons,function,2,name decl
 qetl.job.stream,at_rolling,function,2,name decl
 qetl.job.stream,bars,dict,,
 qetl.job.stream,carried_to,dict,,
+qetl.job.stream,carries,function,1,job
 qetl.job.stream,carry_end_of_day,function,2,dt j
 qetl.job.stream,carry_inputs,function,2,job tbls
 qetl.job.stream,carry_log,dict,,
 qetl.job.stream,carry_marker_path,function,1,job
 qetl.job.stream,catch_up,function,4,job tr tbls h
 qetl.job.stream,catch_up_restore,function,4,job tr tbls h
+qetl.job.stream,catch_up_to_plant,function,4,job tr tbls h
+qetl.job.stream,catching_day,value,,
 qetl.job.stream,catching_up,function,2,job on
 qetl.job.stream,catchup_position,dict,,
 qetl.job.stream,caught_up,dict,,
@@ -647,6 +660,7 @@ qetl.job.stream,clock,function,1,x
 qetl.job.stream,clock_of,function,2,now x
 qetl.job.stream,cursor_name,function,1,job
 qetl.job.stream,cursor_ops,function,1,job
+qetl.job.stream,cursor_time,function,1,cursor
 qetl.job.stream,day_marker_path,function,1,job
 qetl.job.stream,day_open,dict,,
 qetl.job.stream,def,function,1,job
@@ -658,6 +672,7 @@ qetl.job.stream,end_of_day,function,1,dt
 qetl.job.stream,evict,function,2,table_name mask
 qetl.job.stream,for_procname,function,1,procname
 qetl.job.stream,gap_advice,function,1,job
+qetl.job.stream,gap_rolled,function,2,job why
 qetl.job.stream,gap_unsubscribed,function,2,dt job
 qetl.job.stream,handler,function,1,job
 qetl.job.stream,hdb_handle,function,1,
@@ -669,8 +684,10 @@ qetl.job.stream,jobs,dict,,
 qetl.job.stream,lag_of,function,2,replaying x
 qetl.job.stream,last_day_ran,function,1,job
 qetl.job.stream,last_end_seen,function,1,job
+qetl.job.stream,log_fault,function,1,path
 qetl.job.stream,mark_day_ran,function,2,job day
 qetl.job.stream,mark_first_start,function,2,job today
+qetl.job.stream,max_ahead,value,,
 qetl.job.stream,memory_days,function,1,job
 qetl.job.stream,missed_end_of_day,function,2,job today
 qetl.job.stream,namespace,function,1,job
@@ -703,9 +720,12 @@ qetl.job.stream,require_recovery,function,2,job tr
 qetl.job.stream,required_declarations,value,,
 qetl.job.stream,reset,function,1,job
 qetl.job.stream,restores,function,1,job
+qetl.job.stream,rewind,function,2,job instant
+qetl.job.stream,rolled_in_start,function,4,job tr day got
 qetl.job.stream,rolling,dict,,
 qetl.job.stream,running,value,,
 qetl.job.stream,serial,dict,,
+qetl.job.stream,shortfalls,table,,
 qetl.job.stream,snapshot,function,1,job
 qetl.job.stream,start,function,2,job tr
 qetl.job.stream,subscribed_hook,dict,,
@@ -723,6 +743,7 @@ qetl.job.stream,with_defaults,function,1,decl
 qetl.job.stream,withheld_marks,dict,,
 qetl.job.stream,withheld_since,function,2,jb w0
 qetl.job.stream,withheld_whole,function,2,job w0
+qetl.job.stream,zone_reach,value,,
 qetl.job.stream.bars,assign,function,3,width tc x
 qetl.job.stream.bars,close_ready,function,2,name now
 qetl.job.stream.bars,def,function,1,name
@@ -862,6 +883,7 @@ qetl.kafka.decoder,on_batch,function,3,job t x
 qetl.kafka.decoder,on_replayed,function,1,job
 qetl.kafka.decoder,state_names,value,,
 qetl.kafka.decoder,unpublished,function,1,job
+qetl.kafka.diag,all_down_at,value,,
 qetl.kafka.diag,causes,dict,,
 qetl.kafka.diag,classify,function,2,code reason
 qetl.kafka.diag,classify_topic,function,3,code reason topic
@@ -870,6 +892,7 @@ qetl.kafka.diag,clear_delivered,function,1,topics
 qetl.kafka.diag,clear_quiet,function,1,stages
 qetl.kafka.diag,context,dict,,
 qetl.kafka.diag,delivered,value,,
+qetl.kafka.diag,fresh,value,,
 qetl.kafka.diag,kind_of,function,2,code reason
 qetl.kafka.diag,kind_stage,dict,,
 qetl.kafka.diag,names,dict,,
@@ -879,8 +902,10 @@ qetl.kafka.diag,quiet,value,,
 qetl.kafka.diag,readiness,function,1,facts
 qetl.kafka.diag,report,function,2,code reason
 qetl.kafka.diag,report_topic,function,3,code reason topic
+qetl.kafka.diag,settling,value,,
 qetl.kafka.diag,take_delivered,function,1,
 qetl.kafka.diag,topic_chars,value,,
+qetl.kafka.diag,trouble,function,3,held delivered now
 qetl.kafka.topic,claims,function,1,
 qetl.kafka.topic,def,function,1,topic
 qetl.kafka.topic,define,function,2,topic decl
@@ -941,6 +966,8 @@ qetl.log.ch,err,function,3,channel text fields
 qetl.log.ch,info,function,3,channel text fields
 qetl.log.ch,trc,function,3,channel text fields
 qetl.log.ch,warn,function,3,channel text fields
+qetl.logtail,cut,function,2,path n
+qetl.logtail,ended,function,2,path msg
 qetl.mapped,arrange,function,2,order tob
 qetl.mapped,arranged,function,2,order tob
 qetl.mapped,asof,function,3,order tob probes
@@ -1001,6 +1028,7 @@ qetl.mapped.win,pairs,function,5,o parts syms venues clock
 qetl.mapped.win,reduce,function,5,method tau rows t0 t1
 qetl.mapped.win,rows_read,value,,
 qetl.mapped.win,windows,function,1,arg
+qetl.metrics,ahead,value,,
 qetl.metrics,beat,function,2,jb every
 qetl.metrics,beat_ok,function,1,
 qetl.metrics,check_job,function,2,jb decl
@@ -1336,10 +1364,11 @@ qetl.retention,kinds,value,,
 qetl.retention,ledger_age,dict,,
 qetl.retention,plan,function,2,name as_of
 qetl.retention,plan_cols,value,,
-qetl.retention,put_back,function,2,cl since
+qetl.retention,put_back,function,3,ds d at
 qetl.retention,record_schema,value,,
 qetl.retention,run,function,3,name as_of opts
-qetl.retention,withdraw_on,function,2,ds d
+qetl.retention,withdraw_on,function,3,ds d at
+qetl.retention,withdrawn_on,function,3,ds d at
 qetl.run,attach,function,1,
 qetl.run,begin,function,2,worker spec
 qetl.run,close_orphans,function,1,worker
@@ -1540,6 +1569,9 @@ qetl.snapshot,attach,function,1,
 qetl.snapshot,audit,function,1,
 qetl.snapshot,base_cache,dict,,
 qetl.snapshot,checked,dict,,
+qetl.snapshot,choice_kind,value,,
+qetl.snapshot,choose,function,3,fits ks ids
+qetl.snapshot,chosen_at,function,1,a
 qetl.snapshot,content_of,function,1,id
 qetl.snapshot,decode,function,1,cell
 qetl.snapshot,digest,function,2,kind content
@@ -1707,6 +1739,7 @@ qetl.stranded,report,function,4,root workers from_date to_date
 qetl.stranded,sources,function,1,
 qetl.stranded,workers,function,1,
 qetl.stream_health,batches,dict,,
+qetl.stream_health,clear,function,1,job
 qetl.stream_health,doubts,dict,,
 qetl.stream_health,doubts_of,function,1,job
 qetl.stream_health,gap,function,2,job reason
@@ -1714,6 +1747,8 @@ qetl.stream_health,gapped,dict,,
 qetl.stream_health,of,function,1,job
 qetl.stream_health,record,function,3,job ok err
 qetl.stream_health,record_doubt,function,4,job resolved n m
+qetl.stream_health,stand,function,3,job n reason
+qetl.stream_health,standing,dict,,
 qetl.stream_health,write,function,2,job failing
 qetl.tick,day_log,function,1,dt
 qetl.tick,earlier_days,function,3,want first_day last_day
@@ -1738,6 +1773,7 @@ qetl.tick,subscribe,function,2,want sink
 qetl.tick,subscribers,table,,
 qetl.tick,unsubscribe,function,1,sink
 qetl.tick,wanted,function,1,want
+qetl.tick,whole_to,value,,
 qetl.transform,apply,function,2,name given
 qetl.transform,apply_as_of,function,3,name given as_of
 qetl.transform,def,function,1,name
@@ -1775,6 +1811,7 @@ qetl.uptime,mine,value,,
 qetl.uptime,own,dict,,
 qetl.uptime,period,value,,
 qetl.uptime,sessions,function,1,
+qetl.uptime,slept,value,,
 qetl.uptime,twins,function,1,job
 qetl.variant,evaluate,function,6,names tob max_age syms times clocks
 qetl.variant,flat,function,2,name slice
@@ -2639,6 +2676,7 @@ qpipe.job.dropcopy_file_feed,now,function,1,
 qpipe.job.dropcopy_file_feed,offset,value,,
 qpipe.job.dropcopy_file_feed,on_start,function,1,
 qpipe.job.dropcopy_file_feed,on_timer,function,1,
+qpipe.job.dropcopy_file_feed,others_file,function,1,f
 qpipe.job.dropcopy_file_feed,path,value,,
 qpipe.job.dropcopy_file_feed,pending,value,,
 qpipe.job.dropcopy_file_feed,poll,function,1,
@@ -3458,8 +3496,11 @@ qpipe.job.kafka_feed,await_assignment,function,1,
 qpipe.job.kafka_feed,client,value,,
 qpipe.job.kafka_feed,config_from,function,1,env
 qpipe.job.kafka_feed,defaults,dict,,
+qpipe.job.kafka_feed,delivered_at,value,,
 qpipe.job.kafka_feed,facts,function,1,
+qpipe.job.kafka_feed,fault,value,,
 qpipe.job.kafka_feed,fetch_wait,value,,
+qpipe.job.kafka_feed,held,dict,,
 qpipe.job.kafka_feed,inbox,value,,
 qpipe.job.kafka_feed,join_wait,value,,
 qpipe.job.kafka_feed,last_readiness,value,,
@@ -3475,6 +3516,7 @@ qpipe.job.kafka_feed,open,function,2,cfg topics
 qpipe.job.kafka_feed,pin_library,function,2,home lines
 qpipe.job.kafka_feed,properties,dict,,
 qpipe.job.kafka_feed,publish,projection,2,t x
+qpipe.job.kafka_feed,raised_at,value,,
 qpipe.job.kafka_feed,read_env,function,1,
 qpipe.job.kafka_feed,readiness,function,1,
 qpipe.job.kafka_feed,real_api,function,1,
@@ -3484,6 +3526,7 @@ qpipe.job.kafka_feed,state,dict,,
 qpipe.job.kafka_feed,suffixes,value,,
 qpipe.job.kafka_feed,topics_from,function,1,env
 qpipe.job.kafka_feed,transport,function,1,
+qpipe.job.kafka_feed,trouble,function,1,polled
 qpipe.job.kafka_flow,done,dict,,
 qpipe.job.kafka_flow,held,table,,
 qpipe.job.kafka_flow,marks,dict,,
@@ -3780,6 +3823,7 @@ qpipe.source.hdb_eq_markouts,tz,value,,
 qpipe.source.hdb_exec_benchmark_fills,columns,value,,
 qpipe.source.hdb_exec_benchmark_fills,complete_through,function,1,h
 qpipe.source.hdb_exec_benchmark_fills,fixture,function,1,
+qpipe.source.hdb_exec_benchmark_fills,held_pretrade,function,4,h range_from range_to ids
 qpipe.source.hdb_exec_benchmark_fills,held_pretrade_syms,function,3,h range_from range_to
 qpipe.source.hdb_exec_benchmark_fills,max_parent_hold,value,,
 qpipe.source.hdb_exec_benchmark_fills,no_fill_orders,table,,
@@ -3790,6 +3834,7 @@ qpipe.source.hdb_exec_benchmark_fills,raw_fill_orders,function,1,
 qpipe.source.hdb_exec_benchmark_fills,raw_market_data,function,1,
 qpipe.source.hdb_exec_benchmark_fills,raw_parent_orders,function,1,
 qpipe.source.hdb_exec_benchmark_fills,ready,function,3,batch range_from range_to
+qpipe.source.hdb_exec_benchmark_fills,require_fits,function,6,h range_from range_to exe fo po
 qpipe.source.hdb_exec_benchmark_fills,require_syms_declared,function,3,h range_from range_to
 qpipe.source.hdb_exec_benchmark_fills,row_key,value,,
 qpipe.source.hdb_exec_benchmark_fills,source_name,value,,
@@ -3903,6 +3948,7 @@ qpipe.source.hdb_market_data,tz,value,,
 qpipe.source.hdb_market_data_sources,columns,value,,
 qpipe.source.hdb_market_data_sources,fixture,function,1,
 qpipe.source.hdb_market_data_sources,query,function,3,h range_from range_to
+qpipe.source.hdb_market_data_sources,require_feeds_declared,function,3,h range_from range_to
 qpipe.source.hdb_market_data_sources,row_key,value,,
 qpipe.source.hdb_market_data_sources,source_name,value,,
 qpipe.source.hdb_market_data_sources,time_column,value,,
@@ -4026,6 +4072,9 @@ qpipe.transform.book_liquidity,windowed_shape,table,,
 qpipe.transform.book_liquidity_1m,bars,function,1,x
 qpipe.transform.book_liquidity_1m,lateness,value,,
 qpipe.transform.book_liquidity_1m,sizes,value,,
+qpipe.transform.book_liquidity_1m,sizes_now,function,1,
+qpipe.transform.book_liquidity_1m,usable_sizes,function,1,v
+qpipe.transform.book_liquidity_1m,used,value,,
 qpipe.transform.book_liquidity_1m,width,value,,
 qpipe.transform.config_markout,check_pinned,function,1,batch
 qpipe.transform.config_markout,check_published,function,1,batch
@@ -4162,6 +4211,7 @@ qpipe.transform.exec_benchmark,fill_rows_live,function,2,exe books
 qpipe.transform.exec_benchmark,fills_in,table,,
 qpipe.transform.exec_benchmark,fills_of,function,3,exe fill_orders parent_orders
 qpipe.transform.exec_benchmark,fit_for,function,2,syms times
+qpipe.transform.exec_benchmark,fit_of_fills,function,1,t
 qpipe.transform.exec_benchmark,fitted_of,function,1,model_id
 qpipe.transform.exec_benchmark,grace,value,,
 qpipe.transform.exec_benchmark,horizon,function,1,
@@ -4244,6 +4294,7 @@ qpipe.transform.fx_source_adapters,pairs_of,function,1,codes
 qpipe.transform.fx_source_adapters,positive,function,1,x
 qpipe.transform.fx_source_adapters,spot_codes,value,,
 qpipe.transform.fx_source_adapters,tape_sides,value,,
+qpipe.transform.fx_source_adapters,undeclared_feeds,function,1,batch
 qpipe.transform.kafka_client_flow,map,function,1,m
 qpipe.transform.kafka_client_flow,message,table,,
 qpipe.transform.markout_core,arranged,function,1,md

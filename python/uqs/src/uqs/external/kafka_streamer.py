@@ -211,9 +211,10 @@ def rows_from_messages(messages: list[Any], fields: list[str]) -> dict[str, list
 #: store, and the consumer committed it. This keeps the error log exactly as TorQ
 #: writes it and answers 1b, or the error text.
 ACCEPT_Q = (
-    "{[t;x] if[not `upd in key `.stp; .u.upd[t;x]; :1b];"
-    ' r:.[{[t;x] .stp.upd[t;x]; 1b};(t;x);{[e] $[10h=type e; e; "refused"]}];'
-    " if[10h=type r; .stplg.badmsg[r;t;x]]; r}"
+    "{[t;x] .qtorq.wholelog.told:1b;"
+    " r:.[{[t;x] $[`upd in key `.stp; .stp.upd; .u.upd][t;x]; 1b};(t;x);"
+    '{[e] $[10h=type e; e; "refused"]}]; .qtorq.wholelog.told:0b;'
+    " if[10h=type r; $[`upd in key `.stp; .stplg.badmsg[r;t;x]; 'r]]; r}"
 )
 
 

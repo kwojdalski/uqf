@@ -49,7 +49,10 @@
 / RETRIES, BOUNDED AND RECORDED. A delivery is attempted when the breach
 / arrives and then once per timer tick, at most `max_attempts` times. The
 / one after that moves it to `dead` with its last error, and logs it at
-/ error. Nothing is slept on: the tick is the backoff.
+/ error. Nothing is slept on: the tick is the backoff. From then until a
+/ delivery succeeds the job reads failing in `uqs status` and its health file,
+/ with how many are in `dead` and the last error: its batches are handled, and
+/ its alerts reach nobody.
 / .
 / THE URL is a credential (webhook URLs carry their token), so it is read from
 / UQF_SOURCE_CRED_ALERT_SINK only and is never logged, and no file in this
@@ -195,6 +198,7 @@
     gave_up:tried where exhausted;
     untouched:all_rows (til count all_rows) except w;
     `.qpipe.job.alert_sink.pending set untouched,tried where (not ok) and not exhausted;
+    if[any ok; .qetl.stream_health.clear `alert_sink];
     if[count gave_up;
         / one row per breach identity, its latest failure: an outage that outlasts many
         / reminders grew this table by a row each period, forever (#3263)
@@ -204,6 +208,7 @@
         / clear a newer reminder's, and its repeat was posted again (#2307)
         own:exec id from gave_up where time=.qpipe.job.alert_sink.alerts id;
         `.qpipe.job.alert_sink.alerts set (key[.qpipe.job.alert_sink.alerts] except own)#.qpipe.job.alert_sink.alerts;
+        .qetl.stream_health.stand[`alert_sink;n;string[n:count .qpipe.job.alert_sink.dead]," breach(es) not delivered after ",string[.qpipe.job.alert_sink.max_attempts]," attempts, the last: ",last gave_up`error];
         {[r] .qetl.log.ch.err[`ipc;"breach not delivered - recorded in dead";(enlist[`job]!enlist `alert_sink),`id`attempts`error!(r`id;r`attempts;r`error)]} each gave_up];
     `delivered`retrying`failed!(count where ok;count .qpipe.job.alert_sink.pending;count gave_up)}
 

@@ -188,7 +188,7 @@
         / whether a batch's partitions are still there - a remote receiver asks (#2845)
         .qetl.io.holds_restored[root;partition_column];
         / a date written a sym at a time and swapped in once (io_hdb_stream.q, #3566)
-        `open`append`commit`abort`spared`spared_syms!(.qetl.io.stream_open[root;;];.qetl.io.stream_append;.qetl.io.stream_commit;.qetl.io.stream_abort;.qetl.io.stream_spared;.qetl.io.stream_spared_syms);
+        `open`append`commit`abort`spared`spared_syms`held!(.qetl.io.stream_open[root;;];.qetl.io.stream_append;.qetl.io.stream_commit;.qetl.io.stream_abort;.qetl.io.stream_spared;.qetl.io.stream_spared_syms;.qetl.io.stream_held);
         / the rows a window holds: read by the local transport, which sets .qetl.io.readers`held when it loads - a direct reference back
         / would join the two files in one dependency cycle
         {[r;t;b;o] (.qetl.io.readers`held)[r;t;b;o]}[root])}

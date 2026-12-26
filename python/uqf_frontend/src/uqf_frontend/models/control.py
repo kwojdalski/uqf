@@ -37,6 +37,11 @@ class ControlStatusResponse(BaseModel):
         description="what a lifecycle selector may name, from the effective process.csv; "
         "empty while writes are off, like settable_fields",
     )
+    declarations_error: str | None = Field(
+        default=None,
+        description="why the job declarations could not be read again: `processes` is then of "
+        "the last good reading, and a start, restart, backfill or config change is refused",
+    )
     poll_seconds: int
 
 

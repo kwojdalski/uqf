@@ -156,6 +156,10 @@ STUB_UQS = """#!/bin/bash
 rel=$(basename "$(pwd -P)"); procs=../../procs
 case "$1 $2" in
   "deploy check") if [ "$3" = --help ]; then echo "  --table NAME"; exit; fi
+    if [[ " $* " == *" --ports-free "* ]]; then
+      [ -s $procs/rdb1 ] || { echo '{"busy": {}}'; echo DEPLOY_VERIFY_OK; exit; }
+      echo '{"busy": {"rdb1": 1}}'; echo DEPLOY_VERIFY_FAILED; exit 1
+    fi
     if [ "$(cat $procs/rdb1)" = "$rel" ]
     then echo '{"passed": true, "processes": []}'; echo DEPLOY_VERIFY_OK
     else echo '{"passed": false, "reason": "no answer from rdb1"}'

@@ -35,6 +35,13 @@ def shipped(attachment, worker, version, bound_from, bound_to, *, as_json, **how
         text += ", but the readers had not shown earlier rows: asked again, " + (
             "and they still do not" if code == 3 else "and they do now"
         )
+    if left_out := [
+        i for r in (report, *report.get("resumed", [])) for i in r.get("unreported", [])
+    ]:
+        text += (
+            f". The import said nothing of {len(left_out)} batch(es): their spool is kept and "
+            "nothing is covered for them - run the command again to import it again"
+        )
     imports = [got, *(r.get("import", {}) for r in report.get("resumed", []))]
     if left := sorted({day for one in imports for day in one.get("left_unsorted", [])}):
         text += (

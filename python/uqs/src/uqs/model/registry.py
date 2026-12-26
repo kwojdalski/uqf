@@ -27,7 +27,8 @@ Two things are not read from a declaration:
 from __future__ import annotations
 
 import csv
-from collections.abc import Iterable
+import threading
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import replace
 from itertools import pairwise
 from pathlib import Path
@@ -41,7 +42,15 @@ from uqs.model.pipeline import (
     Pipeline,
     PipelineKind,
 )
-from uqs.paths import PROCESS_PORTS_FILE, REACTION_DIR, UqsError, repo_root
+from uqs.model.pipeline_edges import _stream_edge_cache
+from uqs.paths import (
+    PROCESS_PORTS_FILE,
+    REACTION_DIR,
+    STREAM_DIR,
+    WORKER_DIR,
+    UqsError,
+    repo_root,
+)
 from uqs.runtimes import DEFAULT_RUNTIME, RUNTIMES
 
 #: The default runtime's base port. Every other default is that runtime's
@@ -321,4 +330,53 @@ def build_pipelines(root: Path) -> tuple[Pipeline, ...]:
     return tuple(sorted(built, key=lambda p: p.offset or 0))
 
 
-PIPELINES: tuple[Pipeline, ...] = build_pipelines(repo_root())
+class _Registry(Sequence[Pipeline]):
+    """The uqf processes as last read. One object, which every module holds under its own name,
+    so a `refresh` reaches them all; iterating it is over one reading, whatever comes meanwhile."""
+
+    def __init__(self, held: tuple[Pipeline, ...]) -> None:
+        self.held = held
+        self.read_at: object = None
+
+    def __iter__(self) -> Iterator[Pipeline]:
+        return iter(self.held)
+
+    def __len__(self) -> int:
+        return len(self.held)
+
+    def __getitem__(self, at):
+        return self.held[at]
+
+
+PIPELINES = _Registry(build_pipelines(repo_root()))
+_REFRESH = threading.Lock()
+
+
+def _read_at(root: Path) -> list[tuple[Path, int, int]]:
+    """What the declarations and the port lock are on disk: changed when any of them is."""
+    files = [p for d in (STREAM_DIR, WORKER_DIR) for p in declaration_paths(root / d)]
+    return [
+        (p, s.st_mtime_ns, s.st_size) for p in (*files, root / PROCESS_PORTS_FILE)
+        for s in [p.stat()]
+    ]  # fmt: skip
+
+
+def refresh() -> None:
+    """Read the declarations again if one changed, for a process that outlives a change of the
+    tree - the web API: composing process.csv from those it started with drops every job added
+    since. PIPELINES is as it was when this raises.
+
+    @raise UqsError when they cannot be read whole: the tree is in the middle of a change"""
+    root = repo_root()
+    with _REFRESH:
+        try:
+            if (now := _read_at(root)) == PIPELINES.read_at:
+                return
+            built = build_pipelines(root)
+            settled = _read_at(root) == now and len(built) > len(NON_JOB_PIPELINES)
+        except (OSError, ValueError, UqsError) as exc:
+            raise UqsError(f"the job declarations of {root} cannot be read: {exc}") from None
+        if not settled:
+            raise UqsError(f"the job declarations of {root} are being changed - try again")
+        PIPELINES.held, PIPELINES.read_at = built, now
+        _stream_edge_cache.cache_clear()

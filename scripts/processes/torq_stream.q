@@ -114,7 +114,8 @@
             / resubscription replays what came after it started, not the day.
             if[not replay; .qtorq.sub_start_hwm[.qproc.stream.h;tbls]];
             `upd set .qtorq.sub_upd[job;handler];
-            .qtorq.subscribe_tables[job;tbls;replay]}[job];
+            / answers the day of the log it replayed: the plant may have rolled since it was asked above
+            .qtorq.subscribe_on_day[job;tbls;replay]}[job];
         {[name;period;f]
             / .qtorq.safe_timer schedules a function by NAME, so each one
             / gets a global of its own under .qproc.stream.timers.

@@ -170,6 +170,14 @@
     .qunit.assertEquals[.qt.qpipe.job.hdb_exec_benchmark_fills_backfill.with_hdb[0b;{[unused] .qpipe.source.hdb_exec_benchmark_fills.first_open_parent_fill[.qt.qpipe.job.hdb_exec_benchmark_fills_backfill.hdb;2026.09.17D10:00:30;1D]}];0Wp;"an HDB with no parents holds nothing back"];
     .qunit.assertEquals[.qpipe.source.hdb_exec_benchmark_fills.complete_through[{2026.09.17D10:00:25}];2026.09.17D09:59:25;"and complete_through is the least of the three"]};
 
+/ On a stack that rolls behind UTC (midnight in New York) the parent's rows of 02:00 UTC on the 18th are filed under the 17th.
+.qt.qpipe.job.hdb_exec_benchmark_fills_backfill.test_an_open_parent_filed_under_the_plants_day_before_its_utc_date_holds_the_window:{[t]
+    r:.qt.qpipe.job.hdb_exec_benchmark_fills_backfill.with_hdb[1b;{[unused]
+        by_16h:{[nm;cs] nm set ![get nm;();0b;cs!{(+;x;0D16)} each cs]};
+        by_16h'[`executions`fill_orders`parent_orders;(enlist `source_time;enlist `placed_time;`decision_time`start_time`end_time)];
+        .qpipe.source.hdb_exec_benchmark_fills.first_open_parent_fill[.qt.qpipe.job.hdb_exec_benchmark_fills_backfill.hdb;2026.09.18D02:00:30;1D]}];
+    .qunit.assertEquals[r;2026.09.18D02:00:20;"its first fill, in the partition of the 17th"]};
+
 .qt.qpipe.job.hdb_exec_benchmark_fills_backfill.test_the_query_reads_the_fills_their_orders_and_parents_and_only_the_books_they_are_judged_against:{[t]
     r:.qt.qpipe.job.hdb_exec_benchmark_fills_backfill.with_hdb[1b;{.qpipe.source.hdb_exec_benchmark_fills.query[.qt.qpipe.job.hdb_exec_benchmark_fills_backfill.hdb;2026.09.17D00:00:00;2026.09.18D00:00:00]}];
     f:.qpipe.source.hdb_exec_benchmark_fills.fixture[];
@@ -252,11 +260,21 @@
     r:.qt.qpipe.job.hdb_exec_benchmark_fills_backfill.with_hdb[1b;run];
     `.qpipe.transform.exec_benchmark.sigmas set (`X`Y)!1 2f;
     `.qpipe.transform.exec_benchmark.volumes set (`X`Y)!10 20f;
-    ok:.qt.qpipe.job.hdb_exec_benchmark_fills_backfill.with_hdb[1b;run];
+    / declared, and the snapshot store holds no fit of X, or one that ended only after the order was placed (10:00:10), though before the fill
+    / (10:00:30): neither can make the value again
+    cached:(.qpipe.transform.exec_benchmark.cache;.qpipe.transform.exec_benchmark.cached_at);
+    `.qpipe.transform.exec_benchmark.cached_at set .z.p;
+    fits:{[at] ([] sym:(count at)#`X; fit_from:at-3D; fit_to:at; model_id:(count at)#`m1; recorded:at)};
+    judge:{[run;fits;at] `.qpipe.transform.exec_benchmark.cache set fits at; .qt.qpipe.job.hdb_exec_benchmark_fills_backfill.with_hdb[1b;run]}[run;fits];
+    unfitted:judge each (0#0Np;enlist 2026.09.17D10:00:20);
+    ok:judge enlist 2026.09.17D10:00:10;
+    `.qpipe.transform.exec_benchmark.cache set cached 0;
+    `.qpipe.transform.exec_benchmark.cached_at set cached 1;
     `.qpipe.transform.exec_benchmark.sigmas set saved 0;
     `.qpipe.transform.exec_benchmark.volumes set saved 1;
     .qunit.assertTrue[(`threw~first r) and (1_r) like "*the target holds pretrade_cost of X in the window*";"the refusal names the sym not declared"];
-    .qunit.assertEquals[count ok`executions;3;"a window holding only declared syms is read"]};
+    .qunit.assertTrue[all {(`threw~first x) and (1_x) like "*holds pretrade_cost of X, but this process's snapshot store holds no fit of it*"} each unfitted;"so does the one for a sym with no usable fit"];
+    .qunit.assertEquals[count ok`executions;3;"a window holding only declared and fitted syms is read"]};
 
 / Its rows are stamped at the trade plus the horizon and settle, so the plan holds the day's last window back by that much (output_reach, #3516); the trades twin too.
 .qt.qpipe.job.hdb_exec_benchmark_fills_backfill.test_both_benchmark_twins_reach_their_horizon_and_settle:{[t]

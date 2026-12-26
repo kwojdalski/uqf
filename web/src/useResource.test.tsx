@@ -65,6 +65,104 @@ describe("server-directed polling", () => {
     expect(result.current.data?.value).toBe("new");
     expect(result.current.error).toBeUndefined();
   });
+  it("sends a submitted query once, unless the API says that it did not run", async () => {
+    vi.useFakeTimers();
+    const hour = () =>
+      act(async () => {
+        await vi.advanceTimersByTimeAsync(3600_000);
+      });
+    for (const failure of [
+      () => ({ ok: false, status: 504, json: () => Promise.reject() }),
+      () => Promise.reject(new TypeError("dropped")),
+    ]) {
+      const fetcher = vi.fn().mockImplementation(async () => failure());
+      vi.stubGlobal("fetch", fetcher);
+      const { result, unmount } = renderHook(() => useResource("/query", "{}"));
+      await hour();
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      expect(result.current.retrying).toBe(false);
+      unmount();
+    }
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(
+        response({ error: "GatewayReloading", transient: true }, 503),
+      )
+      .mockResolvedValue(response({ rows: [] }));
+    vi.stubGlobal("fetch", fetcher);
+    renderHook(() => useResource("/query", "{}"));
+    await hour();
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+  it("goes on refreshing an answered query after a lost connection, backing off", async () => {
+    vi.useFakeTimers();
+    const wait = (seconds: number) =>
+      act(async () => {
+        await vi.advanceTimersByTimeAsync(seconds * 1000);
+      });
+    const up = response({ rows: [], poll_seconds: 5 });
+    const fetcher = vi.fn().mockResolvedValue(up);
+    vi.stubGlobal("fetch", fetcher);
+    const { result } = renderHook(() => useResource("/query", "{}"));
+    await wait(1);
+    fetcher.mockClear().mockRejectedValue(new TypeError("dropped"));
+    await wait(5 + 5 + 10 + 20);
+    expect(fetcher).toHaveBeenCalledTimes(4);
+    expect(result.current.retrying).toBe(true);
+    // asked again by hand while it is down, it is the same query
+    act(() => result.current.refresh());
+    await wait(6);
+    expect(result.current.retrying).toBe(true);
+    fetcher.mockResolvedValue(up);
+    await wait(60);
+    expect(result.current.error).toBeUndefined();
+  });
+  it("waits for the operator after a proxy's own 401", async () => {
+    vi.useFakeTimers();
+    const fetcher = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 401,
+      json: () => Promise.reject(),
+    });
+    vi.stubGlobal("fetch", fetcher);
+    const { result } = renderHook(() => useResource("/ops/queue"));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3600_000);
+    });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(result.current.retrying).toBe(false);
+  });
+  it.each([
+    ["page", () => Promise.reject()],
+    ["JSON", async () => ({ error: "Bad Gateway", message: "upstream" })],
+  ])(
+    "goes on asking after a proxy's %s, ever more slowly, and recovers",
+    async (_, json) => {
+      vi.useFakeTimers();
+      const proxy = { ok: false, status: 502, json };
+      const up = response({ poll_seconds: 5, value: "up" });
+      const fetcher = vi.fn().mockResolvedValue(up);
+      vi.stubGlobal("fetch", fetcher);
+      const { result } = renderHook(() => useResource("/health"));
+      await settle();
+      const wait = (seconds: number) =>
+        act(async () => {
+          await vi.advanceTimersByTimeAsync(seconds * 1000);
+        });
+      fetcher.mockClear().mockResolvedValue(proxy);
+      await wait(5 + 5 + 10 + 20 + 40);
+      expect(fetcher).toHaveBeenCalledTimes(5);
+      await wait(600);
+      expect(fetcher).toHaveBeenCalledTimes(15);
+      expect(result.current.error?.status).toBe(502);
+      fetcher.mockResolvedValue(up);
+      await wait(60);
+      expect(result.current.error).toBeUndefined();
+      fetcher.mockClear();
+      await wait(10);
+      expect(fetcher).toHaveBeenCalledTimes(2);
+    },
+  );
   it("aborts superseded requests and ignores late responses for old filters", async () => {
     let resolveOld!: (value: unknown) => void;
     const fetcher = vi

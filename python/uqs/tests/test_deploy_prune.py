@@ -9,17 +9,19 @@ under tmp_path, so the listing program and the removals are the server's own.
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 from pathlib import Path
 
 import pytest
+from loguru import logger
 from rich.text import Text
 from typer.testing import CliRunner
 
 from uqs import cli
 from uqs.cli.common.safety import dry_run_note
-from uqs.deploy import prune
+from uqs.deploy import prune, scheduled
 from uqs.deploy.config import DeployError, make_config
 from uqs.deploy.lock import LOST_MARKER, LockLost
 
@@ -381,3 +383,40 @@ def test_push_keep_json_without_yes_is_refused_and_yes_does_not_ask(monkeypatch,
 def test_a_push_dry_run_with_keep_does_not_ask(monkeypatch):
     r, pushed = _push_keep(monkeypatch, "--dry-run")
     assert r.exit_code == 0 and len(pushed) == 1, r.output
+
+
+def _crontab(bin_: Path, text: str, monkeypatch) -> None:
+    """The server's `crontab -l` prints `text`."""
+    bin_.mkdir()
+    (bin_ / "tab").write_text(text)
+    (bin_ / "crontab").write_text(f"#!/bin/sh\ncat '{bin_}/tab'\n")
+    (bin_ / "crontab").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_}{os.pathsep}{os.environ['PATH']}")
+
+
+def test_a_release_a_crontab_line_runs_from_is_kept(dest, tmp_path, monkeypatch):
+    """Removed, the line would fail at its `cd` and never run again, with nothing said."""
+    tab = f"# {dest}/releases/{R5}/note\n10 6 * * * cd {dest}/releases/{R3}; uqs cron run d\n"
+    _crontab(tmp_path / "bin", tab, monkeypatch)
+    _code, result, _remote = _prune(dest, 0)
+    assert R3 in _left(dest) and result["removed"] == [R5]
+    why = {k["release"]: k["why"] for k in result["kept"]}[R3]
+    assert "crontab" in why and "uqs cron install" in why
+
+
+def test_a_push_or_rollback_names_the_releases_the_crontab_still_runs(dest, tmp_path, monkeypatch):
+    said: list[str] = []
+    sink = logger.add(lambda m: said.append(m), level="WARNING", format="{message}")
+    cfg = make_config(artifact="", ssh="uqf-server", dest=str(dest), profile="prune")
+    dep = prune.Deployment(cfg, LocalRemote())
+    try:
+        scheduled.warn(dep)
+        assert not said  # no crontab at all
+        _crontab(tmp_path / "bin", f"* * * * * cd {dest}/current && uqs cron run d\n", monkeypatch)
+        scheduled.warn(dep)
+        assert not said  # every line follows current
+        (tmp_path / "bin/tab").write_text(f"* * * * * cd '{dest}/releases/{R3}' && x\n")
+        scheduled.warn(dep)
+    finally:
+        logger.remove(sink)
+    assert len(said) == 1 and R3 in said[0] and "uqs cron install" in said[0]

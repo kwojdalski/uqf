@@ -66,6 +66,8 @@
 .qetl.tick.log_handle:0N
 .qetl.tick.log_path:`
 .qetl.tick.msg_count:0
+/ Where the log's whole messages end, from an append that failed until the next that did not; else 0N.
+.qetl.tick.whole_to:0N
 / What open_log was given, so roll can open the next day's log beside it.
 .qetl.tick.log_dir:""
 .qetl.tick.log_name:`
@@ -313,11 +315,14 @@
     / which is what opening one should do. repair also cuts off a torn tail.
     existing:$[() ~ key path; 0; .qetl.tick.repair[path]];
     if[() ~ key path; path set ()];
+    / before anything is remembered: a log that cannot be opened leaves the plant on the one it has
+    h:hopen path;
     `.qetl.tick.log_path set path;
     `.qetl.tick.log_dir set d;
     `.qetl.tick.log_name set name;
     `.qetl.tick.log_date set dt;
-    `.qetl.tick.log_handle set hopen path;
+    `.qetl.tick.log_handle set h;
+    `.qetl.tick.whole_to set 0N;
     `.qetl.tick.msg_count set existing;
     existing}
 
@@ -328,9 +333,13 @@
 / plant that appended after the torn bytes would put every later message
 / where no replay can reach it (#1048). So the file is cut back to its whole
 / messages, with a warning naming what was dropped, before anything is
-/ appended. Only the torn message is lost, and it was never fully written.
+/ appended. What is cut off is kept beside the log, as `<log>.torn.<when>`: a
+/ release before this one went on appending after the half message a full disk
+/ left, so batches it accepted may be in there. When it cannot be kept, the log
+/ is left as it is and not opened.
 / @param path the log file, as an hsym, which must exist
 / @return the number of whole messages in the log
+/ @throws error when what follows them can neither be kept nor, so, cut off
 / @private
 .qetl.tick.repair:{[path]
     / a header (8 bytes) cut short holds no message: -11! answers a count for 1-7 bytes and 'type for none, so the file would be
@@ -341,10 +350,22 @@
         :0];
     r:-11!(-2;path);
     if[-7h=type r; :r];
-    path 1: read1 (path;0;last r);
-    .qetl.log.ch.warn[`storage;"cut a torn tail off the log - a crash left a partly written message";
-        `path`messages`kept_bytes`dropped_bytes!(path;first r;last r;size-last r)];
+    aside:.qetl.tick.keep_tail[path;last r;size-last r];
+    .qetl.logtail.cut[path;last r];
+    .qetl.log.ch.warn[`storage;"cut a torn tail off the log - a crash or a full disk left a partly written message";
+        `path`messages`kept_bytes`dropped_bytes`dropped_to!(path;first r;last r;size-last r;aside)];
     first r}
+
+/ Private: copy what follows a log's whole messages into a file beside it.
+/ @return the file
+/ @throws error when it cannot be written whole, naming both ways on
+/ @private
+.qetl.tick.keep_tail:{[path;from;n]
+    aside:`$string[path],".torn.",string `long$.z.p;
+    err:.[{[aside;path;from;n] aside 1: read1 (path;from;n); $[n=hcount aside; ""; "written in part"]};(aside;path;from;n);{[e] e}];
+    if[0=count err; :aside];
+    @[hdel;aside;::];
+    '"open_log: the log ends in half a message, and the ",string[n]," bytes after byte ",string[from]," cannot be kept beside it (",(60 sublist err),"). Free the disk and start again, or move the log away to start without it: ",1_string path}
 
 / End the day: close today's log and open the one for `dt` beside it.
 / .
@@ -360,8 +381,10 @@
 .qetl.tick.roll:{[dt]
     if[null .qetl.tick.log_handle; '"roll: no log is open - open_log first"];
     ended:.qetl.tick.log_date;
-    hclose .qetl.tick.log_handle;
+    was:.qetl.tick.log_handle;
+    / closed last: a new log that cannot be opened (a full disk) leaves the plant on the one it has, to roll again at the next batch
     .qetl.tick.open_log[.qetl.tick.log_dir;.qetl.tick.log_name;dt];
+    hclose was;
     handles:{x where (type each x) in -6 -7h} exec sink from .qetl.tick.subscribers;
     {[ended;h] @[neg abs h;(`.qetl.job.stream.end_of_day;ended);::]}[ended] each distinct handles;
     ended}
@@ -371,12 +394,55 @@
 / A plant with no log still publishes - that is the shape a test wants,
 / and a service that genuinely does not need recovery should be able to
 / say so by not opening one, rather than by writing to /dev/null.
+/ .
+/ An append that fails (a full disk) may leave half the message in the file,
+/ and no replay reads past that: the log is cut back to its whole messages
+/ before the error goes to the publisher, whose batch is then neither logged
+/ nor sent. Where they end is looked for once, and kept until a batch is logged
+/ again: nothing is asked of the file while appends work, nor again for every
+/ batch a full disk refuses.
 / @private
 .qetl.tick.record:{[msg]
     if[null .qetl.tick.log_handle; :0];
-    .qetl.tick.log_handle enlist msg;
+    failed:not null .qetl.tick.whole_to;
+    if[failed; .qetl.tick.mend[]];
+    @[.qetl.tick.append;msg;.qetl.tick.append_failed[msg]];
+    if[failed; `.qetl.tick.whole_to set 0N];
     `.qetl.tick.msg_count set .qetl.tick.msg_count+1;
     .qetl.tick.msg_count}
+
+/ Private: write one message to the open log.
+/ @private
+.qetl.tick.append:{[msg] .qetl.tick.log_handle enlist msg}
+
+/ Private: an append that failed: find where the log's whole messages end, the
+/ first time, and cut it back there.
+/ @throws err, or why the log could not be cut
+/ @private
+.qetl.tick.append_failed:{[msg;err]
+    if[null .qetl.tick.whole_to;
+        / null when the file was removed under the plant
+        `.qetl.tick.whole_to set .[.qetl.logtail.ended;(.qetl.tick.log_path;msg);{[e] 0N}];
+        if[not null .qetl.tick.whole_to;
+            .qetl.log.ch.err[`storage;"a batch could not be logged and was refused - every batch is, until one can be; the log is kept at its whole messages";
+                `path`bytes`error!(.qetl.tick.log_path;.qetl.tick.whole_to;err)]]];
+    if[not null .qetl.tick.whole_to; .qetl.tick.mend[]];
+    'err}
+
+/ Private: cut the log back to `whole_to`, when more is there, and open it
+/ again. While it cannot be, every publish is refused by name: one accepted
+/ after the half message would be in the log and in no replay.
+/ @throws error naming the log and why it could not be cut back
+/ @private
+.qetl.tick.mend:{[]
+    if[.qetl.tick.whole_to=@[hcount;.qetl.tick.log_path;.qetl.tick.whole_to]; :(::)];
+    .[{[path;n]
+        .qetl.logtail.cut[path;n];
+        / the old handle's place is past the new end
+        was:.qetl.tick.log_handle;
+        `.qetl.tick.log_handle set hopen path;
+        @[hclose;was;::]};(.qetl.tick.log_path;.qetl.tick.whole_to);
+        {[err] '"publish: no batch is accepted - the log ends in half a message and could not be cut back (",(100 sublist err),"): make it writable, or restart the plant. ",1_string .qetl.tick.log_path}];}
 
 / Replay a log through a handler, returning how many messages it carried.
 / .
@@ -515,6 +581,7 @@
     `.qetl.tick.subscribers set 0#.qetl.tick.subscribers;
     `.qetl.tick.schemas set (`symbol$())!();
     `.qetl.tick.log_handle set 0N;
+    `.qetl.tick.whole_to set 0N;
     `.qetl.tick.log_path set `;
     / What open_log remembered goes with the log: plant_day and day_log read
     / these, and a closed day must not still be reported as the plant's.

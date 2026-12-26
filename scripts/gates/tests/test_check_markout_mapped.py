@@ -335,6 +335,14 @@ def test_an_earlier_date_listing_does_not_clear_a_later_multi_date_select(tmp_pa
 def test_a_whole_window_read_is_refused_and_names_the_mapped_search(tmp_path):
     out = _problems(tmp_path, ".x.f:{[h] .qetl.source.local_read[h;`market_data;a;b]}\n")
     assert len(out) == 1 and "local_read" in out[0] and ".qetl.source.hdb_call" in out[0]
+    for by in (
+        "hdb_read[h;`table`columns`time!(`market_data;`sym`bid;`time);a;b]",
+        "local[h;{[read;a;b] read[`market_data;a;b]};a;b]",
+    ):
+        out = _problems(tmp_path, f".x.f:{{[h;a;b] .qetl.source.{by}}}\n")
+        assert len(out) == 1 and "whole-window read" in out[0], by
+    for by in ("hdb_call[h;`f;a]", "hdb_read[h;`table`columns!(`reference_price;`sym);a;b]"):
+        assert not _problems(tmp_path, f".x.f:{{[h;a;b] .qetl.source.{by}}}\n"), by
 
 
 def test_aj_over_a_table_razed_across_partitions_is_refused(tmp_path):

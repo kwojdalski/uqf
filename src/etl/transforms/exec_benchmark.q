@@ -192,12 +192,13 @@
 
 / Every fitted pre-trade cost model in the snapshot store, as a table: its sym, the span fitted on and its id. The coefficients stay in the store
 / (read by id).
-/ @return sym, fit_from, fit_to, model_id and recorded (when the snapshot was stored); one row per snapshot of kind exec_cost_model whose digest holds
+/ @return sym, fit_from, fit_to, model_id and recorded (when the snapshot was stored, or last chosen again); one row per snapshot of kind exec_cost_model whose digest holds
 / @eg cols .qpipe.transform.exec_benchmark.stored[]  ->  `sym`fit_from`fit_to`model_id`recorded
 .qpipe.transform.exec_benchmark.stored:{[]
     / a process with no status directory has no snapshot store, so no fits - the transform's examples run in one
     if[0=count @[.qetl.status.status_dir;::;{[e] ""}]; :([] sym:`symbol$(); fit_from:`timestamp$(); fit_to:`timestamp$(); model_id:`symbol$(); recorded:`timestamp$())];
     a:.qetl.snapshot.audit[];
+    a:update created_at:.qetl.snapshot.chosen_at a from a;
     a:select snapshot_id, content, created_at from a where kind=.qpipe.transform.exec_benchmark.model_kind, digest_ok;
     c:.qetl.snapshot.decode each a`content;
     ([] sym:{x`sym} each c; fit_from:{x`fit_from} each c; fit_to:{x`fit_to} each c; model_id:a`snapshot_id; recorded:a`created_at)}
@@ -235,6 +236,13 @@
         i+:1];
     out}
 
+/ The fit each fill's pretrade_cost runs under: the one in force when its order was PLACED. A fit ending between placement and fill was
+/ trained on fills after it (hunt 1220 execbench #10). The estimate and the fills twin's guard both ask here.
+/ @param t the fills (the library's vocabulary)
+/ @return a symbol per fill: the model_id, null where there is none
+/ @eg .qpipe.transform.exec_benchmark.fit_of_fills ([] sym:enlist `X; placed_time:enlist 2026.09.17D10:00:00)  ->  enlist `
+.qpipe.transform.exec_benchmark.fit_of_fills:{[t] .qpipe.transform.exec_benchmark.fit_for[t`sym;t`placed_time]}
+
 / The coefficients of a fitted model.
 / @param model_id an exec_cost_model snapshot
 / @return the dictionary bench_pretrade_cost_fit returned
@@ -253,8 +261,7 @@
     n:count t;
     v:n#0n;
     ids:n#`;
-    / the model the order could have had when it was PLACED: a fit ending between placement and fill was trained on fills after it (hunt 1220 execbench #10)
-    picks:.qpipe.transform.exec_benchmark.fit_for[t`sym;t`placed_time];
+    picks:.qpipe.transform.exec_benchmark.fit_of_fills t;
     declared:(t`sym) in (key .qpipe.transform.exec_benchmark.sigmas) inter key .qpipe.transform.exec_benchmark.volumes;
     usable:(not null picks) and declared and not null t`placed_time;
     models:distinct picks where usable;

@@ -7,11 +7,18 @@ range. The run ledger (`etl_runs`) keeps every run; the gateway serves it
 (`.uqf.worker_runs`, scripts/torqcode/gateway/runs.q) and this turns the rows
 it adds into the chart's own: a run the status files already describe is left
 to them, which know more (a clip, a dry run, an abandoned run).
+
+A run says what was done, not what is still there: a clean, a replay, a seed or
+retention takes rows away and withdraws the coverage they had. So a `completed`
+or `idle` run is drawn as that only where the coverage ledger still claims its
+rows (each run's `covered`), as no longer covered elsewhere, and as unknown when
+the ledger cannot be read.
 """
 
 from __future__ import annotations
 
 import datetime as dt
+from collections.abc import Iterator
 from typing import Any
 
 import polars as pl
@@ -50,6 +57,46 @@ _DRAWN = {
     "stopped": "stopped",
     "running": "abandoned",
 }
+
+
+#: What a finished run's days are drawn as where no claim stands, and where that is not known.
+GONE, UNKNOWN = "no longer covered", "unknown"
+
+#: The gateway's word for a coverage ledger it could not read (runs.q, `covered`).
+_UNREAD = "?"
+
+
+def _covered(run: dict[str, Any] | None) -> list[tuple[int, int]] | None:
+    """Where the coverage ledger still claims a run's rows, in nanoseconds; None when that is
+    not known: no such run in the ledger, a coverage ledger that cannot be read, or a gateway
+    of an older release, which does not say."""
+    text = (run or {}).get("covered")
+    if text is None or text == _UNREAD:
+        return None
+    return [(int(a), int(b)) for a, _, b in (piece.partition("/") for piece in str(text).split())]
+
+
+def _standing(
+    state: str, pieces: list[tuple[str, str]], covered: list[tuple[int, int]] | None
+) -> Iterator[tuple[str, str, str]]:
+    """(state, from, to) of a run's pieces: a finished run's own state only where `covered`."""
+    for a, b in pieces:
+        if state not in ("completed", "idle"):
+            yield state, a, b
+            continue
+        if covered is None:
+            yield UNKNOWN, a, b
+            continue
+        at, end = instants.nanoseconds(a), instants.nanoseconds(b)
+        for lo, hi in covered:
+            if hi <= at or lo >= end:
+                continue
+            if lo > at:
+                yield GONE, instants.text(at), instants.text(lo)
+            yield state, instants.text(max(lo, at)), instants.text(min(hi, end))
+            at = min(hi, end)
+        if at < end:
+            yield GONE, instants.text(at), instants.text(end)
 
 
 def _clean(run: dict[str, Any]) -> bool:
@@ -105,23 +152,33 @@ def rows(
     """The chart's rows - each status file's run, then the runs only the ledger
     holds - each drawn over only what it covered (`spans`), and the notes to show."""
     runs, notes = _runs(gateway)
-    dated = {str(r["run_id"]).lower(): str(r.get("dates") or "") for r in runs}
+    known = {str(r["run_id"]).lower(): r for r in runs}
     # A dry run wrote nothing, so it covers no day (FRONTPY-9).
     drawn = [
         {
             "worker": s.worker,
-            "state": "abandoned" if s.abandoned else s.state,
+            "state": state,
             "range_from": a,
             "range_to": b,
             "updated_at": s.updated_at,
         }
         for s in statuses
         if not s.dry_run
-        for a, b in spans(
-            s.range_from, s.range_to, dated.get(str(s.run_id).lower(), ""), s.clipped_to or ""
+        for run in (known.get(str(s.run_id).lower()),)
+        for state, a, b in _standing(
+            "abandoned" if s.abandoned else s.state,
+            spans(
+                s.range_from, s.range_to, str((run or {}).get("dates") or ""), s.clipped_to or ""
+            ),
+            _covered(run),
         )
-    ]
-    return drawn + _ledger_rows(runs, statuses), notes
+    ] + _ledger_rows(runs, statuses)
+    if any(row["state"] == UNKNOWN for row in drawn):
+        notes.append(
+            "whether what a finished run published is still covered could not be read: "
+            f"those days are drawn {UNKNOWN}"
+        )
+    return drawn, notes
 
 
 def _runs(gateway: Gateway) -> tuple[list[dict[str, Any]], list[str]]:
@@ -164,11 +221,13 @@ def _ledger_rows(
         drawn += [
             {
                 "worker": str(run["worker"]),
-                "state": state,
+                "state": drawn_as,
                 "range_from": a,
                 "range_to": b,
                 "updated_at": _instant(run["ended_at"]) or _instant(run["started_at"]),
             }
-            for a, b in spans(start, end, str(run.get("dates") or ""), clip)
+            for drawn_as, a, b in _standing(
+                state, spans(start, end, str(run.get("dates") or ""), clip), _covered(run)
+            )
         ]
     return drawn

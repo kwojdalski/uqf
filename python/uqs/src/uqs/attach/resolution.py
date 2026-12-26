@@ -67,6 +67,8 @@ class Resolved:
     changed: list[str] = field(default_factory=list)
     #: under --repin-storage, the pins it replaces (`repins` says what with)
     repinned: Storage | None = None
+    #: the saved configuration's text when it was read; None when there was none
+    read: str | None = None
 
 
 def differences(saved: Attachment, given: Given, root: Path) -> list[str]:
@@ -130,7 +132,8 @@ def resolve(
     path = config.directory(name, state_dir) / config.CONFIG_FILE
     if (m := manifest_of(name, state_dir)) is not None:
         applying.refuse_detaching(name, m.state)
-    saved = config.load(name, state_dir) if path.is_file() else None
+    read = path.read_text() if path.is_file() else None  # first: a change from here on is seen
+    saved = config.load(name, state_dir) if read is not None else None
     changed: list[str] = []
     if given.repin_storage and (saved is None or not replace_saved):
         raise AttachmentError(
@@ -151,7 +154,7 @@ def resolve(
             att, more = native_config.settle(
                 att, saved.native, given.process_file, given.start_with_all
             )
-            return Resolved(att, "saved", path, said + more)
+            return Resolved(att, "saved", path, said + more, read=read)
         if not replace_saved:
             raise AttachmentError(
                 f"attachment {name} is saved with other settings ({'; '.join(changed)}). "
@@ -183,7 +186,7 @@ def resolve(
     if given.ssh is not None and given.ssh != saved.stack.ssh:
         changed.append(f"--ssh: {saved.stack.ssh!r} -> {given.ssh!r}")
     repinned = saved.storage if given.repin_storage else None
-    return Resolved(att, "replaced", path, changed + more, repinned)
+    return Resolved(att, "replaced", path, changed + more, repinned, read)
 
 
 def carried(saved: Attachment, given: Given, root: Path, runtime: str = "") -> Attachment:

@@ -147,6 +147,26 @@ feed would take as its first run and republish everything. A feed with its own
 `load` and `save` should write through `.qetl.job.bounded.state.durable_lines`
 or `durable_set` to get the same.
 
+A row stamped in the future is held back. A cursor saved at such a row's time
+would pass over every row until that date, so a row whose cursor time (the
+timestamp, or the first field of a compound cursor) is more than five minutes
+ahead of the feed's own clock is neither published nor acknowledged. The rows
+before it are. The job shows `failing` in `uqs status`, naming the row, until
+the row is corrected at the source or its time comes; it is then published once.
+A source that stamps in another zone's time, or whose clock runs ahead, declares
+how far in `poll`: `` `max_ahead`` with a timespan, such as `0D03`. A saved
+cursor that is already in the future stops the feed, and the error says what to
+do. One less than 14 hours ahead is most likely such a source, so it asks for
+`max_ahead`: nothing was passed over, and nothing is published twice. Further
+ahead, or when you know that one row was stamped wrong, put the cursor back
+before the first row it passed over, in single quotes:
+
+```bash
+uqs query demo_deals_feed1 '.qetl.job.stream.rewind[`demo_deals_feed;2026.12.25D00:00]'
+```
+
+Rows after that instant are published again.
+
 Declaring the steps is what makes the feed previewable:
 
 ```

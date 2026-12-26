@@ -259,6 +259,7 @@ def test_rollback_runs_the_target_on_its_own_runtime(server):
     dest, rts, log = server
     assert rollback.rollback(_dep(dest).cfg, LocalRemote())[0] == 0
     a, b = (f"{rts[n].directory(str(dest))}/torq" for n in "AB")
-    assert log.read_text().splitlines() == [f"{R3} stop {b}", f"{R2} start {a}", f"{R2} deploy {a}"]
+    said = [f"{R3} stop {b}", f"{R2} deploy {a}", f"{R2} start {a}", f"{R2} deploy {a}"]
+    assert log.read_text().splitlines() == said, "its ports are asked for before it starts"
     assert os.readlink(dest / "current") == f"releases/{R2}"
     assert _runtimes(dest) >= {rts["A"].sha256, rts["B"].sha256}, "nothing is removed"

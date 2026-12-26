@@ -184,7 +184,7 @@ if[all `job`tp in key .Q.opt .z.x;
 / the handler to one argument and make a projection rather than an error.
 / @return the transport dictionary
 .qproc.standalone.local_transport:{[]
-    `connect`publisher`subscribe`timer`earlier_days`plant_day`has_log`plant_roll!(
+    `connect`publisher`subscribe`timer`earlier_days`plant_day`has_log`log_fault`plant_roll!(
         {[] };
         {[] {[t;r] .qetl.tick.publish[t;r]}};
         {[tbls;handler;replay]
@@ -196,6 +196,7 @@ if[all `job`tp in key .Q.opt .z.x;
         {[tbls;first_day;last_day] .qetl.tick.earlier_days[tbls;first_day;last_day]};
         {[] .qetl.tick.plant_day[]};
         {[dt] .qetl.tick.has_log dt};
+        {[dt] .qetl.job.stream.log_fault .qetl.tick.day_log dt};
         {[] .qproc.standalone.roll_of .qetl.tick.plant_day[]})}
 
 / The handle to a plant in another process, null until connect opens it.
@@ -262,7 +263,7 @@ if[all `job`tp in key .Q.opt .z.x;
 / @param tp the plant's port
 / @return the transport dictionary
 .qproc.standalone.remote_transport:{[tp]
-    `connect`publisher`subscribe`timer`earlier_days`plant_day`has_log`plant_roll`subscribed!(
+    `connect`publisher`subscribe`timer`earlier_days`plant_day`has_log`log_fault`plant_roll`subscribed!(
         {[tp]
             if[not null .qproc.standalone.h; :()];
             `.z.pc set {[h] if[h=.qproc.standalone.h; `.qproc.standalone.h set 0Ni];};
@@ -273,17 +274,21 @@ if[all `job`tp in key .Q.opt .z.x;
         {[tbls;handler;replay]
             tbls:(),tbls;
             `upd set .qproc.standalone.route;
-            msgs:$[replay; .qproc.standalone.h({[want] .qetl.tick.replay_then_subscribe[want;neg .z.w]};tbls);
-                [.qproc.standalone.h({[want] .qetl.tick.subscribe[want;neg .z.w]};tbls); ()]];
+            / the day of the log in the same call: the plant may roll before it is asked again
+            r:$[replay; .qproc.standalone.h({[want] (.qetl.tick.replay_then_subscribe[want;neg .z.w];.qetl.tick.plant_day[])};tbls);
+                [.qproc.standalone.h({[want] .qetl.tick.subscribe[want;neg .z.w]};tbls); (();0Nd)]];
+            msgs:first r;
             {[h;m] h . m}[handler] each msgs;
             if[count msgs; -1 "run_stream: recovered ",string[count msgs]," message(s) from the plant's log"];
             / Routed only AFTER the replay: a live batch the plant sent before
             / it answered is in the replay too, and reaches this job once.
-            .qproc.standalone.routes[tbls]:{[h;t] .qproc.standalone.handlers_of[t],enlist h}[handler] each tbls;};
+            .qproc.standalone.routes[tbls]:{[h;t] .qproc.standalone.handlers_of[t],enlist h}[handler] each tbls;
+            last r};
         .qproc.standalone.add_timer;
         {[tbls;first_day;last_day] .qproc.standalone.h({[w;a;b] .qetl.tick.earlier_days[w;a;b]};tbls;first_day;last_day)};
         {[] .qproc.standalone.h({[] .qetl.tick.plant_day[]};())};
         {[dt] .qproc.standalone.h({[d] .qetl.tick.has_log d};dt)};
+        {[dt] .qproc.standalone.h({[fault;d] fault .qetl.tick.day_log d};.qetl.job.stream.log_fault;dt)};  / the function sent, not named: the plant may run an older tree
         {[] .qproc.standalone.roll_of .qproc.standalone.h({[] .qetl.tick.plant_day[]};())};
         {[] not null .qproc.standalone.h})}
 

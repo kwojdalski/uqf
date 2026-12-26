@@ -360,7 +360,8 @@
     .qetl.job.stream.evict[pq;mask];
     twins:.qetl.uptime.twins name;
     from_ts:min gone`bar_start; to_ts:max (gone`bar_start)+d`width;
-    refill:$[count twins; "refill it with: uqs job backfill ",string[first twins]," --from ",string[from_ts]," --to ",string to_ts; "no bounded twin refills it"];
+    / a stream process loads only its own job, so a twin not loaded is not a twin that does not exist (as rolling's refill_advice)
+    refill:$[count twins; "refill it with: uqs job backfill ",string first twins; "refill it with the backfill `uqs job gaps ",string[name]," --last 7d` names, if the job has a twin:"]," --from ",string[from_ts]," --to ",string to_ts;
     .qetl.log.ch.warn[`eod;"the catch-up closed windows of a day the plant had already rolled past - withheld, because a published row is filed in the day it is published in; ",refill;
         `job`day`windows`rows`from_ts`to_ts!(name;`date$from_ts;count distinct gone`bar_start;count gone;from_ts;to_ts)];
     count gone}

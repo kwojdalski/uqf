@@ -534,6 +534,36 @@
     if[count todo:ids where not ids in .qetl.snapshot.verified; .qetl.snapshot.require_many todo];
     ids}
 
+/ The kind of a record that an older snapshot was chosen again (choose).
+.qetl.snapshot.choice_kind:`snapshot_choice
+
+/ When each snapshot was last the one chosen: when it was stored, or when choose last recorded it chosen again.
+/ @param a rows of audit, all of them: the choices are among them
+/ @return a timestamp per row
+/ @eg .qetl.snapshot.chosen_at 0#.qetl.snapshot.audit[]  ->  `timestamp$()
+.qetl.snapshot.chosen_at:{[a]
+    c:select content, created_at from a where kind=.qetl.snapshot.choice_kind, digest_ok;
+    if[0=count c; :a`created_at];
+    last_at:exec max at by id from ([] id:{[x] (.qetl.snapshot.decode x)`chosen} each c`content; at:c`created_at);
+    (a`created_at)|last_at a`snapshot_id}
+
+/ Record that these fitted snapshots are the ones in use, where another of the same key was chosen since. A snapshot is write-once, so a fit
+/ that comes out as an older one did (A, then B, then A again) stores nothing, and a reader that breaks a tie by the time stored went on with
+/ B while the fits table named A. The choice is a snapshot of its own, in the same store: a reader needs no table, and a store that is
+/ copied or read elsewhere carries it.
+/ @param fits every stored fit: model_id, recorded (chosen_at) and the key's columns
+/ @param ks the key's columns, which two fits of the same thing share
+/ @param ids the snapshots now in use
+/ @return ids
+/ @eg .qetl.snapshot.choose[([] sym:`symbol$(); model_id:`symbol$(); recorded:`timestamp$());enlist `sym;`symbol$()]  ->  `symbol$()
+.qetl.snapshot.choose:{[fits;ks;ids]
+    {[fits;ks;r]
+        same:fits where (ks#fits)~\:ks#r;
+        if[any (not same[`model_id]=r`model_id) and same[`recorded]>=r`recorded;
+            c:`chosen`at!(r`model_id;.z.p);
+            .qetl.snapshot.record_as[.qetl.snapshot.id_of[.qetl.snapshot.choice_kind;c];.qetl.snapshot.choice_kind;c;.z.u;"an older fit is the one in use again"]]}[fits;ks] each fits where (fits`model_id) in ids;
+    ids}
+
 / Every snapshot, oldest first, without its content - what a listing shows.
 / .
 / `datasets` is the datasets a snapshot's content says it configures (its `datasets`

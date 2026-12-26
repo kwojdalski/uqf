@@ -15,7 +15,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
-from uqs import kola_safe, state
+from uqs import kola_safe, reader, state
 from uqs.interpreter import q_command
 from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths
@@ -247,7 +247,7 @@ def _bootstrap_and_run(
     cmd = [str(launcher), *args]
     log.debug("running: {} (timeout={})", " ".join(cmd), timeout)
     try:
-        return subprocess.run(
+        return reader.run(
             cmd,
             env=env,
             capture_output=capture,

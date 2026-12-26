@@ -147,15 +147,27 @@ def test_a_url_that_names_no_artifact_is_refused_before_downloading(tmp_path):
 
 
 def test_a_downloaded_artifact_whose_checksum_does_not_match_is_refused(tmp_path):
-    """The checksum check is read_artifact's, as for a local file: run it here
-    on a download whose archive differs from what was published."""
-    from uqs.deploy.config import load_artifact
-
+    """And never takes the place of the whole one in the cache."""
     pages = _published()
+    good = Path(fetch.resolve(f"{BASE}/{NAME}", opener=_web(**pages)[0], cache=tmp_path))
     pages[f"{BASE}/{NAME}"] = b"tampered"
-    got = fetch.resolve(f"{BASE}/{NAME}", opener=_web(**pages)[0], cache=tmp_path)
     with pytest.raises(DeployError, match=f"{NAME} does not match {NAME}.sha256"):
-        load_artifact(got)
+        fetch.resolve(f"{BASE}/{NAME}", opener=_web(**pages)[0], cache=tmp_path)
+    assert good.read_bytes() == b"archive bytes"
+
+
+def test_a_second_push_does_not_cut_the_archive_the_first_is_copying(tmp_path):
+    """Both use one cached file, and it was rewritten in place: scp read it short, or the server
+    refused its checksum."""
+    body = b"archive bytes" * 100_000
+    opener = _web(**_published(body))[0]
+    url = f"{BASE}/{NAME}"
+    with Path(fetch.resolve(url, opener=opener, cache=tmp_path)).open("rb") as copying:
+        sent = copying.read(1000)
+        inode = Path(copying.name).stat().st_ino
+        assert Path(fetch.resolve(url, opener=opener, cache=tmp_path)).stat().st_ino != inode
+        assert sent + copying.read() == body
+    assert sorted(p.name for p in (tmp_path / "url").iterdir()) == [NAME, f"{NAME}.sha256"]
 
 
 @pytest.mark.parametrize(

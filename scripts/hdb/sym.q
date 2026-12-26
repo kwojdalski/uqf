@@ -20,6 +20,7 @@
 /             missing or not a symbol list; a position past a domain's end; a compaction stopped part way.
 /   blockers  a flat table enumerated against a domain (counted, but this tool rewrites splayed tables
 /             only); a directory it cannot classify (not a partition, a table, or a segment);
+/             an unfinished offline compression, or a copy in <root>.staging/quarantine, enumerated against this domain;
 /             and the WDB.
 / THE WDB. A running WDB enumerates its intraday splays against this HDB's sym file and keeps them in its
 / own save directory, OUTSIDE the root: this tool cannot see them, and a compaction would turn their symbols
@@ -133,7 +134,8 @@ visible:{[p]
     $[count ns; ns where not {[n] "."=first string n} each ns; ns]}
 
 / Is this a partition's name: a date, a month, a year or an int?
-is_part:{[n] s:string n; (0<count s) and (all s in "0123456789.") and (first s) in "0123456789"}
+/ The coordinator's own rule, so this check and the one before a write look at the same partitions.
+is_part:.qetl.io.is_partition
 
 / The directories holding the partitions: the root, or each segment par.txt names (a relative one read against the
 / root, as q reads it). One that does not exist or cannot be listed is a PROBLEM: its columns are unseen.
@@ -246,6 +248,21 @@ staged_tables:{[kind]
         ts:key ` sv kp,d;
         $[11h=type ts; {[kind;d;t] string[kind],"/",string[d],"/",string t}[kind;d] each ts; ()]}[kp;kind] each ds}
 
+/ Whether a path is a file, a directory holding one at any depth, or a directory that cannot be listed.
+holds_file:{[p]
+    k:key p;
+    $[-11h=type k; 1b; not 11h=type k; 1b; any 0b,holds_file each ` sv/: p,/:k]}
+
+/ The copies the staging area keeps in quarantine (<date>/<table>.late.<ts>, .torn, .compress.<ts>, .replayed.<ts>, or the table's own
+/ name), whole or not: each is enumerated against the present domain, and is kept so its rows can be put back.
+quarantined_copies:{[]
+    q:hsym `$(.qetl.io.staging root),"/quarantine";
+    raze {[q;d]
+        dp:` sv q,d;
+        if[not 11h=type key dp; :enlist string d];
+        ts:visible dp;
+        {[d;t] string[d],"/",string t}[d] each ts where holds_file each {[dp;t] ` sv dp,t}[dp] each ts}[q] each visible q}
+
 / Whether a WDB save directory entry holds a row: a splay (.d) whose first column is not empty, any file that is not
 / part of one, or a directory holding either.
 wdb_held:{[p]
@@ -286,6 +303,10 @@ scan_hdb:{[]
     unfinished:$[()~key hsym `$cdir; (); {[x] x where 0<count each {[n] .qetl.io.compress_unfinished[root;"D"$10#n;`$11_n]} each x} string key hsym `$cdir];
     if[count unfinished;
         addb "an offline compression is unfinished (",(", " sv 3 sublist unfinished),"): its backup holds columns enumerated against the present domain, and a compaction would change what they read - put its originals back first"];
+    kept:quarantined_copies[];
+    if[count kept;
+        addb "the staging area ",(.qetl.io.staging root)," keeps ",string[count kept]," cop",$[1=count kept;"y";"ies"]," in quarantine (",(", " sv (3&count kept)#kept),$[3<count kept; ", ..."; ""],
+            "): enumerated against the present domain, and a compaction would change what they read - put the rows you want back into the HDB, then delete the copies under ",(.qetl.io.staging root),"/quarantine (moving them elsewhere does not help: they still need this domain)"];
     wdb_blockers[];
     if[0=count rows; rows:()];
     cs:flip `date`table`column`file`domain`nested`flat!$[count rows; flip rows; (`symbol$();`symbol$();`symbol$();`symbol$();`symbol$();`boolean$();`boolean$())];
@@ -434,6 +455,7 @@ if[compacting and applying and interrupted;
     if[count stale; fail "the re-check after the renames found a domain with entries nobody uses or twice: ",", " sv string stale];
     if[not (count a 0)="j"$j`columns; fail "the re-check after the renames found ",string[count a 0]," enumerated columns, the compaction began with ",string "j"$j`columns];
     hdel journal;
+    .qetl.io.record_domain[root;""];
     note[`status;"applied"]; note[`finished;n]; emit[]; exit 0];
 
 / ---------------------------------------------------------------- check and plan
@@ -533,6 +555,8 @@ if[count b 2; fail "the re-check after the renames found: ",first b 2];
 if[count stale; fail "the re-check after the renames found a domain with entries nobody uses or twice: ",", " sv string stale];
 if[not (count b 0)=count cols_; fail "the re-check after the renames found ",string[count b 0]," enumerated columns, the compaction began with ",string count cols_];
 hdel journal;
+/ the smaller sym file is what the next write finds, and has just been judged whole
+.qetl.io.record_domain[root;""];
 note[`status;"applied"];
 note[`moved;n];
 say "compacted: ",string[n]," file(s) moved; the old domain(s) are in ",1_string backup;

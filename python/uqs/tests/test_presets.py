@@ -432,7 +432,7 @@ def test_a_preset_removed_during_its_run_gets_no_outcome_back(places, monkeypatc
     monkeypatch.setattr(execute.child, "run", meanwhile)
     r = store.get("x")
     assert execute.execute(r, r.args) == 7
-    assert (store.last_outcome("x") is not None) == kept
+    assert (store.last_outcome("x", layer) is not None) == kept
 
 
 def test_a_preset_whose_file_is_held_keeps_the_commands_exit_code(places, monkeypatch, capsys):
@@ -441,3 +441,22 @@ def test_a_preset_whose_file_is_held_keeps_the_commands_exit_code(places, monkey
     with store.locked("machine"):
         assert execute.execute(store.get("x"), ["job", "list"]) == 3
     assert "its outcome could not be recorded" in capsys.readouterr().err
+
+
+def test_a_preset_s_outcomes_are_its_layer_s(places):
+    """A machine preset overriding a shared one of its name was shown with the shared one's last
+    run, though it never ran, and removing it deleted that run's record."""
+    assert _uqs("preset", "add", "x", "--shared", "--", "job", "list").exit_code == 0
+    assert _uqs("preset", "run", "x").exit_code == 3
+    assert _uqs("preset", "add", "x", "--", "status").exit_code == 0
+
+    def last() -> tuple[object, object]:
+        shown = json.loads(_uqs("preset", "show", "x", "--json").stdout)["last"]
+        (row,) = json.loads(_uqs("preset", "list", "--json").stdout)["presets"]
+        return shown and shown["layer"], row["last_exit_code"]
+
+    assert last() == (None, None), "the machine one never ran"
+    _uqs("preset", "run", "x")
+    assert last() == ("machine", 3)
+    assert _uqs("preset", "remove", "x", "--yes").exit_code == 0
+    assert last() == ("shared", 3), "and the shared one's record is still there"

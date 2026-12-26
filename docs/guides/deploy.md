@@ -194,14 +194,17 @@ uqs deploy rollback prod-a      # asks first; --yes does not
 This returns the server to the release the current one replaced, or to
 `--release RELEASE`. A release whose own push did not deploy it (it failed at
 the smoke test or the HDB check, or never finished) is refused: push it again so
-it goes through those checks. It stops the current release's processes, starts
-the earlier release's, and moves `current` once they verify. If they do not
-verify, it starts the current release again. Nothing is deleted. Once `current`
-moves, the earlier release's report records the one rolled back from as the
-release it replaced, so `status` shows it as previous, `prune` keeps it, and a
-second rollback returns to it. When the connection drops as `current` moves,
-`rollback` reads `current` back: a move that landed is reported as done and
-recorded in `uqs deploy history`. When `current` cannot be read, or you
+it goes through those checks. It stops the current release's processes, checks
+that nothing still listens on the ports the earlier one needs, starts the
+earlier release's, and moves `current` once they verify. If they do not verify,
+or a port is in use, it starts the current release again. A process you started
+by hand since the push is not in the release's report, so the rollback does not
+stop it: it names it, and you stop it and roll back again. Nothing is deleted.
+Once `current` moves, the earlier release's report records the one rolled back
+from as the release it replaced, so `status` shows it as previous, `prune` keeps
+it, and a second rollback returns to it. When the connection drops as `current`
+moves, `rollback` reads `current` back: a move that landed is reported as done
+and recorded in `uqs deploy history`. When `current` cannot be read, or you
 interrupted the rollback, run the same command again. If the move had landed, it
 checks the release's processes, moves nothing, and says so. If they do not
 answer it fails, and names the command that goes back. Otherwise it does the
@@ -222,7 +225,9 @@ uqs deploy prune prod-a --yes             # from a script, to the target's keep
 ```
 
 Some releases stay whatever `--keep` is: `current`, the one a rollback would
-return to, any whose push died part-way, and any a process still runs from.
+return to, any whose push died part-way, any a process still runs from, and any
+a line of the server's crontab names. A push or rollback warns about such a
+line; `uqs --target prod-a cron install` writes it again to follow `current`.
 `uqs deploy push --keep N`, or a target's `keep`, prunes the same way after it
 activates a release. It asks before the push starts, and `--yes` does not ask,
 so a push from a script with a `keep` needs `--yes`. A target that sets no
@@ -251,6 +256,14 @@ everything else goes to stderr. `--soak SECONDS` waits after verification and
 fails the deployment, before `current` moves, if a streaming job reports
 `failing` or wrote no health record. A job writes that record once a minute
 (`.qetl.uptime.period`), so a soak shorter than 90 seconds is refused.
+
+A job that carries positions reports `failing` from its start when it knows its
+state is incomplete, however healthy the release is, so `--soak` then fails the
+push and the previous release comes back. The soak's reason names the day that
+is missing. Settle that first, on the release that is running: restart the job
+once its log is back, or accept the state ([When it
+breaks](when-it-breaks.md#a-job-that-carries-positions-says-its-state-is-incomplete)).
+Then push again.
 
 ### When a push fails
 

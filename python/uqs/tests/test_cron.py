@@ -792,6 +792,36 @@ def test_a_value_the_checkout_s_file_gives_is_no_difference():
     assert filed.differs({"QHOME": "/old"}) and filed.onto({"QHOME": "/old"}) == ()
 
 
+def test_a_value_only_direnv_gives_is_on_the_line_when_cron_has_no_direnv(
+    fake_crontab, cron_dir, monkeypatch, tmp_path, log_text
+):
+    """cron's PATH has no direnv (Homebrew), so the run never loaded .envrc: the entry ran on
+    the default data root, `not an entry`, and `status` said only `never run`."""
+    from uqs.cli.cron import cron as cron_cli
+    from uqs.stack import envfiles
+
+    monkeypatch.setattr(cron_cli, "repo_root", lambda: tmp_path)
+    (tmp_path / ".envrc").write_text("export UQS_DATA_ROOT=/kx UQF_SOURCE_CRED_X=s3cret\n")
+    monkeypatch.setenv("UQS_DATA_ROOT", "/kx")
+    monkeypatch.setenv("UQF_SOURCE_CRED_X", "s3cret")
+    given = envfiles.Loaded(set_from_envrc=["UQS_DATA_ROOT", "UQF_SOURCE_CRED_X"])
+    monkeypatch.setattr(envfiles, "LOADED", given)
+    entries.save({DEALS.name: DEALS})
+    here = tmp_path / "bin"
+    here.mkdir()
+    fake_crontab.write_text(f"PATH={here}\n")
+    assert runner.invoke(cli.app, ["cron", "install"]).exit_code == 0
+    installed = fake_crontab.read_text()
+    assert "UQS_DATA_ROOT=/kx " in installed and "s3cret" not in installed
+    assert "lacks UQF_SOURCE_CRED_X" in log_text() and "s3cret" not in log_text()
+    # with a direnv there, the run loads the file, as it is by then
+    (here / "direnv").write_text("#!/bin/sh\n")
+    (here / "direnv").chmod(0o755)
+    fake_crontab.write_text(f'PATH="{here}"\n')
+    assert runner.invoke(cli.app, ["cron", "install"]).exit_code == 0
+    assert "UQS_DATA_ROOT" not in fake_crontab.read_text()
+
+
 def test_install_reads_the_entries_under_the_crontab_lock(fake_crontab, cron_dir, monkeypatch):
     """An add + install that finished while this install waited for the lock was written
     over: the entries were read before it."""
@@ -867,3 +897,26 @@ def test_an_entries_lock_held_past_its_wait_costs_the_run_its_outcome_not_its_ex
         code = runs.run(entries.entry("d", "0 6 * * *", "job run x --once"), check.RUN, tmp_path)
     assert code == 3
     assert "outcome not recorded" in entries.log_path("d").read_text()
+
+
+def test_a_run_recorded_while_the_clock_was_ahead_is_not_the_last_one(cron_dir):
+    """It stayed the last until its date came: `ok` over every failing run since, and over none."""
+    e = entries.entry("d", "0 6 * * *", "job run x --once")
+
+    def write(*runs_: tuple[str, str, int]) -> None:
+        entries.outcomes_path("d").parent.mkdir(parents=True, exist_ok=True)
+        entries.outcomes_path("d").write_text("".join(
+            json.dumps({"started": f"2026-{a}+00:00", "finished": f"2026-{b}+00:00",
+                        "exit_code": c}) + "\n"
+            for a, b, c in runs_
+        ))  # fmt: skip
+
+    ahead = ("12-27T06:00:00", "12-27T06:01:00", 0)
+    write(ahead, ("11-27T06:00:00", "11-27T06:01:00", 1))
+    assert runs.status(e, at("2026-11-27T12:00"))["state"] == "failing"
+    assert runs.status(e, at("2026-11-29T12:00"))["state"] == "overdue"
+    write(ahead)
+    assert runs.status(e, at("2026-11-29T12:00"))["state"] == "overdue"
+    # a run that overlaps another ends after one that started later, which is then the last
+    write(("11-27T06:30:00", "11-27T06:40:00", 0), ("11-27T06:00:00", "11-27T07:00:00", 1))
+    assert runs.status(e, at("2026-11-27T12:00"))["state"] == "ok"

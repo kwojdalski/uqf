@@ -19,6 +19,7 @@ Both files are rotated at a size limit before a run appends to them (retention.p
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import subprocess
@@ -82,7 +83,7 @@ def _run_locked(e: Entry, args: list[str], repo: Path, log: Path, root: Path | N
     """`run`, under the entry's lock."""
     started = datetime.now(UTC)
     env = {**os.environ, ENTRY_ENV: e.name, RUNTIME_ENV: e.runtime}
-    with log.open("a") as out:
+    with state.naming(log), log.open("a") as out:
         out.write(f"--- {started.isoformat()} uqs cron run {e.name}: uqs {' '.join(args)}\n")
         out.flush()
         try:
@@ -178,14 +179,23 @@ def last_outcome(name: str, root: Path | None = None) -> dict[str, Any] | None:
             records.append((datetime.fromisoformat(record["started"]), i, record))
         except json.JSONDecodeError, KeyError, TypeError, ValueError:
             continue
-    # appended as each run ends: an overlapping run's record is not the last one started
-    return max(records, key=lambda r: r[:2])[2] if records else None
+    if not records:
+        return None
+    # appended as each run ends, so the last line ended last. One that started later may have
+    # ended before it (an overlapping run); one that starts after that end was written by a
+    # clock that ran ahead, and is not the last (it was, until that date came)
+    with contextlib.suppress(KeyError, TypeError, ValueError):
+        ended = datetime.fromisoformat(records[-1][2]["finished"])
+        records = [r for r in records if r[0] <= ended] or records[-1:]
+    return max(records, key=lambda r: r[:2])[2]
 
 
 def status(e: Entry, now: datetime, root: Path | None = None) -> dict[str, Any]:
     """One entry's state: its last outcome and when, and running, ok, no work,
-    stopped, failing, overdue or never run. A run that holds the entry's lock is
-    running, however long ago it was due: its outcome is written when it ends."""
+    stopped, failing, overdue or never run. One recorded as starting in the future, by a clock
+    that ran ahead, says nothing of when the entry ran: overdue, until it runs again. A run
+    that holds the entry's lock is running, however long ago it was due: its outcome is
+    written when it ends."""
     last = last_outcome(e.name, root)
     row: dict[str, Any] = {
         "entry": e.name,
@@ -204,7 +214,7 @@ def status(e: Entry, now: datetime, root: Path | None = None) -> dict[str, Any]:
     due = schedule.next_runs(e.parsed, e.tz, started, 1)
     if running:
         row["state"] = "running"
-    elif due and due[0] < now - GRACE:
+    elif started > now + GRACE or (due and due[0] < now - GRACE):
         row["state"] = "overdue"
     elif last["exit_code"] in NOT_FAILED:
         row["state"] = NOT_FAILED[last["exit_code"]]

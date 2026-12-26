@@ -206,7 +206,8 @@ def _theirs_touched(
     by another from the same HEAD left a record that reads as this one's (both have
     its ORIG_HEAD): a path the other side never changed cannot have been kept by
     this merge, so it is not regenerated. The other side is MERGE_HEAD while a
-    merge is stopped, the merge commit's second parent after it; a rebase has
+    merge is stopped, the merge commit's second parent after it - when git's own
+    post-merge hook runs, MERGE_HEAD is still there and names that same parent; a rebase has
     neither, and its record stands as it is (#3239). A squash merge makes no commit
     and sets no MERGE_HEAD, so there is no other side to ask: HEAD is not the merge
     commit it may happen to be, and its second parent belongs to an earlier merge
@@ -215,8 +216,9 @@ def _theirs_touched(
     if env.get(SQUASH_ENV) == "1":
         return paths
     ours, theirs = _rev("HEAD", cwd), _rev("MERGE_HEAD", cwd)
-    if theirs is None and _rev("HEAD^2", cwd):
-        ours, theirs = _rev("HEAD^1", cwd), _rev("HEAD^2", cwd)
+    merged = _rev("HEAD^2", cwd)
+    if merged and theirs in (None, merged):
+        ours, theirs = _rev("HEAD^1", cwd), merged
     if not (paths and ours and theirs):
         return paths
     base = subprocess.run(

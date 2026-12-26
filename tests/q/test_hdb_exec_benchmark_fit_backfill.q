@@ -19,7 +19,6 @@
     .qt.support.reset_coverage_ledger[];
     .qt.support.reset_snapshots[];
     .qetl.cfg.reset[];
-    .qetl.cfg.set_layers[(enlist `on_conflict)!enlist "replace";()!();()!()];
     setenv[`UQF_DRY_RUN;""];
     setenv[`UQF_SOURCE_CRED_HDB_EXEC_BENCHMARK_HISTORY;""];
     .qetl.job.bounded.state.release_lock `hdb_exec_benchmark_fit_backfill;
@@ -63,7 +62,7 @@
     d:.qetl.job.bounded.def `hdb_exec_benchmark_fit_backfill;
     .qunit.assertEquals[(d`dataset;d`width;d`align;d`window_column);(`exec_benchmark_fit;1D;1D;`time);"exec_benchmark_fit, one aligned day, cleared on time"];
     .qunit.assertEquals[d`target_key;`sym`fit_to;"a fit's key"];
-    .qunit.assertEquals[(.qetl.job.bounded.def `hdb_exec_benchmark_fit_backfill)`on_conflict;`replace;"a re-run replaces"]};
+    .qunit.assertEquals[(.qetl.job.bounded.def `hdb_exec_benchmark_fit_backfill)`on_conflict;`upsert;"a re-run replaces the fits it makes, and no other"]};
 
 / -------------------------------------------------------------------- FITS
 
@@ -260,6 +259,32 @@
     u:.qpipe.source.hdb_exec_benchmark_history.ready[@[.qpipe.source.hdb_exec_benchmark_history.fixture[];`declared;0#];d;d+1D];
     .qunit.assertTrue[(first u) like "no sym has both a sigma and a volume declared*";"the reason names what is missing"]};
 
+/ A run fits the syms it declares, says which it left out, and leaves the stored fit of one it does not fit; a sym declared later is fitted
+/ under a new source version.
+.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.test_a_run_with_other_declarations_leaves_the_fits_it_does_not_make:{[t]
+    old:.qetl.source.sources[`hdb_exec_benchmark_history;`fixture];
+    / X's history and the same under Y, and the declarations of the process, as the live query returns them
+    .qetl.source.sources[`hdb_exec_benchmark_history;`fixture]:{[old;u]
+        f:old[] _ `declared;
+        two:{[t] $[`fill_id in cols t; t,update fill_id:{"y",x} each fill_id from $[`sym in cols t; update sym:`Y from t; t]; t,update sym:`Y from t]} each f;
+        two,enlist[`declared]!enlist .qpipe.transform.exec_benchmark.declared[]}[old];
+    `.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.run_as set {[v;syms]
+        `.qpipe.transform.exec_benchmark.sigmas set syms!(count syms)#0.002;
+        `.qpipe.transform.exec_benchmark.volumes set syms!(count syms)#1000f;
+        d:.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.day;
+        .qpipe.job.hdb_exec_benchmark_fit_backfill.init[.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.spec_for[v;d;d+1D]];
+        .qpipe.job.hdb_exec_benchmark_fit_backfill.run[];
+        asc exec sym from get `exec_benchmark_fit};
+    r:@[{[u]
+        a:.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.run_as[`v1;enlist `X];
+        b:.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.run_as[`v2;`X`Y];
+        lines:.qt.support.captured_log[0b;{[u] .qt.qpipe.job.hdb_exec_benchmark_fit_backfill.run_as[`v3;enlist `X]}];
+        (a;b;asc exec sym from get `exec_benchmark_fit;lines)};::;{[e] (e;e;e;())}];
+    .qetl.source.sources[`hdb_exec_benchmark_history;`fixture]:old;
+    .qunit.assertEquals[3#r;(`s#enlist `X;`s#`X`Y;`s#`X`Y);"X; then Y declared later, under a new version; then X alone leaves Y's fit"];
+    said:last each (r 3) where {x[2] like "syms traded and not fitted*"} each r 3;
+    .qunit.assertEquals[distinct said@\:`syms;enlist `s#enlist `Y;"and the run that did not declare Y names it"]};
+
 / hunt 1220 execbench #4: a fit runs with the sigma and volume it was fitted with, so one model_id publishes one value whatever is declared later;
 / a snapshot stored without them (before the fix) runs with the declared ones.
 .qt.qpipe.job.hdb_exec_benchmark_fit_backfill.test_a_fit_keeps_the_scaling_it_was_fitted_with:{[t]
@@ -304,3 +329,20 @@
     c:.qetl.verify.capture_bounded[`hdb_exec_benchmark_fit_backfill;.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.day;.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.day+1D];
     .qunit.assertEquals[c`failures;();"the guard passes"];
     .qunit.assertEquals[(.qetl.snapshot.verified;.qetl.verify.tree hsym `$.qetl.job.bounded.state.lock_dir[]);before;"the trusted ids and the status directory are as they were"]};
+
+/ Fit A, then another of the same day, then A again: A is stored already, and a tie on fit_to goes to the fit chosen last - the one the fits
+/ table names, not the one stored last. Fitting it once more records nothing.
+.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.test_a_fit_made_again_after_another_is_the_one_used:{[t]
+    d:.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.day;
+    .qt.qpipe.job.hdb_exec_benchmark_fit_backfill.fit_day[];
+    a:first exec model_id from get `exec_benchmark_fit;
+    c:@[.qetl.snapshot.content_of a;`n_obs;+;1];
+    b:.qetl.snapshot.record_as[.qetl.snapshot.id_of[.qpipe.transform.exec_benchmark.model_kind;c];.qpipe.transform.exec_benchmark.model_kind;c;`test;"another fit of the day"];
+    pick:{[d] .qpipe.transform.exec_benchmark.reload[]; first .qpipe.transform.exec_benchmark.fit_for[enlist `X;enlist d+2D]};
+    was:pick d;
+    .qpipe.job.hdb_exec_benchmark_fit_backfill.pin enlist a;
+    now_used:pick d;
+    n:count .qetl.snapshot.audit[];
+    .qpipe.job.hdb_exec_benchmark_fit_backfill.pin enlist a;
+    .qunit.assertEquals[(was;now_used);(b;a);"the other fit, stored last; then the first, made again"];
+    .qunit.assertEquals[count .qetl.snapshot.audit[];n;"already the one in use: nothing recorded"]};

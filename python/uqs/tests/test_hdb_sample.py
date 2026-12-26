@@ -618,3 +618,30 @@ def test_a_refused_lock_leaves_no_destination_directory(tmp_path, monkeypatch):
 def test_sampling_no_tables_is_a_usage_error(tmp_path):
     with pytest.raises(UqsUsageError, match="name the tables to sample"):
         _sample(tmp_path, tmp_path / "a", tmp_path / "b", tables=())
+
+
+@pytest.mark.parametrize("apply", [False, True])
+def test_a_torn_or_misread_side_is_refused_not_sampled(hdbs, tmp_path, apply):
+    """A source partition with a short column was sampled with nulls, a source position past
+    its sym file as the blank symbol, and a destination whose sym file was gone got a new one
+    from the sample, by which its stored rows then read as other symbols."""
+    src, dst, q = hdbs
+    _sample(tmp_path, src, dst, days=(D20,), tables=("quote",), apply=True)
+    held = (dst / "sym").read_bytes()
+    (dst / "sym").unlink()
+    with pytest.raises(UqsError, match=r"the destination - hdb: the sym file holds 0 entries"):
+        _sample(tmp_path, src, dst, days=(D19,), tables=("quote",), apply=apply)
+    assert not (dst / "sym").exists()
+    (dst / "sym").write_bytes(held)
+
+    sym = (src / "sym").read_bytes()
+    _run(q, f'f:hsym `$"{src}/sym"; f set 1#get f; exit 0', tmp_path)
+    with pytest.raises(UqsError, match=r"quote\.\w+ on 2026\.11\.19 needs \d+ entries of `sym"):
+        _sample(tmp_path, src, dst, days=(D19,), tables=("quote",), apply=apply)
+    (src / "sym").write_bytes(sym)
+
+    cut = f'f:hsym `$"{src}/2026.11.19/quote/bid"; v:get f; v:-9_v til count v; hdel f; f set v'
+    _run(q, f"{cut}; exit 0", tmp_path)
+    with pytest.raises(UqsError, match=r"different lengths \(sym 5000, bid 4991\)"):
+        _sample(tmp_path, src, dst, days=(D19,), tables=("quote",), apply=apply)
+    assert not (dst / "2026.11.19").exists()

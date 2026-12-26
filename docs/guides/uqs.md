@@ -134,6 +134,21 @@ start of the path (`^tplogs`, `tplogs/tp1`), so `--match logs` takes `logs/` and
 leaves them. `--yes` skips the question, and a script without a terminal needs
 it.
 
+When the pattern takes the HDB, or days or tables of it, and the coverage ledger
+in `status/` stays, the claims of the backfilled rows that go are withdrawn, so
+the same backfill fetches them again. The list says which, and the command that
+refills them. `uqs data seed --on-conflict replace` does the same for the rows
+it copies over. A ledger that `UQF_STATUS_DIR` keeps elsewhere is left as it is
+and named: it may serve several runtimes, and does not say whose HDB a claim is
+of. A backfill of the days that went then needs another `--source-version`.
+
+A table a [reaction](../scaffolding/reaction.md) writes, such as
+`deal_positions`, has no claims of its own. When its rows go and the rows it is
+computed from stay, repeating the backfill finds nothing to do. The list then
+says how to rebuild it: remove the ledger of what the reactions have done, and
+repeat the backfill over those days, which runs the reactions again and writes
+nothing twice.
+
 `uqs clean` refuses while any of the stack's processes is up, or while a start,
 stop or restart is under way: the running stack is writing these files, and
 today's tickerplant log may be the only copy of data not yet in the HDB. Run
@@ -492,12 +507,13 @@ directory, with each entry's log (`<entry>.log`) and one outcome record per run
 reaches `UQS_CRON_LOG_MAX_BYTES` (10 MiB unless set), so one earlier generation
 is kept and neither grows without limit. The crontab calls `uqs cron run ENTRY`,
 which adds `--wait` to a backfill, logs the command's output and exits with its
-code. The environment comes from `.env` and `.envrc`, which uqs loads itself. An
-entry records the runtime `add` checked it on (`uqs --runtime fx cron add ...`),
-and its command runs on that runtime. One run of an entry happens at a time: a
-firing while the last run is still going logs that it was skipped and exits 0.
-`status` reads a last exit of 6 (`--once` had nothing to do) as `no work` and 4
-(a run stopped on request) as `stopped`, not `failing`.
+code. The environment comes from `.env` and `.envrc`, which uqs loads itself
+(`.envrc` only where cron finds `direnv`, see below). An entry records the
+runtime `add` checked it on (`uqs --runtime fx cron add ...`), and its command
+runs on that runtime. One run of an entry happens at a time: a firing while the
+last run is still going logs that it was skipped and exits 0. `status` reads a
+last exit of 6 (`--once` had nothing to do) as `no work` and 4 (a run stopped on
+request) as `stopped`, not `failing`.
 
 `install` writes one managed block and leaves every other line as it was. A
 schedule line looks like:
@@ -513,9 +529,13 @@ schedule line looks like:
 - cron runs a line with a bare environment, so the line carries what located the
   entry and the stack as `install` saw them: `UQS_DATA_ROOT`, `UQS_ATTACH_DIR`,
   `TORQHOME`, `TORQAPPHOME`, `QCMD` and `QHOME`, each only when set, and not
-  from `.env` or `.envrc`, which the run loads again. `status` reports a line
-  whose carried value has changed as stale. Run `install` again after changing
-  one.
+  from `.env`, which the run loads again. `status` reports a line whose carried
+  value differs from this shell's. Run `install` again after changing one.
+- `.envrc` is loaded through `direnv`, and cron's `PATH` is `/usr/bin:/bin`,
+  which has no Homebrew `direnv`. There the line carries those variables from
+  `.envrc` too, and `install` and `status` warn that the rest of the file, such
+  as a credential, does not reach the run: put it in `.env`, or add a `PATH`
+  line with `direnv`'s folder above the block (`crontab -e`).
 - If the block was edited by hand, `install` refuses and shows it. Make the
   change with `uqs cron`, or delete the block with `crontab -e` and install
   again.
@@ -526,6 +546,10 @@ schedule line looks like:
 - Each line names its schedules file. `install` replaces only its own file's
   lines, so checkouts with different schedules files share one crontab. A line
   whose checkout was moved or deleted can never run, and `install` removes it.
+- On a deployed server the line names `<dest>/current`, not the release that
+  wrote it, so it runs the release a push or rollback left current. A line
+  installed before 2026-12-26 names its release: `status` calls it stale, and
+  `install` writes it again.
 - `install` refuses to write if the crontab changed after it read it, such as a
   `crontab -e` saved meanwhile. Run it again.
 - An entry is one line: `add` refuses a line break or other control character in

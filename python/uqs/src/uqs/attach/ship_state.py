@@ -18,7 +18,8 @@ from typing import Any
 
 from uqs import state
 from uqs.attach.backfill import Destination
-from uqs.liveness import local_pid_space, process_gone
+from uqs.liveness import local_pid_space, on_this_host, process_gone
+from uqs.paths import UqsError
 
 #: The coverage ledger's file in a state directory (.qetl.coverage.ledger_path).
 LEDGER = "etl_coverage"
@@ -54,10 +55,46 @@ def drop_abandoned(state_dir: Path) -> None:
     another container that shares this directory cannot be shown dead from here, and stays."""
     for run_dir in (state_dir / "ship").glob("*"):
         run = read(run_dir).get("uqs")
-        if not run or any((run_dir / "spool").glob("*.msg")):
+        if any((run_dir / "spool").glob("*.msg")):
             continue
-        if process_gone(run["host"], run["pid"], run["started"], run["pid_space"]):
+        if _runs(run) is False:
             shutil.rmtree(run_dir, ignore_errors=True)
+
+
+def _runs(uqs: Any) -> bool | None:
+    """Whether the uqs a stage names still runs; None when nothing here can tell: it is on another
+    machine, or the record names no process."""
+    try:
+        host, pid = str(uqs["host"]), int(uqs["pid"])
+    except KeyError, TypeError, ValueError:
+        return None
+    space = uqs.get("pid_space")
+    if process_gone(host, pid, uqs.get("started"), space):
+        return False
+    return True if on_this_host(host, space) else None
+
+
+def take(run_dir: Path) -> bool:
+    """Make an earlier run's spool this uqs's to deliver. Two would import it at once, and the
+    first to finish deletes it under the other. False when it is gone: one has just finished it.
+
+    @raise UqsError while the uqs that extracted it, or resumed it, still runs on this machine.
+    shortcut: one on another machine sharing this directory cannot be shown alive, and is taken
+    over as an abandoned one is; a heartbeat in the stage file would tell them apart"""
+    # beside the runs, not in this one: a lock file there would make a deleted run again
+    with state.locked(run_dir.parent.parent / "ship"):
+        if not (stage := read(run_dir)):
+            return False
+        run = stage.get("uqs") or {}
+        if _runs(run) and run["pid"] != os.getpid():
+            raise UqsError(
+                f"another uqs (pid {run['pid']}, since {run.get('started', '?')}) is shipping "
+                f"{run_dir}, "
+                "a backfill of this worker to this writer: let it finish, then run this again. "
+                "Nothing was changed"
+            )
+        write(run_dir, uqs=this_uqs())
+        return True
 
 
 def this_uqs() -> dict[str, Any]:

@@ -12,10 +12,13 @@ from the same stages a push uses:
      never guesses from directory order;
   3. stop `current`'s processes - the profile and sidecar processes its
      report lists - from its own release;
-  4. start the target's, from the TARGET's release, with its own deploy.env;
-  5. the target's own verifier must pass (verify_command, which also reads a
+  4. nothing may still listen on the target's ports, as a push asks: a process its
+     report does not list - one started by hand since - is not stopped by 3, and the
+     start would take it, still on the old code, for the target's;
+  5. start the target's, from the TARGET's release, with its own deploy.env;
+  6. the target's own verifier must pass (verify_command, which also reads a
      release from before `uqs deploy verify` existed);
-  6. `current` moves to the target in one rename.
+  7. `current` moves to the target in one rename.
 
 If the target fails to start or verify, its processes are stopped, `current`'s
 are started again and verified, and `current` never moves: the server ends
@@ -40,7 +43,7 @@ from collections.abc import Callable
 
 from uqs.deploy import previous as previous_release
 from uqs.deploy import report as deploy_report
-from uqs.deploy import rollback_report
+from uqs.deploy import rollback_report, scheduled
 from uqs.deploy.config import (
     REPORT,
     UNREADABLE_REPORT,
@@ -222,6 +225,9 @@ def rollback(
         dep.uqs(f"{dep.releases}/{current}", "rollback", "stopping the current processes",
                 "stop", *_started(now))  # fmt: skip
         dep.beat()
+        hint = (f". Release {current}'s report does not list them, so they were started by hand: "
+                f"stop them (`uqs --target NAME stop PROCESS`), then roll back again")  # fmt: skip
+        dep.ports_free(f"{dep.releases}/{target}", then["profile"], then["extra_processes"], hint)
         log.info("starting release {}'s profile {}", target, then["profile"])
         reached = "start"
         # as a push links them: a target pushed before shared/config held a file kept a plain
@@ -247,6 +253,7 @@ def rollback(
         if on_done:
             on_done(done, False)
         done["confirmed"] = rollback_report.confirm(dep, target, body)
+        scheduled.warn(dep)
         given = True
         return 0, done
     except BaseException as exc:

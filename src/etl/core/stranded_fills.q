@@ -47,6 +47,14 @@
     parts:$[()~key root; `date$(); .qetl.stranded.partitions[root;from_date;to_date]];
     raze (enlist empty),.qetl.stranded.of_partition[root;table;skew] each parts}
 
+/ Private: is a table directory without a source_time file one whose rows cannot be judged? Not when it is not there, nor when
+/ it holds no row of a shape that never had the column.
+/ @private
+.qetl.stranded.lacks_column:{[dir]
+    if[()~key dir; :0b];
+    c:@[get;` sv dir,`.d;{[e] `source_time}];
+    $[`source_time in c; 1b; 0<count get ` sv dir,first c]}
+
 / One partition's stranded rows.
 / @param root the HDB root, a file symbol
 / @param table the table, a symbol
@@ -56,6 +64,8 @@
 / @private
 .qetl.stranded.of_partition:{[root;table;skew;d]
     f:` sv root,(`$string d),table,`source_time;
+    if[()~key f; if[.qetl.stranded.lacks_column[` sv root,(`$string d),table];
+        '"stranded: ",string[table]," on ",string[d]," cannot be read: it has no source_time file, so its fills cannot be judged - restore that partition"]];
     st:$[()~key f; `timestamp$(); get f];
     sd:`date$st;
     / a null source_time is on no day, so no window can miss it: the sources filter it out, and nulls sort below every date

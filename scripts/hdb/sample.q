@@ -44,6 +44,25 @@
 / new to the destination in each partition it already has, a `none` day
 / among them (STACKA-13, #3346).
 
+/ .
+/ Refused too, before anything is written: a source partition whose columns have different lengths, a source position past
+/ the end of its domain file, and a destination whose sym file lost entries its partitions use (io_hdb_whole.q, io_hdb_claims.q).
+
+/ Load a q file. `\l` refuses a path holding a space ('nyi on KDB-X), so q changes into the file's directory, loads it by
+/ name and changes back (OPSSCR-3). The same function as scripts/hdb/alter.q's: each script stands alone.
+/ @param f the file, a path string
+load_file:{[f]
+    i:last where "/"=f;
+    if[null i; :system "l ",f];
+    if[" " in name:(1+i)_f; '"cannot load ",f,": q's \\l refuses a file name holding a space"];
+    here:system "cd";
+    system "cd ",$[i=0; "/"; i#f];
+    r:@[{[n] system "l ",n; ""};name;{[e] e}];
+    system "cd ",here;
+    if[count r; 'r];}
+script_dir:{[f] $[0=count i:where "/"=f; ""; (1+last i)#f]} string .z.f;
+load_file each (script_dir,"../../src/etl/core/"),/:("backfill_state.q";"io_hdb_whole.q";"io_hdb.q";"io_hdb_claims.q");
+
 args:.z.x;
 if[8>count args; -2 "hdb_sample: needs 8 arguments - see the header"; exit 2];
 src:hsym `$args 0;
@@ -109,11 +128,15 @@ src_days:root_days[src];
 if[not any days in src_days;
     fail["the source holds no partition on any of the days: ",", " sv string days]];
 
-/ The row count of a stored table, from its first column.
+/ The row count of a stored table, every column of which holds as many: as `uqs data alter` has it, a partition whose columns
+/ differ is refused, not sampled with nulls.
 row_count:{[root;d;t]
     dir:.Q.par[root;d;t];
     c:get ` sv dir,`.d;
-    $[count c; count get ` sv dir,first c; 0]}
+    v:c!{[dir;c] get ` sv dir,c}[dir] each c;
+    if[count why:.qetl.io.uneven[1_string dir;v];
+        fail string[t]," on ",string[d]," has columns of different lengths (",why,"): ",(1_string dir)," - nothing was written"];
+    $[count c; count v first c; 0]}
 
 / The rows to take of n: all of them up to the limit, else k spread evenly.
 pick:{[n] k:limit&n; $[k=n; til n; `long$floor (til k)*n%k]}
@@ -188,6 +211,16 @@ report:{[]
                     ": a nested enumerated column is not sampled yet - nothing was moved in"]]}[d;t;dir;idx] each get ` sv dir,`.d;
     }'[exec partition from plan where status in `copy`replace;exec table from plan where status in `copy`replace];
 
+/ The same for a sampled value whose position is past the end of its domain file, and for a destination's sym file that is short.
+{[d;t] dir:.Q.par[src;d;t]; idx:pick row_count[src;d;t];
+    {[d;t;dir;idx;c] raw:get ` sv dir,c;
+        if[(type raw) within 20 76;
+            f:` sv src,key raw;
+            .[{[w;f;x] .qetl.io.require_positions[w;f;get f;x]};(string[t],".",string[c]," on ",string d;f;raw idx);{[e] fail e," - nothing was written"}]]
+        }[d;t;dir;idx] each get ` sv dir,`.d;
+    }'[exec partition from plan where status in `copy`replace;exec table from plan where status in `copy`replace];
+stopped:$[()~key dst; ""; @[.qetl.io.require_domain;dst;{[e] fail "the destination - ",e," - nothing was written"}]];
+
 if[mode=`plan; -1 "PLAN|",.j.j report[]; exit 0];
 
 / A source column's sampled values, decoded when enumerated: (values;domain).
@@ -244,5 +277,6 @@ w:where plan[`status] in `copy`replace`fill;
     `staged insert (d;t;st;row_count[src;d;t];count idx);
     }'[plan[`partition] w;plan[`table] w;plan[`status] w];
 
+.qetl.io.record_domain[dst;stopped];
 -1 "STAGED|",.j.j `stage`staged!(1_string stage;update partition:string partition from staged);
 exit 0

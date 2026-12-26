@@ -9,7 +9,8 @@ enough: a plant opens a log for every table it knows, a backfilled one included.
 TorQ deletes first and reads the logs second, so whatever it would die on after the delete
 is refused here, before it starts: a name the log or the schema does not have (its
 partition was gone, and then the run stopped on the name), a torn or missing log file
-(`-11!` throws at the tear, before any row is saved), a gzipped log off Linux.
+(`-11!` throws at the tear, before any row is saved), a gzipped log off Linux, rows logged
+under other columns than the schema's (stack/replay_schema.py).
 
 A table that has log rows AND rows a backfill published loses the backfill's: they are not
 in the log. etl_coverage says which those are, so such a table is refused until it is
@@ -20,13 +21,14 @@ replay starts, so that `uqs job backfill` plans them again.
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 import tempfile
 from collections.abc import Iterable
 from dataclasses import replace
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from uqs.interpreter import q_interpreter
 from uqs.logger import get_logger
@@ -38,13 +40,21 @@ from uqs.stack.backfill_status import STATE_SUBDIR
 from uqs.stack.env import with_interpreter
 from uqs.stack.replay_plan import ReplayPlan
 from uqs.stack.replay_refills import WriterOf, attachment_of, refills
+from uqs.stack.replay_schema import LOG_SCHEMA_Q, require_logged_columns
+
+if TYPE_CHECKING:
+    from uqs.stack.coverage_loss import Emptied
 
 log = get_logger()
+
+#: What reaches q as a table name.
+TABLE_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_.]*")
 
 #: Reads a day's logs as tickerlogreplay.q would: the files stpmeta names, by the last part
 #: of each name (a copied directory replays too), dated by the name. One file is read no
 #: further than the first row of its last table, after -11!'s own check of the whole file.
-#: Words: log directory, scratch directory, schema file, the tables asked for or "-", HDB root.
+#: Words: log directory, scratch directory, schema file, the tables asked for or "-", HDB root,
+#: and the q that compares columns.
 #: Of a segmented HDB (par.txt) it says where the replay would write the day, by q's own
 #: .Q.par (KDB-X's names a relative segment against the working directory, so it stands in
 #: the root), and which segments hold the day already, with the tables that have rows there.
@@ -67,6 +77,15 @@ if[not all `logname`tbls in cols .probe.meta;
 .probe.listed:distinct raze value .probe.files;
 if[count .probe.want;
   .probe.files:(where 0<count each .probe.files inter\: .probe.want)#.probe.files];
+system "l ",.z.x 5;
+/ how each recorded shape of a log that has rows of a table differs from the schema file's;
+/ null for a log that recorded none
+.probe.shape:{[nm;t] if[not t in .probe.schema; :()];
+  m:select from .probe.meta where nm=last each ` vs' logname, t in/: tbls;
+  if[not `schema in cols m; :enlist (string t;::)];
+  {[t;s] if[not 99h=type s; :(string t;::)]; if[not t in key s; :(string t;::)];
+    (string t;.qtorq.logshape.differs[s t;value t])}[t] each m`schema};
+.probe.shapes:();
 .probe.held:`symbol$(); .probe.bad:();
 .probe.left:`symbol$();
 upd:{[t;x] if[t in .probe.left; if[0<$[98h=type x; count x; count first x];
@@ -78,8 +97,9 @@ uqf_schema:{[t;nm;ty]};
   c:@[-11!;(-2;f);{x}];
   if[10h=type c; :"cannot be read: ",c];
   if[1<count c; :"is torn after its first ",string[first c]," messages"];
-  .probe.left:$[count .probe.want; tbls inter .probe.want; tbls];
+  .probe.left:look:$[count .probe.want; tbls inter .probe.want; tbls];
   e:@[-11!;f;{x}];
+  .probe.shapes,:raze .probe.shape[nm] each look except .probe.left;
   $[(not 10h=type e) or e~"uqs_all_seen"; ""; "cannot be replayed: ",e]};
 .probe.said:.probe.read'[key .probe.files;value .probe.files];
 .probe.names:string key .probe.files;
@@ -91,8 +111,8 @@ uqf_schema:{[t;nm;ty]};
   [system "cd ",.z.x 4; .probe.d:first .probe.days;
    (1_string first ` vs .Q.par[hsym `$.z.x 4;.probe.d;`t];
     raze .probe.at[.probe.d] each l where 0<count each l:trim each read0 .probe.par)]];
--1 "OK ",.j.j `days`listed`held`schema`seg`bad!(string .probe.days; string .probe.listed;
-  string distinct .probe.held; string .probe.schema; .probe.seg;
+-1 "OK ",.j.j `days`listed`held`shapes`schema`seg`bad!(string .probe.days; string .probe.listed;
+  string distinct .probe.held; distinct .probe.shapes; string .probe.schema; .probe.seg;
   {x," ",y}'[.probe.names;.probe.said] where 0<count each .probe.said);
 exit 0
 """
@@ -124,7 +144,7 @@ def _probe(paths: UqsPaths, plan: ReplayPlan, named: tuple[str, ...]) -> dict[st
         script.write_text(_PROBE_Q)
         words = [
             str(plan.log_dir), tmp, str(plan.schema_file), ",".join(named) or "-",
-            str(plan.hdb_dir.absolute()),
+            str(plan.hdb_dir.absolute()), str(paths.scripts_dir / "processes" / LOG_SCHEMA_Q),
         ]  # fmt: skip
         done = subprocess.run(  # noqa: S603 - argv, never a shell
             [str(q), str(script), "-q", *words],
@@ -241,6 +261,7 @@ def settle(
             f"the schema file {plan.schema_file} does not define {_listed(unknown)}, which "
             f"{here} holds - name the tables to replay with --table, or its --schema-file"
         )
+    require_logged_columns(here, plan.schema_file, found["shapes"])
     if len(found["days"]) != 1 or not found["days"][0]:
         raise UqsError(f"{here} holds files of more than one day, or of none its names tell")
     day = found["days"][0]
@@ -268,7 +289,7 @@ def settle(
             "withdraws the claims and says how to refill them; --table replays the others"
         )
     told = {
-        t: refills(paths, [c for c in claims if c["table"] == t], day, writer_of)
+        t: refills(paths, [c for c in claims if c["table"] == t], [day], writer_of)
         for t in dict.fromkeys(c["table"] for c in claims)
     }
     return replace(
@@ -322,25 +343,26 @@ def _ledgers(paths: UqsPaths, hdb_dir: Path) -> tuple[list[Path], list[Path]]:
     return kept(ours), kept(unknown)
 
 
-def _ledger_q(paths: UqsPaths, plan: ReplayPlan, ledger: Path, expr: str) -> list[dict]:
-    """`expr` over `ledger`, given (tables; day). The names reach q as symbols: replay_flags
-    holds them to TorQ's own safe characters.
+def _ledger_q(paths: UqsPaths, plan: ReplayPlan | Emptied, ledger: Path, expr: str) -> list[dict]:
+    """`expr` over `ledger`, given (tables; days). The names reach q as symbols.
 
     @raise UqsError naming the ledger's file when it cannot be read"""
+    if odd := [t for t in plan.tables if not TABLE_NAME.fullmatch(t)]:
+        raise UqsError(f"no table can be called {_listed(odd)} - {plan.undone}")
     names = "".join(f"`{t}" for t in plan.tables)
-    plan.flags()  # refuses a character that would not be a symbol below
     return runs.query(
-        paths, f"{expr}[(),{names};{plan.day}]", directory=ledger, attach=False, loads=(),
+        paths, f"{expr}[(),{names};(),{' '.join(plan.days)}]",
+        directory=ledger, attach=False, loads=(),
         lines=load_plan_q.selected_tree(()), what=f"the coverage ledger {ledger / 'etl_coverage'}",
     )  # fmt: skip
 
 
-def _claims(paths: UqsPaths, plan: ReplayPlan) -> list[dict[str, Any]]:
-    """The coverage claims over the rows this replay deletes; none on a day the HDB lacks."""
-    if not plan.day_in_hdb:
+def _claims(paths: UqsPaths, plan: ReplayPlan | Emptied) -> list[dict[str, Any]]:
+    """The coverage claims over the rows that go; none on a day the HDB lacks."""
+    if not any(map(plan.holds, plan.days)) and not plan.absent:
         return []
     ours, unknown = _ledgers(paths, plan.hdb_dir)
-    for ledger in unknown:
+    for ledger in (u for u in unknown if u not in plan.leaving):
         try:
             says = _ledger_q(paths, plan, ledger, ".qetl.retention.claims_on") and "claims rows"
         except UqsError as exc:  # no one may ever repair it, and it may be of another HDB
@@ -349,10 +371,11 @@ def _claims(paths: UqsPaths, plan: ReplayPlan) -> list[dict[str, Any]]:
             log.warning(
                 "{} {} of these tables for {}, and the attachment it belongs to is gone, so "
                 "whether they are in {} cannot be told: any that are will be deleted",
-                ledger / "etl_coverage", says, plan.day, plan.hdb_dir,
+                ledger / "etl_coverage", says, ", ".join(plan.days), plan.hdb_dir,
             )  # fmt: skip
     return [
         {"table": c.pop("dataset"), **c, "ledger": str(ledger)}
         for ledger in ours
+        if ledger not in plan.leaving
         for c in _ledger_q(paths, plan, ledger, ".qetl.retention.claims_on")
     ]

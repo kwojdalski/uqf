@@ -91,6 +91,45 @@
         '"hdb_exec_benchmark_fills: the target holds pretrade_cost of ",(", " sv string missing)," in the window, but no sigma and volume are declared for ",$[1=count missing;"it";"them"]," (.qpipe.transform.exec_benchmark.sigmas, volumes) - a replace would delete it: declare them, then run again"];
     }
 
+/ Which of some fills the target holds a pretrade_cost value of in a window, read from the HDB process over IPC.
+/ @param h a handle to the HDB
+/ @param range_from inclusive lower bound, on trade_time
+/ @param range_to exclusive upper bound
+/ @param ids the fills' ids, strings
+/ @return a table sym, venue, trade_id
+/ @eg count .qpipe.source.hdb_exec_benchmark_fills.held_pretrade[{([] sym:`symbol$(); venue:`symbol$(); trade_id:())};2026.09.17D00:00:00;2026.09.18D00:00:00;enlist "f1"]  ->  0
+.qpipe.source.hdb_exec_benchmark_fills.held_pretrade:{[h;range_from;range_to;ids]
+    .qetl.source.ipc_span[h;{[ids;a;b;span;prune]
+        if[not `exec_benchmark in tables[]; :([] sym:`symbol$(); venue:`symbol$(); trade_id:())];
+        ds:prune[`exec_benchmark;`trade_time;a;b;span];
+        r:$[`date in cols exec_benchmark;
+          select sym, venue, trade_id from exec_benchmark where date in ds, feed=`fill, benchmark=`pretrade_cost, not null val, trade_time>=a, trade_time<b, trade_id in ids;
+          select sym, venue, trade_id from exec_benchmark where feed=`fill, benchmark=`pretrade_cost, not null val, trade_time>=a, trade_time<b, trade_id in ids];
+        flip {[c] $[(abs type c) within 20 76h; value c; c]} each flip r}[ids];range_from;range_to]}
+
+/ Refuse a window whose target holds a pretrade_cost value of a fill that this process's snapshot store holds no fit for: the store is a status
+/ directory's own, so an attachment's or another machine's holds none, or not the older one, and the worker's `replace would delete the
+/ value. The fit asked for is the one the estimate would use (fit_of_fills). A fill with no placement time now has no value to make, fit or
+/ not, and is not judged here.
+/ @param h a handle to the HDB
+/ @param range_from inclusive lower bound
+/ @param range_to exclusive upper bound
+/ @param exe the window's fills
+/ @param fo their orders
+/ @param po the parents of those orders
+/ @return the generic null when every value held can be made again
+/ @throws error naming the syms with no fit
+.qpipe.source.hdb_exec_benchmark_fills.require_fits:{[h;range_from;range_to;exe;fo;po]
+    p:.qpipe.transform.exec_benchmark.fills_of[exe;fo;po];
+    t:p`t;
+    w:where (not null t`placed_time) and null .qpipe.transform.exec_benchmark.fit_of_fills t;
+    if[0=count w; :(::)];
+    held:.qpipe.source.hdb_exec_benchmark_fills.held_pretrade[h;range_from;range_to;(p`ids) w];
+    lost:distinct (t[`sym] w) where (flip ((t`sym) w;(t`venue) w;(p`ids) w)) in flip held`sym`venue`trade_id;
+    if[count lost;
+        '"hdb_exec_benchmark_fills: the target holds pretrade_cost of ",(", " sv string lost),", but this process's snapshot store holds no fit of ",$[1=count lost;"it";"them"]," ended when the order was placed - a replace would delete it: run where the fits are (UQF_STATUS_DIR), or fit the days before here"];
+    }
+
 / The window's fills, the books they are judged against, and their orders and parents where the HDB has them.
 / @param h an open handle to the HDB
 / @param range_from inclusive lower bound
@@ -118,6 +157,7 @@
     if[0=count exe; :nothing];
     fo:.qpipe.transform.exec_benchmark.read_fill_orders[h;range_from;range_to;exe`fill_id];
     po:.qpipe.transform.exec_benchmark.read_parent_orders[h;distinct (fo`parent_id) where 0<count each fo`parent_id];
+    .qpipe.source.hdb_exec_benchmark_fills.require_fits[h;range_from;range_to;exe;fo;po];
     / the instants the benchmarks of a placement and of a parent read, as probes: a placement or a parent's start may be before the window, so the read reaches back to the earliest
     extra:.qpipe.source.hdb_exec_benchmark_fills.parent_probes[po],.qpipe.source.hdb_exec_benchmark_fills.placement_probes[exe;fo;po];
     earliest:min range_from,(extra`time) where not null extra`time;
@@ -157,8 +197,9 @@
         begun:?[null ps`start_time;ps`decision_time;ps`start_time];
         ps:ps where (ps[`end_time]>latest) and (ps[`end_time]<0Wp) and (not null begun) and (ps[`end_time]-begun)<=hold;
         if[0=count ps; :0Wp];
-        / a parent's fills are not before it was decided or started: the partitions before that are not read
-        d0:`date$min (ps`decision_time),ps`start_time;
+        / a parent's fills are not before it was decided or started: the partitions before that are not read. Those are the plant's days and
+        / this is a UTC date, a day ahead of the plant's on a stack that rolls behind UTC; and one day more, as read_fill_orders reads
+        d0:-2+`date$min (ps`decision_time),ps`start_time;
         fo:$[`date in cols fill_orders; select fill_id, parent_id from fill_orders where date>=d0, parent_id in ps`parent_id; select fill_id, parent_id from fill_orders where parent_id in ps`parent_id];
         if[0=count fo; :0Wp];
         / an order is its last delivery too: one moved off the parent since holds nothing back

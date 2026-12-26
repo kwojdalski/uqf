@@ -30,7 +30,7 @@ from uqs.stack import overrides as override_files
 from uqs.stack.carriable import refuse_unfit_setting, refuse_unsafe_override
 from uqs.stack.compression import with_cmp
 from uqs.stack.env import build_env
-from uqs.stack.hdb_migrate import LOCK_MODULES
+from uqs.stack.fence_load import COORDINATOR_LOAD, FENCE_LOAD, REPLAY_LOAD, SYM_CHECK_LOAD
 from uqs.stack.monitor_budget import (
     MONITOR_QUIET_EXTRAS,
     monitor_connection_extras,
@@ -76,7 +76,6 @@ VENDORED_STARTWITHALL_OVERLAY = {"monitor1": "1", "feed1": "0"}
 #:
 #: Not the generated database.q: only stp1 is given `-schemafile`. Each entry appends to the
 #: vendored `load` column (a space-separated list TorQ loads in order), never replaces it.
-#:
 #: gateway1 also loads the coverage ledger's reader and arithmetic (status.q, backfill_state.q,
 #: intervals.q, materialisation.q): no RDB or HDB holds that file, so /coverage reads and gaps it
 #: here (#1081); metrics_progress.q, `uqs job progress` (#3603); append_log.q, worker_runs' facts.
@@ -89,7 +88,8 @@ VENDORED_STARTWITHALL_OVERLAY = {"monitor1": "1", "feed1": "0"}
 #:
 #: hdb1 also loads the mapped readers, after the query road they log through (#2288); wdb1, sort1,
 #: sortworker1/2 load uqs_row_ids.q after the plant and its pointer writer (#3000); tpreplay1 BEFORE
-#: tickerlogreplay.q, which replays as it loads (+ uqs_replay_clean.q). wdb1, sort1: then the fence.
+#: tickerlogreplay.q, which replays as it loads (+ uqs_replay_clean.q). wdb1, sort1: then the fence;
+#: wdb1 and tpreplay1 uqs_sym_check.q BEFORE their script (stack/fence_load.py).
 #:
 #: reporter1, housekeeping1 - uqs_reporter_config.q / housekeeping.LOAD_BEFORE (#2150) BEFORE
 #: reporter.q / housekeeping.q, each reading `.rp.inputcsv` / `.hk.inputcsv` once as it loads,
@@ -97,10 +97,8 @@ VENDORED_STARTWITHALL_OVERLAY = {"monitor1": "1", "feed1": "0"}
 _ROW_IDS_ETL = "plant_registry.q plant_tables.q core/mapped_books.q core/mapped_pointers.q"
 ROW_IDS_LOAD = (*(f"${{UQF_ROOT}}/src/etl/{f}" for f in _ROW_IDS_ETL.split()),)
 ROW_IDS_LOAD += ("${UQF_SCRIPTS}/processes/uqs_row_ids.q",)
-# the log first: lock_wait reports a wait through it, and says nothing where it is not loaded
-FENCE_LOAD = ("${UQF_ROOT}/src/etl/core/log.q", *(f"${{UQF_ROOT}}/{m}" for m in LOCK_MODULES))
-FENCE_LOAD += ("${UQF_SCRIPTS}/processes/uqs_hdb_fence.q",)
-_ROAD = ("log", "qsql_text", "query_log")  # the query road the mapped readers log through
+_STP_LOGS = (*(f"${{UQF_SCRIPTS}}/processes/uqs_{f}_log.q" for f in ("fresh", "old", "whole")),)
+_ROAD = ("log", "declared", "qsql_text", "query_log")  # what the mapped readers log through
 VENDORED_LOAD_OVERLAY: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "gateway1": (
         (),
@@ -129,11 +127,12 @@ VENDORED_LOAD_OVERLAY: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         ("${UQF_ROOT}/src/metadata/metatables.q", "${UQF_SCRIPTS}/processes/torq_metatables.q"),
     ),
     "reporter1": (("${UQF_SCRIPTS}/processes/uqs_reporter_config.q",), ()),
-    "stp1": (("${UQF_SCRIPTS}/processes/uqs_fresh_log.q",), ()),
+    "stp1": (("${UQF_ROOT}/src/etl/core/log_tail.q", *_STP_LOGS), ()),
     "monitor1": (("${UQF_SCRIPTS}/processes/uqs_monitor_config.q",), ()),
-    **{p: ((), ROW_IDS_LOAD + FENCE_LOAD) for p in ("wdb1", "sort1")},
+    "wdb1": (SYM_CHECK_LOAD, ROW_IDS_LOAD + FENCE_LOAD),
+    "sort1": ((), ROW_IDS_LOAD + COORDINATOR_LOAD + FENCE_LOAD),
     **{p: ((), ROW_IDS_LOAD) for p in ("sortworker1", "sortworker2")},
-    "tpreplay1": (("${UQF_SCRIPTS}/processes/uqs_replay_clean.q", *ROW_IDS_LOAD), ()),
+    "tpreplay1": (REPLAY_LOAD + ROW_IDS_LOAD, ()),
     "housekeeping1": with_cmp((housekeeping.LOAD_BEFORE, ())),
 }
 

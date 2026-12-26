@@ -196,10 +196,11 @@ returns the plant to the old shape, but:
 - the HDB fill of the earlier partitions is permanent: those partitions keep an
   all-null column that the declaration no longer has (`uqs data check` reports
   it; removing it is a `dbmaint` delete you do on purpose);
-- a restart on the same day replays today's log, which holds the `uqf_schema`
-  marker, so the replay adds the column again from the marker until the day
-  rolls. To go back to the old shape today, remove the day's log segments as
-  well (or wait for the end of day).
+- `stp1` does not start on a log opened with the column once the declaration no
+  longer has it: it names the column. A restart of a consumer that same day
+  replays the `uqf_schema` marker, which adds the column again until the day
+  rolls. So wait for the end of day to take the column out, or remove the day's
+  log segments as well.
 
 Every change also writes one line to `live_schema_audit.log` in the data
 directory.
