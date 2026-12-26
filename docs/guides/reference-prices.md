@@ -33,9 +33,14 @@ crossed touch (two venues' stale quotes) is priced null, never guessed.
 **The clock.** A book's `source_time` is the venue's own stamp (clock `venue`)
 or this stack's receipt time (`receipt`), which is all a feed with no exchange
 stamp has. A definition reads books on one clock, its spec's `clock`, for its
-events, windows and variants alike, and the clock is part of its `config_id`.
-Books of the instrument that are all on another clock are refused by name, not
-priced as null at every instant:
+events, windows and variants alike, and the clock is part of its `config_id`. An
+instrument none of whose books, anywhere in the data, are on the definition's
+clock is refused by name, not priced as null at every instant. Where the clock
+has books but is quiet for a range - or changed for good, a feed that now stamps
+receipt time - the range has no price (null, or no row) and the log says so once
+a process, naming the instrument, the clock and the last book on it: a range
+gives the same rows alone as inside a longer one. Declare the clock the books
+are on to price them:
 
 ```q
 .qetl.refprice.define[`eur_ref;`sym`clock`rules!(`EURUSD;`receipt;rules)]

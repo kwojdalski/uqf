@@ -562,6 +562,32 @@
     .qunit.assertTrue[v<>(.qetl.refprice.def `clk)`config_id;"the clock is part of the config_id"];
     .qunit.assertThrows[.qetl.refprice.define[`clk];`sym`clock`rules!(`BTC;`unknown;rule);"refprice: clk: clock must be one of venue, receipt, not `unknown";"a clock that is not a plant clock"]}
 
+/ The refusal is the instrument's, not the window's: a clock whose only venue is quiet for a window has no price there, as any quiet window,
+/ and the window gives what that stretch of a longer one gives. A clock no book of the instrument was ever on is still refused.
+.qt.qetl.refprice.test_a_quiet_clock_in_one_window_is_no_refusal_while_a_clock_never_matched_is:{[t]
+    s:2026.09.17D10:00:00;
+    at:.qt.qetl.refprice.at[s];
+    b:.qt.qetl.refprice.books ((`x;s;99f;101f);(`x;at 40;100f;102f);(`y;at 50;101f;103f));
+    b:update clock:`receipt from b where source_time>=at 40;
+    rule:.qt.qetl.refprice.rule[()!()];
+    msgs:("events";"a grid of a variant";"a grid of a window method");
+    defs:(rule;update every:0D00:00:01 from rule;update every:0D00:00:01, method:`twap_mid, window:0D00:00:01 from rule);
+    {[s;at;b;msg;rule]
+        .qetl.refprice.define[`quiet;`sym`rules!(`BTC;rule)];
+        whole:.qt.qetl.refprice.over[`quiet;b;s;at 90];
+        halves:(.qt.qetl.refprice.over[`quiet;b;s;at 30]),.qt.qetl.refprice.over[`quiet;b;at 30;at 90];
+        .qunit.assertEquals[halves;whole;"the same rows as one window, for ",msg];
+        .qunit.assertEquals[count .qt.qetl.refprice.over[`quiet;b;at 30;at 90];0 + count select from whole where source_time>=at 30;"and none made up where the clock is quiet: ",msg]}[s;at;b]'[msgs;defs];
+    / and before its first book on the clock is no refusal either: the clock is in the data, later
+    later:.qt.qetl.refprice.books ((`y;at 1;100f;102f);(`x;at 60;99f;101f));
+    later:update clock:`receipt from later where source_time<at 60;
+    .qetl.refprice.define[`quiet;`sym`rules!(`BTC;rule)];
+    .qunit.assertEquals[count .qt.qetl.refprice.over[`quiet;later;s;at 30];0;"a window before the clock's first book has no price, not a refusal"];
+    .qunit.assertEquals[(.qt.qetl.refprice.over[`quiet;later;s;at 90])`source_time;enlist at 60;"and the longer window prices from the first book"];
+    .qetl.refprice.define[`never;`sym`rules!(`BTC;rule)];
+    r:update clock:`receipt from .qt.qetl.refprice.books ((`x;s;100f;102f);(`x;at 1;101f;103f));
+    .qunit.assertThrows[.qt.qetl.refprice.over[`never;r;s];at 5;"refprice: never: r1 found books of BTC on another clock but none on its clock venue*";"a clock that matched nothing is refused"]}
+
 / REF-9: a window rule reads only the books on the definition's clock: a venue on another clock never enters its window.
 .qt.qetl.refprice.test_a_window_rule_reads_only_books_on_the_definitions_clock:{[t]
     s:2026.09.17D10:00:00;

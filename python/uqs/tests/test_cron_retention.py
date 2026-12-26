@@ -22,6 +22,7 @@ def test_a_run_rotates_a_full_log_and_outcomes_file_and_keeps_one_generation(
 ):
     monkeypatch.setenv(retention.MAX_BYTES_ENV, "400")
     e = entries.entry("d", "0 6 * * *", "job run x --once")
+    entries.save({"d": e})
     for _ in range(20):
         assert runs.run(e, check.RUN, tmp_path) == 0
     log, outcomes = entries.log_path("d"), entries.outcomes_path("d")
@@ -36,6 +37,7 @@ def test_a_run_rotates_a_full_log_and_outcomes_file_and_keeps_one_generation(
 
 def test_files_under_the_limit_are_left_alone(cron_dir, tmp_path):
     e = entries.entry("d", "0 6 * * *", "job run x --once")
+    entries.save({"d": e})
     for _ in range(3):
         runs.run(e, check.RUN, tmp_path)
     assert not retention.rotated(entries.log_path("d")).exists()
