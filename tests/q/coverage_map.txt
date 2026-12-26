@@ -1501,9 +1501,11 @@ src/etl/core/stream_once.q	.qetl.job.stream.once.capture	test_once.q
 src/etl/core/stream_once.q	.qetl.job.stream.once.counted	test_once.q
 src/etl/core/stream_once.q	.qetl.job.stream.once.cycle	test_once.q
 src/etl/core/stream_once.q	.qetl.job.stream.once.expire	test_once.q
+src/etl/core/stream_once.q	.qetl.job.stream.once.held	test_once.q
 src/etl/core/stream_once.q	.qetl.job.stream.once.on_batch	test_once.q
 src/etl/core/stream_once.q	.qetl.job.stream.once.run	test_docstring_examples.q,test_once.q
 src/etl/core/stream_once.q	.qetl.job.stream.once.transport	test_once.q
+src/etl/core/stream_once.q	.qetl.job.stream.once.withheld	test_once.q
 src/etl/core/stream_outputs.q	.qetl.job.stream.refuse_publishes	test_bars.q,test_declared.q,test_endofday.q,test_fx_source_adapters.q,test_half_open_windows.q,test_horizon.q,test_job_output_contracts.q,test_job_shell_consistency.q,test_normalizer.q,test_once.q,test_registries.q,test_rolling.q,test_stream_delivery.q,test_stream_job.q,test_stream_poll.q,test_stream_replay_guard.q,test_transform.q,test_twin_contracts.q,test_verify_capture.q,test_verify_compare.q,test_verify_schema.q
 src/etl/core/stream_poll.q	.qetl.job.stream.contract_failures	test_demo_deals_feed.q,test_docstring_examples.q,test_half_open_windows.q,test_job_output_contracts.q,test_once.q,test_stream_delivery.q,test_stream_poll.q,test_verify_behaviour.q,test_verify_capture.q,test_verify_compare.q,test_verify_report.q
 src/etl/core/stream_poll.q	.qetl.job.stream.cursor_name	test_demo_deals_feed.q,test_docstring_examples.q,test_job_output_contracts.q,test_once.q,test_stream_delivery.q,test_stream_job.q,test_stream_poll.q,test_verify_behaviour.q,test_verify_capture.q,test_verify_compare.q,test_verify_report.q
@@ -1870,6 +1872,7 @@ src/etl/streaming/cross.q	.qpipe.job.cross.take	test_stream_job.q,test_stream_jo
 src/etl/streaming/cross_arbitrage.q	.qpipe.job.cross_arbitrage.chain_times	test_cross_arbitrage.q,test_job_output_contracts.q
 src/etl/streaming/cross_arbitrage.q	.qpipe.job.cross_arbitrage.cleared	test_cross_arbitrage.q,test_job_output_contracts.q
 src/etl/streaming/cross_arbitrage.q	.qpipe.job.cross_arbitrage.direct_side	test_cross_arbitrage.q,test_docstring_examples.q,test_job_output_contracts.q
+src/etl/streaming/cross_arbitrage.q	.qpipe.job.cross_arbitrage.direction_row	test_cross_arbitrage.q
 src/etl/streaming/cross_arbitrage.q	.qpipe.job.cross_arbitrage.evaluate	test_cross_arbitrage.q,test_job_output_contracts.q
 src/etl/streaming/cross_arbitrage.q	.qpipe.job.cross_arbitrage.leg_book	test_cross_arbitrage.q,test_docstring_examples.q,test_job_output_contracts.q
 src/etl/streaming/cross_arbitrage.q	.qpipe.job.cross_arbitrage.leg_times	test_cross_arbitrage.q,test_docstring_examples.q,test_job_output_contracts.q
@@ -1944,6 +1947,7 @@ src/etl/streaming/fx_trades_feed.q	.qpipe.job.fx_trades_feed.next_id	test_job_ou
 src/etl/streaming/fx_trades_feed.q	.qpipe.job.fx_trades_feed.on_timer	test_job_output_contracts.q,test_stream_job.q
 src/etl/streaming/kafka_feed.q	.qpipe.job.kafka_feed.config_from	test_docstring_examples.q,test_kafka_feed.q
 src/etl/streaming/kafka_feed.q	.qpipe.job.kafka_feed.facts	test_job_output_contracts.q,test_kafka_feed.q,test_stream_job.q
+src/etl/streaming/kafka_feed.q	.qpipe.job.kafka_feed.await_assignment	test_kafka_feed.q
 src/etl/streaming/kafka_feed.q	.qpipe.job.kafka_feed.load_library	test_kafka_feed.q
 src/etl/streaming/kafka_feed.q	.qpipe.job.kafka_feed.messages_table	test_job_output_contracts.q,test_kafka_feed.q,test_stream_job.q
 src/etl/streaming/kafka_feed.q	.qpipe.job.kafka_feed.on_error	test_kafka_diagnostics.q,test_kafka_feed.q
@@ -2614,6 +2618,8 @@ src/etl/core/venue_market.q	.qetl.venue.ladder_declared	test_book_liquidity_1m.q
 src/etl/streaming/dropcopy_file_feed.q	.qpipe.job.dropcopy_file_feed.line_end	test_dropcopy_file_feed.q
 src/etl/streaming/dropcopy_file_feed.q	.qpipe.job.dropcopy_file_feed.position_path	test_dropcopy_file_feed.q
 src/etl/streaming/dropcopy_file_feed.q	.qpipe.job.dropcopy_file_feed.saved_position	test_dropcopy_file_feed.q
+src/etl/streaming/dropcopy_file_feed.q	.qpipe.job.dropcopy_file_feed.saved_path	test_dropcopy_file_feed.q
+src/etl/streaming/dropcopy_file_feed.q	.qpipe.job.dropcopy_file_feed.save_beginning	test_dropcopy_file_feed.q
 src/etl/sources/hdb_dropcopy_message.q	.qpipe.source.hdb_dropcopy_message.fixture	test_hdb_order_events_backfill.q
 src/etl/sources/hdb_dropcopy_message.q	.qpipe.source.hdb_dropcopy_message.query	test_hdb_order_events_backfill.q
 src/etl/sources/hdb_dropcopy_message.q	.qpipe.source.hdb_dropcopy_message.topics	test_docstring_examples.q,test_hdb_order_events_backfill.q

@@ -196,13 +196,33 @@
 / @private
 .qpipe.job.cross_arbitrage.cleared:{[sym;size;as_of] (sym;as_of;0b;`;`symbol$();0n;0n;size;0n;0n;0b;0Nn)}
 
+/ Private: the status row of one direction, judged on the levels THAT direction consumes.
+/ @param syn the synthetic's prices and fills, a row of .qf.mkt.cross_book_chain_at_sizes
+/ @param direct the direct_side of the book this direction trades
+/ @param dir `buy_direct (synthetic bid against direct ask) or `buy_synthetic (the reverse)
+/ @return one cross_arbitrage status row
+/ @private
+.qpipe.job.cross_arbitrage.direction_row:{[state;sym;route;size;as_of;syn;direct;dir]
+    buying:dir=`buy_direct;
+    syn_px:syn $[buying;`bid;`ask];
+    edge:$[buying; syn_px-direct`price; (direct`price)-syn_px];
+    filled:(direct`fully_filled) and syn $[buying;`bid_fully_filled;`ask_fully_filled];
+    times:.qpipe.job.cross_arbitrage.leg_times[state;sym;route;size;$[buying;`bid;`ask];$[buying;`ask;`bid]];
+    / and an absolute bound: books held from before a superbook restart are never cleared by it, so a route whose
+    / oldest book is older than superbook's max_age is no market now, however close its legs are to each other
+    fresh:((times`skew)<=.qpipe.job.cross_arbitrage.max_skew) and (as_of-times`as_of)<=.qpipe.job.superbook.max_age;
+    / the notional cannot be worked through every leg: no profit at this size to claim
+    profit:$[filled; size*edge; 0n];
+    / an edge the notional cannot be worked through is not an opportunity at this size (JOBS2-3)
+    (sym;times`as_of;fresh and filled;dir;route;direct`price;syn_px;size;edge;profit;filled;times`skew)}
+
 / One pair's status row: the direct book against its synthetic route.
 / .
-/ Two directions, and they cannot both be genuine: either the synthetic bid
-/ is above the direct ask (buy the pair, sell the route) or the direct bid
-/ is above the synthetic ask (the reverse). The larger is reported, so a
-/ book that is crossed both ways - which means the data is wrong, not that
-/ there is free money twice - still yields one row.
+/ Two directions: either the synthetic bid is above the direct ask (buy the
+/ pair, sell the route) or the direct bid is above the synthetic ask (the
+/ reverse). A book crossed both ways still yields one row: the larger edge,
+/ unless only the smaller one can be worked - a stale or thin quote on one
+/ side must not hide a genuine opportunity on the other.
 / @param state the keyed book state
 / @param avail quotable pair symbols
 / @param sym the pair to evaluate
@@ -237,22 +257,13 @@
     direct_ask:.qpipe.job.cross_arbitrage.direct_side[state sym;`ask;size];
     buy_direct:(syn`bid)-direct_ask`price;
     buy_synthetic:(direct_bid`price)-syn`ask;
-    edge:buy_direct|buy_synthetic;
-    if[not edge>0f; :(sym;times`as_of;0b;`;route;0n;0n;size;0n;0n;0b;times`skew)];
-    $[buy_direct>=buy_synthetic;
-        [dir:`buy_direct; direct_px:direct_ask`price; syn_px:syn`bid;
-            filled:(direct_ask`fully_filled) and syn`bid_fully_filled;
-            times:.qpipe.job.cross_arbitrage.leg_times[state;sym;route;size;`bid;`ask]];
-        [dir:`buy_synthetic; direct_px:direct_bid`price; syn_px:syn`ask;
-            filled:(direct_bid`fully_filled) and syn`ask_fully_filled;
-            times:.qpipe.job.cross_arbitrage.leg_times[state;sym;route;size;`ask;`bid]]];
-    / and an absolute bound: books held from before a superbook restart are never cleared by it, so a route whose
-    / oldest book is older than superbook's max_age is no market now, however close its legs are to each other
-    fresh:((times`skew)<=.qpipe.job.cross_arbitrage.max_skew) and (as_of-times`as_of)<=.qpipe.job.superbook.max_age;
-    / the notional cannot be worked through every leg: no profit at this size to claim
-    profit:$[filled; size*edge; 0n];
-    / an edge the notional cannot be worked through is not an opportunity at this size (JOBS2-3)
-    (sym;times`as_of;fresh and filled;dir;route;direct_px;syn_px;size;edge;profit;filled;times`skew)}
+    if[not (buy_direct|buy_synthetic)>0f; :(sym;times`as_of;0b;`;route;0n;0n;size;0n;0n;0b;times`skew)];
+    row_of:{[f;asked;bidden;dir] f[$[dir=`buy_direct;asked;bidden];dir]}[
+        .qpipe.job.cross_arbitrage.direction_row[state;sym;route;size;as_of;syn];direct_ask;direct_bid];
+    larger:row_of $[buy_direct>=buy_synthetic;`buy_direct;`buy_synthetic];
+    if[(larger 2) or not (buy_direct&buy_synthetic)>0f; :larger];
+    smaller:row_of $[buy_direct>=buy_synthetic;`buy_synthetic;`buy_direct];
+    $[smaller 2; smaller; larger]}
 
 / Status for every pair that has both a direct book and a synthetic route.
 / @param state the keyed book state

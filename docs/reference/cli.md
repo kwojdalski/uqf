@@ -169,9 +169,14 @@ implements a one-shot loop of its own, so a job `uqs job new` scaffolds has
 
 A unit may publish nothing, and then it is still done: nothing is made up to
 fill it, and a subscriber's pending event-time state is never flushed to finish
-it. The window is the same window it always is, validated, published,
-checkpointed and covered in that order, and every rate and resource limit holds.
-The other windows of a backfill stay uncovered, so the next run plans them.
+it. A unit whose rows were *withheld* is not: when the job's own check held them
+(`on_fail` `` `hold ``, or a check that threw) or the plant contract refused
+them, the unit is `failed`, for one table of several as for all of them, and
+`reason` says why. Rows a `` `drop `` check names are the job's declared loss,
+and that unit is done. The window is the same window it always is, validated,
+published, checkpointed and covered in that order, and every rate and resource
+limit holds. The other windows of a backfill stay uncovered, so the next run
+plans them.
 
 The command waits for the unit and exits with how it ended: 0 done, 1 failed, 4
 a bounded run stopped on request (`stopped`), 6 no work. `--json` prints

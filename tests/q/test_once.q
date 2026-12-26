@@ -463,3 +463,43 @@
     .qunit.assertEquals[held;1;"the missed day's window was replayed, and not published"];
     .qunit.assertEquals[marker;d-2;"so the day marker stays, and the next start replays that day again"];
     .qunit.assertFalse[.qetl.job.stream.once.active;"and only the one-unit start is told apart"]};
+
+/ --- rows the publish seam withheld ----------------------------------------------------------------
+
+/ once_timer and once_sub again, with a check of each kind on what they publish.
+.qt.qetl.once.declare_checked:{[chk;mode]
+    .qt.qetl.once.forget[];
+    opts:`check`on_fail!(chk;mode);
+    .qetl.job.stream.define[`once_timer;(`procname`subscribe_to`outputs`period`on_timer!(
+        `once_timer1;`symbol$();enlist `once_out;0D00:00:01;{[] .qpipe.job.once_timer.publish[`once_out;.qt.qetl.once.a_batch[]]})),opts];
+    .qetl.job.stream.define[`once_sub;(`procname`subscribe_to`outputs`on_batch!(
+        `once_sub1;enlist `once_in;enlist `once_out;{[t;x] .qpipe.job.once_sub.publish[`once_out;x]})),opts];}
+
+/ The timer's outcome and the subscriber's under a check: outcome and rows of each.
+.qt.qetl.once.both_outcomes:{[chk;mode]
+    .qt.qetl.once.declare_checked[chk;mode];
+    a:.qetl.job.stream.once.run[`once_timer;.qt.qetl.once.transport[];0D00:01:00];
+    .qetl.job.stream.once.run[`once_sub;.qt.qetl.once.transport[];0D00:00:30];
+    .qt.qetl.once.live[`once_in;.qt.qetl.once.a_batch[]];
+    b:.j.k raze read0 hsym `$.qetl.once.path `once_sub1;
+    @[hdel;hsym `$.qetl.once.path `once_sub1;{[e] (::)}];
+    ((a`outcome;a`rows);(`$b`outcome;"j"$b`rows))}
+
+/ A timer cycle or an input batch whose rows its own check held ended `done, exit 0, rows 0, where a poll in the same
+/ case is `failed: a cron line read success for rows that reached no table.
+.qt.qetl.once.test_a_unit_whose_rows_were_held_is_failed_whatever_the_kind:{[t]
+    bad:{[n;x] ([] check:n#`px; status:n#`fail; detail:n#enlist "bad px"; row:til n)};
+    .qunit.assertEquals[.qt.qetl.once.both_outcomes[bad 1;`hold];2#enlist (`failed;0);"held whole: failed"];
+    .qunit.assertEquals[.qt.qetl.once.exits;1 1;"and the process leaves with the failed code"];
+    .qunit.assertEquals[.qt.qetl.once.both_outcomes[{[x] '"boom"};`drop];2#enlist (`failed;0);"so is a drop check that could not vouch for a row"];
+    .qunit.assertEquals[.qt.qetl.once.both_outcomes[bad 1;`drop];2#enlist (`done;1);"a row a drop check names is the declared loss"];
+    .qunit.assertEquals[.qt.qetl.once.both_outcomes[bad 2;`drop];2#enlist (`done;0);"every one of them included, as for a poll"]};
+
+.qt.qetl.once.test_a_batch_the_plant_contract_refuses_fails_the_cycle:{[t]
+    .qt.qetl.once.forget[];
+    .qetl.job.stream.define[`once_timer;`procname`subscribe_to`outputs`period`on_timer!(
+        `once_timer1;`symbol$();`once_out`market_data;0D00:00:01;
+        {[] .qpipe.job.once_timer.publish[`once_out;.qt.qetl.once.a_batch[]]; .qpipe.job.once_timer.publish[`market_data;([] nosuch:1 2)]})];
+    r:.qetl.job.stream.once.run[`once_timer;.qt.qetl.once.transport[];0D00:01:00];
+    .qunit.assertEquals[(r`outcome;r`rows);(`failed;2);"one table of two refused: failed, as a poll's page is, with the rows that did go counted"];
+    .qunit.assertTrue[r[`reason] like "*plant contract*";"and the reason is the seam's own"]};

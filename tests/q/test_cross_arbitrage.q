@@ -352,3 +352,25 @@
     fresh:.qt.qpipe.job.cross_arbitrage.eurjpy .qpipe.job.cross_arbitrage.evaluate[books;1e6;t0];
     old:.qt.qpipe.job.cross_arbitrage.eurjpy .qpipe.job.cross_arbitrage.evaluate[books;1e6;t0+0D00:10];
     .qunit.assertEquals[(fresh`active;old`active;old`skew);(1b;0b;0D);"active at once, inactive ten minutes on, with no skew between the legs"]};
+
+/ The larger edge was picked before its fill and age were judged, so a bigger edge that could not be worked, or was
+/ stale, in one direction hid a full-size, fresh one in the other: the pair read inactive.
+.qt.qpipe.job.cross_arbitrage.test_a_genuine_direction_is_not_hidden_by_a_larger_unworkable_one:{[t]
+    t0:.qt.qpipe.job.cross_arbitrage.t0;
+    / direct ask 164.90 against the synthetic bid 165.00: 0.10 to buy; the direct bid is over the synthetic ask by more
+    judge:{[t0;size;at]
+        d:.qt.qpipe.job.cross_arbitrage.row[`EURJPY;165.3;164.9;1e9;t0];
+        d[`bid_sizes`bid_times]:(enlist size;enlist at);
+        s:.qt.qpipe.job.cross_arbitrage.legs[] upsert .qt.qpipe.job.cross_arbitrage.one d;
+        r:.qt.qpipe.job.cross_arbitrage.eurjpy .qpipe.job.cross_arbitrage.evaluate[s;1e6;t0];
+        r`active`direction}[t0];
+    .qunit.assertEquals[judge[1e5;t0];(1b;`buy_direct);"a bid too thin to work at size does not hide the ask"];
+    .qunit.assertEquals[judge[1e9;t0-0D00:00:04];(1b;`buy_direct);"nor does a stale one"];
+    .qunit.assertEquals[judge[1e9;t0];(1b;`buy_synthetic);"of two genuine directions the larger edge is reported"]};
+
+/ When neither direction can be worked the larger edge is the row, inactive, as it is with one direction alone.
+.qt.qpipe.job.cross_arbitrage.test_with_no_genuine_direction_the_larger_edge_is_reported_inactive:{[t]
+    d:.qt.qpipe.job.cross_arbitrage.row[`EURJPY;165.3;164.9;1e5;.qt.qpipe.job.cross_arbitrage.t0];
+    s:.qt.qpipe.job.cross_arbitrage.legs[] upsert .qt.qpipe.job.cross_arbitrage.one d;
+    r:.qt.qpipe.job.cross_arbitrage.eurjpy .qpipe.job.cross_arbitrage.evaluate[s;1e6;.qt.qpipe.job.cross_arbitrage.t0];
+    .qunit.assertEquals[r`active`direction`fully_filled`gross_profit;(0b;`buy_synthetic;0b;0n);"thin on both sides: the larger edge, inactive, with no profit claimed"]};

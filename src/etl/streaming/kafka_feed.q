@@ -321,6 +321,31 @@
     `.qpipe.job.kafka_feed.client set 0Ni;
     }
 
+/ How long a `--once` run waits for the group to give it a partition: past librdkafka's default
+/ session timeout (45 s), which a consumer that was killed keeps its partitions for.
+.qpipe.job.kafka_feed.join_wait:0D00:01:00
+
+/ How long it then waits for a first record, before its one turn finds the topic empty.
+/ shortcut: a broker slower than this to answer the first fetch reads as an empty topic; raise it if one is.
+.qpipe.job.kafka_feed.fetch_wait:0D00:00:02
+
+/ A `--once` run's wait before its one turn: a consumer that has just subscribed holds no partition
+/ until the group has settled, seconds later, and a single poll then never sees a record. Polls (which
+/ is what drives the join) until a record is in the inbox, or fetch_wait after a partition was assigned.
+/ @throws error when no partition was assigned within join_wait: the run consumed nothing, and says so
+.qpipe.job.kafka_feed.await_assignment:{[]
+    joined:0b;
+    until:.z.p+.qpipe.job.kafka_feed.join_wait;
+    while[(.z.p<until) and not any {[m] null m`mtype} each .qpipe.job.kafka_feed.inbox;
+        .qpipe.job.kafka_feed.api[`poll][.qpipe.job.kafka_feed.client;100;.qetl.kafka.poll_max];
+        if[(not joined) and 0<(.qpipe.job.kafka_feed.facts[])`assigned;
+            joined:1b;
+            until:.z.p+.qpipe.job.kafka_feed.fetch_wait]];
+    if[joined or any {[m] null m`mtype} each .qpipe.job.kafka_feed.inbox; :()];
+    / what the client reported meanwhile goes to the log by cause, as a turn's poll sends it
+    .qetl.kafka.take[.qpipe.job.kafka_feed.transport[];.qpipe.job.kafka_feed.state];
+    '"kafka_feed: the consumer group assigned no partition within ",string[.qpipe.job.kafka_feed.join_wait]," - nothing was consumed: the broker or the group could not be reached, or other members hold every partition";}
+
 / Create the consumer, subscribe, and arrange a clean exit.
 / @param cfg the librdkafka configuration
 / @param topics the topics
@@ -336,13 +361,14 @@
     }
 
 / Start: read the settings, load the library, subscribe. Throws, and so stops the
-/ process before it connects to the tickerplant, when Kafka is not set up.
+/ process before it connects to the tickerplant, when Kafka is not set up. A `--once` run also waits for its partitions.
 .qpipe.job.kafka_feed.on_start:{[]
     env:.qpipe.job.kafka_feed.read_env[];
     cfg:.qpipe.job.kafka_feed.config_from env;
     topics:.qpipe.job.kafka_feed.topics_from env;
     .qpipe.job.kafka_feed.load_library[];
     .qpipe.job.kafka_feed.open[cfg;topics];
+    if[.qetl.job.stream.once.active; .qpipe.job.kafka_feed.await_assignment[]];
     }
 
 \d .

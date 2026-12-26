@@ -25,7 +25,9 @@
 / path or no status directory (UQF_STATUS_DIR or TORQDATA) falls back to UQF_DROPCOPY_FROM.
 / Delete the position file to read a log again.
 / .
-/ With no saved position it starts at the END of the file, so a first start does not replay the
+/ With no saved position it starts at the END of the file, and saves that position at once, so a
+/ restart before the first new line resumes there too (unless it is given UQF_DROPCOPY_FROM=start:
+/ nothing was published yet, so the whole log can still be loaded). A first start does not replay the
 / whole log into order_events. The end is the end of its last COMPLETE line: a line the venue is
 / half-way through writing at start is read whole once it ends, never its tail alone as a record
 / (#3199). UQF_DROPCOPY_FROM=start reads the file from its first line instead, for a one-off load
@@ -117,6 +119,14 @@
     if[not head~.qpipe.job.dropcopy_file_feed.head_of[path;count head]; :none];
     at:$[(`at in key d) and 10h=type d`at; "P"$d`at; 0Np];
     `pos`offset`head`at!(pos;"j"$d`offset;head;at)}
+
+/ The path a position file was saved for, "" when there is none or it cannot be read.
+/ @param f the position file
+/ @return the path
+/ @private
+.qpipe.job.dropcopy_file_feed.saved_path:{[f]
+    if[(0=count f) or ()~key hsym `$f; :""];
+    @[{[f] (.j.k raze read0 hsym `$f)`path};f;{[e] ""}]}
 
 / The first bytes of the file, up to head_bytes and no further than n.
 / @param path the file
@@ -223,6 +233,16 @@
 / One tick: poll the file.
 .qpipe.job.dropcopy_file_feed.on_timer:{[] .qpipe.job.dropcopy_file_feed.poll[]; }
 
+/ Save where a start with no position to resume from begins, before any line is read: a restart resumes there, not at the
+/ end the log has by then. Not over the position of a log that is only missing for now (mid-rotation, an unmounted
+/ disk): saved as 0, it would have the log read again from its start.
+/ @private
+.qpipe.job.dropcopy_file_feed.save_beginning:{[]
+    path:.qpipe.job.dropcopy_file_feed.path;
+    if[()~key hsym `$path; if[path~.qpipe.job.dropcopy_file_feed.saved_path .qpipe.job.dropcopy_file_feed.position_file; :()]];
+    .qpipe.job.dropcopy_file_feed.save_position[path;.qpipe.job.dropcopy_file_feed.pos;.qpipe.job.dropcopy_file_feed.offset;.qpipe.job.dropcopy_file_feed.head;0Np];
+    }
+
 / Start: take the file from the environment and decide where to read from - the saved position
 / when there is one for this file, else the end (or the start, with UQF_DROPCOPY_FROM=start).
 / @throws error naming UQF_DROPCOPY_FILE when it is not set, or UQF_DROPCOPY_FROM when it is not start or end
@@ -238,6 +258,8 @@
     .qpipe.job.dropcopy_file_feed.position_file:f;
     .qpipe.job.dropcopy_file_feed.pending:"";
     saved:.qpipe.job.dropcopy_file_feed.saved_position[f;path;size];
+    / a position no line was ever published from does not outrank an explicit from=start: the log can still be loaded whole
+    if[count saved; if[(mode~"start") and (0=saved`offset) and null saved`at; saved:()!()]];
     if[count saved;
         .qpipe.job.dropcopy_file_feed.pos:saved`pos;
         .qpipe.job.dropcopy_file_feed.offset:saved`offset;
@@ -247,6 +269,7 @@
         :()];
     .qpipe.job.dropcopy_file_feed.pos:$[mode~"end"; .qpipe.job.dropcopy_file_feed.line_end[path;size]; 0];
     .qpipe.job.dropcopy_file_feed.head:.qpipe.job.dropcopy_file_feed.head_of[path;.qpipe.job.dropcopy_file_feed.pos];
+    .qpipe.job.dropcopy_file_feed.save_beginning[];
     .qetl.log.ch.info[`source;"tailing the drop-copy log";`path`from`pos!(path;mode;.qpipe.job.dropcopy_file_feed.pos)];
     }
 
@@ -264,4 +287,4 @@
     .qpipe.job.dropcopy_file_feed.on_start;
     "tails the FIX drop-copy log named by UQF_DROPCOPY_FILE and publishes each complete line onto kafka_message (topic uqf.dropcopy.file) for dropcopy_decoder1, which decodes it. Needs the variable, so it is started on demand, never with the stack";
     `path`pos`pending`offset`clock`head`position_file`retry_at;
-    "the position in the file is saved after each poll in the status directory and resumed at start, offsets running on; with none saved (a first start, another file, a rotated one) it is the end, or the start with UQF_DROPCOPY_FROM=start, and the decoder reads restarted offsets as a restarted partition")];
+    "the position in the file is saved at start and after each poll in the status directory and resumed at start, offsets running on; with none saved (a first start, another file, a rotated one) it is the end, or the start with UQF_DROPCOPY_FROM=start, and the decoder reads restarted offsets as a restarted partition")];

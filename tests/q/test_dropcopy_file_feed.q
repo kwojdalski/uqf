@@ -140,6 +140,7 @@
 / Started at the end while the venue is half-way through a line, the line is read whole
 / once it ends - never its tail alone as a record (#3199).
 .qt.qpipe.job.dropcopy_file_feed.test_starting_at_the_end_mid_line_publishes_the_line_whole:{[t]
+    .qt.qpipe.job.dropcopy_file_feed.forget[];
     .qt.qpipe.job.dropcopy_file_feed.ready[];
     .qt.qpipe.job.dropcopy_file_feed.put "done\nhalf";
     setenv[`UQF_DROPCOPY_FILE;.qt.qpipe.job.dropcopy_file_feed.path[]];
@@ -152,6 +153,7 @@
     .qunit.assertEquals[(.qt.fixture.dropcopy.rows_of `kafka_message)`payload;enlist "half way";"the line being written at start, whole"]};
 
 .qt.qpipe.job.dropcopy_file_feed.test_on_start_reads_the_environment_and_refuses_what_is_wrong:{[t]
+    .qt.qpipe.job.dropcopy_file_feed.forget[];
     .qt.qpipe.job.dropcopy_file_feed.ready[];
     .qt.qpipe.job.dropcopy_file_feed.put "a\nb\n";
     setenv[`UQF_DROPCOPY_FILE;""];
@@ -294,3 +296,51 @@
         s:{[s;x] r:.qpipe.job.dropcopy_file_feed.split[s 1;x]; (s[0],r`lines;r`pending)}/[(();"");at cut text];
         (lines;"")~s};
     .qunit.assertTrue[all one each til 500;"every line, once"]};
+
+/ A first start began at the log's end and saved nothing until a line was published: every restart before that began at
+/ the end the log had by then, so lines written while the feed was down were never published, with no gap to see.
+.qt.qpipe.job.dropcopy_file_feed.test_a_restart_before_the_first_line_resumes_where_the_first_start_began:{[t]
+    after:{[was;now]
+        .qt.qpipe.job.dropcopy_file_feed.forget[];
+        system "rm -f '",.qt.qpipe.job.dropcopy_file_feed.path[],"'";
+        if[10h=type was; .qt.qpipe.job.dropcopy_file_feed.put was];
+        .qt.qpipe.job.dropcopy_file_feed.restart "end";
+        .qpipe.job.dropcopy_file_feed.poll[];
+        .qt.qpipe.job.dropcopy_file_feed.put now;
+        .qt.qpipe.job.dropcopy_file_feed.restart "end";
+        .qpipe.job.dropcopy_file_feed.poll[];
+        m:.qt.fixture.dropcopy.rows_of `kafka_message;
+        .qt.qpipe.job.dropcopy_file_feed.forget[];
+        $[count m; (m`payload;m`offset); `nothing_published]};
+    .qunit.assertEquals[after["old\n";"old\nnew\n"];(enlist "new";enlist 0j);"the line written between the two starts, and not the log before them"];
+    .qunit.assertEquals[after["old\nha";"old\nhalf\n"];(enlist "half";enlist 0j);"a line half written at the first start is read whole"];
+    .qunit.assertEquals[after["";"new\n"];(enlist "new";enlist 0j);"an empty log"];
+    .qunit.assertEquals[after[0N;"new\n"];(enlist "new";enlist 0j);"a log that was not there yet"]};
+
+/ A start while the log is missing (mid-rotation, an unmounted disk) keeps the position it has of it: saved over with 0,
+/ the next start would publish the whole log again.
+.qt.qpipe.job.dropcopy_file_feed.test_a_start_without_the_log_keeps_the_saved_position:{[t]
+    .qt.qpipe.job.dropcopy_file_feed.forget[];
+    .qt.qpipe.job.dropcopy_file_feed.put "one\ntwo\n";
+    .qt.qpipe.job.dropcopy_file_feed.restart "start";
+    .qpipe.job.dropcopy_file_feed.poll[];
+    system "rm -f '",.qt.qpipe.job.dropcopy_file_feed.path[],"'";
+    .qt.qpipe.job.dropcopy_file_feed.restart "end";
+    .qt.qpipe.job.dropcopy_file_feed.put "one\ntwo\nthree\n";
+    .qt.qpipe.job.dropcopy_file_feed.restart "end";
+    .qpipe.job.dropcopy_file_feed.poll[];
+    m:.qt.fixture.dropcopy.rows_of `kafka_message;
+    .qt.qpipe.job.dropcopy_file_feed.forget[];
+    .qunit.assertEquals[(m`payload;m`offset);(enlist "three";enlist 2j);"only the new line, its offset running on"]};
+
+/ UQF_DROPCOPY_FROM=start is still honored while nothing was published from the saved position, and not after.
+.qt.qpipe.job.dropcopy_file_feed.test_from_start_loads_the_log_until_a_line_was_published:{[t]
+    .qt.qpipe.job.dropcopy_file_feed.forget[];
+    .qt.qpipe.job.dropcopy_file_feed.put "one\ntwo\n";
+    .qt.qpipe.job.dropcopy_file_feed.restart "end";
+    .qt.qpipe.job.dropcopy_file_feed.restart "start";
+    whole:.qpipe.job.dropcopy_file_feed.poll[];
+    .qt.qpipe.job.dropcopy_file_feed.restart "start";
+    again:.qpipe.job.dropcopy_file_feed.poll[];
+    .qt.qpipe.job.dropcopy_file_feed.forget[];
+    .qunit.assertEquals[(whole;again);2 0j;"the whole log once, and not again"]};
