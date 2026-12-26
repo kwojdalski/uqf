@@ -94,6 +94,29 @@ describe("server-directed polling", () => {
     await hour();
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
+  it("goes on refreshing an answered query after a lost connection, backing off", async () => {
+    vi.useFakeTimers();
+    const wait = (seconds: number) =>
+      act(async () => {
+        await vi.advanceTimersByTimeAsync(seconds * 1000);
+      });
+    const up = response({ rows: [], poll_seconds: 5 });
+    const fetcher = vi.fn().mockResolvedValue(up);
+    vi.stubGlobal("fetch", fetcher);
+    const { result } = renderHook(() => useResource("/query", "{}"));
+    await wait(1);
+    fetcher.mockClear().mockRejectedValue(new TypeError("dropped"));
+    await wait(5 + 5 + 10 + 20);
+    expect(fetcher).toHaveBeenCalledTimes(4);
+    expect(result.current.retrying).toBe(true);
+    // asked again by hand while it is down, it is the same query
+    act(() => result.current.refresh());
+    await wait(6);
+    expect(result.current.retrying).toBe(true);
+    fetcher.mockResolvedValue(up);
+    await wait(60);
+    expect(result.current.error).toBeUndefined();
+  });
   it("waits for the operator after a proxy's own 401", async () => {
     vi.useFakeTimers();
     const fetcher = vi.fn().mockResolvedValue({
