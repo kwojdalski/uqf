@@ -269,8 +269,9 @@ One row per fit goes to `exec_benchmark_fit`: the span fitted on, how many
 fills, the fit's rmse and r2, and the snapshot's id. A judge of fills picks, per
 fill, the fit with the **newest end at or before the fill's own time** - by the
 fit's end, never by the order the snapshots were stored in, and never one fitted
-on data after the fill - and the row's `model_id` names it, so a value is tied
-to the coefficients that made it.
+on data after the fill; of two fits of one day, the one made last, also when it
+came out as an older one did - and the row's `model_id` names it, so a value is
+tied to the coefficients that made it.
 
 The model needs two declarations nothing supplies: the volatility over the
 cost's horizon and the volume the fill's share is taken of, per sym
@@ -305,8 +306,9 @@ horizon.
 
 The fills twin refuses a day that holds `pretrade_cost` values it could not make
 again: of a sym with no sigma and volume declared in its process, or with no fit
-in its snapshot store that had ended by the first of them. Fits are kept per
-status directory, so run it where they were made, or fit the days before first.
+in its snapshot store that had ended when the fill's order was placed, the fit
+the value would be made with. Fits are kept per status directory, so run it
+where they were made, or fit the days before first.
 
 The live job and its twin are tested over one scenario and must give the same
 rows, except that a trade the live job expired because its books never arrived

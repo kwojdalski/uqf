@@ -432,19 +432,31 @@
 / `sizes` itself, so a value edited into this file is cast and checked like one set over IPC.
 .qpipe.transform.book_liquidity_1m.used:2#enlist 1e6 5e6 10e6
 
+/ What a value set as the sizes gives: one or more positive, finite numbers as floats, whatever numbers they were set to. The infinity of a
+/ whole-number type is not one: cast, an int's is 2147483647.
+/ @param v the value set
+/ @return a float list, empty when the value cannot be used
+/ @eg .qpipe.transform.book_liquidity_1m.usable_sizes 1000000 5000000  ->  1000000 5000000f
+/ @eg .qpipe.transform.book_liquidity_1m.usable_sizes 0W 1000000  ->  `float$()
+.qpipe.transform.book_liquidity_1m.usable_sizes:{[v]
+    inf:(5 6 7 8 9h!(0Wh;0Wi;0W;0We;0w)) abs type v;
+    ok:$[(abs type v) in 5 6 7 8 9h; (0<count v) and all (v>0) and v<inf; 0b];
+    $[ok; (),"f"$v; `float$()]}
+
 / The sizes to price now: `sizes` as floats, whatever numbers they were set to. An operator sets them with no setter to check them, and
 / whole numbers failed the output contract of every minute, live and backfilled. A value that is not one or more positive numbers is
-/ said once and the last usable sizes kept, as cross_arbitrage keeps its notional.
+/ said once and the last usable sizes kept, as cross_arbitrage keeps its notional: a live job goes on. The backfill refuses its window first
+/ (.qpipe.job.hdb_book_liquidity_1m_backfill.minutes), since it would replace stored rows with rows of sizes nobody asked for.
 / @return a float list
 / @eg .qpipe.transform.book_liquidity_1m.sizes_now[]  ->  1000000 5000000 10000000f
 .qpipe.transform.book_liquidity_1m.sizes_now:{[]
     as_set:.qpipe.transform.book_liquidity_1m.sizes;
     last_used:.qpipe.transform.book_liquidity_1m.used;
     if[as_set~first last_used; :last last_used];
-    ok:$[(abs type as_set) in 5 6 7 8 9h; (0<count as_set) and all (as_set>0) and ("f"$as_set)<0w; 0b];
-    if[not ok;
+    usable:.qpipe.transform.book_liquidity_1m.usable_sizes as_set;
+    if[0=count usable;
         .qetl.log.ch.warn[`config;"the sizes set are not one or more positive numbers - the last usable ones are kept";`job`sizes`used!(`book_liquidity_1m;as_set;last last_used)]];
-    now_used:$[ok; (),"f"$as_set; last last_used];
+    now_used:$[count usable; usable; last last_used];
     `.qpipe.transform.book_liquidity_1m.used set (as_set;now_used);
     now_used}
 

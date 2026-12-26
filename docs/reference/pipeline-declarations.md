@@ -600,15 +600,18 @@ rows are carried over: those of another producer (an equity fills drop, the
 databento bundle's books, both XNAS), whether or not this process knows that
 producer, and those of a venue whose source rows are gone, which cannot be told
 apart from the first kind and could not be made again. The log names the venues
-carried over. After a change of mapping that renames or drops a venue, its old
-rows are among them, and removing them is the operator's to do. The market_data
-rebuild also refuses a date whose `book_levels` hold books of a feed with no
-kind declared in `.qetl.venue.ladder_sources`: declare it `full_amount`, or
-`additive` to leave its books out, and run the same command again. Every other
-worker keeps the writer's refusal of a whole-date replace that would delete
-another partition's rows. `define` refuses `replay`, `restore_from`, `carry`,
-`on_replayed` and `state` by name: a replay would publish again every row the
-canonical table already holds, or, muted as replays are, publish nothing.
+carried over. A date stored in an older layout is rebuilt into today's, unless
+it holds such rows: they cannot be carried into it, and the date is refused
+until `uqs data check --apply` has brought it up to date. After a change of
+mapping that renames or drops a venue, its old rows are among them, and removing
+them is the operator's to do. The market_data rebuild also refuses a date whose
+`book_levels` hold books of a feed with no kind declared in
+`.qetl.venue.ladder_sources`: declare it `full_amount`, or `additive` to leave
+its books out, and run the same command again. Every other worker keeps the
+writer's refusal of a whole-date replace that would delete another partition's
+rows. `define` refuses `replay`, `restore_from`, `carry`, `on_replayed` and
+`state` by name: a replay would publish again every row the canonical table
+already holds, or, muted as replays are, publish nothing.
 
 ## Order-outcome contract --- `order_outcomes`
 

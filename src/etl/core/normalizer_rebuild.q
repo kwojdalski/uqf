@@ -152,7 +152,8 @@
 /   st (the stream's functions), id, pc (partition column), spare (the partitions always carried over) and held (the others the date holds)
 / @param made the partitions the sources have made a row of so far
 / @param s the sym
-/ @return (the rows; made, with this sym's; the partitions of held carried over here)
+/ @return (the rows; made, with this sym's; the partitions carried over here, those of spare not among them; the columns that keep their rows from being carried:
+/   absent from the stored date or of another type there - such rows are left out here, all their partitions named, and rebuild_stream refuses the date)
 / @private
 .qetl.job.stream.normalizer.sym_chunk:{[c;made;s]
     rows:raze {[c;s;sc]
@@ -161,15 +162,16 @@
     if[count c`loose; rows:rows,(cols rows)#(c`loose) where s=(c`loose)`sym];
     if[count c`held; made:distinct made,rows c`pc];
     keep:(c`held) except made;
-    kept:`symbol$();
-    if[count keep,c`spare;
-        old:((c`st)`spared)[c`id;c`pc;keep,c`spare;s];
+    kept:short:`symbol$();
+    old:$[count keep,c`spare; ((c`st)`spared)[c`id;c`pc;keep,c`spare;s]; ()];
+    if[count old;
         kept:keep inter old c`pc;
-        rows:rows,(cols rows)#old];
-    ((1_key .qetl.io.sort_rule[c`name;cols .qetl.plant.shape c`name]) xasc rows;made;kept)}
+        short:(cols rows) where {[rows;old;x] $[x in cols old; not (type rows x)=type old x; 1b]}[rows;old] each cols rows;
+        $[count short; kept:distinct old c`pc; rows:rows,(cols rows)#old]];
+    ((1_key .qetl.io.sort_rule[c`name;cols .qetl.plant.shape c`name]) xasc rows;made;kept;short)}
 
 / Private: every sym the date's sources (and the rows carried over) hold, ascending, and the chunks appended: one per sym.
-/ @return (the partitions the sources made; the partitions of held carried over)
+/ @return (the partitions the sources made; the partitions of held carried over; the columns that stopped a carrying over)
 / @private
 .qetl.job.stream.normalizer.stream_syms:{[c;made]
     if[not null c`pc; c[`held]:((c`st)`held)[c`id;c`pc] except c`spare];
@@ -179,13 +181,14 @@
     {[c;acc;s]
         r:.qetl.job.stream.normalizer.sym_chunk[c;acc 0;s];
         ((c`st)`append)[c`id;r 0];
-        (r 1;distinct acc[1],r 2)}[c]/[(made;`symbol$());syms]}
+        (r 1;distinct acc[1],r 2;distinct acc[2],r 3)}[c]/[(made;`symbol$();`symbol$());syms]}
 
 / Private: one pass over the date into a new stream, which replaces an uncommitted one of the date (stream_open), aborted when it fails.
+/ @return what stream_syms does, and the stream's id
 / @private
 .qetl.job.stream.normalizer.stream_pass:{[c;made]
     c[`id]:((c`st)`open)[c`name;c`day];
-    .[.qetl.job.stream.normalizer.stream_syms;(c;made);{[c;e] ((c`st)`abort) c`id; 'e}[c]]}
+    .[.qetl.job.stream.normalizer.stream_syms;(c;made);{[c;e] ((c`st)`abort) c`id; 'e}[c]],c`id}
 
 / Private: what the date's sources hold - refusing a source with no partition for it: srcs (those read a sym at a time), loose (the mapped
 / rows of those with no sym), syms (every sym, ascending) and fetched (the source rows read).
@@ -242,6 +245,10 @@
     / which partitions the sources make is known only when every sym is mapped: one whose old rows were carried over before its first new row
     / came is replaced after all, by a second pass that knows them
     if[count (r 0) inter r 1; r:.qetl.job.stream.normalizer.stream_pass[c;r 0]];
+    / only now is a row left out known to be another's: the date is refused, never written without it
+    if[count r 2;
+        ((c`st)`abort) r 3;
+        '"rebuild: ",string[day]," of ",string[name]," holds rows of ",(", " sv string asc r 1),", which its sources do not make, in an older layout (column ",(", " sv string r 2),") - run `uqs data check --apply`, then run again"];
     if[count r 1;
         .qetl.log.ch.warn[`lifecycle;"rebuild: the date holds rows of partitions its sources made none of - carried over as they were, not replaced";`normalizer`day`column`partitions!(name;day;pc;asc r 1)]];
     m:.qetl.job.stream.normalizer.marker[src;name;range_from];

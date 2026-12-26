@@ -262,7 +262,7 @@
         .qt.qpipe.job.book_liquidity_1m.refused 1;"a negative ratio"]};
 
 / An operator sets the sizes with no setter to check them: whole numbers price as floats, live and backfilled, and a value that is no list of
-/ positive numbers is said once and the last usable sizes kept.
+/ positive numbers is said once and the last usable sizes kept live - and refused by the backfill, which would replace stored rows.
 .qt.qpipe.job.book_liquidity_1m.test_sizes_set_as_whole_numbers_or_to_nonsense_do_not_stop_the_job:{[t]
     minute:{[]
         .qt.qpipe.job.book_liquidity_1m.fresh[];
@@ -277,4 +277,6 @@
     `.qpipe.transform.book_liquidity_1m.sizes set 1e6 0n;
     lines:.qt.support.captured_log[0b;{[m;u] m[]; m[]}[minute]];
     .qunit.assertEquals[count lines where lines[;2] like "the sizes set are not one or more positive numbers*";1;"nonsense is said once"];
-    .qunit.assertEquals[(minute[];twin[]);2#enlist enlist 2e6;"and the last usable sizes stand"]};
+    .qunit.assertEquals[minute[];enlist 2e6;"and the last usable sizes stand"];
+    .qunit.assertThrows[twin;::;"*book_liquidity_1m.sizes is not one or more positive, finite numbers - a backfill replaces the window's rows*";"the backfill refuses the window"];
+    .qunit.assertEquals[count each .qpipe.transform.book_liquidity_1m.usable_sizes each (0W 1;0N 0Wi;1 0Wh;1 0we;1 0w;0 1;1 0N;`long$();`a);9#0;"an infinity of any type is no size, nor zero, a null, nothing or a name"]};

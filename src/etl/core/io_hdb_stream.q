@@ -198,12 +198,18 @@
 / @param id the stream
 / @param col the column that holds a partition (venue)
 / @return the values, plain symbols
+/ @throws error when the date holds rows and has no such column: whose they are cannot be told
 / @eg @[.qetl.io.stream_held[;`venue];`streamnone;{x}]  ->  "stream: streamnone is not open"
 .qetl.io.stream_held:{[id;col]
     s:.qetl.io.stream_of id;
     part:hsym `$(.qetl.io.part_path[s`root;s`day;s`target]),"/";
     if[()~key part; :`symbol$()];
-    .qetl.io.with_domains[s`root;enlist part;{[col;part] {[v] $[20<=abs type v; value v; v]} distinct (get part) col}[col];enlist part]}
+    .qetl.io.with_domains[s`root;enlist part;{[s;col;part]
+        t:get part;
+        if[not col in cols t;
+            if[0=count t; :`symbol$()];
+            '"stream: ",string[s`day]," of ",string[s`target]," has no column ",string[col],", so whose rows it holds cannot be told - rename the column it was stored under with `uqs data alter --rename`, or add it with `uqs data check --apply`, then run again"];
+        {[v] $[20<=abs type v; value v; v]} distinct t col}[s;col];enlist part]}
 
 / The syms of a date the table already holds in the partitions `spare` names.
 / @param id the stream

@@ -1541,6 +1541,9 @@ qetl.snapshot,attach,function,1,
 qetl.snapshot,audit,function,1,
 qetl.snapshot,base_cache,dict,,
 qetl.snapshot,checked,dict,,
+qetl.snapshot,choice_kind,value,,
+qetl.snapshot,choose,function,3,fits ks ids
+qetl.snapshot,chosen_at,function,1,a
 qetl.snapshot,content_of,function,1,id
 qetl.snapshot,decode,function,1,cell
 qetl.snapshot,digest,function,2,kind content
@@ -3781,7 +3784,8 @@ qpipe.source.hdb_eq_markouts,tz,value,,
 qpipe.source.hdb_exec_benchmark_fills,columns,value,,
 qpipe.source.hdb_exec_benchmark_fills,complete_through,function,1,h
 qpipe.source.hdb_exec_benchmark_fills,fixture,function,1,
-qpipe.source.hdb_exec_benchmark_fills,held_pretrade,function,3,h range_from range_to
+qpipe.source.hdb_exec_benchmark_fills,held_pretrade,function,4,h range_from range_to ids
+qpipe.source.hdb_exec_benchmark_fills,held_pretrade_syms,function,3,h range_from range_to
 qpipe.source.hdb_exec_benchmark_fills,max_parent_hold,value,,
 qpipe.source.hdb_exec_benchmark_fills,no_fill_orders,table,,
 qpipe.source.hdb_exec_benchmark_fills,no_parent_orders,table,,
@@ -3791,7 +3795,8 @@ qpipe.source.hdb_exec_benchmark_fills,raw_fill_orders,function,1,
 qpipe.source.hdb_exec_benchmark_fills,raw_market_data,function,1,
 qpipe.source.hdb_exec_benchmark_fills,raw_parent_orders,function,1,
 qpipe.source.hdb_exec_benchmark_fills,ready,function,3,batch range_from range_to
-qpipe.source.hdb_exec_benchmark_fills,require_syms_priced,function,3,h range_from range_to
+qpipe.source.hdb_exec_benchmark_fills,require_fits,function,6,h range_from range_to exe fo po
+qpipe.source.hdb_exec_benchmark_fills,require_syms_declared,function,3,h range_from range_to
 qpipe.source.hdb_exec_benchmark_fills,row_key,value,,
 qpipe.source.hdb_exec_benchmark_fills,source_name,value,,
 qpipe.source.hdb_exec_benchmark_fills,supporting,dict,,
@@ -4029,6 +4034,7 @@ qpipe.transform.book_liquidity_1m,bars,function,1,x
 qpipe.transform.book_liquidity_1m,lateness,value,,
 qpipe.transform.book_liquidity_1m,sizes,value,,
 qpipe.transform.book_liquidity_1m,sizes_now,function,1,
+qpipe.transform.book_liquidity_1m,usable_sizes,function,1,v
 qpipe.transform.book_liquidity_1m,used,value,,
 qpipe.transform.book_liquidity_1m,width,value,,
 qpipe.transform.config_markout,check_pinned,function,1,batch
@@ -4166,6 +4172,7 @@ qpipe.transform.exec_benchmark,fill_rows_live,function,2,exe books
 qpipe.transform.exec_benchmark,fills_in,table,,
 qpipe.transform.exec_benchmark,fills_of,function,3,exe fill_orders parent_orders
 qpipe.transform.exec_benchmark,fit_for,function,2,syms times
+qpipe.transform.exec_benchmark,fit_of_fills,function,1,t
 qpipe.transform.exec_benchmark,fitted_of,function,1,model_id
 qpipe.transform.exec_benchmark,grace,value,,
 qpipe.transform.exec_benchmark,horizon,function,1,

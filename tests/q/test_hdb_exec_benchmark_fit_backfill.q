@@ -329,3 +329,20 @@
     c:.qetl.verify.capture_bounded[`hdb_exec_benchmark_fit_backfill;.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.day;.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.day+1D];
     .qunit.assertEquals[c`failures;();"the guard passes"];
     .qunit.assertEquals[(.qetl.snapshot.verified;.qetl.verify.tree hsym `$.qetl.job.bounded.state.lock_dir[]);before;"the trusted ids and the status directory are as they were"]};
+
+/ Fit A, then another of the same day, then A again: A is stored already, and a tie on fit_to goes to the fit chosen last - the one the fits
+/ table names, not the one stored last. Fitting it once more records nothing.
+.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.test_a_fit_made_again_after_another_is_the_one_used:{[t]
+    d:.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.day;
+    .qt.qpipe.job.hdb_exec_benchmark_fit_backfill.fit_day[];
+    a:first exec model_id from get `exec_benchmark_fit;
+    c:@[.qetl.snapshot.content_of a;`n_obs;+;1];
+    b:.qetl.snapshot.record_as[.qetl.snapshot.id_of[.qpipe.transform.exec_benchmark.model_kind;c];.qpipe.transform.exec_benchmark.model_kind;c;`test;"another fit of the day"];
+    pick:{[d] .qpipe.transform.exec_benchmark.reload[]; first .qpipe.transform.exec_benchmark.fit_for[enlist `X;enlist d+2D]};
+    was:pick d;
+    .qpipe.job.hdb_exec_benchmark_fit_backfill.pin enlist a;
+    now_used:pick d;
+    n:count .qetl.snapshot.audit[];
+    .qpipe.job.hdb_exec_benchmark_fit_backfill.pin enlist a;
+    .qunit.assertEquals[(was;now_used);(b;a);"the other fit, stored last; then the first, made again"];
+    .qunit.assertEquals[count .qetl.snapshot.audit[];n;"already the one in use: nothing recorded"]};

@@ -154,6 +154,28 @@
     w:lines where lines[;2] like "rebuild: the date holds rows of partitions its sources made none of*";
     .qunit.assertEquals[(last first w)`partitions;enlist `GONE;"and GONE is named, alone"]};
 
+/ A stored date in an older layout (no `clock` column) is rebuilt as any other where the sources make every venue it holds, even one whose old
+/ row comes first; where it holds another producer's rows, which cannot be carried into today's layout, it is refused and left as it was.
+.qt.qetl.normalizer_rebuild.test_a_date_short_of_a_column_is_rebuilt_unless_another_producers_rows_need_it:{[t]
+    old:{[] d:.qetl.io.part_path[.qt.qetl.normalizer_rebuild.root;.qt.qetl.normalizer_rebuild.day;`executions]; hdel hsym `$d,"/clock"; (hsym `$d,"/.d") set get[hsym `$d,"/.d"] except `clock};
+    .qt.qetl.normalizer_rebuild.seed_live[]; old[];
+    before:.qt.qetl.normalizer_rebuild.read_date`executions;
+    .qunit.assertThrows[.qt.qetl.normalizer_rebuild.fetch[;`hdb_executions_rebuild_backfill];`executions;"rebuild: 2026.10.09 of executions holds rows of XNAS, which its sources do not make, in an older layout (column clock) - run `uqs data check --apply`*";"refused, naming whose rows, the column and the remedy"];
+    .qunit.assertEquals[(.qt.qetl.normalizer_rebuild.read_date`executions;count .qetl.io.streams);(before;0);"the date is as it was, and no stream is open"];
+    / fx's stale row alone, under a sym before every rebuilt one
+    id:.qetl.io.stream_open[.qt.qetl.normalizer_rebuild.root;`executions;.qt.qetl.normalizer_rebuild.day];
+    .qetl.io.stream_append[id;update sym:`AAA from select from (update clock:`venue from before) where venue=`fx];
+    .qetl.io.stream_commit id; old[];
+    .qt.qetl.normalizer_rebuild.publish[`executions;.qt.qetl.normalizer_rebuild.fetch[`executions;`hdb_executions_rebuild_backfill]];
+    .qunit.assertEquals[.qt.qetl.normalizer_rebuild.read_date`executions;.qt.qetl.normalizer_rebuild.rebuilt_rows[];"rebuilt whole, in today's layout"]};
+
+/ A date with no `venue` column cannot say whose rows it holds; one with no row needs no answer.
+.qt.qetl.normalizer_rebuild.test_a_date_with_no_venue_column_is_refused_by_name:{[t]
+    .qt.qetl.normalizer_rebuild.seed_live[];
+    d:.qetl.io.part_path[.qt.qetl.normalizer_rebuild.root;.qt.qetl.normalizer_rebuild.day;`executions];
+    hdel hsym `$d,"/venue"; (hsym `$d,"/.d") set get[hsym `$d,"/.d"] except `venue;
+    .qunit.assertThrows[.qt.qetl.normalizer_rebuild.fetch[;`hdb_executions_rebuild_backfill];`executions;"stream: 2026.10.09 of executions has no column venue, so whose rows it holds cannot be told*";"refused"]};
+
 / two or more spared partitions were put in the functional where unenlisted, so q applied one symbol to the other ('XNAS)
 .qt.qetl.normalizer_rebuild.test_a_rebuild_spares_two_partitions_alike:{[t]
     .qt.qetl.normalizer_rebuild.seed_live[];

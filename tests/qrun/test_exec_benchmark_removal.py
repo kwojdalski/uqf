@@ -120,8 +120,8 @@ HOOKS = (
     ),
     Hook(
         "tests/q/test_hdb_held_queries.q",
-        from_marker="\n.qt.qetl.hdb_held.test_held_pretrade_reads_a_partitioned_target:",
-        through="the fill syms with a non-null pretrade_cost in the window, and its first trade",
+        from_marker="\n.qt.qetl.hdb_held.test_held_pretrade_syms_reads_a_partitioned_target:",
+        through="the fill syms with a non-null pretrade_cost in the window",
     ),
     Hook("docs/guides/README.md", line_with="(execution-benchmarks.md)"),
     Hook("scripts/examples/notebooks/README.md", line_with="(12_execution_benchmarks.qnb)"),

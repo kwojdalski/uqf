@@ -120,7 +120,7 @@
         if[id in .qetl.snapshot.verified; :(::)];
         if[not id in key .qpipe.job.hdb_exec_benchmark_fit_backfill.fitted; '"exec benchmark fit: model ",string[id]," was not fitted in this process, so it cannot be recorded"];
         .qetl.snapshot.record_as[id;.qpipe.transform.exec_benchmark.model_kind;-9!.qpipe.job.hdb_exec_benchmark_fit_backfill.fitted id;.z.u;"pre-trade cost model fit"]} each distinct ids;
-    ids}
+    .qetl.snapshot.choose[.qpipe.transform.exec_benchmark.stored[];`sym`fit_to;ids]}
 
 / What a run records about its window.
 / @param batch the transformed rows
