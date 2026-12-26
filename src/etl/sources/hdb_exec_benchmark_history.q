@@ -93,7 +93,7 @@
     .qetl.source.ipc_call[h;{[a] .qetl.mapped.newest_stamp[a;`source_time]};enlist `executions]}
 
 / Can this window be fitted? The declarations are this process's, not the HDB's (.qpipe.transform.exec_benchmark.sigmas and .volumes): a process
-/ that declares none fits nothing, and a `replace of the day would then delete the fits an earlier run stored. A window with fills and no
+/ that declares none fits nothing, and the day would be covered with no fit in it. A window with fills and no
 / declaration at all is therefore not ready - nothing is published or claimed (#3264). A window with no fills is ready: there is nothing to fit.
 / @param batch the query's dictionary
 / @param range_from inclusive lower bound

@@ -194,6 +194,17 @@
     c:where 20<=abs type each d;
     .qetl.io.plain flip d,c!value each d c}
 
+/ The partitions a date of the table already holds rows of: the distinct values of a column.
+/ @param id the stream
+/ @param col the column that holds a partition (venue)
+/ @return the values, plain symbols
+/ @eg @[.qetl.io.stream_held[;`venue];`streamnone;{x}]  ->  "stream: streamnone is not open"
+.qetl.io.stream_held:{[id;col]
+    s:.qetl.io.stream_of id;
+    part:hsym `$(.qetl.io.part_path[s`root;s`day;s`target]),"/";
+    if[()~key part; :`symbol$()];
+    .qetl.io.with_domains[s`root;enlist part;{[col;part] {[v] $[20<=abs type v; value v; v]} distinct (get part) col}[col];enlist part]}
+
 / The syms of a date the table already holds in the partitions `spare` names.
 / @param id the stream
 / @param col the column that holds a partition

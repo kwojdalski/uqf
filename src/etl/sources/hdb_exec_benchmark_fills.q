@@ -62,33 +62,41 @@
     hit:where not null i;
     ([] sym:(exe`sym) hit; time:(fo`placed_time) i hit)}
 
-/ The syms the target already holds a pretrade_cost value of in a window, read from the HDB process over IPC. A table never written holds none.
+/ The syms the target already holds a pretrade_cost value of in a window, each with the first trade it holds one of, read from the HDB
+/ process over IPC. A table never written holds none.
 / @param h a handle to the HDB
 / @param range_from inclusive lower bound, on trade_time
 / @param range_to exclusive upper bound
-/ @return a symbol list
-/ @eg .qpipe.source.hdb_exec_benchmark_fills.held_pretrade_syms[{`symbol$()};2026.09.17D00:00:00;2026.09.18D00:00:00]  ->  `symbol$()
-.qpipe.source.hdb_exec_benchmark_fills.held_pretrade_syms:{[h;range_from;range_to]
+/ @return a table sym, first_at
+/ @eg count .qpipe.source.hdb_exec_benchmark_fills.held_pretrade[{([] sym:`symbol$(); first_at:`timestamp$())};2026.09.17D00:00:00;2026.09.18D00:00:00]  ->  0
+.qpipe.source.hdb_exec_benchmark_fills.held_pretrade:{[h;range_from;range_to]
     .qetl.source.ipc_span[h;{[a;b;span;prune]
-        if[not `exec_benchmark in tables[]; :`symbol$()];
+        if[not `exec_benchmark in tables[]; :([] sym:`symbol$(); first_at:`timestamp$())];
         ds:prune[`exec_benchmark;`trade_time;a;b;span];
-        $[`date in cols exec_benchmark;
-          / exec straight over a partitioned table is 'nyi on KDB-X: the select maps it, the exec runs on the result
-          exec distinct sym from select sym from exec_benchmark where date in ds, feed=`fill, benchmark=`pretrade_cost, not null val, trade_time>=a, trade_time<b;
-          exec distinct sym from exec_benchmark where feed=`fill, benchmark=`pretrade_cost, not null val, trade_time>=a, trade_time<b]};range_from;range_to]}
+        / exec straight over a partitioned table is 'nyi on KDB-X: the select maps it, the grouping runs on the result
+        r:$[`date in cols exec_benchmark;
+          select sym, trade_time from exec_benchmark where date in ds, feed=`fill, benchmark=`pretrade_cost, not null val, trade_time>=a, trade_time<b;
+          select sym, trade_time from exec_benchmark where feed=`fill, benchmark=`pretrade_cost, not null val, trade_time>=a, trade_time<b];
+        0!select first_at:min trade_time by sym from r};range_from;range_to]}
 
-/ Refuse a window whose target holds pretrade_cost values of a sym this process does not declare a sigma and a volume for: pretrade_cost
-/ has none without both (.qpipe.transform.exec_benchmark.declared), and the worker's `replace clears the whole window, so a run would delete
-/ the values an earlier, fully declared run wrote and the window would be claimed covered (#3516).
+/ Refuse a window whose target holds pretrade_cost values this process cannot make again: of a sym it does not declare a sigma and a volume
+/ for (.qpipe.transform.exec_benchmark.declared), or has no stored fit of that had ended by the first value held (fit_for; the snapshot store
+/ of another state directory - an attachment's, another machine's - holds none). The worker's `replace clears the whole window, so a run
+/ would delete the values an earlier run wrote and the window would be claimed covered (#3516).
 / @param h a handle to the HDB
 / @param range_from inclusive lower bound
 / @param range_to exclusive upper bound
-/ @return the generic null when every sym held is declared
-/ @throws error naming the syms held and not declared
-.qpipe.source.hdb_exec_benchmark_fills.require_syms_declared:{[h;range_from;range_to]
-    missing:.qpipe.source.hdb_exec_benchmark_fills.held_pretrade_syms[h;range_from;range_to] except (.qpipe.transform.exec_benchmark.declared[])`sym;
+/ @return the generic null when every sym held is declared and fitted
+/ @throws error naming the syms held and not declared, or held and not fitted
+.qpipe.source.hdb_exec_benchmark_fills.require_syms_priced:{[h;range_from;range_to]
+    held:.qpipe.source.hdb_exec_benchmark_fills.held_pretrade[h;range_from;range_to];
+    if[0=count held; :(::)];
+    missing:(held`sym) except (.qpipe.transform.exec_benchmark.declared[])`sym;
     if[count missing;
         '"hdb_exec_benchmark_fills: the target holds pretrade_cost of ",(", " sv string missing)," in the window, but no sigma and volume are declared for ",$[1=count missing;"it";"them"]," (.qpipe.transform.exec_benchmark.sigmas, volumes) - a replace would delete it: declare them, then run again"];
+    unfitted:(held`sym) where null .qpipe.transform.exec_benchmark.fit_for[held`sym;held`first_at];
+    if[count unfitted;
+        '"hdb_exec_benchmark_fills: the target holds pretrade_cost of ",(", " sv string unfitted),", but this process's snapshot store holds no fit of ",$[1=count unfitted;"it";"them"]," ended by then - a replace would delete it: run where the fits are stored (UQF_STATUS_DIR), or fit the days before here first"];
     }
 
 / The window's fills, the books they are judged against, and their orders and parents where the HDB has them.
@@ -97,7 +105,7 @@
 / @param range_to exclusive upper bound
 / @return `executions`market_data`fill_orders`parent_orders!(...)
 .qpipe.source.hdb_exec_benchmark_fills.query:{[h;range_from;range_to]
-    .qpipe.source.hdb_exec_benchmark_fills.require_syms_declared[h;range_from;range_to];
+    .qpipe.source.hdb_exec_benchmark_fills.require_syms_priced[h;range_from;range_to];
     exe:.qetl.source.ipc_span[h;{[from_ts;to_ts;span;prune]
         ds:prune[`executions;`source_time;from_ts;to_ts;span];
         / the last delivery of a key wins, THEN the stamp orders them: sorting first made the latest-stamped win (#3537 ETL2-1)
@@ -157,8 +165,9 @@
         begun:?[null ps`start_time;ps`decision_time;ps`start_time];
         ps:ps where (ps[`end_time]>latest) and (ps[`end_time]<0Wp) and (not null begun) and (ps[`end_time]-begun)<=hold;
         if[0=count ps; :0Wp];
-        / a parent's fills are not before it was decided or started: the partitions before that are not read
-        d0:`date$min (ps`decision_time),ps`start_time;
+        / a parent's fills are not before it was decided or started: the partitions before that are not read. Those are the plant's days and
+        / this is a UTC date, a day ahead of the plant's on a stack that rolls behind UTC; and one day more, as read_fill_orders reads
+        d0:-2+`date$min (ps`decision_time),ps`start_time;
         fo:$[`date in cols fill_orders; select fill_id, parent_id from fill_orders where date>=d0, parent_id in ps`parent_id; select fill_id, parent_id from fill_orders where parent_id in ps`parent_id];
         if[0=count fo; :0Wp];
         / an order is its last delivery too: one moved off the parent since holds nothing back

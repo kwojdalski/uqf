@@ -13,6 +13,11 @@
 / A declared source with no partition for the date is refused by name: replacing the date without it would delete that source's rows from the
 / canonical table. A normalizer that declares replay keys (carry, state) is refused by refuse_replay.
 / .
+/ WHAT A REBUILD LEAVES. A canonical table can have producers no declaration here knows (a bundle's live job publishing market_data beside the
+/ normalizer), and a venue whose source rows are gone cannot be made again. So a worker with a spare_by replaces only the partitions (venues)
+/ its sources make for the date; a venue the date holds and they made no row of is carried over as it was, and named in the log. The cost: the
+/ rows of a venue that a changed mapping renamed or dropped stay beside the new ones, for the operator to remove.
+/ .
 / A source keyed by `sym` is read a sym at a time, and its mapping must be ROW-WISE: each output row comes from one input row, in order, and a
 / row may be dropped (a filter) but not multiplied. rows_with_time finds which rows survive by mapping the batch, then halves of it where the
 / count differs, so a mapping that drops nothing costs one call. A mapping that returns more rows than it was given is refused.
@@ -142,26 +147,45 @@
     {[src;xf] (src;distinct `time,cols first value .qetl.transform.require["rebuild";xf]`inputs)}'[key d`input;value d`input]}
 
 / The canonical rows of ONE sym of a date: every source's rows for it, mapped, with their plant times, and the rows the table already holds
-/ in the partitions a rebuild spares, by the rest of the declared sort.
+/ in the partitions a rebuild leaves, by the rest of the declared sort.
 / @param c the rebuild's context: name, h, from_ts, to_ts, srcs (those read by sym), loose (the mapped rows of the sources with no sym),
-/   st (the stream's functions), id, pc (partition column) and spare
+/   st (the stream's functions), id, pc (partition column), spare (the partitions always carried over) and held (the others the date holds)
+/ @param made the partitions the sources have made a row of so far
 / @param s the sym
+/ @return (the rows; made, with this sym's; the partitions of held carried over here)
 / @private
-.qetl.job.stream.normalizer.sym_chunk:{[c;s]
+.qetl.job.stream.normalizer.sym_chunk:{[c;made;s]
     rows:raze {[c;s;sc]
         .qetl.job.stream.normalizer.rows_with_time[c`name;sc 0;
             .qetl.job.stream.normalizer.read[c`h;`table`columns`time`syms!(sc 0;sc 1;`time;enlist s);c`from_ts;c`to_ts]]}[c;s] each c`srcs;
     if[count c`loose; rows:rows,(cols rows)#(c`loose) where s=(c`loose)`sym];
-    if[count c`spare; rows:rows,(cols rows)#((c`st)`spared)[c`id;c`pc;c`spare;s]];
-    (1_key .qetl.io.sort_rule[c`name;cols .qetl.plant.shape c`name]) xasc rows}
+    if[count c`held; made:distinct made,rows c`pc];
+    keep:(c`held) except made;
+    kept:`symbol$();
+    if[count keep,c`spare;
+        old:((c`st)`spared)[c`id;c`pc;keep,c`spare;s];
+        kept:keep inter old c`pc;
+        rows:rows,(cols rows)#old];
+    ((1_key .qetl.io.sort_rule[c`name;cols .qetl.plant.shape c`name]) xasc rows;made;kept)}
 
-/ Private: every sym the date's sources (and the spared rows) hold, ascending, and the chunks appended: one per sym.
+/ Private: every sym the date's sources (and the rows carried over) hold, ascending, and the chunks appended: one per sym.
+/ @return (the partitions the sources made; the partitions of held carried over)
 / @private
-.qetl.job.stream.normalizer.stream_syms:{[c]
+.qetl.job.stream.normalizer.stream_syms:{[c;made]
+    if[not null c`pc; c[`held]:((c`st)`held)[c`id;c`pc] except c`spare];
     syms:c`syms;
-    if[count c`spare; syms:asc distinct syms,((c`st)`spared_syms)[c`id;c`pc;c`spare]];
-    {[c;s] ((c`st)`append)[c`id;.qetl.job.stream.normalizer.sym_chunk[c;s]]}[c] each syms;
-    1b}
+    left:(c`spare),(c`held) except made;
+    if[count left; syms:asc distinct syms,((c`st)`spared_syms)[c`id;c`pc;left]];
+    {[c;acc;s]
+        r:.qetl.job.stream.normalizer.sym_chunk[c;acc 0;s];
+        ((c`st)`append)[c`id;r 0];
+        (r 1;distinct acc[1],r 2)}[c]/[(made;`symbol$());syms]}
+
+/ Private: one pass over the date into a new stream, which replaces an uncommitted one of the date (stream_open), aborted when it fails.
+/ @private
+.qetl.job.stream.normalizer.stream_pass:{[c;made]
+    c[`id]:((c`st)`open)[c`name;c`day];
+    .[.qetl.job.stream.normalizer.stream_syms;(c;made);{[c;e] ((c`st)`abort) c`id; 'e}[c]]}
 
 / Private: what the date's sources hold - refusing a source with no partition for it: srcs (those read a sym at a time), loose (the mapped
 / rows of those with no sym), syms (every sym, ascending) and fetched (the source rows read).
@@ -208,15 +232,18 @@
     if[not `stream in key mgr; '"rebuild: ",string[name],"'s rebuild writes a sym at a time, which needs a local HDB writer; this process's io manager cannot"];
     ds:.qetl.job.stream.normalizer.date_sources[name;h;day;range_from;range_to];
     srcs:ds`srcs; loose:ds`loose; syms:ds`syms;
-    pc:cfg`spare_by;
     / a dry run writes nothing (source_credentials.q): the date is mapped and checked a sym at a time, and no stream is opened
     dry:.qetl.job.bounded.runtime.is_dry_run[];
-    spare:$[dry or null pc; `symbol$(); .qetl.job.bounded.runtime.other_partitions worker];
+    pc:$[dry; `; cfg`spare_by];
+    spare:$[null pc; `symbol$(); .qetl.job.bounded.runtime.other_partitions worker];
     st:$[dry; `open`append`abort!({[unused_n;unused_d] `dry};{[unused_id;rows] count rows};{[unused_id] 1b}); mgr`stream];
-    id:(st`open)[name;day];
-    c:`name`h`from_ts`to_ts`srcs`loose`st`id`pc`spare`syms!(name;h;range_from;range_to;srcs;loose;st;id;pc;spare;syms);
-    r:.[.qetl.job.stream.normalizer.stream_syms;enlist c;{[e] e}];
-    if[10h=type r; (st`abort) id; 'r];
+    c:`name`day`h`from_ts`to_ts`srcs`loose`st`id`pc`spare`held`syms!(name;day;h;range_from;range_to;srcs;loose;st;`;pc;spare;`symbol$();syms);
+    r:.qetl.job.stream.normalizer.stream_pass[c;`symbol$()];
+    / which partitions the sources make is known only when every sym is mapped: one whose old rows were carried over before its first new row
+    / came is replaced after all, by a second pass that knows them
+    if[count (r 0) inter r 1; r:.qetl.job.stream.normalizer.stream_pass[c;r 0]];
+    if[count r 1;
+        .qetl.log.ch.warn[`lifecycle;"rebuild: the date holds rows of partitions its sources made none of - carried over as they were, not replaced";`normalizer`day`column`partitions!(name;day;pc;asc r 1)]];
     m:.qetl.job.stream.normalizer.marker[src;name;range_from];
     $[ds`fetched; m; 0#m]}
 

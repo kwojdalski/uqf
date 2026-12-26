@@ -107,6 +107,8 @@
     .qetl.io.stream_append[id;.qt.qetl.io.stream.chunk[`BBB;1]];
     .qetl.io.stream_commit id;
     id2:.qetl.io.stream_open[r;`market_data;d];
+    .qunit.assertTrue[`b in .qetl.io.stream_held[id2;`venue];"b is among the venues the date holds"];
+    .qunit.assertEquals[asc .qetl.io.stream_held[id2;`sym];`s#`AAA`BBB;"a column's distinct values, plain"];
     .qunit.assertEquals[.qetl.io.stream_spared_syms[id2;`venue;enlist `b];`AAA`BBB;"syms with a row of venue b"];
     .qunit.assertEquals[count .qetl.io.stream_spared[id2;`venue;enlist `b;`AAA];2;"two rows of AAA's source b"];
     .qunit.assertEquals[distinct (.qetl.io.stream_spared[id2;`venue;enlist `b;`AAA])`venue;enlist `b;"only the spared partition"];

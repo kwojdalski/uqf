@@ -91,8 +91,10 @@ source would do nothing.
 `hdb_market_data` source. Both apply `.qpipe.transform.book_liquidity_1m.bars`,
 which is the market_data adapter, `snapshot` at the sizes in
 `.qpipe.transform.book_liquidity_1m.sizes` (1m, 5m, 10m), the window cut, and
-`minute`. A test replaces those three with recorders and drives the registered
-job to show it calls them.
+`minute`. The sizes may be set to any positive numbers, whole or not (one is a
+list of one); anything else is logged and the last usable sizes kept, live and
+in the twin. A test replaces those three with recorders and drives the
+registered job to show it calls them.
 
 The bars kind's `by` columns must be in the events table, so the window groups
 are `(sym, venue)`; `settlement`, `category` and `req_size` are columns of the

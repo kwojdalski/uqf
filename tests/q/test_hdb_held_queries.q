@@ -19,11 +19,11 @@
 
 .qt.qetl.hdb_held.stop:{[c] hclose c`h; .qt.support.stop_pid c`pid; system"rm -rf ",c`root}
 
-.qt.qetl.hdb_held.test_held_pretrade_syms_reads_a_partitioned_target:{[t]
+.qt.qetl.hdb_held.test_held_pretrade_reads_a_partitioned_target:{[t]
     c:.qt.qetl.hdb_held.start[];
-    r:.[.qpipe.source.hdb_exec_benchmark_fills.held_pretrade_syms;(c`h;2026.09.17D00:00:00;2026.09.18D00:00:00);{(`err;x)}];
+    r:.[.qpipe.source.hdb_exec_benchmark_fills.held_pretrade;(c`h;2026.09.17D00:00:00;2026.09.18D00:00:00);{(`err;x)}];
     .qt.qetl.hdb_held.stop c;
-    .qunit.assertEquals[r;enlist `EURUSD;"the fill syms with a non-null pretrade_cost in the window"]};
+    .qunit.assertEquals[r;([] sym:enlist `EURUSD; first_at:enlist 2026.09.17D10:00:00);"the fill syms with a non-null pretrade_cost in the window, and its first trade"]};
 
 .qt.qetl.hdb_held.test_held_definitions_reads_a_partitioned_target:{[t]
     c:.qt.qetl.hdb_held.start[];

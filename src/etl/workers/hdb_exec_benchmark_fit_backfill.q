@@ -16,6 +16,11 @@
 / refuses those by name (refuses_history), the key is left without a fit for the day and the reason is logged; anything else - a param missing or not
 / finite - is a defect and stops the run. A key with no fit publishes no pretrade_cost - never a default standing in for one. A flow whose HDB holds no `fill_orders` has no placements and so no fit.
 / .
+/ A SYM NOT DECLARED is not fitted, and a site need not declare every sym it trades, so a day is covered without it: the syms left out are
+/ logged. The write is an `upsert by (sym; fit_to), so a run that does not fit a sym - fewer declarations loaded, a history too thin now - leaves
+/ the fit an earlier run stored. To fill the days already covered after declaring a sym, run them under a new source version: every declared sym is
+/ fitted again and the others' rows stay.
+/ .
 / A WINDOW IS ONE ALIGNED DAY (align = width). `time` is the window's start; fit_to is its end, the instant the fit may first be used.
 
 \d .
@@ -77,6 +82,10 @@
     rows:(select from history_before where source_time<`timestamp$ws),select from executions where source_time<fit_to;
     decl:(declared`sym)!flip `sigma`volume#flip declared;
     syms:distinct (rows`sym) where (rows`sym) in key decl;
+    left_out:asc (distinct rows`sym) except syms;
+    / with nothing declared at all the source's ready refuses the window by name
+    if[(count left_out) and count decl;
+        .qetl.log.ch.warn[`transform;"syms traded and not fitted: no sigma and volume declared (.qpipe.transform.exec_benchmark.sigmas, volumes) - declare them and run the day under a new source version to fit them";`day`syms!(`date$ws;left_out)]];
     m:enlist[`book]!enlist .qpipe.transform.exec_benchmark.book_of market_data;
     one:{[rows;fill_orders;m;fit_to;ws;decl;s]
         r:select from rows where sym=s;
@@ -140,4 +149,4 @@
      .qpipe.job.hdb_exec_benchmark_fit_backfill.check;.qpipe.job.hdb_exec_benchmark_fit_backfill.facts;
      `hdb_exec_benchmark_fit_backfill1;
      "bounded: fits the pre-trade cost model once a day on the trailing history of the HDB's own fills and stores the coefficients as snapshots the benchmark jobs read";
-     `sym`fit_to;`time;.qpipe.job.hdb_exec_benchmark_fit_backfill.width;`replace)];
+     `sym`fit_to;`time;.qpipe.job.hdb_exec_benchmark_fit_backfill.width;`upsert)];

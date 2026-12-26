@@ -275,9 +275,14 @@ to the coefficients that made it.
 The model needs two declarations nothing supplies: the volatility over the
 cost's horizon and the volume the fill's share is taken of, per sym
 (`.qpipe.transform.exec_benchmark.sigmas` and `.volumes`). Until both are made
-for a sym nothing is fitted or published for it. The fit's source reads them
-with the history, as its `declared` input, so a fit is a function of what the
-source returned - and the source's fixture declares its one sym.
+for a sym nothing is fitted or published for it. A site need not declare every
+sym it trades: the fit logs the syms it left out and the day counts as covered.
+After declaring one, fill the days already covered by running them under a new
+`--source-version`; that fits every declared sym again. A day on which no sym is
+declared is refused and stays uncovered. A run never removes the stored fit of a
+sym it does not fit. The fit's source reads them with the history, as its
+`declared` input, so a fit is a function of what the source returned - and the
+source's fixture declares its one sym.
 
 ## The twins
 
@@ -297,6 +302,11 @@ latest book of each venue), read where the partitions are memory-mapped, so the
 memory is proportional to the trades and never to the books. A window is
 complete only through the instant the books reach less the reversion's furthest
 horizon.
+
+The fills twin refuses a day that holds `pretrade_cost` values it could not make
+again: of a sym with no sigma and volume declared in its process, or with no fit
+in its snapshot store that had ended by the first of them. Fits are kept per
+status directory, so run it where they were made, or fit the days before first.
 
 The live job and its twin are tested over one scenario and must give the same
 rows, except that a trade the live job expired because its books never arrived

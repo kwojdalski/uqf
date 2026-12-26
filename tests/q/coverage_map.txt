@@ -2022,6 +2022,7 @@ src/etl/transforms/book_liquidity.q	.qpipe.transform.book_liquidity.ordered	test
 src/etl/transforms/book_liquidity.q	.qpipe.transform.book_liquidity.snapshot	test_book_liquidity.q,test_book_liquidity_1m.q,test_docstring_examples.q,test_every_worker_runs.q,test_job_output_contracts.q,test_replay_equivalence.q,test_transform.q,test_twins.q
 src/etl/transforms/book_liquidity.q	.qpipe.transform.book_liquidity.usable	test_book_liquidity.q,test_book_liquidity_1m.q
 src/etl/transforms/book_liquidity.q	.qpipe.transform.book_liquidity_1m.bars	test_book_liquidity_1m.q,test_docstring_examples.q,test_every_worker_runs.q,test_job_output_contracts.q,test_replay_equivalence.q,test_transform.q,test_twins.q
+src/etl/transforms/book_liquidity.q	.qpipe.transform.book_liquidity_1m.sizes_now	test_book_liquidity_1m.q,test_docstring_examples.q
 src/etl/transforms/config_markout.q	.qpipe.transform.config_markout.check_pinned	test_bounded_batch_read.q,test_bounded_batching.q,test_config_markout.q,test_crypto_markout.q,test_crypto_trade_markout.q,test_docstring_examples.q,test_eq_markout.q,test_every_worker_runs.q,test_fx_markout.q,test_fx_markout_characterization.q,test_hdb_crypto_markout_backfill.q,test_hdb_crypto_trade_markout_backfill.q,test_hdb_eq_markout_backfill.q,test_hdb_fx_markout_wide_backfill.q,test_hdb_fx_markouts_backfill.q,test_job_output_contracts.q,test_stream_job.q
 src/etl/transforms/config_markout.q	.qpipe.transform.config_markout.check_published	test_bounded_batch_read.q,test_bounded_batching.q,test_config_markout.q,test_crypto_markout.q,test_crypto_trade_markout.q,test_docstring_examples.q,test_eq_markout.q,test_every_worker_runs.q,test_fx_markout.q,test_fx_markout_characterization.q,test_hdb_crypto_markout_backfill.q,test_hdb_crypto_trade_markout_backfill.q,test_hdb_eq_markout_backfill.q,test_hdb_fx_markout_wide_backfill.q,test_hdb_fx_markouts_backfill.q,test_job_output_contracts.q,test_stream_job.q
 src/etl/transforms/config_markout.q	.qpipe.transform.config_markout.check_reference	test_config_markout.q,test_docstring_examples.q
@@ -2134,6 +2135,9 @@ src/etl/transforms/fx_source_adapters.q	.qpipe.transform.fx_source_adapters.from
 src/etl/transforms/fx_source_adapters.q	.qpipe.transform.fx_source_adapters.pairs_of	test_docstring_examples.q,test_fx_source_adapters.q,test_transform.q
 src/etl/transforms/fx_source_adapters.q	.qpipe.transform.fx_source_adapters.positive	test_docstring_examples.q,test_fx_source_adapters.q,test_transform.q
 src/etl/transforms/fx_source_adapters.q	.qpipe.transform.fx_source_adapters.refuse	test_docstring_examples.q,test_fx_source_adapters.q,test_transform.q
+src/etl/transforms/fx_source_adapters.q	.qpipe.transform.fx_source_adapters.undeclared_feeds	test_docstring_examples.q,test_fx_source_adapters.q,test_normalized_rebuild.q
+src/etl/transforms/fx_source_adapters.q	.qpipe.transform.fx_source_adapters.eligible_levels	test_fx_source_adapters.q,test_normalized_rebuild.q
+src/etl/transforms/fx_source_adapters.q	.qpipe.transform.fx_source_adapters.bad_levels	test_fx_source_adapters.q,test_normalized_rebuild.q
 src/etl/transforms/kafka_client_flow.q	.qpipe.transform.kafka_client_flow.map	test_job_output_contracts.q,test_kafka_flow.q,test_kafka_ingest.q,test_transform.q
 src/etl/transforms/markout_core.q	.qpipe.transform.markout_core.arranged	test_bounded_batch_read.q,test_bounded_batching.q,test_config_markout.q,test_crypto_domain.q,test_crypto_markout.q,test_crypto_trade_markout.q,test_docstring_examples.q,test_eq_domain.q,test_eq_fills_backfill.q,test_eq_markout.q,test_every_worker_runs.q,test_fx_domain.q,test_fx_markout.q,test_fx_markout_calc.q,test_fx_markout_characterization.q,test_fx_source_adapters.q,test_hdb_crypto_markout_backfill.q,test_hdb_crypto_trade_markout_backfill.q,test_hdb_eq_markout_backfill.q,test_hdb_fx_markout_wide_backfill.q,test_hdb_fx_markouts_backfill.q,test_job_output_contracts.q,test_markout_conversion.q,test_markout_core.q,test_markout_layouts.q,test_reference_policy.q,test_stream_job.q,test_transform.q,test_twins.q
 src/etl/transforms/markout_core.q	.qpipe.transform.markout_core.calc	test_bounded_batch_read.q,test_bounded_batching.q,test_config_markout.q,test_crypto_domain.q,test_crypto_markout.q,test_crypto_trade_markout.q,test_docstring_examples.q,test_eq_domain.q,test_eq_fills_backfill.q,test_eq_markout.q,test_every_worker_runs.q,test_fx_domain.q,test_fx_markout.q,test_fx_markout_calc.q,test_fx_markout_characterization.q,test_fx_source_adapters.q,test_hdb_crypto_markout_backfill.q,test_hdb_crypto_trade_markout_backfill.q,test_hdb_eq_markout_backfill.q,test_hdb_fx_markout_wide_backfill.q,test_hdb_fx_markouts_backfill.q,test_job_output_contracts.q,test_markout_conversion.q,test_markout_core.q,test_markout_layouts.q,test_reference_policy.q,test_reference_variant.q,test_stream_job.q,test_transform.q,test_twins.q,test_variant_run.q
@@ -2789,14 +2793,14 @@ src/etl/sources/hdb_ended_orders.q	.qpipe.source.hdb_ended_orders.fixture	test_h
 src/etl/sources/hdb_ended_orders.q	.qpipe.source.hdb_ended_orders.query	test_hdb_order_latency_backfill.q
 src/etl/sources/hdb_exec_benchmark_fills.q	.qpipe.source.hdb_exec_benchmark_fills.complete_through	test_hdb_exec_benchmark_fills_backfill.q
 src/etl/sources/hdb_exec_benchmark_fills.q	.qpipe.source.hdb_exec_benchmark_fills.fixture	test_hdb_exec_benchmark_fills_backfill.q
-src/etl/sources/hdb_exec_benchmark_fills.q	.qpipe.source.hdb_exec_benchmark_fills.held_pretrade_syms	test_docstring_examples.q,test_hdb_exec_benchmark_fills_backfill.q
+src/etl/sources/hdb_exec_benchmark_fills.q	.qpipe.source.hdb_exec_benchmark_fills.held_pretrade	test_docstring_examples.q,test_hdb_exec_benchmark_fills_backfill.q
 src/etl/sources/hdb_exec_benchmark_fills.q	.qpipe.source.hdb_exec_benchmark_fills.query	test_hdb_exec_benchmark_fills_backfill.q
 src/etl/sources/hdb_exec_benchmark_fills.q	.qpipe.source.hdb_exec_benchmark_fills.raw_executions	test_hdb_exec_benchmark_fills_backfill.q
 src/etl/sources/hdb_exec_benchmark_fills.q	.qpipe.source.hdb_exec_benchmark_fills.raw_fill_orders	test_hdb_exec_benchmark_fills_backfill.q
 src/etl/sources/hdb_exec_benchmark_fills.q	.qpipe.source.hdb_exec_benchmark_fills.raw_market_data	test_hdb_exec_benchmark_fills_backfill.q
 src/etl/sources/hdb_exec_benchmark_fills.q	.qpipe.source.hdb_exec_benchmark_fills.raw_parent_orders	test_hdb_exec_benchmark_fills_backfill.q
 src/etl/sources/hdb_exec_benchmark_fills.q	.qpipe.source.hdb_exec_benchmark_fills.ready	test_hdb_exec_benchmark_fills_backfill.q
-src/etl/sources/hdb_exec_benchmark_fills.q	.qpipe.source.hdb_exec_benchmark_fills.require_syms_declared	test_hdb_exec_benchmark_fills_backfill.q
+src/etl/sources/hdb_exec_benchmark_fills.q	.qpipe.source.hdb_exec_benchmark_fills.require_syms_priced	test_hdb_exec_benchmark_fills_backfill.q
 src/etl/sources/hdb_exec_benchmark_trades.q	.qpipe.source.hdb_exec_benchmark_trades.complete_through	test_hdb_exec_benchmark_trades_backfill.q
 src/etl/sources/hdb_exec_benchmark_trades.q	.qpipe.source.hdb_exec_benchmark_trades.fixture	test_hdb_exec_benchmark_trades_backfill.q
 src/etl/sources/hdb_exec_benchmark_trades.q	.qpipe.source.hdb_exec_benchmark_trades.query	test_hdb_exec_benchmark_trades_backfill.q
@@ -3176,6 +3180,7 @@ src/etl/workers/hdb_market_data_rebuild_backfill.q	.qpipe.job.hdb_market_data_re
 src/etl/workers/hdb_market_data_rebuild_backfill.q	.qpipe.job.hdb_market_data_rebuild_backfill.same	test_normalized_rebuild.q,test_docstring_examples.q
 src/etl/workers/hdb_market_data_rebuild_backfill.q	.qpipe.job.hdb_market_data_rebuild_backfill.spec	test_normalized_rebuild.q,test_docstring_examples.q
 src/etl/sources/hdb_market_data_sources.q	.qpipe.source.hdb_market_data_sources.fixture	test_normalized_rebuild.q,test_docstring_examples.q
+src/etl/sources/hdb_market_data_sources.q	.qpipe.source.hdb_market_data_sources.require_feeds_declared	test_normalized_rebuild.q
 src/etl/sources/hdb_market_data_sources.q	.qpipe.source.hdb_market_data_sources.query	test_normalized_rebuild.q,test_docstring_examples.q
 src/etl/core/normalizer_rebuild.q	.qetl.job.stream.normalizer.partition_dates	test_normalized_rebuild_real.q
 src/etl/core/io_hdb_stream.q	.qetl.io.desym	test_io_hdb_stream.q,test_normalized_rebuild.q,test_docstring_examples.q
@@ -3185,8 +3190,10 @@ src/etl/core/io_hdb_stream.q	.qetl.io.stream_commit	test_io_hdb_stream.q,test_no
 src/etl/core/io_hdb_stream.q	.qetl.io.stream_open	test_io_hdb_stream.q,test_normalized_rebuild.q,test_docstring_examples.q
 src/etl/core/io_hdb_stream.q	.qetl.io.stream_refuse	test_io_hdb_stream.q,test_docstring_examples.q
 src/etl/core/io_hdb_stream.q	.qetl.io.stream_spared	test_io_hdb_stream.q,test_normalized_rebuild.q,test_docstring_examples.q
+src/etl/core/io_hdb_stream.q	.qetl.io.stream_held	test_io_hdb_stream.q,test_normalized_rebuild.q,test_docstring_examples.q
 src/etl/core/io_hdb_stream.q	.qetl.io.stream_spared_syms	test_io_hdb_stream.q,test_normalized_rebuild.q,test_docstring_examples.q
 src/etl/core/normalizer_rebuild.q	.qetl.job.stream.normalizer.rebuild_stream	test_normalized_rebuild.q,test_docstring_examples.q
+src/etl/core/normalizer_rebuild.q	.qetl.job.stream.normalizer.stream_pass	test_normalized_rebuild.q
 src/etl/workers/hdb_executions_rebuild_backfill.q	.qpipe.job.hdb_executions_rebuild_backfill.checkpoint	test_normalized_rebuild.q,test_docstring_examples.q
 src/etl/workers/hdb_executions_rebuild_backfill.q	.qpipe.job.hdb_executions_rebuild_backfill.cleanup	test_normalized_rebuild.q,test_docstring_examples.q
 src/etl/workers/hdb_executions_rebuild_backfill.q	.qpipe.job.hdb_executions_rebuild_backfill.fetch	test_normalized_rebuild.q,test_docstring_examples.q

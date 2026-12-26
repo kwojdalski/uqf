@@ -23,14 +23,33 @@
 .qpipe.source.hdb_market_data_sources.row_key:`time`sym`venue`market`source_time`clock`bid`ask
 .qpipe.source.hdb_market_data_sources.tz:`UTC
 
+/ Refuse a date whose book_levels hold usable books of a feed with no declared ladder kind: the mapping leaves them out, the date would be
+/ covered, and declaring the feed and running again would make nothing. Only the venues are read unless one is undeclared.
+/ @param h the HDB: a handle, or its root
+/ @param range_from the date's midnight
+/ @param range_to the next midnight
+/ @return the generic null when every feed that matters is declared
+/ @throws error naming the feeds
+.qpipe.source.hdb_market_data_sources.require_feeds_declared:{[h;range_from;range_to]
+    / a date with no book_levels partition is refused by the rebuild itself
+    if[not .qetl.job.stream.normalizer.holds[h;`book_levels;.qetl.io.scoped_day_of range_from]; :(::)];
+    rd:{[h;a;b;cs] .qetl.job.stream.normalizer.read[h;`table`columns`time!(`book_levels;cs;`time);a;b]}[h;range_from;range_to];
+    if[not any null .qetl.venue.ladder_sources distinct (rd `time`venue)`venue; :(::)];
+    feeds:.qpipe.transform.fx_source_adapters.undeclared_feeds rd cols .qetl.plant.shape `book_levels;
+    if[count feeds;
+        '"rebuild: book_levels holds books of ",(", " sv string feeds),", with no ladder kind declared in .qetl.venue.ladder_sources - ",string[.qetl.io.scoped_day_of range_from]," would be covered without them: declare each full_amount (or additive, to leave its books out), then run again"];
+    }
+
 / A date of market_data, rebuilt from quote, fx_orderbook and crypto_book a sym at a time into a stream of the process's HDB writer, which the
 / worker's publish phase commits (the writer's write_keyed). What it returns is the date's marker row, not the date.
 / @param h the HDB: a handle, or its root
 / @param range_from the date's midnight
 / @param range_to the next midnight
 / @return a one-row marker for the date
-/ @throws error when the window is not one date, or a source table has no partition for it
-.qpipe.source.hdb_market_data_sources.query:{[h;range_from;range_to] .qetl.job.stream.normalizer.rebuild_stream[.qpipe.source.hdb_market_data_sources.source_name;h;range_from;range_to]}
+/ @throws error when the window is not one date, a source table has no partition for it, or a feed's ladder kind is not declared
+.qpipe.source.hdb_market_data_sources.query:{[h;range_from;range_to]
+    .qpipe.source.hdb_market_data_sources.require_feeds_declared[h;range_from;range_to];
+    .qetl.job.stream.normalizer.rebuild_stream[.qpipe.source.hdb_market_data_sources.source_name;h;range_from;range_to]}
 
 / Two books on 2026.10.09: an FX book and a crypto one.
 / @return market_data

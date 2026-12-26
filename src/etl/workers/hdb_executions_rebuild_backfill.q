@@ -11,7 +11,7 @@
 / .
 / WHAT IT SPARES. `executions` is also filled by other workers, each as a partition of its own on `venue` (eq_fills_backfill's XNAS): the declared
 / spare_by column names it, and the rows of every partition another worker declares for the dataset, or has a coverage for, are carried over
-/ into the new date unchanged. Every other worker keeps the writer's refusal of a whole-date replace.
+/ into the new date unchanged. So are the rows of a venue the date holds and the sources made none of, named in the log. Every other worker keeps the writer's refusal of a whole-date replace.
 / .
 / A rebuilt row keeps its source row's own `time`, the plant stamp. Rows equal in every column of the source's row_key collapse to one only in a
 / fixture run through the writer's replace.

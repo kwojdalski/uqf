@@ -150,6 +150,34 @@
     none:enlist `float$();
     `px`qty!(((g`px),none) at;((g`qty),none) at)}
 
+/ The levels of a batch the adapter is about: full-amount, spot, of a currency pair, with the canonical `pair`.
+/ @private
+.qpipe.transform.fx_source_adapters.eligible_levels:{[batch]
+    pair:.qpipe.transform.fx_source_adapters.pairs_of[batch`instrument];
+    wanted:.qpipe.transform.fx_source_adapters.book_category;
+    spot:.qpipe.transform.fx_source_adapters.spot_codes;
+    select from (update pair:pair from batch) where category=wanted, settle in spot, not null pair}
+
+/ Which eligible levels cannot be represented, whatever their feed declares.
+/ @private
+.qpipe.transform.fx_source_adapters.bad_levels:{[kept]
+    marker:null[kept`px] & (null[kept`qty] | 0f>=kept`qty);
+    (not kept[`side] in `bid`ask) | ((not null kept`qty) & kept[`qty]<0f) | (kept[`qty]=0w) | ((not null kept`px) & null kept`qty) |
+        (not marker) & not .qpipe.transform.fx_source_adapters.positive[kept`px]}
+
+/ The feeds of a batch that declare no ladder kind at all and sent a book that would be published if they did. The live job leaves their books
+/ out and logs them; a rebuild asks first, since a date rebuilt without them would be covered. A feed declared additive is not among them:
+/ its books are left out on purpose.
+/ @param batch book_levels rows
+/ @return the feeds, ascending
+/ @eg .qpipe.transform.fx_source_adapters.undeclared_feeds 0#.qpipe.transform.fx_source_adapters.book_levels  ->  `symbol$()
+.qpipe.transform.fx_source_adapters.undeclared_feeds:{[batch]
+    kept:.qpipe.transform.fx_source_adapters.eligible_levels batch;
+    kept:select from kept where not null venue, not null ts, null .qetl.venue.ladder_sources venue;
+    if[0=count kept; :`symbol$()];
+    k:`pair`venue`ts`time#kept;
+    asc distinct (kept`venue) where not k in k where .qpipe.transform.fx_source_adapters.bad_levels kept}
+
 / Private: the levels of the snapshots from_book_levels can represent, when the batch holds any. One LP's bad
 / level costs only its own snapshot, logged: the batch's other snapshots are published, as market_data's check
 / withholds one venue's bad book and not the others'. A batch with no good snapshot is returned whole, and
@@ -159,9 +187,7 @@
 / @private
 .qpipe.transform.fx_source_adapters.good_snapshots:{[kept]
     if[0=count kept; :kept];
-    marker:null[kept`px] & (null[kept`qty] | 0f>=kept`qty);
-    bad:(not `full_amount=.qetl.venue.ladder_sources kept`venue) | (not kept[`side] in `bid`ask) | ((not null kept`qty) & kept[`qty]<0f) |
-        (kept[`qty]=0w) | ((not null kept`px) & null kept`qty) | (not marker) & not .qpipe.transform.fx_source_adapters.positive[kept`px];
+    bad:(not `full_amount=.qetl.venue.ladder_sources kept`venue) | .qpipe.transform.fx_source_adapters.bad_levels kept;
     if[not any bad; :kept];
     k:flip `pair`venue`ts!kept`pair`venue`ts;
     out:k in k where bad;
@@ -187,11 +213,7 @@
 / @throws error naming a level that cannot be represented, or a feed not declared full_amount
 / @eg count .qpipe.transform.fx_source_adapters.from_book_levels[.qpipe.transform.fx_source_adapters.book_levels]  ->  0
 .qpipe.transform.fx_source_adapters.from_book_levels:{[batch]
-    pair:.qpipe.transform.fx_source_adapters.pairs_of[batch`instrument];
-    wanted:.qpipe.transform.fx_source_adapters.book_category;
-    spot:.qpipe.transform.fx_source_adapters.spot_codes;
-    kept:select from (update pair:pair from batch) where category=wanted, settle in spot, not null pair;
-    kept:.qpipe.transform.fx_source_adapters.good_snapshots kept;
+    kept:.qpipe.transform.fx_source_adapters.good_snapshots .qpipe.transform.fx_source_adapters.eligible_levels batch;
     feeds:distinct kept`venue;
     declared:.qetl.venue.ladder_sources feeds;
     if[count bad:feeds where not `full_amount=declared;

@@ -63,3 +63,26 @@
     .qunit.assertTrue[.qpipe.job.hdb_market_data_rebuild_backfill.normalizer[];"so is market_data"];
     .qunit.assertEquals[(.qetl.job.bounded.def `hdb_executions_rebuild_backfill)`dataset;`executions;"the dataset the first names"];
     .qunit.assertEquals[(.qetl.job.bounded.def `hdb_market_data_rebuild_backfill)`dataset;`market_data;"and the second"]};
+
+/ A rebuild worker in a process that loads only it, as `uqs job backfill` runs one: the lines it says, by name (lone_rebuild_worker.q).
+.qt.qetl.normalizer_rebuild_real.lone:{[worker]
+    d:first system"mktemp -d";
+    out:system "env UQF_STATUS_DIR=",d,"/status UQF_SOURCE_CRED_HDB=",d,"/hdb ",.qt.support.q_interpreter[]," tests/q/lone_rebuild_worker.q ",string[worker]," ",d,"/hdb -q </dev/null 2>&1";
+    system "rm -rf ",d;
+    w:" " vs/: (4_) each out where out like "out *";
+    ((`$first each w)!{" " sv 1_x} each w),enlist[`log]!enlist "\n" sv out}
+
+/ What another producer wrote survives though this process knows no such producer; what the sources no longer hold of their own venue goes.
+.qt.qetl.normalizer_rebuild_real.test_a_lone_executions_rebuild_keeps_the_venues_it_cannot_make:{[t]
+    r:.qt.qetl.normalizer_rebuild_real.lone `hdb_executions_rebuild_backfill;
+    .qunit.assertEquals[r`first.state;"completed";"the rebuild runs"];
+    .qunit.assertEquals[r`first.venues;"XNAS XNAS XNAS fx fx";"the three XNAS fills stay, the stale fx one goes"]};
+
+/ The date is refused by name while a book_levels feed is undeclared, and the same command makes it once the feed is declared.
+.qt.qetl.normalizer_rebuild_real.test_a_lone_market_data_rebuild_refuses_an_undeclared_feed_and_keeps_the_equity_books:{[t]
+    r:.qt.qetl.normalizer_rebuild_real.lone `hdb_market_data_rebuild_backfill;
+    .qunit.assertEquals[r`first.state;"partial";"the date is not covered"];
+    .qunit.assertTrue[0<count r[`log] ss "book_levels holds books of LP_NEW, with no ladder kind declared";"refused, naming the feed"];
+    .qunit.assertEquals[r`first.venues;"UQFDEPTH UQFDEPTH UQFDEPTH UQFDEPTH XNAS XNAS XNAS";"and the date is as it was"];
+    .qunit.assertEquals[r`declared.state;"completed";"declared, the same command runs: the date was not covered"];
+    .qunit.assertEquals[r`declared.venues;"LPA LP_NEW UQFDEPTH UQFDEPTH UQFDEPTH XNAS XNAS XNAS";"LP_NEW's book is made, the stale UQFDEPTH one goes, the equity books stay"]};

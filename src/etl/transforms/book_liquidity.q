@@ -428,6 +428,26 @@
 / which the adapter enforces. One row per size per provider per minute.
 .qpipe.transform.book_liquidity_1m.sizes:1e6 5e6 10e6
 
+/ (the sizes as last read; the sizes they gave): what sizes_now compares and falls back to. Seeded with the shipped sizes, never with
+/ `sizes` itself, so a value edited into this file is cast and checked like one set over IPC.
+.qpipe.transform.book_liquidity_1m.used:2#enlist 1e6 5e6 10e6
+
+/ The sizes to price now: `sizes` as floats, whatever numbers they were set to. An operator sets them with no setter to check them, and
+/ whole numbers failed the output contract of every minute, live and backfilled. A value that is not one or more positive numbers is
+/ said once and the last usable sizes kept, as cross_arbitrage keeps its notional.
+/ @return a float list
+/ @eg .qpipe.transform.book_liquidity_1m.sizes_now[]  ->  1000000 5000000 10000000f
+.qpipe.transform.book_liquidity_1m.sizes_now:{[]
+    as_set:.qpipe.transform.book_liquidity_1m.sizes;
+    last_used:.qpipe.transform.book_liquidity_1m.used;
+    if[as_set~first last_used; :last last_used];
+    ok:$[(abs type as_set) in 5 6 7 8 9h; (0<count as_set) and all (as_set>0) and ("f"$as_set)<0w; 0b];
+    if[not ok;
+        .qetl.log.ch.warn[`config;"the sizes set are not one or more positive numbers - the last usable ones are kept";`job`sizes`used!(`book_liquidity_1m;as_set;last last_used)]];
+    now_used:$[ok; (),"f"$as_set; last last_used];
+    `.qpipe.transform.book_liquidity_1m.used set (as_set;now_used);
+    now_used}
+
 / One row per provider, size and minute from a batch of market_data rows: the
 / adapter keeps the eligible, well-formed FX books, the snapshot prices each at
 / every size, the minute averages them. bar_start on the input is not read: the
@@ -438,7 +458,7 @@
 / @eg count .qpipe.transform.book_liquidity_1m.bars 0#.qpipe.transform.book_liquidity.market_data_shape  ->  0
 .qpipe.transform.book_liquidity_1m.bars:{[x]
     books:.qpipe.transform.book_liquidity.from_market_data[x];
-    snaps:.qpipe.transform.book_liquidity.snapshot[books;([] req_size:.qpipe.transform.book_liquidity_1m.sizes)];
+    snaps:.qpipe.transform.book_liquidity.snapshot[books;([] req_size:.qpipe.transform.book_liquidity_1m.sizes_now[])];
     .qpipe.transform.book_liquidity.minute[.qetl.job.stream.bars.assign[.qpipe.transform.book_liquidity_1m.width;`source_time;snaps]]}
 
 \d .
