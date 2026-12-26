@@ -183,6 +183,17 @@ system "l scripts/processes/uqs_whole_log.q";
     `.qt.qtorq.logshape.full set 0b;
     ((d;d_left);(i;i_left);(m;m_left);(b;m_left))}
 
+/ Two batches of a sender that is not told, the second while the log cannot be cut, then two ticks of the plant's timer:
+/ (the second's error; the rows left to publish; the lines that count the rows no log has).
+.qt.qtorq.logshape.untold_while_uncut:{[]
+    real_cut:.qetl.logtail.cut; said:.qt.qtorq.logshape.said; .qetl.logtail.cut:{[p;n] '"read-only"};
+    `t set 0#t; send:{[n] .[.stplg.upd`defaultbatch;(`t;enlist enlist n;.z.p);{[e] e}]};
+    `.qt.qtorq.logshape.full set 1b; send 1; `.qt.qtorq.logshape.full set 0b; err:send 2;
+    .stplg.zts[`defaultbatch] each 2#.z.p;
+    lines:.qt.qtorq.logshape.said; .qetl.logtail.cut:real_cut; `.qt.qtorq.logshape.said set said;
+    {[nm] nm set 0#get nm} each `.qtorq.wholelog.ends`.qtorq.wholelog.unlogged`.qtorq.wholelog.said`.qtorq.wholelog.said_at;
+    (err;t`a;lines where lines like "*in no log*")}
+
 .qt.qtorq.logshape.test_a_failed_append_is_cut_off_and_the_error_kept:{[t]
     had:{[ns;n] $[n in key ns; (1b;get ` sv ns,n); (0b;::)]};
     nss:(6#`.stplg),`.lg`.stpps; names:`upd`zts`badmsg`errorlogname`updtab`openlog`e`t; saved:had'[nss;names];
@@ -196,10 +207,14 @@ system "l scripts/processes/uqs_whole_log.q";
         .stplg.zts[`memorybatch] .z.p; `t set 0#t; x:enlist enlist 2;
         .stplg.upd[`defaultbatch][`t;x;.z.p]; .stplg.upd[`immediate][`t;x;.z.p]; .stplg.badmsg["x";`t;x];
         (a;b;known;-11!(-2;f);count .qtorq.wholelog.ends)};f;{[e] e}];
+    u:@[.qt.qtorq.logshape.untold_while_uncut;::;{[e] 3#enlist e}];
     {[h] @[hclose;h;::]} each exec distinct handle from currlog;
     ![`.;();0b;`currlog`restoreloghandles`t];
     {[ns;n;was] $[first was; (` sv ns,n) set last was; ![ns;();0b;enlist n]]}'[nss;names;saved];
     .qunit.assertEquals[r 0;(("No space";0);("No space";0);("No space";1);("No space";1));"each mode's error as it was; no row left where the batch goes back to its sender, and kept where the timer tries again"];
     .qunit.assertEquals[r 1 2 3 4;("type";1;4;0);"the four batches logged after them are all a replay reads"];
+    .qunit.assertTrue[u[0] like "no batch is accepted*";"a log that cannot be cut takes no batch"];
+    .qunit.assertEquals[u 1;1 2;"but the rows of a sender that is not told are published"];
+    .qunit.assertEquals[(count u 2;first[u 2] like "2 rows of t were published*");(1;1b);"and counted, once a minute"];
     .qunit.assertEquals[count .qt.qtorq.logshape.said;1;"said once, not for every batch refused"];
     .qunit.assertTrue[first[.qt.qtorq.logshape.said] like "a batch could not be logged and was refused (No space)*";"and why"]};
