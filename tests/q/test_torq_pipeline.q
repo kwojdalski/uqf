@@ -911,6 +911,12 @@
     .qunit.assertTrue[0<count ss[a;"`uqs job gaps executions --last 7d`"];"`uqs job gaps` lists the days and what refills them"];
     .qunit.assertTrue[0=count ss[a;"no bounded twin"];"and the job's twin is not said to be missing - it is not loaded in a stream process"]};
 
+/ The same of the bars a restart withheld after the plant's roll: exec_bars has a twin, which its own process does not load.
+.qt.qtorq.pipeline.test_a_bars_job_alone_does_not_deny_its_twin:{[t]
+    a:.qt.qtorq.pipeline.advice_in_a_process_loading_only[`exec_bars;"{[] n:`exec_bars; ns:.qetl.job.stream.namespace n; .qetl.job.stream.rolling.roll_hooks[n]:enlist {[] 2026.10.09D00:00:00}; (` sv ns,`now) set {[] 2026.10.09D00:01:10}; q:` sv ns,`pending; b:0#get q; q set update bar_start:2026.10.08D23:59:00 from enlist cols[b]!first each value flip b; .qetl.log.ch.warn:{[c;m;f] -1 m}; string .qetl.job.stream.bars.withhold_rolled n}[]"];
+    .qunit.assertTrue[0<count ss[a;"`uqs job gaps exec_bars --last 7d` names, if the job has a twin: --from 2026.10.08D23:59:00"];"the command that knows the twin, and the span"];
+    .qunit.assertTrue[0=count ss[a;"no bounded twin"];"and no twin is denied"]};
+
 / A job already gapped is still told of a LATER missed day, once, and its reason names it.
 .qt.qtorq.pipeline.test_a_later_unsubscribed_day_is_logged_and_added_to_a_gapped_job:{[t]
     hg:.qetl.stream_health.gapped; hb:.qetl.stream_health.batches; hh:.qetl.job.stream.subscribed_hook; hu:.qetl.job.stream.unsubscribed_days;
