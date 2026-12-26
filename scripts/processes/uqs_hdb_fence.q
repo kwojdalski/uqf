@@ -137,6 +137,20 @@ if[$[`sym_check in key `.qtorq; -11h=type .qtorq.sym_check.root; 0b];
     .wdb.uqs_handler x;
     if[late; .wdb.informgateway (`reloadend;`)];}
 
+/ The reload a WDB owes that died between moving a day into the HDB and telling the tiers: the RDB kept the day beside the
+/ next one, which fails every query of it, and nothing told it until it was restarted. A new WDB asks the RDBs once which
+/ days they hold; none before its own, unless that happened. A day still in the WDB's directory is not in the HDB, and is not touched.
+/ @return the days the tiers were told of
+.qtorq.fence.reload_owed:{[]
+    hs:raze {[ty] exec w from .servers.getservers[`proctype;ty;()!();1b;0b]} each (),.wdb.rdbtypes;
+    held:distinct raze {[h] (),@[h;"@[value;`.rdb.rdbpartition;()]";{[e] `date$()}]} each hs;
+    days:{[dir] $[11h=type k:@[key;dir;()]; "D"$string k; `date$()]};
+    owed:asc held where (held<.wdb.currentpartition) and (held in days .qtorq.fence.root[]) and not held in days .wdb.savedir;
+    if[count owed; .lg.w[`uqs_hdb_fence;"the HDB holds ",(", " sv string owed),", which the RDB was never told: telling the tiers now"]; .wdb.doreload each owed];
+    owed}
+
+if[$[`procname in key `.proc; `wdb~.proc.proctype; 0b]; .timer.one[.proc.cp[]+0D00:00:10;(`.qtorq.fence.reload_owed;`);"tell the tiers of a day whose save was cut short";0b]];
+
 / TorQ's .wdb.endofdaysort, holding the HDB root exclusively; its idbreload runs after the hold is given up.
 / @param dir the WDB's directory
 / @param pt the partition

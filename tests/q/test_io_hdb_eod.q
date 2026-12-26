@@ -244,5 +244,7 @@
     .qunit.assertEquals[.qetl.io.left_over[st`root;D];`date$();"waiting, while the wdb has opened no later day"];
     .qt.qetl.io.hdb_eod.open_next st;
     .qunit.assertEquals[.qetl.io.left_over[st`root;D+-3 0 1 1];enlist D;"left over once it has; the day it is on is not"];
+    st:.qt.qetl.io.hdb_eod.stack[]; system "mkdir ",(1_string st`root),"/",string D+1;
+    .qunit.assertEquals[.qetl.io.left_over[st`root;D];enlist D;"or once a sort process has moved a later one"];
     .qunit.assertEquals[.qetl.io.left_over[`:/no/such/hdb;D];`date$();"no wdb registered"];
     .qunit.assertThrows[.qetl.io.require_eod_done[st`root;`t;];D;"hdb: t would write 2026.11.05, whose end the wdb did not see:*`uqs data replay --date 2026-11-05 --apply`, then run this again";"whole, with the command"]};

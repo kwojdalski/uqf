@@ -67,15 +67,15 @@
     if[0=count p; :`date$()];
     dates where (dates in p) or not dates<max p}
 
-/ Private: which of these dates are left over in the wdb's directory: it has opened a later one, as it does after the move, so
-/ no end of day will move them. The stack was stopped in the evening, or the wdb died in its save. They wait for ever, and a
+/ Private: which of these dates are left over in the wdb's directory: it has opened a later one, as it does after the move, or a
+/ later one is in the HDB (a sort process moves a day and the wdb opens none), so no end of day will move them. The stack was stopped in the evening, or the wdb died in its save. They wait for ever, and a
 / write into them is refused like any other; `uqs data replay` writes them from the tickerplant's log, and asks this.
 / @private
 .qetl.io.left_over:{[root;dates]
     if[not root in key .qetl.io.eod_wdb; :`date$()];
     p:.qetl.io.part_dates hsym `$first .qetl.io.eod_wdb root;
     dates:(),dates;
-    asc distinct dates where (dates in p) and dates<max p}
+    asc distinct dates where (dates in p) and dates<max p,.qetl.io.part_dates root}
 
 / Refuse a write into a date end of day has not yet handed over.
 / @param root the HDB root, a file symbol

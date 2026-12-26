@@ -209,6 +209,21 @@
     .qunit.assertEquals[on_time;enlist `on_time;"within the wait the gateway is TorQ's to tell"];
     .qunit.assertEquals[.qt.qtorq.fence.seen;`on_time`late`reloadend;"after it, told of the answer"]};
 
+/ wdb1 died between the move and the reloads: the RDB held two days for ever, and every query of both tiers failed on it.
+.qt.qtorq.fence.test_a_new_wdb_tells_the_tiers_of_a_day_moved_and_not_told:{[t]
+    b:first system "mktemp -d"; was:(.wdb.hdbsettings;.wdb.doreload); had:@[get;`.servers;{[e] ::}];
+    system "mkdir -p ",b,"/hdb/2026.01.05 ",b,"/hdb/2026.01.06 ",b,"/wdbhdb/2026.01.06 ",b,"/wdbhdb/2026.01.08";
+    .wdb.hdbsettings:enlist[`hdbdir]!enlist hsym `$b,"/hdb"; .wdb.savedir:hsym `$b,"/wdbhdb"; .wdb.currentpartition:2026.01.08; .wdb.rdbtypes:`rdb;
+    .wdb.doreload:{[pt] .qt.qtorq.fence.seen,:pt};
+    ask:{[days] `.servers set enlist[`getservers]!enlist {[days;c;ty;a;b;o] ([] w:enlist {[d;q] d}[days])}[days]; .qtorq.fence.reload_owed[]};
+    lg:@[get;`.lg;{[e] ::}]; `.lg set enlist[`w]!enlist {[a;b]};
+    got:ask each (enlist 2026.01.08;2026.01.05 2026.01.06 2026.01.07 2026.01.08);
+    $[lg~(::); ![`.;();0b;enlist `lg]; `.lg set lg];
+    .wdb.hdbsettings:was 0; .wdb.doreload:was 1; delete savedir, currentpartition, rdbtypes from `.wdb;
+    $[had~(::); ![`.;();0b;enlist `servers]; `.servers set had];
+    .qunit.assertEquals[got;(`date$();enlist 2026.01.05);"nothing on any other start; then the day the HDB holds, not one still to be written nor one it lacks"];
+    .qunit.assertEquals[.qt.qtorq.fence.seen;enlist 2026.01.05;"as an end of day tells them"]};
+
 / A savedown judges the day the WDB saves into; one left over from before stopped every save of today.
 .qt.qtorq.fence.test_only_the_day_being_saved_is_judged_with_the_hdb:{[t]
     .qunit.assertEquals[.qetl.io.domain_also[];`symbol$();"a process with no WDB directory of its own"];

@@ -57,6 +57,18 @@ def test_a_day_beside_a_later_one_is_left_over_and_the_live_one_is_not(paths):
     assert "`uqs data replay --date 2026-11-10 --apply --base-port 7000`" in text
 
 
+def test_a_day_is_named_still_once_a_sort_process_has_moved_a_later_one(paths):
+    """sort1 moves a day and the WDB opens no next one: its directory is empty until it saves."""
+    _hold(paths)
+    _log(paths, TUE)
+    (paths.hdb_dir / MON).mkdir()
+    assert _days(paths) == []
+    (paths.hdb_dir / WED).mkdir()
+    assert _days(paths) == [TUE], "from its log alone"
+    _hold(paths, TUE)
+    assert _days(paths) == [TUE]
+
+
 def test_an_end_of_day_that_holds_the_hdb_is_waited_for(paths):
     """The sort process moves the day while the WDB already saves into the next."""
     _hold(paths, TUE, WED)

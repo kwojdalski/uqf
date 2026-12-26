@@ -102,15 +102,15 @@ def _being_written(paths: UqsPaths) -> bool:
 def days(paths: UqsPaths, *, wdb_up: bool = True) -> list[Day]:
     """The days no end of day wrote and none will, oldest first.
 
-    A day's end is over when the WDB has opened a later one, as TorQ does after the move - so a
-    day being sorted is never named. With no WDB running (`wdb_up` False) no end of day is, and
-    the plant's newest log says which day it is."""
-    held = _dates(wdb_dir(paths))
-    if not held or _being_written(paths):
+    A day's end is over when the WDB has opened a later one, as TorQ does after the move, or
+    the HDB has a later one - so a day being sorted is never named. With no WDB running
+    (`wdb_up` False) no end of day is, and the plant's newest log says which day it is; of a
+    stack that has none, with nothing in the WDB's directory, that is not asked."""
+    if _being_written(paths):
         return []
-    logs = _logs(paths)
-    now = max(held if wdb_up else held | set(logs))
+    held, logs = _dates(wdb_dir(paths)), _logs(paths)
     stored = {d for root in roots(paths.hdb_dir) for d in _dates(root)}
+    now = max(held | stored | (set() if wdb_up or not held else set(logs)), default="")
     # A day the WDB never opened leaves only its log; one before the HDB's oldest was cleaned away.
     missed = {d for d in logs if min(stored, default="") < d < now} - stored - held
     lost = {d for d in missed if any(_has_rows(f) for at in logs[d] for f in at.iterdir())}
