@@ -23,7 +23,7 @@ RECEIVER = r"""
 SUBSCRIBERS = r"""
 .dotz.getcommand:{x}
 .dotz.set:{x set y}
-.lg.o:{[a;b]}
+.lg.o:.lg.w:{[a;b]}
 \l lib/torq/code/handlers/dotz.q
 \d .
 .proc.proctype:`segmentedchainedtickerplant
