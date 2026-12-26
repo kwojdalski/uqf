@@ -1234,6 +1234,7 @@ src/etl/core/segment_registry.q	.qetl.segment.add_label	test_docstring_examples.
 src/etl/core/segment_registry.q	.qetl.segment.add_model	test_docstring_examples.q
 src/etl/core/segment_registry.q	.qetl.segment.add_window	test_docstring_examples.q,test_flow_segment.q
 src/etl/core/segment_registry.q	.qetl.segment.check_pairs	test_docstring_examples.q,test_flow_segment.q
+src/etl/core/segment_registry.q	.qetl.segment.check_reach	test_docstring_examples.q,test_flow_segment.q
 src/etl/core/segment_registry.q	.qetl.segment.check_statistics	test_docstring_examples.q,test_flow_segment.q
 src/etl/core/segment_registry.q	.qetl.segment.complete	test_declared.q,test_docstring_examples.q,test_flow_segment.q
 src/etl/core/segment_registry.q	.qetl.segment.config_id	test_docstring_examples.q,test_flow_segment.q,test_hdb_flow_segment_backfill.q
