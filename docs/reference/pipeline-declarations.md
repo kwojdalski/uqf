@@ -214,10 +214,11 @@ of a job: the fetch before it and the publish after it are effects, it is not.
 
 `tests/q/test_transform.q` verifies every registered transform on every run of
 the suite. For each example it checks that the output has the declared schema,
-matches `expected` (floats within `1e-9`, row order significant) and is
-identical on a second call --- which catches a transform that reads `.z.p` or
-draws a random number. It also feeds every transform all-empty inputs and
-expects an empty table of the declared schema.
+matches `expected` (floats by `.qetl.transform.same_floats`: within `1e-9` of an
+ordinary value, by relative size of a small or large one; row order significant)
+and is identical on a second call --- which catches a transform that reads
+`.z.p` or draws a random number. It also feeds every transform all-empty inputs
+and expects an empty table of the declared schema.
 
 A job that copies rows unchanged still declares its transform, with
 `.qetl.transform.passthrough[name;input_name;schema;rows]`: one input read under

@@ -307,3 +307,14 @@
     g:([] a:`symbol$(); v:());
     .qunit.assertEquals[.qetl.transform.problems[g;([] a:enlist `x; v:enlist 1 2);1b];();"a general column matches a general column"];
     .qunit.assertEquals[.qetl.transform.problems[g;([] a:`symbol$(); v:`long$());1b];();"an empty typed column satisfies a declared general one"]};
+
+/ An absolute 1e-9 called variances four times apart the same, and one fill set's volumes summed in another order different.
+.qt.qetl.transform.test_two_floats_are_the_same_value_by_their_size:{[t]
+    same:.qetl.transform.same_floats;
+    .qunit.assertEquals[same[2e-10 1e-13 4e-18 8.115e-6;8e-10 4e-13 1.6e-17 8.1158e-6];0000b;"small numbers apart by a factor, or a basis point"];
+    .qunit.assertEquals[same[2e-10 8.115e-6;2.0000000001e-10 8.1150000001e-6];11b;"and the same to ten digits"];
+    .qunit.assertEquals[same[0.3333333333 162.434844 1000;(1%3),(1.0842*149.82),1000.000001];110b;"a typed literal of an ordinary value, as before"];
+    .qunit.assertEquals[same[22345679.1 1e12 60000.01;22345679.099999996 1000000000000.0002 60000.02];110b;"a large sum's last digits, not a tick"];
+    .qunit.assertEquals[same[0 0 1e-13 1e-9 -1;1e-13 2e-10 -1e-13 -1e-9 1f];10100b;"zero or the other sign only where both are what a subtraction leaves"];
+    .qunit.assertEquals[same[0n 0n 1 0w -0w 0w 0w;0n 1 0n 0w -0w -0w 5];1001100b;"a null, and an infinity, is the same as itself alone"];
+    .qunit.assertEquals[same[`float$();`float$()];`boolean$();"none"]};

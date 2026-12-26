@@ -45,6 +45,21 @@
     r:raze .qt.qetl.metrics.got;
     .qunit.assertEquals[(r`current;all null r`delta);(0 0 9f;1b);"a first zero is sent, then the current value, never a delta"]};
 
+/ `job progress --last 1h` reads an hour of rows: a run with 3 of 10 windows failed two hours ago, and 7 completed since, was 0.7
+/ done with an ETA for windows that do not exist. The counters progress reads go with every flush, a delta of 0 when still.
+.qt.qetl.metrics.test_progress_over_a_runs_last_rows_is_the_runs:{[t]
+    `.qetl.metrics.sink set .qt.qetl.metrics.sink;
+    .qetl.metrics.gauge[`j;`windows_planned;10];
+    .qetl.metrics.inc[`j;`windows_failed;3];
+    .qetl.metrics.flush[];
+    .qetl.metrics.inc[`j;`windows_completed;7];
+    .qetl.metrics.flush[];
+    p:{[rows] first .qetl.metrics.progress update time:.z.p from rows};
+    recent:last .qt.qetl.metrics.got;
+    .qunit.assertEquals[(p recent)`pct_complete`eta_seconds`state;(1f;0f;`failed);"the last flush alone: all 10 done, 3 of them failed"];
+    .qunit.assertEquals[p[recent]`pct_complete`state;p[raze .qt.qetl.metrics.got]`pct_complete`state;"as over every row"];
+    .qunit.assertEquals[exec sum delta by name from raze .qt.qetl.metrics.got where not null delta;`windows_completed`windows_failed!7 3f;"no delta is counted twice"]};
+
 / A counter still at zero was never published, so the plant's progress lacked it (a dry run's rows_published).
 .qt.qetl.metrics.test_a_counter_at_zero_is_published_once:{[t]
     `.qetl.metrics.sink set .qt.qetl.metrics.sink;

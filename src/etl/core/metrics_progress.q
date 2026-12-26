@@ -22,6 +22,10 @@
 / ahead was written before a clock was set back, so its age is unknown and it is no proof of life.
 .qetl.metrics.ahead:60f
 
+/ The counters progress reads. A flush sends these whether they moved or not (metrics.q), as it does a gauge: the rows a
+/ reader takes are the last stretch's (`uqs job progress --last`), and a run whose windows failed before it read as 0.7 done.
+.qetl.metrics.progress_counters:`windows_completed`windows_failed`rows_published`rows_out`rows_refused
+
 / The rows progress answers, none of them.
 .qetl.metrics.progress_empty:([] job:`symbol$(); run_id:`long$(); kind:`symbol$(); state:`symbol$(); pct_complete:`float$(); eta_seconds:`float$(); rows_per_second:`float$(); refused_per_second:`float$(); lag_seconds:`float$(); last_beat_age_seconds:`float$(); deadline:`timestamp$(); past_deadline:`boolean$(); top_items:())
 

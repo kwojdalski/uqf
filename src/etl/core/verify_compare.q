@@ -29,27 +29,27 @@
 / @private
 .qetl.verify.key_text:{[ks;row] ", " sv {string[x],"=",.qf.util.full y}'[ks;row ks]}
 
-/ Private: one column's cells equal, row by row, floats within the transform
-/ framework's own tolerance.
+/ Private: one column's cells equal, row by row, floats as the transform
+/ framework says two are the same value (.qetl.transform.same_floats).
 / @private
 .qetl.verify.cells_equal:{[x;y]
     $[0h=type x; x~'y;
-      type[x] in 9 8h; (null[x]=null y) & (null x) | .qetl.transform.float_tolerance>=abs x-y;
+      type[x] in 9 8h; .qetl.transform.same_floats[x;y];
       x=y]}
 
-/ Private: each float as the smallest of the run of values it sits in, a run breaking where neighbors lie further apart than the
-/ tolerance. A fixed grid (a rounded quotient) splits a run that straddles a cell boundary differently under noise; a run does not.
+/ Private: each float as the smallest of the run of values it sits in, a run breaking where a neighbor is not the
+/ same value (.qetl.transform.same_floats). A fixed grid (a rounded quotient) splits a run that straddles a cell boundary differently under noise; a run does not.
 / @private
 .qetl.verify.cluster_floor:{[x]
     if[2>count x; :`float$x];
     o:iasc x; s:`float$x o;
-    brk:1b,((.qetl.transform.float_tolerance<(1_s)--1_s) or (null 1_s)<>null -1_s);
+    brk:1b,not .qetl.transform.same_floats[1_s;-1_s];
     id:(sums brk)-1;
-    / a chain of values each within tolerance of the next can span far more than it: only a run that fits inside the
-    / tolerance is one value; a wider one is left to its raw values, which pair by rank as sorted
+    / a chain of values each the same as the next can span far more than one value: only a run whose ends are the
+    / same is one; a wider one is left to its raw values, which pair by rank as sorted
     lo:(s where brk) id;
     g:group id;
-    tight:(.qetl.transform.float_tolerance>=(max each s g)-min each s g) id;
+    tight:.qetl.transform.same_floats[max each s g;min each s g] id;
     r:`float$x; r[o]:?[tight;lo;s];
     r}
 
