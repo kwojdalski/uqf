@@ -53,9 +53,16 @@ entry wins. To add an LP ladder:
 .qetl.venue.ladder_sources,:(enlist `LP_A)!enlist `full_amount
 ```
 
-`.qetl.venue.ladder_of` refuses a source neither declares, so the sidecar
-publishes nothing for it rather than price it as additive:
-`venue: no ladder kind declared for venue LP_A - declare it additive or full_amount in .qetl.venue.ladder_sources`.
+`.qetl.venue.ladder_of` refuses a source neither declares, rather than price it
+as additive. The live job and the backfill differ here, on purpose:
+
+- **Live**, the source's books are dropped and every other source is published.
+  It is logged once:
+  `book dropped - its source declares no ladder kind in .qetl.venue.ladder_sources`.
+- **The backfill** refuses the whole window, whose range stays uncovered:
+  `venue: no ladder kind declared for venue LP_A - declare it additive or full_amount in .qetl.venue.ladder_sources`.
+  Declare the source and run the same command again. A window written without
+  that source's rows would be recorded as covered, and never filled.
 
 ## Time weighting
 
@@ -194,4 +201,7 @@ labels the params that differ from the feature's defaults, null when none do:
   | `q5m_sell` | `size` 5e6, `direction` sell |
   | `ask`      | `book_side` ask              |
 
-A new variant is a new row.
+A new variant is a new row. A row's own `max_age` is the one its value and its
+`cover` are computed at. It may be shorter than the job's 5 seconds
+(`.qpipe.transform.lob_measure.max_age`), never longer: the books before a
+window are kept only that far back, so a longer one is refused at load.

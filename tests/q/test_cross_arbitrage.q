@@ -315,6 +315,56 @@
     .qunit.assertEquals[exec sym from last_value where active;`symbol$();
         "with EURUSD unquoted no route survives, and none is left active"]};
 
+/ The change docs/guides/config-audit.md walks through, sent as it shows it: a long. It threw 'type on every batch from then on, and a pair
+/ active before it stayed active as its last row.
+.qt.qpipe.job.cross_arbitrage.rows_at:{[notional]
+    .qpipe.job.cross_arbitrage.notional:notional;
+    `.qt.qpipe.job.cross_arbitrage.sent set 0#.qpipe.job.cross_arbitrage.cross_arbitrage;
+    was:.qt.qpipe.job.cross_arbitrage.t0; `.qt.qpipe.job.cross_arbitrage.t0 set .z.p;
+    books:0!.qt.qpipe.job.cross_arbitrage.with_direct[164.80;164.90];
+    `.qt.qpipe.job.cross_arbitrage.t0 set was;
+    r:@[{.qpipe.job.cross_arbitrage.on_batch[`superbook;x]; ""};books;{x}];
+    $[count r; r; select sym, active, size, gross_profit from .qt.qpipe.job.cross_arbitrage.sent]}
+
+.qt.qpipe.job.cross_arbitrage.test_a_notional_set_to_another_number_works_and_a_non_number_keeps_the_last:{[t]
+    .qt.qpipe.job.cross_arbitrage.drive_ready[];
+    .qetl.job.stream.wire[`cross_arbitrage;{[t;x] `.qt.qpipe.job.cross_arbitrage.sent upsert x; count x}];
+    saved:.qpipe.job.cross_arbitrage.notional;
+    r:.qt.qpipe.job.cross_arbitrage.rows_at each (5000000f;5000000;5000000i;5000000e);
+    kept:.qt.qpipe.job.cross_arbitrage.rows_at each (`a;-1;0n;enlist 1e6);
+    .qpipe.job.cross_arbitrage.notional:saved;
+    .qetl.job.stream.reset `cross_arbitrage;
+    .qunit.assertEquals[exec size from first r;3#5000000f;"every pair at the notional set"];
+    .qunit.assertTrue[any exec active from first r;"with an opportunity among them"];
+    .qunit.assertEquals[r;4#enlist first r;"a long, an int and a real are the same notional as the float"];
+    .qunit.assertEquals[kept;4#enlist first r;"a symbol, a negative, a null and a list are not one: the last usable notional stands"]};
+
+/ The job's own file, loaded with its notional written as `as_text`: the rows of one batch. The job, its declaration and its watch list are put back.
+.qt.qpipe.job.cross_arbitrage.rows_from_file:{[as_text]
+    line:".qpipe.job.cross_arbitrage.notional:";
+    src:read0 `:src/etl/streaming/cross_arbitrage.q;
+    at:where src like line,"*";
+    src[at]:(count at)#enlist line,as_text;
+    path:"build/test-cross-arbitrage-notional.q";
+    system"mkdir -p build";
+    (hsym `$path) 0: src;
+    names:`.qpipe.job.cross_arbitrage`.qetl.job.stream.jobs`.qetl.job.stream.procnames`.qetl.job.stream.initial`.qetl.cfg.audit.watched;
+    saved:get each names;
+    `.qetl.job.stream.jobs set (enlist `cross_arbitrage) _ .qetl.job.stream.jobs;
+    `.qetl.job.stream.procnames set (enlist `crossarb1) _ .qetl.job.stream.procnames;
+    r:@[{[path;u] system"l ",path; .qt.qpipe.job.cross_arbitrage.drive_ready[];
+        .qetl.job.stream.wire[`cross_arbitrage;{[t;x] `.qt.qpipe.job.cross_arbitrage.sent upsert x; count x}];
+        .qt.qpipe.job.cross_arbitrage.rows_at .qpipe.job.cross_arbitrage.notional}[path];::;{x}];
+    names set' saved;
+    hdel hsym `$path;
+    $[10h=type r; 'r; r]}
+
+.qt.qpipe.job.cross_arbitrage.test_a_notional_written_in_the_file_is_cast_and_checked_like_one_set:{[t]
+    r:.qt.qpipe.job.cross_arbitrage.rows_from_file each ("5000000";"0";"0n");
+    .qunit.assertEquals[{exec distinct size from x} each r;(enlist 5000000f;enlist 1000000f;enlist 1000000f);"a long is its float; a zero and a null fall back to the shipped size"];
+    .qunit.assertTrue[all {any exec active from x} each r;"and every file's job publishes its opportunities"];
+    .qunit.assertEquals[.qpipe.job.cross_arbitrage.notional;1000000f;"the job is put back"]};
+
 / #3263 ETLINST-8: a pair whose route orients to another pair (an inverted-convention
 / JPYUSD beside USDJPY) threw for the whole batch, every tick, and no pair was
 / published. Its one-leg route is no synthetic now, and any pair that still cannot

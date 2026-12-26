@@ -46,8 +46,12 @@ trades on an entity that is one trade; a window that does not fit its entity; a
 label that reads a curve or centroids the features and model do not give; names
 (`named`) for a model that does not always make that many segments - a k list
 may make any of its candidates, so it takes no fixed names; a `min_fit` too
-small for the model's largest k; weights on features the segmentation lacks.
-Missing keys are named together.
+small for the model's largest k; weights on features the segmentation lacks; a
+window that needs more history than `fit_span`, which is all that is read: a
+`trailing` span longer than it, or an `exp_decay` half-life longer than it (a
+decay never ends, so at one half-life up to half its weight is still older than
+what is read - give `fit_span` several half-lives). Missing keys are named
+together.
 
 The segmentation's **`config_id`** (`flow_segmentation_<16 hex digits>`) is the
 digest of exactly what it declares, completed with every default, so stating a

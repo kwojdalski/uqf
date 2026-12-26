@@ -77,6 +77,26 @@
 / The pairs the last evaluation could not evaluate, so each is warned about once, not every tick.
 .qpipe.job.cross_arbitrage.refused:`symbol$()
 
+/ (the notional as last read; the size it gave): what size_now compares and falls back to. Seeded with the shipped size, never with
+/ `notional` itself, so a value edited into this file is cast and checked like one set over IPC.
+.qpipe.job.cross_arbitrage.used:2#1000000f
+
+/ The size this batch is judged at: the notional as a float, whatever number it was set to. An operator sets it over IPC with no
+/ setter to check it (docs/guides/config-audit.md), and a long 5000000 threw 'type on every batch from then on, leaving an active
+/ pair's last row standing. A value that is not one positive number is said once and the last usable size kept.
+/ @return a float
+/ @eg .qpipe.job.cross_arbitrage.size_now[]  ->  1000000f
+.qpipe.job.cross_arbitrage.size_now:{[]
+    as_set:.qpipe.job.cross_arbitrage.notional;
+    last_used:.qpipe.job.cross_arbitrage.used;
+    if[as_set~first last_used; :last last_used];
+    ok:$[(type as_set) in -5 -6 -7 -8 -9h; (as_set>0) and ("f"$as_set)<0w; 0b];
+    if[not ok;
+        .qetl.log.ch.warn[`config;"the notional set is not a positive number - the last usable one is kept";`job`notional`used!(`cross_arbitrage;as_set;last last_used)]];
+    size:$[ok; "f"$as_set; last last_used];
+    `.qpipe.job.cross_arbitrage.used set (as_set;size);
+    size}
+
 / The four vectors forwards.q's sweep functions want, out of a superbook row.
 / @param row one superbook snapshot
 / @return dict `bid_prices`bid_sizes`ask_prices`ask_sizes
@@ -308,11 +328,12 @@
     rows:$[`time in cols x; ![x;();0b;enlist `time]; x];  / not a query: drops a column from a batch in hand
     `.qpipe.job.cross_arbitrage.books upsert `sym xkey rows;
     now:.z.p;
-    rows:.qpipe.job.cross_arbitrage.evaluate[.qpipe.job.cross_arbitrage.books;.qpipe.job.cross_arbitrage.notional;now];
+    size:.qpipe.job.cross_arbitrage.size_now[];
+    rows:.qpipe.job.cross_arbitrage.evaluate[.qpipe.job.cross_arbitrage.books;size;now];
     / an active pair that can no longer be evaluated is reported cleared,
     / or its last row would say it is still there to trade (#2325)
     gone:.qpipe.job.cross_arbitrage.active except exec sym from rows;
-    rows:upsert/[rows;.qpipe.job.cross_arbitrage.cleared[;.qpipe.job.cross_arbitrage.notional;now] each gone];
+    rows:upsert/[rows;.qpipe.job.cross_arbitrage.cleared[;size;now] each gone];
     if[count rows; .qpipe.job.cross_arbitrage.publish[`cross_arbitrage;rows]];
     `.qpipe.job.cross_arbitrage.active set exec sym from rows where active;
     }
@@ -331,5 +352,5 @@
     `cross_arbitrage`config_change;
     .qpipe.job.cross_arbitrage.on_batch;
     "the direct book against a synthetic route through other pairs (EURJPY against EURUSD x USDJPY), where arbitrage1 compares two sources on the SAME pair. Reads superbook like arbitrage1, so it is the second consumer of the marketdata1 chain rather than a fifth link - see there. startwithall:0 for that chain's reason (#285), and note that the chain plus this one is four more plant connections than the default start holds: start `--profile arbitrage`, which is that set, rather than adding them to a running default";
-    `books`active`refused;
+    `books`active`refused`used;
     "each source's next book replaces the one held, so a restart is current again within one feed cycle; until then that pair's opportunities are not reported, and one active before the restart that cannot be evaluated after it is not reported cleared")];

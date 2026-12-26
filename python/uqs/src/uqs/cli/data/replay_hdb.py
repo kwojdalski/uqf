@@ -173,7 +173,7 @@ class Args:
 
 
 def _local_tables(table: list[str] | None) -> tuple[str, ...]:
-    return tuple(dict.fromkeys(tables_given(table))) or engine.DEFAULT_TABLES
+    return tuple(tables_given(table)) or engine.DEFAULT_TABLES
 
 
 def request(a: Args) -> engine.Request:
@@ -231,6 +231,7 @@ def plan_doc(req: engine.Request, plan: dict[str, Any]) -> dict[str, Any]:
         "start_offset_seconds": req.offset,
         "target": {"host": req.host, "port": req.port, **target},
         "partitions": plan["rows"],
+        "absent": plan["absent"],
         "total_rows": plan["total_rows"],
         "published": 0,
     }
@@ -249,6 +250,8 @@ def show_plan(doc: dict[str, Any]) -> None:
     for r in doc["partitions"]:
         span = f", {r['first']} .. {r['last']}" if r["rows"] else ""  # no event, no span
         say(f"  {r['partition']}  {r['table']}: {r['rows']:,} rows{span}")
+    for a in doc["absent"]:
+        say(f"  {a['partition']}  {a['table']}: not in this partition - nothing to replay")
     say(f"total      {doc['total_rows']:,} rows would be published into {t['host']}:{t['port']}")
 
 
@@ -358,6 +361,7 @@ def run(a: Args) -> None:
     res = engine.apply(paths, req, None if a.as_json else progress)
     out = result_doc(req, res, a.password_env)
     out["started"] = started.isoformat()
+    out["absent"] = doc["absent"]
     if a.as_json:
         emit({**out, "dry_run": False})
     else:

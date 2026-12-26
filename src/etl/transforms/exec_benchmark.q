@@ -129,6 +129,26 @@
     t:([] time:r`source_time; sym:r`sym; venue:r`venue; price:r`price; size:r`size; side:r`side; level:(count r)#`market);
     `ids`t!(r`trade_id;t)}
 
+/ The order of each fill: the row of fill_orders judged and probed for it. ONE rule for the transform and both sources, or the book a
+/ placement is judged at is not among those read. An order delivered again (a corrected placed_time) is its last delivery. fill_orders names a
+/ fill by fill_id alone, which venues and syms may reuse: an order whose parent is of another sym is not the fill's own.
+/ @param exe fills: fill_id and sym are read
+/ @param fill_orders the orders, in delivery order; empty for none
+/ @param parent_orders the parents known, in delivery order; empty for none
+/ @return a long per fill, a row of fill_orders, null for none
+/ @eg .qpipe.transform.exec_benchmark.order_of[([] fill_id:("f1";"f2"); sym:`X`X);([] fill_id:("f1";"f1"); parent_id:("";""));0#.qpipe.transform.exec_benchmark.parent_orders_in]  ->  1 0N
+.qpipe.transform.exec_benchmark.order_of:{[exe;fill_orders;parent_orders]
+    if[0=count fill_orders; :(count exe)#0N];
+    / reversed, a find gives the last delivery; matched as strings, never cast to symbols: a fill id is unique, and each one interned would
+    / grow the symbol pool for good (#3010, #3264)
+    last_of:{[ks;vals;query] .qf.exec.bench_lookup[reverse ks;reverse vals;query]};
+    of:last_of[parent_orders`parent_id;parent_orders`sym;fill_orders`parent_id];
+    of:?[0<count each fill_orders`parent_id;of;`];
+    at:{[last_of;fill_orders;ix;ids] last_of[(fill_orders`fill_id) ix;ix;ids]}[last_of;fill_orders];
+    out:at[where null of;exe`fill_id];
+    own:{[at;of;exe;out;s] w:where s=exe`sym; @[out;w;|;at[where of=s;(exe`fill_id) w]]}[at;of;exe];
+    own/[out;(distinct of where not null of) inter exe`sym]}
+
 / The fills a job judges, in the library's vocabulary: those on the venue's clock with a side and a usable price and size
 / (.qf.mkt.level_ok), at the level the optional tables give them.
 / @param exe executions rows
@@ -138,21 +158,17 @@
 / @eg count (.qpipe.transform.exec_benchmark.fills_of[0#.qpipe.transform.exec_benchmark.fills_in;0#.qpipe.transform.exec_benchmark.fill_orders_in;0#.qpipe.transform.exec_benchmark.parent_orders_in])`t  ->  0
 .qpipe.transform.exec_benchmark.fills_of:{[exe;fill_orders;parent_orders]
     r:select from exe where not null source_time, side in 1 -1, clock=.qpipe.transform.exec_benchmark.clock, .qf.mkt.level_ok["f"$price;"f"$size];
-    / an order or a parent delivered again (a corrected placed_time, an amended parent) is its last delivery, as a fill is (#3537); a lookup
-    / read the first and the parents' join refused two rows of one parent_id for the whole window (hunt 1220 execbench #3, #9)
-    fill_orders:fill_orders `long$last each value group fill_orders`fill_id;
+    n:count r;
+    i:.qpipe.transform.exec_benchmark.order_of[r;fill_orders;parent_orders];
+    has:where not null i;
+    placed:@[n#0Np;has;:;(fill_orders`placed_time) i has];
+    liquidity:@[n#`;has;:;(fill_orders`liquidity) i has];
+    / a parent delivered again (amended) is its last delivery: the parents' join refused two rows of one parent_id for the whole window
+    / (hunt 1220 execbench #3). A parent id is a string, never interned: one per parent grew the pool for the life of a backfill process (#3430)
     parent_orders:parent_orders `long$last each value group parent_orders`parent_id;
-    / matched as strings, never cast to symbols: a fill id is unique, and each one interned would grow the symbol pool for good (#3010, #3264)
-    fkey:fill_orders`fill_id;
-    key_:r`fill_id;
-    placed:.qf.exec.bench_lookup[fkey;fill_orders`placed_time;key_];
-    liquidity:.qf.exec.bench_lookup[fkey;fill_orders`liquidity;key_];
-    / and so is a parent id: one interned per parent grew the pool for the life of a backfill process (#3430)
-    n:count key_;
-    j:$[n; fkey?key_; `long$()];
-    pid:$[n&count fkey; (fill_orders`parent_id) j&(count fkey)-1; n#enlist ""];
+    pid:@[n#enlist "";has;:;(fill_orders`parent_id) i has];
     pk:parent_orders`parent_id;
-    known:$[n; (j<count fkey) and (0<count each pid) and pid in pk; 0#0b];
+    known:$[n; (0<count each pid) and pid in pk; 0#0b];
     / a fill on the other side from its parent is not that parent's child: judged as a fill, where the library refuses the whole window
     known:known and (r`side)=.qf.exec.bench_lookup[pk;parent_orders`side;pid];
     parents:([] parent_id:pk; side:parent_orders`side; decision_time:parent_orders`decision_time; start_time:parent_orders`start_time; end_time:parent_orders`end_time; total_qty:parent_orders`total_qty; limit_price:parent_orders`limit_price);

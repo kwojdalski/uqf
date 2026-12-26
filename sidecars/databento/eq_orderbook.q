@@ -85,10 +85,10 @@
 / The market_data `source` of these books: the Databento dataset the feed
 / handler subscribes to (its default, XNAS.ITCH, is Nasdaq's XNAS). MBP-10
 / rows carry no dataset column, so the dataset is declared here; a site that
-/ subscribes to another sets this before the job loads or maps through its
-/ own copy. `source` identifies independent liquidity, so two datasets that
+/ subscribes to another sets this before the job loads, which keeps a value
+/ already set, or maps through its own copy. `source` identifies independent liquidity, so two datasets that
 / carry the same book must share an identifier (market_data.q).
-.qpipe.job.eq_orderbook.market_source:`XNAS
+.qpipe.job.eq_orderbook.market_source:@[get;`.qpipe.job.eq_orderbook.market_source;{[e] `XNAS}]
 
 / What the mapping reads of a folded book. Declared here, not read from `book`
 / above or from another file, so this one stands alone at load. No `time`: the

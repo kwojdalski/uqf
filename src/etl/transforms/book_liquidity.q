@@ -250,6 +250,18 @@
 / @private
 .qpipe.transform.book_liquidity.aligned:{[px;sz] (0h<=type px) and (0h<=type sz) and (count px)=count sz}
 
+/ Which market_data books the minutes are made of, whatever their source declares: an eligible market's, with a time, a sym, a
+/ source and an aligned pair of lists on each side.
+/ @param x rows of market_data_shape
+/ @return a boolean per row
+/ @eg .qpipe.transform.book_liquidity.usable 0#.qpipe.transform.book_liquidity.market_data_shape  ->  `boolean$()
+.qpipe.transform.book_liquidity.usable:{[x]
+    if[0=count x; :`boolean$()];
+    well_formed:not (null x`source_time) or (null x`sym) or null x`venue;
+    bids:.qpipe.transform.book_liquidity.aligned'[x`bid_prices;x`bid_sizes];
+    asks:.qpipe.transform.book_liquidity.aligned'[x`ask_prices;x`ask_sizes];
+    (x[`market] in .qpipe.transform.book_liquidity.eligible_markets) and well_formed and bids and asks}
+
 / market_data books as liquidity_book rows.
 / .
 / Only FX books (eligible_markets) pass. The event time is market_data's
@@ -265,10 +277,7 @@
 / @eg count .qpipe.transform.book_liquidity.from_market_data 0#.qpipe.transform.book_liquidity.market_data_shape  ->  0
 .qpipe.transform.book_liquidity.from_market_data:{[x]
     if[0=count x; :0#.qpipe.transform.book_liquidity.book_shape];
-    well_formed:not (null x`source_time) or (null x`sym) or null x`venue;
-    bids:.qpipe.transform.book_liquidity.aligned'[x`bid_prices;x`bid_sizes];
-    asks:.qpipe.transform.book_liquidity.aligned'[x`ask_prices;x`ask_sizes];
-    keep:(x[`market] in .qpipe.transform.book_liquidity.eligible_markets) and well_formed and bids and asks;
+    keep:.qpipe.transform.book_liquidity.usable x;
     declared:.qetl.venue.ladder_declared[x`market;x`venue];
     unknown:keep and not declared;
     if[any unknown;

@@ -52,14 +52,15 @@
 
 / The instants fills were placed, as probes: queue_drift and the cost of a placement read the book at placement, which no other probe need coincide with.
 / @param exe the fills
-/ @param fo their orders: fill_id, placed_time
+/ @param fo their orders
+/ @param po the parents of those orders
 / @return a table sym, time
 / @private
-.qpipe.source.hdb_exec_benchmark_fills.placement_probes:{[exe;fo]
+.qpipe.source.hdb_exec_benchmark_fills.placement_probes:{[exe;fo;po]
     if[0=count fo; :0#([] sym:`symbol$(); time:`timestamp$())];
-    i:(fo`fill_id)?exe`fill_id;
-    hit:i<count fo;
-    ([] sym:(exe`sym) where hit; time:(fo[`placed_time] i) where hit)}
+    i:.qpipe.transform.exec_benchmark.order_of[exe;fo;po];
+    hit:where not null i;
+    ([] sym:(exe`sym) hit; time:(fo`placed_time) i hit)}
 
 / The syms the target already holds a pretrade_cost value of in a window, read from the HDB process over IPC. A table never written holds none.
 / @param h a handle to the HDB
@@ -118,7 +119,7 @@
     fo:.qpipe.transform.exec_benchmark.read_fill_orders[h;range_from;range_to;exe`fill_id];
     po:.qpipe.transform.exec_benchmark.read_parent_orders[h;distinct (fo`parent_id) where 0<count each fo`parent_id];
     / the instants the benchmarks of a placement and of a parent read, as probes: a placement or a parent's start may be before the window, so the read reaches back to the earliest
-    extra:.qpipe.source.hdb_exec_benchmark_fills.parent_probes[po],.qpipe.source.hdb_exec_benchmark_fills.placement_probes[exe;fo];
+    extra:.qpipe.source.hdb_exec_benchmark_fills.parent_probes[po],.qpipe.source.hdb_exec_benchmark_fills.placement_probes[exe;fo;po];
     earliest:min range_from,(extra`time) where not null extra`time;
     books:.qpipe.transform.exec_benchmark.books_at[h;exe`sym;exe`source_time;.qpipe.transform.exec_benchmark.steps[] except 0D;extra;earliest-.qpipe.transform.exec_benchmark.reach_before[]];
     `executions`market_data`fill_orders`parent_orders!(exe;books;fo;po)}
@@ -158,7 +159,12 @@
         if[0=count ps; :0Wp];
         / a parent's fills are not before it was decided or started: the partitions before that are not read
         d0:`date$min (ps`decision_time),ps`start_time;
-        fo:$[`date in cols fill_orders; select fill_id from fill_orders where date>=d0, parent_id in ps`parent_id; select fill_id from fill_orders where parent_id in ps`parent_id];
+        fo:$[`date in cols fill_orders; select fill_id, parent_id from fill_orders where date>=d0, parent_id in ps`parent_id; select fill_id, parent_id from fill_orders where parent_id in ps`parent_id];
+        if[0=count fo; :0Wp];
+        / an order is its last delivery too: one moved off the parent since holds nothing back
+        fo:$[`date in cols fill_orders; select fill_id, parent_id from fill_orders where date>=d0, fill_id in fo`fill_id; select fill_id, parent_id from fill_orders where fill_id in fo`fill_id];
+        fo:fo last each value group fo`fill_id;
+        fo:fo where (fo`parent_id) in ps`parent_id;
         if[0=count fo; :0Wp];
         m:$[`date in cols executions; select m:min source_time from executions where date>=d0, fill_id in fo`fill_id; select m:min source_time from executions where fill_id in fo`fill_id];
         t:first m`m;

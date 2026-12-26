@@ -243,9 +243,14 @@ has parent orders is some, not most, and nothing in this tree writes them:
 A fill in them is judged at the level they give it (`fill` with an order,
 `parent` with a known parent), and the benchmarks of that level have a value. A
 fill that is not in them keeps its market benchmarks and has no row for a
-placement or a parent benchmark. A flow without the tables is the live job's
-window row for row; `uqs job backfill` says which source is live and which is
-the fixture, as for any source (`UQF_SOURCE_CRED_HDB_EXEC_BENCHMARK_FILLS`).
+placement or a parent benchmark. An order or a parent delivered again is its
+last delivery. `fill_orders` names a fill by `fill_id` alone: when two venues or
+syms reuse an id, an order whose parent is of another sym is not the fill's own,
+but an order with no parent, or a reuse within one sym, cannot be told apart, so
+a flow with orders needs ids that are unique within a sym. A flow without the
+tables is the live job's window row for row; `uqs job backfill` says which
+source is live and which is the fixture, as for any source
+(`UQF_SOURCE_CRED_HDB_EXEC_BENCHMARK_FILLS`).
 
 ### The fitted benchmark
 

@@ -127,9 +127,10 @@
 / The column that orders tn's rows: source_time where the table has one, else time.
 .qrph.evcol:{[tn] $[`source_time in cols tn; `source_time; `time]}
 
-/ Rows of tn in partition d.
+/ Rows of tn in partition d. Counted by its `time`, never by `i`: KDB-X answers a count of `i` from the table's rows in
+/ EVERY partition, and throws at the first that lacks the table.
 .qrph.count_rows:{[tn;d]
-    r:?[tn;enlist (=;`date;d);0b;(enlist `n)!enlist (count;`i)];
+    r:?[tn;enlist (=;`date;d);0b;(enlist `n)!enlist (count;`time)];
     first r`n}
 
 / The event times and row numbers of the rows of tn in partition d that lie in
@@ -206,8 +207,16 @@
     span:$[count k 0; .qrph.stamp each (min;max)@\:k 0; ("";"")];
     enlist `partition`table`rows`first`last!(string d;string tn;count k 0;span 0;span 1)}
 
-/ The plan: per partition and table, the rows in range and their event span. Reads the key
-/ columns only, and publishes nothing.
+/ The partitions of the range's own dates that lack one of the tables, which a run skips: named, so a day a table was
+/ never recorded on is not read as a day it was empty. One read only for its reach is not the range's, and is not named.
+/ @param c the request
+/ @return a list of dictionaries: partition, table
+.qrph.absent:{[c]
+    raze {[c;d] lacks:(c`tabs) where not .qrph.present[;d] each c`tabs;
+        {[d;tn] `partition`table!(string d;string tn)}[d] each lacks}[c] each .qrph.partitions[c`first;c`last]}
+
+/ The plan: per partition and table, the rows in range and their event span, and the tables a partition lacks. Reads the
+/ key columns only, and publishes nothing.
 / @param c the request
 / @return the PLAN document
 .qrph.report:{[c]
@@ -221,7 +230,7 @@
     / a partition read only for reach, with nothing in range, is no row: the plan names where the range's rows are
     if[count rows; rows:rows where (0<rows`rows) or ("D"$rows`partition) within (-0Wd^c`first;0Wd^c`last)];
     / no partition or no table in range is no row: rows is then the empty list, which has no `rows (OPSSCR-5)
-    `hdb`speed`partitions`rows`total_rows!(1_string .qrph.root;c`speed;string ds;rows;$[count rows; sum rows`rows; 0])}
+    `hdb`speed`partitions`rows`absent`total_rows!(1_string .qrph.root;c`speed;string ds;rows;.qrph.absent c;$[count rows; sum rows`rows; 0])}
 
 / Why the run should stop before the next batch: uqs was signalled or is gone (stop_signal.q; c`signal, which a wait
 / that cannot be resumed from clears), the stop file exists, or the stop time has come. "" otherwise.

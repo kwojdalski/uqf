@@ -1544,6 +1544,24 @@
     breach:first first exec rows from .qt.qetl.job.stream.published where tbl=`fx_limit_breach;
     .qt.support.assertApprox[first breach`utilisation;6f;1e-9;"600k against a 100k cap is six times the limit"]};
 
+/ A cap set as a long, by load_limits or a plain assignment: the plant contract withheld the breach (cap is a float there), so nobody was told.
+.qt.qetl.job.stream.test_a_breach_of_a_cap_set_as_a_long_is_published:{[t]
+    .qt.qetl.job.stream.reset[];
+    .qpipe.job.fx_positions.load_limits update cap:100000 from .qt.qetl.job.stream.mk_limits[];
+    .qt.qetl.job.stream.to_fx_positions[.qt.qetl.job.stream.orders_batch[]];
+    .qpipe.job.fx_positions.on_timer[];
+    .qunit.assertTrue[`fx_limit_breach in exec tbl from .qt.qetl.job.stream.published;"the breach is not withheld"];
+    breach:first first exec rows from .qt.qetl.job.stream.published where tbl=`fx_limit_breach;
+    .qunit.assertEquals[first breach`cap;100000f;"and its cap is the plant's float"];
+    / two caps of two types are a general column, the long one's and the float one's alike
+    .qt.qetl.job.stream.reset[];
+    two:raze 2#enlist .qt.qetl.job.stream.mk_limits[];
+    .qpipe.job.fx_positions.load_limits update metric:`base_qty`quote_qty, cap:(100000;100000f) from two;
+    .qt.qetl.job.stream.to_fx_positions[.qt.qetl.job.stream.orders_batch[]];
+    .qpipe.job.fx_positions.on_timer[];
+    mixed:first first exec rows from .qt.qetl.job.stream.published where tbl=`fx_limit_breach;
+    .qunit.assertEquals[mixed`cap;100000 100000f;"a column of mixed types publishes every breach"]};
+
 .qt.qetl.job.stream.test_a_standing_breach_does_not_republish_every_tick:{[t]
     / A breach is a state, not an event: without throttling the desk gets
     / one alert per timer tick until someone trades out of the position.

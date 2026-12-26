@@ -163,6 +163,10 @@
     .qunit.assertEquals[open[{update end_time:0Wp from x};2026.09.17D10:00:30];0Wp;"an open-ended parent holds nothing back: its end_mid is null, as before"];
     .qunit.assertEquals[open[{update end_time:end_time+2D from x};2026.09.17D10:00:30];0Wp;"nor one working longer than the hold"];
     .qunit.assertEquals[open[{(update end_time:2026.12.31D00:00:00 from x),x};2026.09.17D10:01:00];0Wp;"an amended parent is its last delivery"];
+    moved:.qt.qpipe.job.hdb_exec_benchmark_fills_backfill.with_hdb[1b;{[unused]
+        fo:get `fill_orders; `fill_orders set fo,update parent_id:(count i)#enlist "" from select from fo where fill_id like "f1";
+        .qpipe.source.hdb_exec_benchmark_fills.first_open_parent_fill[.qt.qpipe.job.hdb_exec_benchmark_fills_backfill.hdb;2026.09.17D10:00:25;1D]}];
+    .qunit.assertEquals[moved;2026.09.17D10:00:30;"so is an order: f1, moved off the parent since, holds nothing back - f2 does"];
     .qunit.assertEquals[.qt.qpipe.job.hdb_exec_benchmark_fills_backfill.with_hdb[0b;{[unused] .qpipe.source.hdb_exec_benchmark_fills.first_open_parent_fill[.qt.qpipe.job.hdb_exec_benchmark_fills_backfill.hdb;2026.09.17D10:00:30;1D]}];0Wp;"an HDB with no parents holds nothing back"];
     .qunit.assertEquals[.qpipe.source.hdb_exec_benchmark_fills.complete_through[{2026.09.17D10:00:25}];2026.09.17D09:59:25;"and complete_through is the least of the three"]};
 
@@ -197,6 +201,19 @@
     pick:{[x] select trade_id, benchmark, val from x where trade_id like "f3", benchmark=`queue_drift};
     .qunit.assertTrue[0<count pick r 1;"f3 has a queue_drift"];
     .qunit.assertEquals[pick r 1;pick r 2;"queue_drift against the books read is what it is against every book"]};
+
+/ An order delivered again with a corrected placed_time: the books of the first placement were read and the fill judged at the last, so it had no queue_drift.
+.qt.qpipe.job.hdb_exec_benchmark_fills_backfill.test_a_redelivered_order_is_probed_at_its_last_placement:{[t]
+    r:.qt.qpipe.job.hdb_exec_benchmark_fills_backfill.with_hdb[1b;{
+        fo:.qpipe.source.hdb_exec_benchmark_fills.raw_fill_orders[];
+        / f3 was placed at 10:00:25, not at the 10:00:39 its first delivery said; the window starts after both, so no other fill's probe reads there
+        fo:(update placed_time:2026.09.17D10:00:39 from fo where fill_id like "f3"),update placed_time:2026.09.17D10:00:25 from select from fo where fill_id like "f3";
+        `fill_orders set update date:`date$placed_time from fo;
+        r:.qpipe.source.hdb_exec_benchmark_fills.query[.qt.qpipe.job.hdb_exec_benchmark_fills_backfill.hdb;2026.09.17D10:00:35;2026.09.18D00:00:00];
+        .qpipe.transform.exec_benchmark.fill_rows[r`executions;;r`fill_orders;r`parent_orders] each (r`market_data;.qpipe.source.hdb_exec_benchmark_fills.raw_market_data[])}];
+    pick:{[x] select trade_id, benchmark, val from x where trade_id like "f3", benchmark=`queue_drift};
+    .qunit.assertEquals[count pick r 1;1;"f3 has a queue_drift against every book"];
+    .qunit.assertEquals[pick r 0;pick r 1;"and the same against the books the query read"]};
 
 .qt.qpipe.job.hdb_exec_benchmark_fills_backfill.test_an_hdb_without_the_optional_tables_gives_empty_ones_and_the_fills_alone:{[t]
     r:.qt.qpipe.job.hdb_exec_benchmark_fills_backfill.with_hdb[0b;{.qpipe.source.hdb_exec_benchmark_fills.query[.qt.qpipe.job.hdb_exec_benchmark_fills_backfill.hdb;2026.09.17D00:00:00;2026.09.18D00:00:00]}];

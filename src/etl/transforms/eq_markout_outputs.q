@@ -57,8 +57,10 @@
 / daylight-time dates came in) and calendar_horizon, outside which scoring refuses the batch
 / with a named error - a fill is never marked unavailable for want of a calendar.
 / A closure the exchange announces after this was written (a day of mourning) is not in the rule until it is added to
-/ nyse_ad_hoc_closures. A site with another calendar declares its own sessions table in a
-/ spec of its own; this one is data, not logic.
+/ nyse_ad_hoc_closures. A site with another calendar declares its own sessions table in the
+/ spec, and that table is the whole of its calendar: the rule, its floor and its horizon are the
+/ shipped table's (shipped_calendar below), never added to another. A fill outside the site's
+/ sessions - after its last declared close too - is `unavailable, as outside any session.
 / .
 / THE MEASURE is markout_bps, 10000*move%price, the same figure the crypto dataset
 / reports (positive when the market moved in the fill's favour). The fee a drop
@@ -159,16 +161,27 @@
     close_off:close_off-?[early;0D03:00:00;0D00:00:00];
     ([] sym:(count d)#`; open_time:(`timestamp$d)+open_off; close_time:(`timestamp$d)+close_off)}
 
+/ The sessions this file ships: the one calendar the NYSE rule may extend.
+.qpipe.transform.eq_markout_outputs.shipped_sessions:.qpipe.transform.eq_markout_outputs.regular_sessions[.qpipe.transform.eq_markout_outputs.calendar_from;.qpipe.transform.eq_markout_outputs.calendar_to]
+
+/ Is the spec's calendar the one shipped here, in any row order, rather than a site's own? Any other difference makes it the site's: adding New York's
+/ sessions to another calendar capped its horizons, and priced its closed hours, by an exchange it never named.
+/ @param spec a spec with sessions
+/ @return a boolean
+/ @eg .qpipe.transform.eq_markout_outputs.shipped_calendar .qpipe.transform.eq_markout_outputs.job_spec  ->  1b
+.qpipe.transform.eq_markout_outputs.shipped_calendar:{[spec] (`open_time`close_time`sym xasc spec`sessions)~.qpipe.transform.eq_markout_outputs.shipped_sessions}
+
 / The domain's availability rule over a calendar that reaches as far as the fills do: the declared
 / sessions, plus regular_sessions for every date between the end of the declared table and the
 / latest instant the frame reads, and for every date between the earliest instant it reads and the
-/ start of the declared table (#2419: backfilled history before calendar_from). The declared table
+/ start of the declared table (#2419: backfilled history before calendar_from) - when the calendar
+/ is the shipped one: a site's own is read as declared. The declared table
 / is untouched, so the spec and its snapshot id are what they were; for frames inside it the result
 / is the domain's own.
 / @param spec the validated spec, at least sessions and halts
 / @param fr the core's frame: t0 and t1 are read
 / @return a boolean per frame row
-/ @throws if a frame instant lies after calendar_horizon or before calendar_floor
+/ @throws if the calendar is the shipped one and a frame instant lies after calendar_horizon or before calendar_floor
 / @eg .qpipe.transform.eq_markout_outputs.available[.qpipe.transform.markout_core.validate[.qpipe.transform.eq_domain.domain;.qpipe.transform.eq_markout_outputs.job_spec];([] sym:enlist `AAPL; t0:enlist 2035.03.12D13:30:01; t1:enlist 2035.03.12D13:30:06)]  ->  enlist 1b
 .qpipe.transform.eq_markout_outputs.available:{[spec;fr]
     hi_t:max (fr`t0)|fr`t1;
@@ -176,28 +189,30 @@
     lo_t:min ((fr`t0)-.qpipe.transform.markout_routes.t0_lag)&fr`t1;
     hz:.qpipe.transform.eq_markout_outputs.calendar_horizon;
     fl:.qpipe.transform.eq_markout_outputs.calendar_floor;
+    shipped:.qpipe.transform.eq_markout_outputs.shipped_calendar spec;
     / the message names the fill's own time (t0), not the instant its horizon reaches
-    bad:where (`date$(fr`t0)|fr`t1)>hz;
+    bad:where shipped and (`date$(fr`t0)|fr`t1)>hz;
     if[count bad; '"eq_markout_outputs: a fill at ",string[(fr`t0) first bad]," is past the session calendar horizon ",string[hz],": scoring it would mark it unavailable for want of a calendar"];
     lo:(fr`t0)&fr`t1;
-    bad:where (not null lo) and (`date$lo)<fl;
+    bad:where shipped and (not null lo) and (`date$lo)<fl;
     if[count bad; '"eq_markout_outputs: a fill at ",string[(fr`t0) first bad]," is before the session calendar floor ",string[fl],": scoring it would mark it unavailable for want of a calendar"];
     .qpipe.transform.eq_domain.available[@[spec;`sessions;:;.qpipe.transform.eq_markout_outputs.sessions_over[spec;lo_t;hi_t]];fr]}
 
-/ Private: the declared sessions with the calendar extended over [lo_t; hi_t] as `available` describes, cut to those that
+/ Private: the declared sessions, the shipped ones extended over [lo_t; hi_t] as `available` describes, cut to those that
 / overlap it: only they can make a row available, so a rule scans those, not every day since the calendar floor (#3102).
 / @private
 .qpipe.transform.eq_markout_outputs.sessions_over:{[spec;lo_t;hi_t]
     lo_d:`date$lo_t;
     hi_d:`date$hi_t;
     last_d:.qpipe.transform.eq_markout_outputs.calendar_to;
-    ext:$[(null hi_t) or hi_d<=last_d; 0#spec`sessions; .qpipe.transform.eq_markout_outputs.regular_sessions[last_d+1;hi_d]];
+    own:not .qpipe.transform.eq_markout_outputs.shipped_calendar spec;
+    ext:$[own or (null hi_t) or hi_d<=last_d; 0#spec`sessions; .qpipe.transform.eq_markout_outputs.regular_sessions[last_d+1;hi_d]];
     first_d:.qpipe.transform.eq_markout_outputs.calendar_from;
-    pre:$[(null lo_t) or lo_d>=first_d; 0#spec`sessions; .qpipe.transform.eq_markout_outputs.regular_sessions[lo_d;first_d-1]];
+    pre:$[own or (null lo_t) or lo_d>=first_d; 0#spec`sessions; .qpipe.transform.eq_markout_outputs.regular_sessions[lo_d;first_d-1]];
     ses:(spec`sessions),pre,ext;
     ses where ((ses`open_time)<=hi_t) & (ses`close_time)>lo_t}
 
-/ The cap hook of the equity domain as the core takes it: eq_domain's cap over the same extended calendar `available` reads,
+/ The cap hook of the equity domain as the core takes it: eq_domain's cap over the same calendar `available` reads,
 / so a fill beyond the declared table has its session's close (#3573). The one function the twin's frame and the live
 / job's `closes` call.
 / @param spec the validated spec, at least sessions
@@ -233,7 +248,7 @@
     (`symbol$())!()))
   ,(enlist[`reference]!enlist .qpipe.transform.eq_markout_outputs.reference)
   ,.qpipe.transform.eq_domain.defaults
-  ,enlist[`sessions]!enlist .qpipe.transform.eq_markout_outputs.regular_sessions[.qpipe.transform.eq_markout_outputs.calendar_from;.qpipe.transform.eq_markout_outputs.calendar_to]
+  ,enlist[`sessions]!enlist .qpipe.transform.eq_markout_outputs.shipped_sessions
 
 / The snapshot id the job spec's results belong to: stamped by the live job, its bounded twin
 / and the examples. The spec is complete, so config_markout.id takes it as it stands;
@@ -292,7 +307,7 @@
 / score, and the equity venues' books. Fills and books are told apart by `fill_id`, as the other
 / markout jobs do. The FX and crypto fills of the shared `executions` are not kept: the equity
 / domain would price their symbols, and they belong to the datasets of their own domains. Nor is a
-/ fill stamped outside the session calendar (calendar_floor to calendar_horizon), which scoring refuses.
+/ fill stamped outside the shipped session calendar (calendar_floor to calendar_horizon), which scoring refuses.
 / @param x a batch of executions or of market_data
 / @return a boolean per row
 / @eg .qpipe.transform.eq_markout_outputs.keep[([] sym:`AAPL`AAPL; venue:`XNAS`a)]  ->  10b
@@ -301,8 +316,10 @@
     spec:.qpipe.transform.markout_core.validate[dom;.qpipe.transform.eq_markout_outputs.job_spec];
     hs:.qpipe.transform.markout_core.horizons_of spec;
     / a fill outside the session calendar's floor and horizon makes `available` throw (t0 or any horizon's t1; `keep` agrees with it) - q's zero timestamp, a
-    / venue stamp lost on the way, among them - so it is never queued (#3149)
-    if[`fill_id in cols x; :(null .qpipe.transform.markout_core.why[dom;spec;x]) and .qetl.venue.in_market[`equity;x`venue] and
+    / venue stamp lost on the way, among them - so it is never queued (#3149). A site's own calendar has no such bounds, only that an infinite
+    / stamp is never due
+    own:not .qpipe.transform.eq_markout_outputs.shipped_calendar spec;
+    if[`fill_id in cols x; :(null .qpipe.transform.markout_core.why[dom;spec;x]) and .qetl.venue.in_market[`equity;x`venue] and (own and not (x`source_time) in -0W 0Wp) or
         ((`date$(x`source_time)&(x`source_time)+min hs) >= .qpipe.transform.eq_markout_outputs.calendar_floor) and
         ((`date$(x`source_time)|(x`source_time)+max hs) <= .qpipe.transform.eq_markout_outputs.calendar_horizon)];
     .qetl.venue.in_market[`equity;x`venue]}

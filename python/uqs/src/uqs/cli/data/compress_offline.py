@@ -187,7 +187,7 @@ def request(a: Args) -> tuple[engine.Request, Path]:
     root = Path(handle.hdb)
     req = engine.Request(
         root=root,
-        tables=tuple(dict.fromkeys(tables_given(a.table))),
+        tables=tuple(tables_given(a.table)),
         first=first,
         last=last,
         older=older,

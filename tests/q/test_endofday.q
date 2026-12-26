@@ -103,6 +103,26 @@
     .qetl.job.stream.serial.drain nm;
     .qunit.assertEquals[(held;.qetl.job.stream.last_day_ran nm);.qt.qetl.job.stream.endofday.d0+0 1;"held while deferred, moved once the deferred call ran"]};
 
+/ A job down across a roll publishes what the missed day left owed in on_replayed. Dying there, it has not caught that day up: the marker
+/ stays, and the next start replays it again.
+.qt.qetl.job.stream.endofday.test_a_start_that_dies_in_on_replayed_leaves_the_day_marker:{[t]
+    nm:`eod_owed;
+    if[not nm in key .qetl.job.stream.jobs;
+        .qetl.job.stream.define[nm;.qt.qetl.job.stream.endofday.subscriber[nm;{[d] }],`replay`restore_from`on_replayed!(1b;enlist `eod_r_out;{[] if[.qt.qetl.job.stream.endofday.dies; '"lost the plant"]})]];
+    d0:.qt.qetl.job.stream.endofday.d0;
+    system "mkdir -p ",.qetl.job.bounded.state.lock_dir[];
+    .qetl.job.stream.mark_day_ran[nm;d0];
+    tr:.qt.qetl.once.transport[],`earlier_days`plant_day`has_log!({[tbls;a;b] ()};{[d;u] d}[d0+1];{[day] 1b});
+    .qt.qetl.job.stream.endofday.dies:1b;
+    e:@[{.qetl.job.stream.start . x;""};(nm;tr);{x}];
+    held:.qetl.job.stream.last_day_ran nm;
+    .qt.qetl.job.stream.endofday.dies:0b;
+    .qetl.job.stream.start[nm;tr];
+    moved:.qetl.job.stream.last_day_ran nm;
+    system "rm -f ",.qetl.job.stream.day_marker_path[nm],"*";
+    `.qetl.job.stream.running set .qetl.job.stream.running except nm;
+    .qunit.assertEquals[(e;held;moved);("lost the plant";d0;d0+1);"still the missed day after the failed start, today after the good one"]};
+
 .qt.qetl.job.stream.endofday.test_a_job_that_is_not_running_is_not_called:{[t]
     `.qt.qetl.job.stream.endofday.seen set ();
     if[not `eod_c in key .qetl.job.stream.jobs; .qetl.job.stream.define[`eod_c;.qt.qetl.job.stream.endofday.subscriber[`eod_c;{[d] .qt.qetl.job.stream.endofday.seen,:d}]]];

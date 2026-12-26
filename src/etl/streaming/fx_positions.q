@@ -331,7 +331,8 @@
     breaches:.qpipe.job.fx_positions.fresh_breaches[.z.p];
     if[count breaches;
         .qpipe.job.fx_positions.publish[`fx_limit_breach;
-            select sym, book, product, metric, observed, cap, severity, utilisation from breaches]];
+            / a cap set as a long (over IPC, or load_limits) is a cap: the plant's column is a float, and the breach was withheld (as notional, cross_arbitrage)
+            select sym, book, product, metric, observed, cap:"f"$cap, severity, utilisation from breaches]];
     }
 
 \d .

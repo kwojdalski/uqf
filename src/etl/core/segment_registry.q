@@ -40,8 +40,9 @@
 / the trade alone - the key a registration may leave out (#3051), which is then {[p] 0D}.
 .qetl.segment.features:(`symbol$())!()
 
-/ The registered windows: name -> `many`defaults`revision`check`fn. fn {[age;params]} returns a float weight per trade from how
-/ long before the as-of instant it was made.
+/ The registered windows: name -> `many`defaults`revision`check`fn`reach. fn {[age;params]} returns a float weight per trade from how
+/ long before the as-of instant it was made. reach {[params]} is the history the window needs, a timespan a segmentation's fit_span must
+/ cover: the key a registration may leave out, which is then {[p] 0D} and holds the fit_span to nothing.
 .qetl.segment.windows:(`symbol$())!()
 
 / The registered models: name -> `defaults`revision`centroids`needs_ml`check`segments`rows`fit`assign. segments {[params]} is how many
@@ -117,14 +118,16 @@
 
 / Register a window.
 / @param name the window's name
-/ @param def a dictionary: many (1b for an entity of many trades), defaults, revision, check ((::) for none) and fn
+/ @param def a dictionary: many (1b for an entity of many trades), defaults, revision, check ((::) for none) and fn, and optionally reach
 / @return name
 / @throws error when the definition is malformed
 / @eg .qetl.segment.add_window[`eg_window;`many`defaults`revision`check`fn!(1b;(`symbol$())!();1;(::);{[age;p] (count age)#1f})]  ->  `eg_window
 .qetl.segment.add_window:{[name;def]
     .qetl.segment.require_name["window";name];
     want:`many`defaults`revision`check`fn;
-    if[not (99h=type def) and (asc key def)~asc want; '"segment: window ",string[name]," must define exactly ",", " sv string want];
+    if[(99h=type def) and (asc key def)~asc want; def:def,enlist[`reach]!enlist {[p] 0D}];
+    if[not (99h=type def) and (asc key def)~asc want,`reach; '"segment: window ",string[name]," must define exactly ",(", " sv string want),", and optionally reach"];
+    if[not .qetl.declared.callable def`reach; '"segment: window ",string[name],"'s reach must be a function of the params"];
     if[not -1h=type def`many; '"segment: window ",string[name],"'s many must be a boolean"];
     if[not (99h=type def`defaults) and 11h=abs type key def`defaults; '"segment: window ",string[name],"'s defaults must be a dictionary of symbol to value"];
     if[not -7h=type def`revision; '"segment: window ",string[name],"'s revision must be a long"];
@@ -279,6 +282,14 @@
     wts[key w]:value w;
     wts}
 
+/ Private: refuse a window that needs more history than the fit_span, which is all a source reads before the window it assigns: it was
+/ accepted, and judged its entities over less history than the config_id names.
+/ @private
+.qetl.segment.check_reach:{[who;win;span]
+    reach:((.qetl.segment.part_def["window";.qetl.segment.windows;win 0])`reach) win 2;
+    if[reach>span; 'who,"window ",string[win 0]," needs ",string[reach]," of history, and fit_span ",string[span]," is all that is read - raise fit_span or shorten the window"];
+    }
+
 / A segmentation's completed declaration, validated, without registering it: the content its config_id is the digest of.
 / @param name the name the declaration is refused under
 / @param def the declaration: entity, features, window, model, label and input, and optionally min_sample, shrink, weighting, weights, fit_span and min_fit
@@ -311,6 +322,7 @@
     if[not (count fnames)=count distinct fnames; 'who,"names a feature twice"];
     .qetl.segment.check_pairs[who;ent;fnames;win;mdl;lab];
     wts:.qetl.segment.check_statistics[who;d;ent;mdl;fnames];
+    .qetl.segment.check_reach[who;win;d`fit_span];
     / a describing feature is never measured: a weight on it was accepted, ignored, and changed the config_id (#3262)
     if[count dw:(key d`weights) inter named[;0]; 'who,"weights name ",(", " sv string dw),", which only describe - a describing feature is never measured, so it takes no weight"];
     `code_revision`input`entity`features`window`model`label`min_sample`shrink`weighting`weights`fit_span`min_fit!(

@@ -2496,6 +2496,8 @@ qpipe.job.cross_arbitrage,publish,projection,2,t x
 qpipe.job.cross_arbitrage,quotable,function,1,state
 qpipe.job.cross_arbitrage,refused,value,,
 qpipe.job.cross_arbitrage,route_for,function,2,avail sym
+qpipe.job.cross_arbitrage,size_now,function,1,
+qpipe.job.cross_arbitrage,used,value,,
 qpipe.job.crypto_book_1s,book_rows,table,,
 qpipe.job.crypto_book_1s,close_ready,projection,1,now
 qpipe.job.crypto_book_1s,closed,table,,
@@ -4018,6 +4020,7 @@ qpipe.transform.book_liquidity,request_shape,table,,
 qpipe.transform.book_liquidity,snapshot,function,2,books requests
 qpipe.transform.book_liquidity,snapshot_shape,table,,
 qpipe.transform.book_liquidity,unspecified,value,,
+qpipe.transform.book_liquidity,usable,function,1,x
 qpipe.transform.book_liquidity,width,value,,
 qpipe.transform.book_liquidity,windowed_shape,table,,
 qpipe.transform.book_liquidity_1m,bars,function,1,x
@@ -4135,6 +4138,8 @@ qpipe.transform.eq_markout_outputs,remember,value,,
 qpipe.transform.eq_markout_outputs,rows,function,2,exe md
 qpipe.transform.eq_markout_outputs,scoring_domain,dict,,
 qpipe.transform.eq_markout_outputs,settle,value,,
+qpipe.transform.eq_markout_outputs,shipped_calendar,function,1,spec
+qpipe.transform.eq_markout_outputs,shipped_sessions,table,,
 qpipe.transform.eq_markout_outputs,wait,function,1,
 qpipe.transform.exec_bars,bars,function,1,x
 qpipe.transform.exec_bars,lateness,value,,
@@ -4164,6 +4169,7 @@ qpipe.transform.exec_benchmark,keep,function,1,x
 qpipe.transform.exec_benchmark,lateness,value,,
 qpipe.transform.exec_benchmark,model_kind,value,,
 qpipe.transform.exec_benchmark,names,dict,,
+qpipe.transform.exec_benchmark,order_of,function,3,exe fill_orders parent_orders
 qpipe.transform.exec_benchmark,parent_orders_in,table,,
 qpipe.transform.exec_benchmark,parent_strings,function,1,t
 qpipe.transform.exec_benchmark,period,value,,

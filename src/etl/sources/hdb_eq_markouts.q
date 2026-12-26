@@ -107,7 +107,7 @@
     legs:.qpipe.transform.markout_core.legs_of[.qpipe.transform.eq_domain.domain;spec;deals];
     probes:.qetl.mapped.probes[legs;deals`source_time;.qpipe.transform.markout_routes.probe_offsets spec];
     / a horizon past the session's close is read at the close (#3573), so each fill's legs are probed there too: the close
-    / scoring uses, whose calendar reaches past the declared sessions
+    / scoring uses, whose calendar reaches past the shipped sessions
     cp:.qpipe.transform.eq_markout_outputs.cap[spec;([] sym:deals`sym; t0:deals`source_time)];
     probes:distinct probes,.qetl.mapped.probes[legs where cp<0Wp;cp where cp<0Wp;0#0D];
     `executions`market_data!(deals;.qetl.mapped.read_books[h;probes;range_from-lb;skew;ven])}

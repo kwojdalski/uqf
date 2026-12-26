@@ -78,6 +78,11 @@ caller: the streaming bars kind drops, and logs, a snapshot arriving after the
 window's lateness; a backfill reads the whole window and so includes it, and its
 rows replace the live job's. That difference is intended.
 
+They differ on a source with no declared ladder kind too: the live job sets its
+books aside, the backfill refuses the window by name. A window written without
+that source's rows would be covered, and running it again after declaring the
+source would do nothing.
+
 ## The registered job
 
 `book_liquidity_1m1` (`src/etl/streaming/book_liquidity_1m.q`, a bars job) reads

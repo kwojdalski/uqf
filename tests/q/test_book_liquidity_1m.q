@@ -161,6 +161,13 @@
     .qunit.assertEquals[first b`snapshots;2;"the late book is in the average"];
     .qunit.assertEquals[count .qpipe.job.book_liquidity_1m.dropped;0;"nothing dropped"]};
 
+/ The live job sets an undeclared source aside (#3199); a backfilled window would stay covered without its rows, so it is refused by name.
+.qt.qpipe.job.book_liquidity_1m.test_the_backfill_refuses_a_window_with_an_undeclared_source:{[t]
+    u:.qt.qpipe.job.book_liquidity_1m.upd[.qt.qpipe.job.book_liquidity_1m.t0+0D00:00:20;;;enlist 1.1;enlist 1e6;enlist 1.2;enlist 1e6];
+    a:.qt.qpipe.job.book_liquidity_1m.lp_a[.qt.qpipe.job.book_liquidity_1m.t0+0D00:00:10];
+    .qunit.assertThrows[.qpipe.job.hdb_book_liquidity_1m_backfill.minutes;a,u[`LP_X;`fx];"venue: no ladder kind declared for venue LP_X - declare it*";"an undeclared FX source"];
+    .qunit.assertEquals[count .qpipe.job.hdb_book_liquidity_1m_backfill.minutes a,u[`some_exchange;`crypto],u[`;`fx],update ask_sizes:enlist 0#0f from u[`LP_X;`fx];3;"nor does another market's source, a row naming none, or a malformed book no minute is made of"]};
+
 .qt.qpipe.job.book_liquidity_1m.test_a_book_after_its_minute_is_out_is_dropped_live_but_counted_by_the_backfill:{[t]
     .qt.qpipe.job.book_liquidity_1m.fresh[];
     late:.qt.qpipe.job.book_liquidity_1m.upd[.qt.qpipe.job.book_liquidity_1m.t0+0D00:00:50;`UQFDEPTH;`fx;enlist 1.2000;enlist 1e6;enlist 1.2001;enlist 1e6];

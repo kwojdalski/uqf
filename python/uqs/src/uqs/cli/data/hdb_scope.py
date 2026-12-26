@@ -216,11 +216,11 @@ def done_without_default_hdb(handle: Handle, hdb: Any, as_json: bool, what: str)
 def tables_given(values: list[str] | None) -> list[str]:
     """The tables a repeatable `--table` names (#1856): each value, or a
     comma-separated list in one - one way to choose tables on every command.
-    Each name is stripped: `"trade, quote"` names quote, not " quote" (#3182)."""
+    Each name is stripped (#3182), and one named twice is one table."""
     names = [t.strip() for v in values or () for t in v.split(",") if t.strip()]
     if values and not names:
         raise UqsUsageError("--table names no table (an empty value or only commas)")
-    return names
+    return [*dict.fromkeys(names)]
 
 
 def _table(handle: Handle, given: str | None, *, required: bool = True) -> str | None:

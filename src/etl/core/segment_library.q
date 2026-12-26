@@ -152,17 +152,20 @@
         ([] burstiness:(avg b)^b)})];
 
 / Windows: the weight of a trade by how long before the as-of instant it was made. A one-trade entity has the single window.
+/ The reach is the history the segmentation's fit_span must cover: the whole span, and for a decay, which never ends, one half-life.
 .qetl.segment.add_window[`single;`many`defaults`revision`check`fn!(0b;(`symbol$())!();1;(::);{[age;p] (count age)#1f})]; / noqa: QF016 a window's fixed signature
 
-.qetl.segment.add_window[`trailing;`many`defaults`revision`check`fn!(
+.qetl.segment.add_window[`trailing;`many`defaults`revision`check`fn`reach!(
     1b;enlist[`span]!enlist 1D;1;
     {[p] $[p[`span]>0D; ""; "span must be a positive timespan"]};
-    {[age;p] `float$(age>=0D) and age<=p`span})];
+    {[age;p] `float$(age>=0D) and age<=p`span};
+    {[p] p`span})];
 
-.qetl.segment.add_window[`exp_decay;`many`defaults`revision`check`fn!(
+.qetl.segment.add_window[`exp_decay;`many`defaults`revision`check`fn`reach!(
     1b;enlist[`halflife]!enlist 1D;1;
     {[p] $[p[`halflife]>0D; ""; "halflife must be a positive timespan"]};
-    {[age;p] (`float$age>=0D)*0.5 xexp (`float$age)%`float$p`halflife})];
+    {[age;p] (`float$age>=0D)*0.5 xexp (`float$age)%`float$p`halflife};
+    {[p] p`halflife})];
 
 / Models.
 / .

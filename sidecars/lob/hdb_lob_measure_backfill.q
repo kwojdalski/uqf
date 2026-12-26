@@ -19,6 +19,8 @@
 / .  No window length is withheld for want of coverage - the source reads the whole history, which a live job restarted at midnight does not have.
 /    Lateness and the receipt cut ARE shared: the source reads each book's plant `time`, and the rolling kind's series drops a book received later than
 /    the lateness after its stamp and leaves a book out of the grid points before its receipt, as the live job does.
+/ .  A source whose ladder kind nobody declared REFUSES the window by name, where the live job drops its books and publishes the others: a window
+/    with that source's rows missing would be claimed covered, and the same command after the declaration would make nothing. Declare it, run again.
 / .  `time` is as_of, where the live job's is the plant's stamp a moment later.
 
 \d .
@@ -30,7 +32,10 @@
 / @param books the window's books
 / @param before the books before the window (context; any at or after its start are ignored)
 / @return rows in lob_measure's columns, `time` the grid point
+/ @throws error naming a source, in the window or its history, whose ladder kind nobody declared (.qetl.venue.ladder_sources)
 .qpipe.job.hdb_lob_measure_backfill.series:{[books;before]
+    / refused here, before book_stats drops them: coverage has no way to say "all but this source"
+    .qetl.venue.ladder_of[(books`market),before`market;(books`venue),before`venue];
     / books all in `before` are the book in force at the window's start, offered for a window with none of its own (hdb_lob_book.in_force): its hour
     / is the one that starts within max_age of it
     carried:(0<count books) and all (flip books`sym`venue`source_time) in flip before`sym`venue`source_time;
