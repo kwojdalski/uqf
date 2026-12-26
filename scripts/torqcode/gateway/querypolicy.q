@@ -436,7 +436,8 @@ plantwindow:{[options]
 / own `freeformcolumn` - is right only for a group ONE tier answered. TorQ razes the tiers'
 / answers, and razing keyed tables keeps the last tier's: every aggregate of the request was
 / then today's alone. Refused by name, as `uqs query` refuses the same join (#3508).
-/ Grouped by `date` no group is on two tiers, so nothing is refused there.
+/ Grouped by `date` no group is on two tiers, so nothing is refused there. Ungrouped, a tier
+/ that holds no row of the window still answers one, a null: `tierrows says so (askrows).
 / @param options the request
 / @param res the tiers' answers
 / @throws error naming the table, and what to change
@@ -448,7 +449,29 @@ checkmergeable:{[options;res]
     if[(count k)>count distinct k;
         '"querypolicy: ",string[options`tablename]," cannot join ",
             $[count b:$[`aggregations in key options;key options`aggregations;`symbol$()] except key aggadjust; (", "sv string b)," over"; "this aggregate over"],
-            " ",(" and "sv string (),options`procs)," - each tier holds only its own days' share of a group; group by date, or ask one tier (procs)"];}
+            " ",(" and "sv string (),options`procs)," - each tier holds only its own days' share of a group; ",
+            $[`freeformcolumn in key options; "ask for it with aggregations, "; ""],"group by date, or ask one tier (procs)"];}
+
+/ Private: the count that rides with ungrouped aggregates the tiers' answers cannot be reduced from.
+tierrows:`tierrows
+
+/ Private: whether a request is one: aggregates with no group, one of them not reducible.
+irreducible:{[options]
+    $[not `aggregations in key options; 0b; any `grouping`timebar`freeformby in key options; 0b;
+        not all key[options`aggregations] in key aggadjust]}
+
+/ Private: ask each tier how many rows it answers from, beside the aggregates themselves.
+/ @param r the request of each tier
+askrows:{[options;r]
+    if[(2>count options`procs) or not irreducible options; :r];
+    c:first (raze/) value options`aggregations;
+    {[c;q] a:q`aggregations; @[q;`aggregations;:;((key a),tierrows)!(value a),enlist enlist c]}[c] each r}
+
+/ Private: the answers of the tiers that hold rows (the first, when none does), without that count.
+heldrows:{[options;res]
+    if[not irreducible options; :res];
+    n:{[t] last value first t} each res;
+    {[t] (-1_cols t)#t} each $[any 0<n; res where 0<n; 1#res]}
 
 / TorQ splits an aggregate across tiers into parts each tier can answer (aggadjust) and
 / reduces the parts (mapaggregate). Its avg, var, dev, cov and cor divided by a count that
@@ -521,10 +544,10 @@ timeordered:{[options;r]
     $[(98h=type r) and (c in cols r) and not `ordering in key options; c xasc r; r]}
 
 if[(not ()~key`.dataaccess.autojoin)&not`querypolicywrapped in key`.dataaccess;
-    adjustqueries:{[f;options;part] clipqueries[options;part;f[options;part]]}[adjustqueries];
+    adjustqueries:{[f;options;part] askrows[options;clipqueries[options;part;f[options;part]]]}[adjustqueries];
     attributesrouting:{[f;options;part] f[$[-14h=type first first value part; plantwindow options; options];part]}[attributesrouting];
     / enlisted: TorQ's razeresults razes again, and raze of a bare table is not that table
-    razeresults:{[f;options;res] checkmergeable[options;res]; f[options;enlist timeordered[options;.uqf.tiermerge res]]}[razeresults];
+    razeresults:{[f;options;res] res:heldrows[options;res]; checkmergeable[options;res]; f[options;enlist timeordered[options;.uqf.tiermerge res]]}[razeresults];
     aggadjust,:tierparts;
     / TorQ's entries answer a one-item dictionary, the result's column and its tree
     mapaggregate,:key[tierreduce]!{[f;tree] {[f;tree;x] enlist[partname[f;x]]!enlist tree x}[f;tree]}'[string key tierreduce;value tierreduce];

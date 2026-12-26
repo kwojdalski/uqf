@@ -43,6 +43,11 @@ vendored tree is not edited.
 A request over history and today is answered by `hdb1` and `rdb1`, each for its
 own dates, and joined on the gateway:
 
+- The two are split where the plant's first day that only the RDB holds begins,
+  so each row is read once at every moment of the end of day: while both tiers
+  hold the day that ended, and before and after. An RDB row carries the date the
+  plant files it under (`.eodtime`), which is not the calendar's where the stack
+  rolls at another hour than midnight.
 - The tiers are joined oldest dates first, whatever order `procs` names them in,
   so `first`, `last` and a grouping's last row follow time.
 - `avg`, `var`, `dev`, `wavg`, `cov`, `cor`, `first` and `last` are reduced from

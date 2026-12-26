@@ -17,7 +17,6 @@
 \l scripts/torqcode/handlers/pmusers.q
 \l lib/torq/code/dataaccess/extractqueryparams.q
 \l lib/torq/code/dataaccess/queryorder.q
-.uqf.dataaccess_corrected:0b
 \l scripts/torqcode/handlers/dataaccess.q
 .uqf.correct_dataaccess[]
 / the plant rolls at midnight GMT, as shipped (TorQ's common/eodtime.q)
@@ -903,11 +902,22 @@ if[not `rolltimeoffset in key `.eodtime; .eodtime.rolltimeoffset:0D; .eodtime.ro
     msg:"querypolicy: deals cannot join med over hdb and rdb - *";
     .qunit.assertThrows[.dataaccess.razeresults[o];(a;b);msg;"a group on both tiers"];
     .qunit.assertEquals[.dataaccess.razeresults[o;(a;([sym:enlist `c] sumSize:enlist 3f; medSize:enlist 1.5))]`c;`sumSize`medSize!3 1.5;"groups each on one tier are right as they are"];
-    .qunit.assertThrows[.dataaccess.razeresults[`grouping _ o];(([] medSize:enlist 1f);([] medSize:enlist 2f));msg;"no grouping: one group, on both"];
     f:(`aggregations _ o),enlist[`freeformcolumn]!enlist "med size";
-    .qunit.assertThrows[.dataaccess.razeresults[f];(a;b);"querypolicy: deals cannot join this aggregate over hdb and rdb*";"a select clause's own aggregate"];
+    .qunit.assertThrows[.dataaccess.razeresults[f];(a;b);"querypolicy: deals cannot join this aggregate over hdb and rdb - each tier holds only its own days' share of a group; ask for it with aggregations, group*";"a select clause's own aggregate"];
     g:`aggregations _ o;
     .qunit.assertEquals[.dataaccess.razeresults[g;(a;b)][`a]`sumSize;3f;"a grouping alone is each group's last row: the newer tier's"]};
+
+/ Ungrouped, a tier with no row of the window still answers one, a null: with yesterday asked of both tiers `med` was refused.
+.qt.qtorq.querypolicy.test_a_median_one_tier_alone_has_rows_for_is_that_tiers:{[t]
+    o:`tablename`procs`aggregations`starttime`endtime!(`deals;`hdb`rdb;`med`max!`px`size;2026.01.01D00:00;2026.01.01D01:00);
+    legs:.dataaccess.askrows[o;`hdb`rdb!(o;o)];
+    .qunit.assertEquals[legs[`rdb]`aggregations;`med`max`tierrows!(`px;`size;enlist `px);"each tier is asked how many rows it answers from"];
+    ans:{[m;s;n] ([] medPx:enlist m; maxSize:enlist s; tierrowsPx:enlist n)};
+    j:.dataaccess.razeresults[o,`postprocessing`sublist!({x};0W)];
+    .qunit.assertEquals[j (ans[2.5;20f;4];ans[0n;-0w;0]);([] medPx:enlist 2.5; maxSize:enlist 20f);"the hdb's, the rdb holding nothing"];
+    .qunit.assertEquals[j (ans[0n;-0w;0];ans[0n;-0w;0]);([] medPx:enlist 0n; maxSize:enlist -0w);"nothing on either: one null"];
+    .qunit.assertThrows[j;(ans[2.5;20f;4];ans[1.5;9f;2]);"querypolicy: deals cannot join med over hdb and rdb*";"rows on both: refused"];
+    .qunit.assertEquals[.dataaccess.askrows[@[o;`aggregations;:;`max`min!`px`px];`hdb`rdb!(o;o)];`hdb`rdb!(o;o);"nothing is added to what can be reduced"]};
 
 .qt.qtorq.querypolicy.test_a_capped_read_on_two_tiers_is_a_slice_in_time_order:{[t]
     hdb:([] time:2026.01.01D20:00+0D01*til 4; x:til 4);

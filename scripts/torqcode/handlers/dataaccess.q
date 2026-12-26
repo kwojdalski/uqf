@@ -30,9 +30,16 @@
 \d .uqf
 
 / Whether each value of c equals one of v as `=` has it: with q's comparison tolerance
-/ on floats, where `in` is exact.
+/ on floats, where `in` is exact. A value within the tolerance of any of v is within it of the
+/ nearest one below or above, so each is held to its neighbors in v sorted: comparing with
+/ every one of v held a byte a row for each.
 / @eg .uqf.like_eq[1.13 1.1300000000000001 1.2;enlist 1.13]  ->  110b
-like_eq:{[c;v] (count[c]#0b)|any c=/:v}
+like_eq:{[c;v]
+    s:asc v where not null v;
+    at:(`float$s) bin `float$c;
+    near:(c=s at)|(c=s at+1)|c=s at-1;
+    / a null equals a null alone; an index past either end of s reads as one
+    ?[null c;any null v;near]}
 
 / A where clause list with those on column c first, each side in its own order.
 / @eg .uqf.clauses_first[`sym;((within;`time;0 1);(>=;`sym;1);(<;`sym;2))]  ->  ((>=;`sym;1);(<;`sym;2);(within;`time;0 1))
@@ -41,12 +48,18 @@ clauses_first:{[c;clauses] on:c~/:clauses[;1]; clauses[where on],clauses where n
 / Private: the first of two columns, null where the second is.
 paired:{[x] (+;x 0;(*;0;x 1))}
 
+/ Private: what replaces .queryorder.reorderbyattr, and says that TorQ's code is corrected.
+attribute_first:{[queryparams;clauses]
+    $[count clauses; clauses_first[.checkinputs.gettableproperty[queryparams;`attributecolumn];clauses]; clauses]}
+
 / The aggregates a tier runs otherwise than by q's function of that name, as parse trees
 / of their columns. `nonnull (the values that are there; of a pair, both), `sumpair,
 / `avgpair and `varpair (the sum, mean and variance of the first where the second is there
 / too) are the parts the gateway asks for. `cov and `cor are here because KDB-X, over
-/ several partitions, divides theirs by a count that includes nulls.
-tier_aggregates:`nonnull`sumpair`avgpair`varpair`cov`cor!(
+/ several partitions, divides theirs by a count that includes nulls. `tierrows (how many
+/ rows it answers from) is asked beside an aggregate no two tiers combine into.
+tier_aggregates:`tierrows`nonnull`sumpair`avgpair`varpair`cov`cor!(
+    {[x] (count;first x)};
     {[x] (sum;(not;(null;$[1=count x; first x; paired x])))};
     {[x] (sum;paired x)};
     {[x] (avg;paired x)};
@@ -101,9 +114,8 @@ hdb_partitions:{[f;tab;window;proctype;timecolumn]
 
 / Correct TorQ's data-access code, once it is loaded.
 correct_dataaccess:{[]
-    if[1b~@[value;`.uqf.dataaccess_corrected;0b]; :(::)];
-    .queryorder.reorderbyattr:{[queryparams;clauses]
-        $[count clauses; .uqf.clauses_first[.checkinputs.gettableproperty[queryparams;`attributecolumn];clauses]; clauses]};
+    if[attribute_first~.queryorder.reorderbyattr; :(::)];
+    .queryorder.reorderbyattr:attribute_first;
     .queryorder.splitquerybysym:{[f;query] $[1=sum (in;`sym)~/:2#'query 2; f query; enlist query]}[.queryorder.splitquerybysym];
     .eqp.extracteachaggregation:{[f;func;columns;deftime]
         if[not func in key .uqf.tier_aggregates; :f[func;columns;deftime]];
@@ -114,10 +126,9 @@ correct_dataaccess:{[]
         .eqp.extractcolumns:rdb_date[`columns;.eqp.extractcolumns]];
     .dacustomfuncs.partitionrange:hdb_partitions[.dacustomfuncs.partitionrange];
     .schema.validfuncs:distinct .schema.validfuncs,key tier_aggregates;
-    .schema.returnone,:`nonnull`sumpair`avgpair`varpair;
+    .schema.returnone,:key tier_aggregates;
     .schema.allowedops,:like_eq;
-    .schema.allowednot,:like_eq;
-    .uqf.dataaccess_corrected:1b;}
+    .schema.allowednot,:like_eq;}
 
 \d .
 

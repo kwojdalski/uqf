@@ -12,12 +12,11 @@
 
 / Start as torq.q does: the handler is loaded over TorQ's init, which then runs. The stand-ins go again.
 .qt.qtorq.dataaccess.start:{[]
-    `.uqf.dataaccess_corrected set 0b;
     `.uqf.init_wrapped set 0b;
     had:key `.proc;
     was:@[value;`.proc.loaddir;(::)];
     `.proc.loaddir set .qt.qtorq.dataaccess.load;
-    `.dataaccess.init set {[p] `.qt.qtorq.dataaccess.inited set (p;.uqf.dataaccess_corrected)};
+    `.dataaccess.init set {[p] `.qt.qtorq.dataaccess.inited set (p;.queryorder.reorderbyattr~.uqf.attribute_first)};
     system "l scripts/torqcode/handlers/dataaccess.q";
     .dataaccess.init `props;
     $[`loaddir in had; `.proc.loaddir set was; ![`.proc;();0b;enlist `loaddir]];
@@ -76,6 +75,10 @@
     .qunit.assertEquals[md5 each .qt.qtorq.dataaccess.vendored;(0xb88cd2e446260782f133335f88baa9ff;0xd2acfb2ea86c1e0de247f031564724a9;0x59a7f324ff15a3f1398adc4e4240ec88;0xb79fbfac6f7cbbe048503b5170362e06;0x86b7d28fb48dc60ff0e82a32b0ab1d9f);
         "lib/torq's reorderbyattr, splitquerybysym, extracteachaggregation, getdata or partitionrange changed: read scripts/torqcode/handlers/dataaccess.q against it"]};
 
+/ `cov` in a timebar is a covariance and three counts and means on each tier, all of which a timebar must allow.
+.qt.qtorq.dataaccess.test_a_timebar_takes_every_part_a_tier_is_asked_for:{[t]
+    .qunit.assertTrue[all (key .uqf.tier_aggregates) in .schema.returnone;"one value a bucket each"]};
+
 .qt.qtorq.dataaccess.deals:([] time:2026.01.01D00:00+0D01*til 6; sym:`AUD`EUR`EURUSD`EURUSD`EUZ`USD; px:1 2 3 4 5 6f)
 
 / The rows a tier answers for a request's filters (instruments, or () for none), by the hour of their time.
@@ -108,3 +111,18 @@
     .qunit.assertEquals[raze value each .queryorder.splitquerybysym q;([sym:enlist `EURUSD] n:enlist 2);"the syms in both lists"];
     one:@[q;2;1#];
     .qunit.assertEquals[count .queryorder.splitquerybysym one;2;"one list is still split, a query a sym"]};
+
+/ Each value is looked up among its neighbors in the sorted list, not compared with all of it: 1000 values over 2M rows held 2.3 GB.
+/ The values sit within a few tolerances (2 xexp -43) of each other, so a neighbor missed by one shows.
+.qt.qtorq.dataaccess.test_like_eq_is_any_of_equals_without_a_row_per_value:{[t]
+    plain:{[c;v] (count[c]#0b)|any c=/:v};
+    near:{[n] (n?1.13 1.130000000001 0 -3.7 5e10 1e300)*1+1e-14*n?-45 -24 -23 -22 -12 -11 -1 0 1 11 12 22 23 24 45};
+    odd:0n 0w -0w 0f;
+    c:near[3000],odd;
+    / lists with and without a null, an infinity and any value at all
+    lists:(near 200;near[40],odd;near 1;enlist 0n;0w -0w;`float$();`real$near 20);
+    .qunit.assertEquals[.uqf.like_eq[c] each lists;plain[c] each lists;"the same rows as = finds, value by value"];
+    .qunit.assertEquals[.uqf.like_eq[`real$c] each lists;plain[`real$c] each lists;"on a real column too"];
+    .qunit.assertEquals[.uqf.like_eq[`float$();1 2f];`boolean$();"no rows"];
+    used:last system "ts .uqf.like_eq[100000?1f;1000?1f]";
+    .qunit.assertTrue[used<20000000;"a hundred thousand rows by a thousand values in under 20 MB, not 100: ",string used]};
