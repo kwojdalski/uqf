@@ -65,6 +65,31 @@ describe("server-directed polling", () => {
     expect(result.current.data?.value).toBe("new");
     expect(result.current.error).toBeUndefined();
   });
+  it("goes on asking after an answer that is not the API's, ever more slowly, and recovers", async () => {
+    vi.useFakeTimers();
+    const proxy = { ok: false, status: 502, json: () => Promise.reject() };
+    const up = response({ poll_seconds: 5, value: "up" });
+    const fetcher = vi.fn().mockResolvedValue(up);
+    vi.stubGlobal("fetch", fetcher);
+    const { result } = renderHook(() => useResource("/health"));
+    await settle();
+    const wait = (seconds: number) =>
+      act(async () => {
+        await vi.advanceTimersByTimeAsync(seconds * 1000);
+      });
+    fetcher.mockClear().mockResolvedValue(proxy);
+    await wait(5 + 5 + 10 + 20 + 40);
+    expect(fetcher).toHaveBeenCalledTimes(5);
+    await wait(600);
+    expect(fetcher).toHaveBeenCalledTimes(15);
+    expect(result.current.error?.status).toBe(502);
+    fetcher.mockResolvedValue(up);
+    await wait(60);
+    expect(result.current.error).toBeUndefined();
+    fetcher.mockClear();
+    await wait(10);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
   it("aborts superseded requests and ignores late responses for old filters", async () => {
     let resolveOld!: (value: unknown) => void;
     const fetcher = vi

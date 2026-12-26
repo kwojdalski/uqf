@@ -4,7 +4,9 @@ import {
   useEffect,
   useRef,
   useState,
+  type Dispatch,
   type FormEvent,
+  type SetStateAction,
 } from "react";
 import { mutate, type Row } from "./api/client";
 import type {
@@ -37,7 +39,12 @@ import { ChartsView } from "./ChartsView";
 import { CompareView } from "./CompareView";
 import { FleetConnections, TunnelPanel } from "./TunnelPanel";
 import { TargetLabel, WorkspaceSelector } from "./WorkspaceSelector";
-import { LOCAL, useWorkspace, useWorkspaceTarget } from "./workspace";
+import {
+  LOCAL,
+  currentWorkspace,
+  useWorkspace,
+  useWorkspaceTarget,
+} from "./workspace";
 import { useResource } from "./useResource";
 import { WriteTokenField } from "./WriteToken";
 import { ActivityView } from "./ActivityView";
@@ -1478,10 +1485,27 @@ function ProcessPicker({
  *  (models.CONFIRMED_LIFECYCLE, #2244). */
 const DESTRUCTIVE = new Set(["stop", "restart"]);
 
-function ControlView() {
+/** The action Control runs and how the last one ended, by workspace. Held above
+ *  the view: a stop goes on, and its outcome is owed, when another is opened. */
+interface ControlRun {
+  busy: string;
+  result: string;
+  error: string;
+}
+type ControlRuns = Record<string, ControlRun>;
+const NO_RUN: ControlRun = { busy: "", result: "", error: "" };
+
+function ControlView({
+  runs,
+  setRuns,
+}: {
+  runs: ControlRuns;
+  setRuns: Dispatch<SetStateAction<ControlRuns>>;
+}) {
   const access = useCapabilities();
   const status = useResource<ControlStatus>("/control");
-  const [busy, setBusy] = useState("");
+  const workspace = useWorkspace();
+  const { busy, result, error } = runs[workspace] ?? NO_RUN;
   // The destructive action awaiting confirmation, if any, and the selection
   // it was opened for: Confirm acts on exactly that (#2009).
   const [confirming, setConfirming] = useState("");
@@ -1510,19 +1534,18 @@ function ControlView() {
     const timer = setTimeout(status.refresh, (status.cadence ?? 5) * 1000);
     return () => clearTimeout(timer);
   }, [status.error]);
-  const [result, setResult] = useState<string>("");
-  const [error, setError] = useState("");
-
   const [mode, setMode] = useState<"all" | "pick">("all");
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   // Liveness for the picker, when the API has the fleet configured. The
   // error is deliberately not rendered here: a missing
   // UQF_FRONTEND_STACK_ROOT is the Fleet view's problem to report, and the
-  // picker is complete without it.
+  // picker is complete without it. Once a refresh fails, what was read before
+  // is not offered to pick a start or a stop by.
   const fleet = useResource<OpsData>("/ops/processes");
-  const liveness = fleet.data?.processes
-    ? livenessOf(fleet.data.processes)
-    : null;
+  const liveness =
+    fleet.data?.processes && !fleet.error
+      ? livenessOf(fleet.data.processes)
+      : null;
   const procs = selectorFor(mode, picked);
   const [cfg, setCfg] = useState({ process: "", field: "", value: "" });
   const [bf, setBf] = useState<BackfillBody>({
@@ -1564,15 +1587,18 @@ function ControlView() {
   }
 
   async function run(label: string, fn: () => Promise<string>) {
-    setBusy(label);
-    setError("");
-    setResult("");
+    const note = (run: Partial<ControlRun>) =>
+      setRuns((all) => ({ ...all, [workspace]: { ...NO_RUN, ...run } }));
+    note({ busy: label });
     try {
-      setResult(await fn());
+      note({ result: await fn() });
     } catch (err) {
-      setError((err as Error).message);
-    } finally {
-      setBusy("");
+      note({
+        error:
+          currentWorkspace() === workspace
+            ? (err as Error).message
+            : `The workspace was changed before ${label} was answered: it may have been carried out.`,
+      });
     }
   }
 
@@ -1672,6 +1698,12 @@ function ControlView() {
         }}
       >
         <h2>Processes</h2>
+        {fleet.data && fleet.error && (
+          <p className="notice pending" role="status">
+            Which processes are up is not shown: it could not be refreshed (
+            {fleet.error.message}).
+          </p>
+        )}
         <ProcessPicker
           processes={status.data.processes}
           mode={mode}
@@ -1920,6 +1952,7 @@ function Workspace() {
   // (#2045); a chosen view that is not falls back to the first that is.
   const shown = views.filter((item) => access.canView(item));
   const [chosen, setView] = useState<View>("Coverage");
+  const [controlRuns, setControlRuns] = useState<ControlRuns>({});
   const view = shown.includes(chosen) ? chosen : (shown[0] ?? chosen);
   useEffect(() => installActivity(), []);
   const health = useResource<Health>("/health");
@@ -2054,7 +2087,7 @@ function Workspace() {
           ) : view === "Compare" ? (
             <CompareView />
           ) : view === "Control" ? (
-            <ControlView />
+            <ControlView runs={controlRuns} setRuns={setControlRuns} />
           ) : view === "Activity" ? (
             <ActivityView />
           ) : view === "Services" ? (

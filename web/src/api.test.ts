@@ -175,6 +175,8 @@ it("reads every error in the one shape the API answers (#2106)", () => {
   ).toBe(true);
   // An answer not in the shape - a proxy's page, or none - names the status.
   expect(errorBody(null, 502).detail).toBe("Request failed (502).");
+  // and is transient: only our API says that asking again is no use.
+  expect(errorBody(null, 502).transient).toBe(true);
   expect(errorBody({ detail: ["x"] }, 422).detail).toBe(
     "Request failed (422).",
   );

@@ -25,7 +25,9 @@ export interface ErrorBody {
 }
 
 /** Read an error response's body. Anything not in the shape - an answer a
- *  proxy gave, or none - falls back to naming the status, never to "". */
+ *  proxy gave, or none - falls back to naming the status, never to "", and is
+ *  transient: our API says itself when asking again is no use, and this is not
+ *  its answer. */
 export function errorBody(payload: unknown, status: number): ErrorBody {
   const body = (payload ?? {}) as Partial<ErrorBody>;
   return {
@@ -34,7 +36,7 @@ export function errorBody(payload: unknown, status: number): ErrorBody {
       typeof body.detail === "string" && body.detail
         ? body.detail
         : `Request failed (${status}).`,
-    transient: body.transient === true,
+    transient: typeof body.transient === "boolean" ? body.transient : true,
     errors: Array.isArray(body.errors) ? body.errors : undefined,
   };
 }

@@ -45,6 +45,7 @@ export function useResource<T>(
       lastCadence.current = { key, seconds: 5 };
     let cadence = lastCadence.current.seconds;
     let retries = 0;
+    let foreign = 0;
     setState((previous) =>
       previous.key === key
         ? { ...previous, loading: true }
@@ -79,6 +80,7 @@ export function useResource<T>(
           cadence: canPoll ? cadence : undefined,
         });
         retries = 0;
+        foreign = 0;
         if (poll && canPoll && !pausedRef.current)
           timer.current = setTimeout(() => {
             noteResource("poll", path!);
@@ -94,11 +96,20 @@ export function useResource<T>(
           target: workspace,
           loading: false,
         }));
-        if (poll && failure.transient && !pausedRef.current)
+        if (poll && failure.transient && !pausedRef.current) {
+          // An answer that is not our API's (a proxy's page, no type) may be to
+          // a request the server still runs: each such retry waits twice as
+          // long as the last, up to a minute.
+          foreign = failure.status > 0 && !failure.error ? foreign + 1 : 0;
+          const wait =
+            foreign > 1
+              ? Math.max(cadence, Math.min(cadence * 2 ** (foreign - 1), 60))
+              : cadence;
           timer.current = setTimeout(() => {
             noteResource("retry", path!, ++retries);
             void load();
-          }, cadence * 1000);
+          }, wait * 1000);
+        }
       }
     }
     void load();

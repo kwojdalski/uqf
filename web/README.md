@@ -150,7 +150,9 @@ answer); start/stop/restart are killed 5 seconds sooner, so the server's
 refusal arrives before the browser gives up.
 
 Transient errors retry on the last returned cadence, or after 5 seconds before
-the first successful response. Permanent errors wait for manual refresh or
+the first successful response. An error that is not in the API's own shape - a
+proxy's 502 or 504 page - is transient too; after the first such retry each
+waits twice as long as the last, up to a minute. Permanent errors wait for manual refresh or
 changed inputs. Last successful data stays visible during a failure and is
 explicitly marked stale. Pause stops automatic refresh; manual refresh still
 works. Submitted query/coverage inputs are fixed until the next submission.
