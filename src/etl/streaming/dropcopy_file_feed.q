@@ -19,11 +19,12 @@
 / position - the end of the last complete line, the next offset and the file's first bytes - is
 / written to <status_dir>/dropcopy_file_feed.position, and a restart on the same file resumes
 / there with the offsets running on, so the lines written while it was down are published and
-/ nothing is published twice. A restart used to lose those lines (from the end) or publish the
+/ nothing is published twice. The file holds one line per log path (the newest kept_paths of them), so a
+/ start on another log, or on a mistyped path, does not lose this one's place. A restart used to lose those lines (from the end) or publish the
 / whole log again (from the start), with no gap to see. The saved position is used only for the
 / same path and only while the file still starts with the bytes it had; a rotated file, another
 / path or no status directory (UQF_STATUS_DIR or TORQDATA) falls back to UQF_DROPCOPY_FROM.
-/ Delete the position file to read a log again.
+/ Delete the position file, or the log's line in it, to read a log again.
 / .
 / With no saved position it starts at the END of the file, and saves that position at once, so a
 / restart before the first new line resumes there too (unless it is given UQF_DROPCOPY_FROM=start:
@@ -81,6 +82,20 @@
     d:@[.qetl.status.status_dir;::;{[e] ""}];
     $[count d; d,"/dropcopy_file_feed.position"; ""]}
 
+/ How many logs' positions the file keeps: a log named by its date is a new path every day.
+.qpipe.job.dropcopy_file_feed.kept_paths:100
+
+/ The position file's lines, by the path each was saved for: `path and `line, a table, the newest last. A line that
+/ cannot be read is left out.
+/ @param f the position file
+/ @return the table, empty when there is no file
+/ @private
+.qpipe.job.dropcopy_file_feed.position_lines:{[f]
+    ls:$[(0=count f) or ()~key hsym `$f; (); @[{[f] read0 hsym `$f};f;{[e] ()}]];
+    ps:{[l] d:@[.j.k;l;{[e] ()}]; $[99h=type d; $[`path in key d; d`path; ""]; ""]} each ls;
+    ok:where 0<count each ps;
+    ([] path:ps ok; line:ls ok)}
+
 / Save the position: the end of the last complete line read, the next offset, the file's first
 / bytes (hex, as the head of a FIX log holds SOH characters) and the instant of a publish in flight
 / (null when none is). Nothing when no position file is set.
@@ -96,11 +111,13 @@
     f:.qpipe.job.dropcopy_file_feed.position_file;
     if[0=count f; :()];
     j:.j.j `path`pos`offset`head`at!(path;pos;offset;raze string "x"$head;string at);
-    r:@[{[f;j] (hsym `$f) 0: enlist j; ""}[f];j;{[e] e}];
+    held:.qpipe.job.dropcopy_file_feed.position_lines f;
+    others:(held`line) where not (held`path)~\:path;
+    r:@[{[f;ls] (hsym `$f) 0: ls; ""}[f];(neg[.qpipe.job.dropcopy_file_feed.kept_paths-1] sublist others),enlist j;{[e] e}];
     if[count r; .qetl.log.ch.warn[`source;"could not save the drop-copy read position - a restart will start from UQF_DROPCOPY_FROM";`file`error!(f;r)]];
     }
 
-/ The saved position, when it is for this path and the file still starts with the bytes it had.
+/ The position saved for this path, when the file still starts with the bytes it had.
 / @param f the position file
 / @param path the file to tail
 / @param size its size
@@ -108,25 +125,17 @@
 / @eg count .qpipe.job.dropcopy_file_feed.saved_position["/no/such/dropcopy_file_feed.position";"/no/such/dropcopy.log";0]  ->  0
 .qpipe.job.dropcopy_file_feed.saved_position:{[f;path;size]
     none:()!();
-    if[(0=count f) or ()~key hsym `$f; :none];
-    d:@[{[f] .j.k raze read0 hsym `$f};f;{[e] ()!()}];
-    if[not 99h=type d; :none];
-    if[not all `path`pos`offset`head in key d; :none];
-    if[not (d`path)~path; :none];
+    held:.qpipe.job.dropcopy_file_feed.position_lines f;
+    ls:(held`line) where (held`path)~\:path;
+    if[0=count ls; :none];
+    d:.j.k last ls;
+    if[not all `pos`offset`head in key d; :none];
     pos:"j"$d`pos;
     head:"c"$"X"$2 cut d`head;
     if[size<pos; :none];
     if[not head~.qpipe.job.dropcopy_file_feed.head_of[path;count head]; :none];
     at:$[(`at in key d) and 10h=type d`at; "P"$d`at; 0Np];
     `pos`offset`head`at!(pos;"j"$d`offset;head;at)}
-
-/ The path a position file was saved for, "" when there is none or it cannot be read.
-/ @param f the position file
-/ @return the path
-/ @private
-.qpipe.job.dropcopy_file_feed.saved_path:{[f]
-    if[(0=count f) or ()~key hsym `$f; :""];
-    @[{[f] (.j.k raze read0 hsym `$f)`path};f;{[e] ""}]}
 
 / The first bytes of the file, up to head_bytes and no further than n.
 / @param path the file
@@ -239,7 +248,8 @@
 / @private
 .qpipe.job.dropcopy_file_feed.save_beginning:{[]
     path:.qpipe.job.dropcopy_file_feed.path;
-    if[()~key hsym `$path; if[path~.qpipe.job.dropcopy_file_feed.saved_path .qpipe.job.dropcopy_file_feed.position_file; :()]];
+    held:.qpipe.job.dropcopy_file_feed.position_lines .qpipe.job.dropcopy_file_feed.position_file;
+    if[()~key hsym `$path; if[any (held`path)~\:path; :()]];
     .qpipe.job.dropcopy_file_feed.save_position[path;.qpipe.job.dropcopy_file_feed.pos;.qpipe.job.dropcopy_file_feed.offset;.qpipe.job.dropcopy_file_feed.head;0Np];
     }
 

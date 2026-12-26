@@ -78,7 +78,7 @@ if[count cast_names except target_cols;
 source_dir:.Q.par[root;part;table_name];
 dfile:` sv source_dir,`.d;
 if[()~key dfile; fail "no table at ",string source_dir];
-if[count entry:.qetl.io.compress_pending[root;part;table_name];
+if[count entry:.qetl.io.compress_unfinished[root;part;table_name];
     fail "an offline compression of ",string[table_name]," is unfinished in ",string[part],": put its originals back first (the compression's journal, ",entry,", names them; `uqs data compress --offline --apply` prints the commands)"];
 source_cols:get dfile;
 

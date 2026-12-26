@@ -503,3 +503,25 @@
     r:.qetl.job.stream.once.run[`once_timer;.qt.qetl.once.transport[];0D00:01:00];
     .qunit.assertEquals[(r`outcome;r`rows);(`failed;2);"one table of two refused: failed, as a poll's page is, with the rows that did go counted"];
     .qunit.assertTrue[r[`reason] like "*plant contract*";"and the reason is the seam's own"]};
+
+/ One timer cycle that publishes a bad table and then a_batch under a `drop check: how it ended.
+.qt.qetl.once.first_table:`
+.qt.qetl.once.two_tables:{[first_table;chk]
+    .qt.qetl.once.forget[];
+    `.qt.qetl.once.first_table set first_table;
+    .qetl.job.stream.define[`once_timer;`procname`subscribe_to`outputs`period`check`on_fail`on_timer!(
+        `once_timer1;`symbol$();first_table,`once_out;0D00:00:01;chk;`drop;
+        {[] .qpipe.job.once_timer.publish[.qt.qetl.once.first_table;([] nosuch:1 2)]; .qpipe.job.once_timer.publish[`once_out;.qt.qetl.once.a_batch[]]})];
+    .qetl.job.stream.once.run[`once_timer;.qt.qetl.once.transport[];0D00:01:00]}
+.qt.qetl.once.names_a_row:{[x] ([] check:enlist `px; status:enlist `fail; detail:enlist "bad"; row:enlist 0)}
+
+/ The unit was judged by its last withhold: a table withheld whole, before a named row of another, was `done.
+.qt.qetl.once.test_a_table_withheld_whole_fails_the_unit_whatever_the_next_one_does:{[t]
+    r:.qt.qetl.once.two_tables[`once_two;{[x] if[`nosuch in cols x; '"boom"]; .qt.qetl.once.names_a_row x}];
+    .qunit.assertEquals[(r`outcome;r`rows);(`failed;1);"the first table's rows reached nothing"]};
+
+/ The reason was the last withhold's too: a contract refusal read "check failed" when a check named a row after it.
+.qt.qetl.once.test_the_reason_is_the_withhold_that_failed_the_unit:{[t]
+    r:.qt.qetl.once.two_tables[`market_data;{[x] $[`nosuch in cols x; .qetl.job.bounded.no_failures[]; .qt.qetl.once.names_a_row x]}];
+    .qunit.assertEquals[r`outcome;`failed;"refused by the contract"];
+    .qunit.assertTrue[r[`reason] like "its publish was withheld - plant contract*";"and the reason says so, not the row a check named after it"]};

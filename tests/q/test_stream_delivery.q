@@ -315,6 +315,28 @@
     .qunit.assertEquals[(r`rows;exec id from .qt.qetl.job.stream.delivery.sent);(3;`a`b`c);
         "once the check works, the page is published"]};
 
+/ Only the last withhold of a tick was judged: a check that threw on the first table, then named a row of the second, had
+/ the cursor saved past the first table's rows. Held as `hold holds a page of several tables: the cursor stays, and the
+/ marker with it, as the second table's rows did land and are sent again with the page.
+.qt.qetl.job.stream.delivery.test_a_table_withheld_whole_holds_the_page_whatever_the_next_one_does:{[t]
+    `.qt.qetl.job.stream.delivery.holding set 1b;
+    .qetl.job.stream.define[`sdt_feed;`procname`subscribe_to`outputs`period`poll`check`on_fail!(
+        `sdt_feed1;`symbol$();`sdt_out`sdt_out2;0D00:00:01;
+        `fetch`normalize`next_cursor!(.qt.qetl.job.stream.delivery.after;{[page] `sdt_out`sdt_out2!(select ts, id, v from page;select ts, id, w:v from page)};{[page] last page`ts});
+        {[x] if[(`v in cols x) and .qt.qetl.job.stream.delivery.holding; '"limits file not loaded"];
+            $[`w in cols x; ([] check:enlist `bad; status:enlist `bad; detail:enlist "bad"; row:enlist 1); ([] check:`symbol$(); status:`symbol$(); detail:())]};
+        `drop)];
+    `.qt.qetl.job.stream.delivery.two set ();
+    .qetl.job.stream.wire[`sdt_feed;{[t;x] `.qt.qetl.job.stream.delivery.two set .qt.qetl.job.stream.delivery.two,enlist (t;count x); count x}];
+    .qunit.assertThrows[{.qetl.job.stream.tick `sdt_feed};::;"tick: sdt_feed's page was held by its publish check*";"the first table was withheld whole"];
+    .qunit.assertEquals[(null .qetl.job.continuous.load_cursor`sdt_feed;.qt.qetl.job.stream.delivery.two);(1b;enlist (`sdt_out2;2));"the cursor stays, though the second table went"];
+    .qunit.assertEquals[(.qetl.job.stream.delivery.marker`sdt_feed)`to;.qt.qetl.job.stream.delivery.d[3];"and the page is in doubt: part of it landed"];
+    `.qt.qetl.job.stream.delivery.holding set 0b;
+    `.qt.qetl.job.stream.delivery.two set ();
+    r:.qetl.job.stream.tick `sdt_feed;
+    .qunit.assertEquals[(r`rows;.qt.qetl.job.stream.delivery.two);(5;((`sdt_out;3);(`sdt_out2;2)));"once the check works the page is sent whole"]};
+.qt.qetl.job.stream.delivery.two:()
+
 / A `drop check that names a row withholds just that row - the job's declared
 / loss - and the tick reports the rows it sent.
 .qt.qetl.job.stream.delivery.test_a_row_drop_withholds_is_not_counted_published:{[t]

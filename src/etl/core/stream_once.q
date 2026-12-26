@@ -98,12 +98,12 @@
 / @private
 .qetl.job.stream.once.unit:{[job;h;t;x]
     s:.qetl.job.stream.once.state;
-    was:.qetl.job.stream.once.withheld job;
+    w0:.qetl.metrics.total_of[job;`withheld_batches];
     r:.[{[job;h;t;x] (1b;.qetl.job.stream.serial.within[job;h;(t;x)])};(job;h;t;x);{[e] (0b;e)}];
     counts:(not .qetl.job.stream.replaying) and (not s`seen) and t in (.qetl.job.stream.def job)`subscribe_to;
     if[not counts; if[not first r; 'last r]; :last r];
     .qetl.job.stream.once.state[`seen]:1b;
-    why:.qetl.job.stream.once.held[job;was];
+    why:.qetl.job.stream.once.held[job;w0];
     $[not first r; .qetl.once.conclude[s`ctx;`failed;last r;0;.qetl.job.stream.once.rows;string t];
         count why; .qetl.once.conclude[s`ctx;`failed;why;0;.qetl.job.stream.once.rows;string[t]," x ",string count x];
         .qetl.once.conclude[s`ctx;`done;"";1;.qetl.job.stream.once.rows;string[t]," x ",string count x]];
@@ -124,22 +124,14 @@
     .qetl.once.conclude[s`ctx;`no_work;"input_timeout";0;.qetl.job.stream.once.rows;"no input within ",string s`timeout];
     1b}
 
-/ The counts of the batches the publish seam has withheld, which `held` compares.
-/ @param job the job's name
-/ @return withheld_batches, withheld_contract and withheld_undeclared
-/ @private
-.qetl.job.stream.once.withheld:{[job] .qetl.metrics.total_of[job] each `withheld_batches`withheld_contract`withheld_undeclared}
-
 / Why the unit's rows count as held, by the rule a poll's tick holds a page to: "" when they do not.
 / @param job the job's name
-/ @param was `withheld` as it stood before the unit
-/ @return the reason, a string
+/ @param w0 .qetl.metrics.total_of[job;`withheld_batches] before the unit
+/ @return the reason of the withhold that failed it, a string
 / @private
-.qetl.job.stream.once.held:{[job;was]
-    moved:was<.qetl.job.stream.once.withheld job;
-    on_fail:(.qetl.job.stream.def job)`on_fail;
-    if[not any (moved 1;moved 2;(moved 0) and `hold~on_fail;.qetl.job.stream.withheld_whole[job;was 0]); :""];
-    "its publish was withheld - ",.qetl.job.stream.withheld_last`reason}
+.qetl.job.stream.once.held:{[job;w0]
+    r:.qetl.job.stream.withheld_since[job;w0];
+    $[count r; "its publish was withheld - ",first value r; ""]}
 
 / The transport a one-unit run starts a job on: the real one's connect, subscribe and
 / publisher - with the timers captured, the publisher counted, and for a subscriber the handler
@@ -168,7 +160,7 @@
 .qetl.job.stream.once.cycle:{[job;kind;ctx]
     if[not job in key .qetl.job.stream.once.timers;
         :.qetl.once.conclude[ctx;`failed;"the job declared no timer to run one cycle of";0;0;""]];
-    was:.qetl.job.stream.once.withheld job;
+    w0:.qetl.metrics.total_of[job;`withheld_batches];
     r:@[{[f] (1b;f[::])};first .qetl.job.stream.once.timers job;{[e] (0b;e)}];
     if[not first r; :.qetl.once.conclude[ctx;`failed;last r;0;.qetl.job.stream.once.rows;""]];
     page:last r;
@@ -177,7 +169,7 @@
         if[(page`state)~`idle;
             :.qetl.once.conclude[ctx;`no_work;"no_new_data";0;0;"cursor ",.Q.s1 page`cursor]];
         :.qetl.once.conclude[ctx;`done;"";1;`long$page`rows;"cursor ",.Q.s1 page`cursor]];
-    if[count why:.qetl.job.stream.once.held[job;was];
+    if[count why:.qetl.job.stream.once.held[job;w0];
         :.qetl.once.conclude[ctx;`failed;why;0;.qetl.job.stream.once.rows;""]];
     .qetl.once.conclude[ctx;`done;"";1;.qetl.job.stream.once.rows;""]}
 

@@ -720,7 +720,8 @@ qetl.job.stream,unwired,function,1,job
 qetl.job.stream,watch_subscription,function,2,job tr
 qetl.job.stream,wire,function,2,job publisher
 qetl.job.stream,with_defaults,function,1,decl
-qetl.job.stream,withheld_last,dict,,
+qetl.job.stream,withheld_marks,dict,,
+qetl.job.stream,withheld_since,function,2,jb w0
 qetl.job.stream,withheld_whole,function,2,job w0
 qetl.job.stream.bars,assign,function,3,width tc x
 qetl.job.stream.bars,close_ready,function,2,name now
@@ -2629,6 +2630,7 @@ qpipe.job.dropcopy_file_feed,clock,value,,
 qpipe.job.dropcopy_file_feed,envelope,function,3,lines first_offset at
 qpipe.job.dropcopy_file_feed,head,value,,
 qpipe.job.dropcopy_file_feed,head_bytes,value,,
+qpipe.job.dropcopy_file_feed,kept_paths,value,,
 qpipe.job.dropcopy_file_feed,line_end,function,2,path size
 qpipe.job.dropcopy_file_feed,now,function,1,
 qpipe.job.dropcopy_file_feed,offset,value,,

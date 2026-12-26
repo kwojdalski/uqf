@@ -222,13 +222,14 @@
     / `hold the cursor stays and the page is fetched again; what
     / `drop withholds by row is the job's declared loss (#2312). A page `drop
     / withholds whole - a check that threw or named no row - is held as under
-    / `hold, as bars, rolling and horizon hold it (#3337).
-    if[(n0<>.qetl.metrics.total_of[job;`withheld_batches]) and (`hold~d`on_fail) or .qetl.job.stream.withheld_whole[job;n0];
-        / A page held WHOLE - every table withheld - reached the plant nowhere, so this
+    / `hold, as bars, rolling and horizon hold it (#3337). One table of several is
+    / enough: the tables that were published are sent again with the page, in doubt.
+    if[count .qetl.job.stream.withheld_since[job;n0];
+        / A page held WHOLE - every row withheld - reached the plant nowhere, so this
         / tick's marker would make the next tick count it possibly duplicated (#3197):
         / the marker goes back to what it was before this tick (none, or the earlier
         / page's doubt). A page only partly held keeps it: some of it did land.
-        if[(count out)=.qetl.metrics.total_of[job;`withheld_batches]-n0;
+        if[n=.qetl.metrics.total_of[job;`withheld_rows]-r0;
             $[doubt~(::); .qetl.job.stream.delivery.unmark name; .qetl.job.stream.delivery.mark[name;doubt`from;doubt`to;doubt`rows]]];
         '"tick: ",string[job],"'s page was held by its publish check - the cursor stays at ",(-3!current),
          " and the page is fetched again"];

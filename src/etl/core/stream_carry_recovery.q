@@ -45,25 +45,31 @@
 / returns :: like a publisher that sent nothing, so `snapshot` reads the first to tell a withheld snapshot from a
 / published one, and a caller reports the rows sent by subtracting the second.
 
-/ The batch the publish seam withheld last: its job, table, rows, how many of them were withheld and the
-/ reason. A caller that saw withheld_batches move reads it to tell a whole batch withheld from a part a `drop check
-/ withheld, and a plant contract refusal (the rows themselves) from a check's (#3149). `named` is 1b when a `drop
-/ check named every row it withheld - the job's declared loss even when it named them all (#3388).
-.qetl.job.stream.withheld_last:`job`table`rows`withheld`reason`named!(`;`;0;0;"";0b)
+/ The last batch of each job the publish seam withheld whole, by gate: `held, a check's (or a table outside outputs),
+/ which a later tick may clear; `refused, the plant contract's, whose rows are wrong however often they are sent (#3149).
+/ `batch` is the job's withheld_batches once it was counted. The rows a `drop check named leave no mark: they are the
+/ job's declared loss, even when it named them all (#3388).
+.qetl.job.stream.withheld_marks:([job:`symbol$(); gate:`symbol$()] batch:`long$(); reason:())
 
-/ Did the publishes since withheld_batches stood at `w0` withhold a batch whole, for a reason a later tick can clear - a
-/ check (or a table outside outputs), not the plant contract, whose rows are wrong however often they are sent? A
-/ publish seam withholds by returning, so a job that closes or advances on publishing reads this to keep what was
-/ held for the next tick (#3261). A `drop check that named every row by itself withheld them as the declared loss,
-/ not whole: the outcome must not hang on whether a good row closed in the same tick (#3388).
+/ Which batches the job's publishes withheld whole since withheld_batches stood at `w0`: a publish seam withholds by
+/ returning, so a caller that publishes reads this. EVERY withhold since then counts, not the last one: a second
+/ table's named row hid a first table withheld whole.
+/ @param jb the job that published
+/ @param w0 .qetl.metrics.total_of[jb;`withheld_batches] before the publish
+/ @return dict gate -> reason, of the gates (`held, `refused) that withheld one, the earlier first; empty when none did
+/ @eg count .qetl.job.stream.withheld_since[`eg_job;.qetl.metrics.total_of[`eg_job;`withheld_batches]]  ->  0
+.qetl.job.stream.withheld_since:{[jb;w0]
+    now:.qetl.metrics.total_of[jb;`withheld_batches];
+    m:`batch xasc select gate, batch, reason from 0!.qetl.job.stream.withheld_marks where job=jb, batch>w0, batch<=now;
+    (m`gate)!m`reason}
+
+/ Did the publishes since withheld_batches stood at `w0` withhold a batch whole, for a reason a later tick can clear? A job
+/ that closes or advances on publishing reads this to keep what was held for the next tick (#3261).
 / @param job the job that published
 / @param w0 .qetl.metrics.total_of[job;`withheld_batches] before the publish
 / @return a boolean
 / @eg .qetl.job.stream.withheld_whole[`eg_job;.qetl.metrics.total_of[`eg_job;`withheld_batches]]  ->  0b
-.qetl.job.stream.withheld_whole:{[job;w0]
-    if[w0=.qetl.metrics.total_of[job;`withheld_batches]; :0b];
-    w:.qetl.job.stream.withheld_last;
-    $[w[`withheld]<w`rows; 0b; w`named; 0b; not w[`reason] like "plant contract*"]}
+.qetl.job.stream.withheld_whole:{[job;w0] `held in key .qetl.job.stream.withheld_since[job;w0]}
 
 / At the end of a day, record that a carrying job carried across it (#1072) -
 / but only once its snapshot was published (#1307). A failed or withheld

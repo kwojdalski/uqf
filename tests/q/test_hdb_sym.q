@@ -261,6 +261,14 @@
     .qunit.assertEquals[((first r)`status;last r);("refused";1);"refused"];
     .qunit.assertEquals[.qt.qproc.hdbsym.snapshot root;before;"nothing written"]};
 
+/ A finished compression can leave its marker behind. It holds nothing up, and a check, which writes nothing, leaves it.
+.qt.qproc.hdbsym.test_a_check_leaves_a_finished_compressions_marker:{[t]
+    root:.qt.qproc.hdbsym.build[];
+    mk:root,".staging/compress/2026.01.01.t"; system "mkdir -p ","/" sv -1_"/" vs mk; (hsym `$mk) 0: enlist "/no/such/journal.json";
+    r:.qt.qproc.hdbsym.run "-hdb ",root;
+    .qunit.assertFalse[.qt.qproc.hdbsym.says[(first r)`blockers;"an offline compression is unfinished"];"not unfinished"];
+    .qunit.assertFalse[()~key hsym `$mk;"and the marker is still there"]};
+
 .qt.qproc.hdbsym.test_a_wdb_save_directory_that_holds_anything_or_is_not_named_refuses:{[t]
     root:.qt.qproc.hdbsym.build[];
     c:.qt.qproc.hdbsym.run_as_given "-hdb ",root;

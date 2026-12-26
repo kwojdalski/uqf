@@ -522,9 +522,10 @@
     outside:$[named; any not rows within (0;n-1); 0b];
     if[outside; rows:til n];
     clean:$[tbl; .qetl.job.stream.keep_rows[x;where not (til n) in rows]; ()];
+    marks:.qetl.job.stream.withheld_marks;
     .qetl.job.stream.withhold[job;t;x;"check failed: ",string[count f]," failure(s)",$[outside;", naming a row outside the batch - withheld whole";""];f;count rows];
-    / named row by row under `drop: the declared loss, even when every row is named (#3388)
-    if[named and not outside; .qetl.job.stream.withheld_last[`named]:1b];
+    / named row by row under `drop: the declared loss, no mark, even when every row is named (#3388)
+    if[named and not outside; .qetl.job.stream.withheld_marks::marks];
     $[tbl and n>count rows; publisher[t;clean]; ::]}
 
 / Private: log and count a batch the check withheld, in whole or part.
@@ -537,7 +538,8 @@
         `table`rows`withheld`failures`reason!(t;.qetl.job.stream.row_count[t;x];n;$[.Q.qt f;300 sublist .Q.s1 5 sublist f;""];300 sublist msg));::];
     .qetl.metrics.inc_item[job;`rows_refused;$[msg like "check *"; `check; msg like "plant contract*"; `contract; `undeclared];n];
     .qetl.metrics.inc[job;`withheld_batches;1]; .qetl.metrics.inc[job;`withheld_rows;n]; .qetl.metrics.inc[job;$[msg like "check *"; `withheld_check; msg like "plant contract*"; `withheld_contract; `withheld_undeclared];1];
-    .qetl.job.stream.withheld_last::`job`table`rows`withheld`reason`named!(job;t;.qetl.job.stream.row_count[t;x];n;msg;0b);
+    if[n>=.qetl.job.stream.row_count[t;x];
+        `.qetl.job.stream.withheld_marks upsert (job;$[msg like "plant contract*"; `refused; `held];.qetl.metrics.total_of[job;`withheld_batches];msg)];
     ::}
 
 / The stub every job's `publish` starts as.

@@ -344,3 +344,45 @@
     again:.qpipe.job.dropcopy_file_feed.poll[];
     .qt.qpipe.job.dropcopy_file_feed.forget[];
     .qunit.assertEquals[(whole;again);2 0j;"the whole log once, and not again"]};
+
+/ One start on another log - a mistyped path, or a second quiet one - wrote its beginning over the first log's place: back on
+/ that log, the lines written meanwhile were lost and the offsets began again. The file keeps a place per path.
+.qt.qpipe.job.dropcopy_file_feed.test_a_start_on_another_log_keeps_this_ones_place:{[t]
+    other:.qt.qpipe.job.dropcopy_file_feed.dir,"/other.log";
+    back:{[other]
+        .qt.qpipe.job.dropcopy_file_feed.forget[];
+        .qt.qpipe.job.dropcopy_file_feed.put "one\ntwo\n";
+        .qt.qpipe.job.dropcopy_file_feed.restart "start";
+        .qpipe.job.dropcopy_file_feed.poll[];
+        setenv[`UQF_DROPCOPY_FILE;other];
+        .qpipe.job.dropcopy_file_feed.on_start[];
+        .qpipe.job.dropcopy_file_feed.poll[];
+        .qt.qpipe.job.dropcopy_file_feed.put "one\ntwo\nthree\n";
+        .qt.qpipe.job.dropcopy_file_feed.restart "end";
+        .qpipe.job.dropcopy_file_feed.poll[];
+        m:.qt.fixture.dropcopy.rows_of `kafka_message;
+        $[count m; (m`payload;m`offset); `nothing_published]};
+    .qunit.assertEquals[back other,".typo";(enlist "three";enlist 2j);"a path with no log at it"];
+    (hsym `$other) 0: enlist "b0";
+    .qunit.assertEquals[back other;(enlist "three";enlist 2j);"another log, quiet"];
+    / the other log's own place, saved before its first line, is there as well
+    h:hopen hsym `$other; h "b1\n"; hclose h;
+    setenv[`UQF_DROPCOPY_FILE;other];
+    .qpipe.job.dropcopy_file_feed.on_start[];
+    n:.qpipe.job.dropcopy_file_feed.poll[];
+    .qt.qpipe.job.dropcopy_file_feed.forget[];
+    .qunit.assertEquals[n;1;"and it resumes from its own place too"]};
+
+/ A log named by its date is a new path every day: the file holds the newest kept_paths of them.
+.qt.qpipe.job.dropcopy_file_feed.test_the_position_file_is_bounded:{[t]
+    .qt.qpipe.job.dropcopy_file_feed.forget[];
+    was:.qpipe.job.dropcopy_file_feed.kept_paths;
+    .qpipe.job.dropcopy_file_feed.kept_paths:2;
+    f:.qpipe.job.dropcopy_file_feed.position_path[];
+    .qpipe.job.dropcopy_file_feed.position_file:f;
+    .qpipe.job.dropcopy_file_feed.save_position[;1;1;"h";0Np] each ("/day1";"/day2";"/day3");
+    .qpipe.job.dropcopy_file_feed.save_position["/day2";2;2;"h";0Np];
+    r:.qpipe.job.dropcopy_file_feed.position_lines f;
+    .qpipe.job.dropcopy_file_feed.kept_paths:was;
+    .qt.qpipe.job.dropcopy_file_feed.forget[];
+    .qunit.assertEquals[r`path;("/day3";"/day2");"the newest two, each once"]};

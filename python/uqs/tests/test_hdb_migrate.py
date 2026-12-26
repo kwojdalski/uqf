@@ -937,3 +937,19 @@ def test_an_unfinished_offline_compression_of_the_partition_is_refused(hdb, appl
             migrate()
     else:
         assert "migrate" in migrate()
+
+
+def test_a_plan_leaves_a_finished_compressions_marker(hdb):
+    """The check deleted a marker whose compression had finished: a dry run wrote, and where the
+    staging area was not writable it failed with q's own error."""
+    markers = hdb.hdb_dir.parent / f"{hdb.hdb_dir.name}.staging" / "compress"
+    markers.mkdir(parents=True)
+    marker = markers / "2026.01.01.trade"
+    marker.write_text(f"{hdb.hdb_dir.parent}/no-such-journal.json\n")
+    markers.chmod(0o555)
+    try:
+        plan = hdb_migrate.migrate(hdb, "trade", DAY, {"px": "price"}, {"price"})
+    finally:
+        markers.chmod(0o755)
+    assert plan.startswith("would migrate")
+    assert marker.exists()
