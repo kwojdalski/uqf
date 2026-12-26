@@ -39,6 +39,14 @@
 / @eg .qpipe.job.crypto_trade_markout.legs[([] source_time:enlist 2026.09.17D10:00:00; venue:enlist `a; sym:enlist `$"BTC-USDT"; side:enlist 1; price:enlist 62000f; size:enlist 1f; trade_id:enlist enlist "t")]  ->  enlist enlist `$"BTC-USDT"
 .qpipe.job.crypto_trade_markout.legs:{[pending] .qpipe.transform.crypto_trade_markout_outputs.legs pending}
 
+/ Each pending trade's alternatives: any one of a quote group's members readies it (none without a quote_group), and the
+/ transform is handed the books of them all, which its legs leave out.
+/ @param pending the pending crypto_public_trades
+/ @return a list of symbol-list lists
+/ @eg .qpipe.job.crypto_trade_markout.any_of[.qpipe.transform.crypto_trade_markout_outputs.sample_trades[]]  ->  2#enlist ()
+.qpipe.job.crypto_trade_markout.any_of:{[pending]
+    .qpipe.transform.crypto_markout_outputs.any_of .qpipe.transform.crypto_trade_markout_outputs.as_executions pending}
+
 \d .
 
 .qetl.job.stream.at_horizons[`crypto_trade_markout;.qpipe.transform.markout_job.decl[`crypto_trade_markout;(
@@ -49,6 +57,7 @@
     (`outputs;enlist `crypto_trade_markout);
     (`horizon;.qpipe.transform.crypto_markout_outputs.wait[]);
     (`legs;.qpipe.job.crypto_trade_markout.legs);
+    (`any_of;.qpipe.job.crypto_trade_markout.any_of);
     (`lookback;.qpipe.transform.crypto_markout_outputs.lookback[]);
     (`max_age;(.qpipe.transform.crypto_markout_outputs.job_spec)`max_age);
     (`remember;.qpipe.transform.crypto_markout_outputs.remember);

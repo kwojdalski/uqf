@@ -532,6 +532,12 @@
     m:$[`match in key arg; key arg`match; `symbol$()];
     (`asof;"as-of search of market_data: keys ",(", " sv string -1_o),"; as-of column ",string[last o],"; match ",$[count m; ", " sv string m; "none"],"; probes ",string count arg`probes)}
 
+/ Private: one partition as a search reads it (part): a missing column names its fix, any other error its partition (#3262).
+/ @private
+.qetl.mapped.search_part:{[sel;d]
+    .[.qetl.mapped.part;(sel;d);{[d;cs;e] $[(`$e) in cs; '"mapped: the partition of ",string[d]," lacks the column ",e,", which the search reads - run `uqs data check --apply`";
+            '"mapped: reading the partition of ",string[d]," failed: ",e]}[d;distinct value sel]]}
+
 / Private: the as-of search itself (tob_at logs it).
 / @private
 .qetl.mapped.tob_search:{[arg]
@@ -554,11 +560,7 @@
     / `market_data, quoted: the coverage tool re-evaluates a function in its own namespace, where a bare name is not the global
     have:.qetl.mapped.dates[lo;hi];
     if[0=count have; :.qetl.mapped.declared[o;.qetl.mapped.arrange[co;empty]]];
-    / a partition older than a column the search reads fails here, naming the fix, and not as a bare `bid in a select;
-    / any other read error is raised as itself, with its partition (#3262): it is not a missing column
-    part:{[sel;x] .[.qetl.mapped.part;(sel;x);
-        {[x;cs;e] $[(`$e) in cs; '"mapped: the partition of ",string[x]," lacks the column ",e,", which the search reads - run `uqs data check --apply`";
-            '"mapped: reading the partition of ",string[x]," failed: ",e]}[x;distinct value sel]]}[sel];
+    part:.qetl.mapped.search_part[sel];
     pairs:distinct raze {[part;co;syms;d] .qetl.mapped.keys_for[co;part d;syms]}[part;co;distinct p`sym] each have;
     if[not `all~arg`venues; pairs:select from pairs where venue in arg`venues];
     sp:exec venue by sym from pairs;
@@ -607,25 +609,26 @@
 / days of it - a book stamped before midnight and stored the next day sits in a newer partition than a later-stamped one -
 / so the walk back over a weekend or a holiday reads only what is still missing, down to `read_from`.
 / .
-/ The latest BOOK is returned, whether or not both its sides are quoted: the caller decides what a one-sided
-/ book is worth (a mid needs both).
-/ @param arg a dictionary: order (market_data's declared sort, three columns), before (the exclusive instant), read_from (the oldest source_time a book may have)
-/ @return table sym, venue, market, source_time, bid, ask, clock: one row per (sym; venue) that has a book in range - under the order's own names for the first, second and last
+/ The latest BOOK is returned, one-sided or not - or, with a `match` on a declared condition, the latest that meets it (one read
+/ of its pointer per run, asof_where): `two_sided` answers a venue that has withdrawn a side by its last book quoted on both.
+/ @param arg a dictionary: order (market_data's declared sort, three columns), before (the exclusive instant), read_from (the oldest source_time a book may have), and optionally match (a declared condition -> 1b)
+/ @return table sym, venue, market, source_time, bid, ask, clock, time (the plant's stamp, which orders books of one source_time): one row per (sym; venue) that has a book in range - under the order's own names for the first, second and last
 / @eg count .qetl.mapped.last_tops[`order`before`read_from!(`sym`venue`source_time;2026.09.17D00:00:00;2026.09.10D00:00:00)]
 .qetl.mapped.last_tops:{[arg]
     o:.qetl.mapped.order_of arg`order;
     if[3<>count o; '"mapped: last_tops reads books by an instrument, a venue and an as-of column, so the order must be three columns, not ",string count o];
     co:.qetl.mapped.roles;
     before:arg`before;
-    empty:0#([] sym:`symbol$(); venue:`symbol$(); market:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$());
-    sel:(co,`market`bid`ask`clock)!(o,`market`bid`ask`clock);
+    empty:0#([] sym:`symbol$(); venue:`symbol$(); market:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$(); time:`timestamp$());
+    match:$[`match in key arg; arg`match; (`symbol$())!()];
+    sel:(co,own)!o,own:`market`bid`ask`clock`time,{`$string[x],"_rid"} each key match;
     / `market_data, quoted: as in tob_at, a bare name is not the global under the coverage tool
     have:desc .qetl.mapped.dates[`date$arg`read_from;`date$before];
     got:update fd:`date$() from empty;
     while[count have;
         d:first have;
         have:1_have;
-        part:.qetl.mapped.part[sel;d];
+        part:.qetl.mapped.search_part[sel;d];
         r:.qetl.mapped.runs[co;part;`];
         if[count r;
             r:update market:`symbol$.qetl.mapped.plain (part`market) lo from r;
@@ -637,12 +640,12 @@
             recent:known and ((got[`fd] gk?k)-d)<=.qetl.mapped.receipt_skew;
             r:r where (not known) or recent;
             if[count r;
-                j:.qetl.mapped.asof[co;part;select sym, venue, source_time:before-1 from r];
-                j:select sym, venue, source_time:quoted, bid, ask, clock from j where not null quoted, quoted>=arg`read_from;
-                new:select sym, venue, market, source_time, bid, ask, clock, fd:d from (j lj `sym`venue xkey select sym, venue, market from r);
+                j:.qetl.mapped.asof_where[co;part;select sym, venue, source_time:before-1, oldest:arg`read_from from r;enlist `time;match];
+                j:select sym, venue, source_time:quoted, bid, ask, clock, time from j where not null quoted, quoted>=arg`read_from;
+                new:select sym, venue, market, source_time, bid, ask, clock, time, fd:d from (j lj `sym`venue xkey select sym, venue, market from r);
                 / the later stamp stands; at the same stamp, the newer partition's
-                got:0!select last market, last source_time, last bid, last ask, last clock, max fd by sym, venue from `source_time xasc new,got]]];
-    (o 0;o 1;`market;o 2;`bid;`ask;`clock) xcol delete fd from got}
+                got:0!select last market, last source_time, last bid, last ask, last clock, last time, max fd by sym, venue from `source_time xasc new,got]]];
+    (o 0;o 1;`market;o 2;`bid;`ask;`clock;`time) xcol delete fd from got}
 
 / The newest source_time among the books of one market in the newest partition of the global `market_data` that holds
 / any, read from the END of each (sym; venue) run - the run is ascending, so its last row is its newest - and the
