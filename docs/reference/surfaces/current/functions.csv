@@ -1742,6 +1742,7 @@ qetl.tick,schema,function,2,table_name empty
 qetl.tick,schemas,dict,,
 qetl.tick,subscribe,function,2,want sink
 qetl.tick,subscribers,table,,
+qetl.tick,torn_at,value,,
 qetl.tick,unsubscribe,function,1,sink
 qetl.tick,wanted,function,1,want
 qetl.transform,apply,function,2,name given

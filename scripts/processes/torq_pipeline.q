@@ -1059,6 +1059,9 @@ install_period_handlers:{[]
 / the error log is exactly what it was), and returns the error text instead
 / of swallowing it. A plant without error mode has no .stp.upd, so .u.upd is
 / called plainly and a failure reaches the publisher as the error it is.
+/ A plant that batches puts the rows in the table before it logs them, so rows
+/ it then could not log (a full disk) were still published, and a publisher
+/ that sent them again published them twice: a refused batch is taken back out.
 / Every name is qualified, because the lambda is evaluated in the plant's
 / context.
 / @param t the table
@@ -1067,8 +1070,9 @@ install_period_handlers:{[]
 / @private
 accept_fn:{[t;x]
     if[not `upd in key `.stp; .u.upd[t;x]; :1b];
+    n:@[{count value x};t;0W];
     r:.[{[t;x] .stp.upd[t;x]; 1b};(t;x);{[e] $[10h=type e; e; "refused"]}];
-    if[10h=type r; .stplg.badmsg[r;t;x]];
+    if[10h=type r; if[n<@[{count value x};t;0]; t set n#value t]; .stplg.badmsg[r;t;x]];
     r}
 
 / Send one batch to the plant and refuse it unless the plant accepted it.

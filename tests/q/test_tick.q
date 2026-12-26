@@ -371,6 +371,57 @@
     .qunit.assertEquals[.qt.qetl.tick.seen;2 1;"replayed in order"];
     .qunit.assertEquals[-11!(-2;first pg);2,last pg;"replay reads the log; it does not rewrite it"]};
 
+/ A disk that was full for a moment left half a message in the log, and every later batch was accepted after it, where no
+/ replay read it. `append` is what a full disk fails: here it writes the half and throws.
+.qt.qetl.tick.on_a_full_disk:{[f]
+    saved:.qetl.tick.append;
+    `.qetl.tick.append set {[msg] p:.qetl.tick.log_path; p 1: (read1 p),0x0102030405; '"No space left on device"};
+    r:@[f;::;{[e] (`threw;e)}];
+    `.qetl.tick.append set saved;
+    r}
+
+.qt.qetl.tick.test_a_batch_a_full_disk_refused_leaves_a_log_that_replays_the_later_ones:{[t]
+    .qt.qetl.tick.fresh_log[];
+    .qetl.tick.subscribe[`tt_trade;.qt.qetl.tick.recorder];
+    pub:{[s] .qetl.tick.publish[`tt_trade;([] sym:enlist s; px:enlist 1.1)]};
+    pub `EURUSD;
+    r:.qt.qetl.tick.on_a_full_disk[{[pub;x] @[pub;`USDJPY;{[e] e}]}[pub]];
+    .qunit.assertEquals[r;"No space left on device";"refused with the reason"];
+    pub `AUDUSD;
+    `.qt.qetl.tick.seen set ();
+    n:.qetl.tick.replay[.qetl.tick.log_path;{[t;r] `.qt.qetl.tick.seen set .qt.qetl.tick.seen,exec sym from r;}];
+    .qunit.assertEquals[(n;.qt.qetl.tick.seen);(2;`EURUSD`AUDUSD);"both accepted batches replay, the refused one does not"];
+    .qunit.assertEquals[raze {exec sym from x 2} each .qt.qetl.tick.received;`EURUSD`AUDUSD;"nor was it delivered"];
+    / a log that cannot be cut back refuses by name, until it can be
+    real:.qetl.tick.cut;
+    `.qetl.tick.cut set {[path;n] '"read-only"};
+    r:.qt.qetl.tick.on_a_full_disk[{[pub;x] @[pub;`USDJPY;{[e] e}]}[pub]];
+    after:@[pub;`NZDUSD;{[e] e}];
+    `.qetl.tick.cut set real;
+    .qunit.assertTrue[all (r;after) like\: "*ends in half a message and could not be cut back*";"by name, the next batch too"];
+    pub `GBPUSD;
+    .qunit.assertEquals[-11!(-2;.qetl.tick.log_path);3;"and it is mended as soon as it can be"]};
+
+/ A release before this one appended after the tear: what is cut off when its log is opened again is kept.
+.qt.qetl.tick.test_what_is_cut_off_a_torn_log_is_kept_beside_it:{[t]
+    pg:.qt.qetl.tick.torn_log[];
+    kept:`$string[first pg],".torn",string last pg;
+    .qetl.tick.open_log[.qt.qetl.tick.log_dir[];`tt;2026.01.01];
+    .qunit.assertEquals[read1 kept;0x01020304050607;"the bytes after the last whole message"];
+    hdel kept;};
+
+/ A new day's log that cannot be made left the plant with a closed handle, and no roll after it could work.
+.qt.qetl.tick.test_a_roll_that_cannot_open_the_new_log_keeps_the_open_one:{[t]
+    .qt.qetl.tick.fresh_log[];
+    real:.qetl.tick.open_log;
+    `.qetl.tick.open_log set {[d;n;dt] '"No space left on device"};
+    r:@[.qetl.tick.roll;2026.01.02;{[e] e}];
+    `.qetl.tick.open_log set real;
+    .qunit.assertEquals[r;"No space left on device";"refused"];
+    .qunit.assertEquals[.qetl.tick.publish[`tt_trade;([] sym:enlist `EURUSD; px:enlist 1.1)];1;"and the day's log still takes a batch"];
+    .qunit.assertEquals[.qetl.tick.roll 2026.01.02;2026.01.01;"the next roll works"];
+    .qetl.tick.reset[]};
+
 / ----------------------------------------------------------------- RESET
 
 .qt.qetl.tick.test_reset_forgets_everything:{[t]

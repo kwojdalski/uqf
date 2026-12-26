@@ -3,6 +3,7 @@
 / started again on one.
 
 system "l scripts/processes/uqs_old_log.q";
+system "l scripts/processes/uqs_whole_log.q";
 
 / A plant day in `dir`: a log of `t` per entry of `logs`, (its recorded table; its messages), and the stpmeta that lists them.
 / @return the directory, a file symbol
@@ -44,7 +45,7 @@ system "l scripts/processes/uqs_old_log.q";
 .qt.qtorq.logshape.plant:{[dir;port;schema;f]
     (hsym `$dir,"/schema.q") 0: schema;
     pid:.qt.support.spawn_torq `proctype`procname`port`dir`extras`load!(`segmentedtickerplant;`stp1;port;dir;"-schemafile ",dir,"/schema.q";
-        "scripts/processes/uqs_fresh_log.q scripts/processes/uqs_old_log.q lib/torq/code/processes/segmentedtickerplant.q");
+        "scripts/processes/uqs_fresh_log.q scripts/processes/uqs_old_log.q scripts/processes/uqs_whole_log.q lib/torq/code/processes/segmentedtickerplant.q");
     .qt.support.note_pid[dir;pid];
     gone:{[pid] @[{system "kill -0 ",string x; 0b};pid;{[e] 1b}]};
     up:{[port] @[{h:hopen (`$":localhost:",string x;1000); r:1b~h"`dldir in key `.stplg"; hclose h; r};port;{[e] 0b}]};
@@ -77,3 +78,57 @@ system "l scripts/processes/uqs_old_log.q";
     .qunit.assertTrue[refused like "*fill_id is a symbol in the log, now a string*";"the new one says which table and column"];
     .qunit.assertTrue[refused like "*as the upgrading guide*";"and the way out"];
     .qunit.assertEquals[again;2;"the old one starts on it again, both fills there"]};
+
+/ ------------------------------------------------- a disk that was full for a moment (uqs_whole_log.q)
+
+/ A file with the first bytes of a message after its whole ones, as an append to a full disk leaves it.
+.qt.qtorq.logshape.half:{[f] f 1: (read1 f),0x0102030405060708;}
+
+/ TorQ's stp1 kept the half message, logged every later batch after it, and published the rows it had said were NOT stored.
+.qt.qtorq.logshape.test_stp1_cuts_a_half_message_off_its_log_and_takes_the_refused_rows_back:{[t]
+    port:.qt.support.free_port[];
+    dir:.qt.qtorq.logshape.dir "full";
+    system "mkdir -p ",dir,"/hdb"; dir:(first system "pwd"),"/",dir;
+    (hsym `$dir,"/process.csv") 0: ("host,port,proctype,procname,U,localtime,g,T,w,load,startwithall,extras,qcmd";"localhost,",(string port),",segmentedtickerplant,stp1,,1,0,,,,1,,q");
+    wd:.qt.support.watchdog[dir;120];
+    r:.qt.qtorq.logshape.plant[dir;port;enlist "executions:([] time:`timestamp$(); sym:`symbol$(); fill_id:())";
+        ({[accept;half]
+            f:exec first logname from currlog where tbl=`executions;
+            accept[`executions;(enlist `EURUSD;enlist "f1")];
+            / only the append itself is stood in for: half a message, and the error of a full disk
+            `loghandles set enlist[`executions]!enlist {[half;f;msg] half f; '"No space left on device"}[half;f];
+            refused:accept[`executions;(enlist `EURUSD;enlist "f2")];
+            restoreloghandles[];
+            held:count executions;
+            accept[`executions;(enlist `EURUSD;enlist "f3")];
+            .stplg.ts[];
+            (refused;held;-11!(-2;f);.stplg.rowcount`executions;loghandles[`executions]=currlog[`executions;`handle])};.qtorq.accept_fn;.qt.qtorq.logshape.half)];
+    .qt.support.stop_pid wd;
+    .qunit.assertEquals[r;("No space left on device";1;2;2;1b);"refused with the reason, its row not published, and both batches the plant took can be replayed"]};
+
+/ The same functions here, on stand-ins for the names of TorQ they use.
+.qt.qtorq.logshape.test_a_failed_append_is_cut_off_and_the_error_kept:{[t]
+    had:{[ns;n] $[n in key ns; (1b;get ` sv ns,n); (0b;::)]};
+    saved:had[`.stplg] each `upd`badmsg`errorlogname; log_error:had[`.lg;`e];
+    dir:.qt.qtorq.logshape.dir "it's here"; system "mkdir -p ",.qetl.job.bounded.state.shell_word dir;
+    f:hsym `$dir,"/log"; f set (); `currlog set ([tbl:`t`err] logname:2#f; handle:2#hopen f);
+    `.stplg.upd set `defaultbatch`immediate!({[t;x;now] currlog[t;`handle] enlist (`upd;t;x)};{[f;t;x;now] .qt.qtorq.logshape.half f; '"No space"}[f]);
+    `.stplg.badmsg set {[f;e;t;x] .qt.qtorq.logshape.half f; '"No space either"}[f];
+    `.stplg.errorlogname set `err; `.lg.e set {[ctx;msg] `.qt.qtorq.logshape.said set msg;};
+    r:@[{[f]
+        .qtorq.wholelog.install[];
+        .stplg.upd[`defaultbatch][`t;1;.z.p];
+        a:.[.stplg.upd`immediate;(`t;2;.z.p);{[e] e}];
+        b:.[.stplg.badmsg;("x";`t;2);{[e] e}];
+        said:.qt.qtorq.logshape.said;
+        .stplg.upd[`defaultbatch][`t;3;.z.p]; n:-11!(-2;f);
+        / a log that cannot be cut is named, with what to do
+        c:.[.qtorq.wholelog.guarded;(`t;{[f;x] f 1: 200#0x00; system "chmod 400 ",.qetl.job.bounded.state.shell_word 1_string f; '"No space"};(f;0));{[e] e}];
+        (a;b;n;said;c)};f;{[e] e}];
+    {[h] @[hclose;h;::]} each exec distinct handle from currlog;
+    ![`.;();0b;enlist `currlog];
+    {[ns;n;was] $[first was; (` sv ns,n) set last was; ![ns;();0b;enlist n]]}'[`.stplg`.stplg`.stplg`.lg;`upd`badmsg`errorlogname`e;saved,enlist log_error];
+    .qunit.assertEquals[r 0 1 2;("No space";"No space either";2);"each error as it was, and the batch after them is one a replay reads"];
+    .qunit.assertTrue[r[3] like "*cut back to its whole messages*";"said in the plant's log"];
+    .qunit.assertEquals[r 4;"No space";"the plant's own error"];
+    .qunit.assertTrue[.qt.qtorq.logshape.said like "*restart stp1, which opens a new log*";"and what to do"]};
