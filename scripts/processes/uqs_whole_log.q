@@ -90,7 +90,7 @@
 / @private
 .qtorq.wholelog.timer:{[f;now]
     if[count .qtorq.wholelog.ends; .qtorq.wholelog.mend each .stpps.t];
-    @[f;now;{[err] t:first .stpps.t where 0<{count value x} each .stpps.t; .qtorq.wholelog.failed[t;(`upd;t;value flip value t);err]}];
+    @[f;now;{[err] t:first .stpps.t where 0<{count value x} each .stpps.t; if[null t; 'err]; .qtorq.wholelog.failed[t;(`upd;t;value flip value t);err]}];
     if[count .qtorq.wholelog.ends; .qtorq.wholelog.passed .stpps.t];}
 
 / @private
