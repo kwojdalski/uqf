@@ -23,7 +23,9 @@ import datetime as dt
 import inspect
 import json
 import sqlite3
+import threading
 import typing
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -161,6 +163,31 @@ def _opened(path: Path) -> dict:
     bounds = {level: activity.Bound(30, 100) for level in activity_log.EVENT_LEVELS}
     (row,) = activity.ActivityStore(path, bounds=bounds).query(activity_log.Query())
     return row
+
+
+@pytest.mark.parametrize("version", [None, 0, 2])
+def test_processes_opening_one_history_at_once_all_open_it(tmp_path, version):
+    """The API starting beside `uqs data compress --apply`: the version was read outside the
+    migration, so one of the two repeated a step the other had taken, and refused to start.
+    A new file (None), and one an earlier release left at *version*."""
+    bounds = {level: activity.Bound(30, 100) for level in activity_log.EVENT_LEVELS}
+    openers = 4
+    for turn in range(20):
+        path = tmp_path / f"{turn}.db"
+        if version is not None:
+            _old_history(path, version=version)
+        together = threading.Barrier(openers)
+
+        def opened(append_only: bool, path=path, together=together) -> int:
+            together.wait()
+            store = activity.ActivityStore(path, bounds=bounds, append_only=append_only)
+            return len(store.query(activity_log.Query()))
+
+        with ThreadPoolExecutor(openers) as pool:
+            rows = list(pool.map(opened, [False, True] * (openers // 2)))
+        assert rows == [0 if version is None else 1] * openers
+        with sqlite3.connect(path) as db:
+            assert db.execute("PRAGMA user_version").fetchone() == (activity_log.SCHEMA_VERSION,)
 
 
 def test_the_renames_are_steps_of_the_one_history_version():

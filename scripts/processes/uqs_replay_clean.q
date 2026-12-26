@@ -28,6 +28,12 @@ if[not `uqs_deldir in key `.os; .os.uqs_deldir:.os.deldir];
 / its recovery looks for them. A replay killed between the two is run again, and finds them here again.
 .os.deldir:{[dir] if[not ()~key hsym `$.os.pth dir; .os.uqs_deldir dir]; .os.uqs_aside dir};
 
+/ A segment par.txt names relatively is beside the HDB, as q's own load reads it, but KDB-X's .Q.par names it against the
+/ working directory, which is TorQ's: the replay wrote the day outside the HDB. PeachQ's already names it against the root.
+if[not `uqs_par in key `.Q; .Q.uqs_par:.Q.par];
+.Q.par:{[h;d;t] p:.Q.uqs_par[h;d;t];
+    $[("/"=first 1_string p) or ()~key ` sv h,`par.txt; p; hsym `$(1_string h),"/",1_string p]};
+
 / A partition short of a table fails every query of that table over a range that includes the day. TorQ's own replay of the whole
 / log wrote every schema table, empty where the log had none; one given a table list writes the listed ones. So the schema's
 / others are written empty where the day has no directory for them, through TorQ's hook for it, which runs once a log file is

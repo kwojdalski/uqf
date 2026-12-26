@@ -117,14 +117,17 @@
     if[0=count go; :why];
     @[why;go;:;{[f;d;r;now;t;l;a;c] rs:f[d;r;(count a)#t;l,/:a;(count a)#c;now]; $[any 0=count each rs; ""; first rs]}[.qetl.job.stream.horizons.not_ready;d;r;now]'[et go;legs go;alts go;caps go]]}
 
+/ Private: does the job bound how old a reference row may be? 0Wn is "as of however old", the same as no max_age.
+/ @private
+.qetl.job.stream.horizons.is_aged:{[d] $[`max_age in key d; d[`max_age]<0Wn; 0b]}
+
 / Private: the as-of-safe reference rows to keep, given the earliest instant
 / any pending event can still ask about (see the header).
 / @private
 .qetl.job.stream.horizons.retain:{[d;hist;earliest]
     rt:hist d`reference_time;
-    / 0Wn is "as of however old" (fx_markout's spec), the same as no max_age:
-    / earliest-0Wn is the 1734 floor, which would evict nothing for ever (#1480)
-    aged:$[`max_age in key d; d[`max_age]<0Wn; 0b];
+    / not 0Wn: earliest-0Wn is the 1734 floor, which would evict nothing for ever (#1480)
+    aged:.qetl.job.stream.horizons.is_aged d;
     cutoff:$[aged; earliest-d`max_age; earliest];
     old:where rt<cutoff;
     if[0=count old; :hist];
@@ -167,7 +170,14 @@
         behind:behind or at<((key gh)!max each (held rt) value gh) rb#x]];
     if[0=n:`long$sum behind; :0];
     .qetl.metrics.inc[name;`reordered_rows;n];
-    f:.qetl.job.stream.horizons.mark_rescore[name;d;at where behind];
+    / the stamp that supersedes each: the next one of its own series, among the rows held and the batch. Read only without a max_age
+    w:where behind; nx:n#0Np;
+    if[not .qetl.job.stream.horizons.is_aged d;
+        sr:(rb#x) w; all_at:at; gk:g;
+        if[98h=type held; all_at,:held rt; gk:group (rb#x),rb#held];
+        ser:(asc each all_at gk distinct sr) (distinct sr)?sr;
+        nx:{[s;t] s 1+s bin t}'[ser;at w]];
+    f:.qetl.job.stream.horizons.mark_rescore[name;d;at w;nx];
     .qetl.log.ch.warn[`transform;"reference rows arrived behind a newer row of their own source - an event already scored did not see them; the bounded twin's as-of does, so the scored events they could reach are marked for rescore";
         (enlist[`transform]!enlist name),`rows`rescore!(n;f)];
     n}
@@ -175,22 +185,27 @@
 / Mark the scored events a reordered book could have priced (LIVE-3). Live rows are published once and cannot be
 / withdrawn, so an event scored without a book the twin's as-of uses is marked in the job's `completed` ledger (`behind`
 / is the earliest such book's time) and `rescore` lists it: the window of those events is what a rebuild through the HDB
-/ twin resolves. Conservative: a book at time tb can price a probe from event_time less the horizon (a probe is never
-/ later than that) to event_time plus the job's lookback (older, it is past every freshness limit), so every scored event in
-/ that band is marked, whichever series the book belongs to. Needs `identity`: without it there is no ledger of scored events, and nothing is marked.
+/ twin resolves. An event's probes run from event_time less the job's lookback to event_time plus its horizon, and a book at
+/ tb answers a probe at or after tb while it is still current: for `max_age` after tb or, in a job that bounds no age (none declared, or
+/ 0Wn), until the next book of its own series. So the events marked are those from tb less the horizon to that
+/ end plus the lookback. Conservative: every scored event in the band is marked, whichever key the book belongs to. Needs
+/ `identity`: without it there is no ledger of scored events, and nothing is marked.
 / @param name the job
 / @param d the job's declaration
 / @param tb the stamps of the reference rows that arrived behind
+/ @param nx the stamp of the next row of each one's series; read only when the job bounds no age
 / @return how many scored events were newly marked
-/ @eg .qetl.job.stream.horizons.mark_rescore[`eg;`horizon`lookback!(0D00:00:10;0D00:00:05);0#0Np]  ->  0
-.qetl.job.stream.horizons.mark_rescore:{[name;d;tb]
+/ @eg .qetl.job.stream.horizons.mark_rescore[`eg;`horizon`lookback!(0D00:00:10;0D00:00:05);0#0Np;0#0Np]  ->  0
+.qetl.job.stream.horizons.mark_rescore:{[name;d;tb;nx]
     cq:` sv (.qetl.job.stream.namespace name),`completed;
     c:@[get;cq;{[e] ()}];
     if[98h<>type c; :0];
     if[0=count c; :0];
-    ts:asc tb; et:c`event_time;
-    / the book times within [event_time - lookback; event_time + horizon]: the first of them, if any
-    k:1+ts bin (et-d`lookback)-1;
+    i:iasc tb; ts:tb i; et:c`event_time;
+    / the last instant each book, or one stamped before it, can answer a probe at; tb+max_age may pass the last timestamp there is
+    until:maxs $[.qetl.job.stream.horizons.is_aged d; ?[ts>0Wp-d`max_age;0Wp;ts+d`max_age]; nx[i]-1];
+    / the first book still current at the event's earliest probe: it reached the event when it is stamped by the latest one
+    k:1+until bin (et-d`lookback)-1;
     hit:((1+ts bin et+d`horizon)>k) and null c`behind;
     if[not any hit; :0];
     i:where hit;

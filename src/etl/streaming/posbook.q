@@ -58,7 +58,7 @@
 / that day's log alone, and the previous day's last mid of a pair that has not
 / quoted yet today is in no log it reads. A running job holds it (the FX mark
 / has no age limit); a restarted one would mark the fill at its own price. So
-/ once the replay is done, seed_mids reads the latest top of book of every
+/ once the replay is done, seed_mids reads the latest two-sided top of book of every
 / (sym; venue) from before the plant's log began from the HDB, on the
 / mapped partitions (.qetl.mapped.last_tops: the as-of join runs where the
 / market is mapped, never a copy of it), and adds each sym's latest mid to the
@@ -307,18 +307,19 @@
 .qpipe.job.posbook.seed_lookback:7D
 
 / Seed the mid history with the market as it stood before `before`: the latest
-/ mid of every FX sym, from the HDB, at the book's own time. Quoted both sides
-/ only, as own_book_mids drops a one-sided book; a sym with several sources
-/ takes the newest book, which is the one the history's as-of would give.
+/ mid of every sym priced on its own book, from the HDB, at the book's own time: the newest book quoted on
+/ BOTH sides, as own_book_mids drops a one-sided one and the running job keeps the mid
+/ before it. A sym with several venues takes the newest of theirs and, of two at one source_time, the one
+/ the plant received last, as the history does.
 / Adds to the history and publishes nothing.
 / @param before the exclusive instant, when the plant's log began
 / @return the number of syms seeded
 / @eg .qpipe.job.posbook.seed_mids[2026.10.10D00:00:00]  ->  0
 .qpipe.job.posbook.seed_mids:{[before]
     t:.qetl.job.stream.hdb_tops[before;.qpipe.job.posbook.seed_lookback];
-    t:select from t where `own_book=.qf.mkt.price_rule market, not null bid, not null ask;
+    t:select from t where `own_book=.qf.mkt.price_rule market;
     if[0=count t; :0];
-    t:select sym, source_time, mid:(bid+ask)%2 from `source_time xasc t;
+    t:select sym, source_time, mid:(bid+ask)%2 from `source_time`time xasc t;
     seed:select last source_time, last mid by sym from t;
     `.qpipe.job.posbook.mid_history set .qetl.enrich.add[.qpipe.job.posbook.mid_history;0!seed];
     .qetl.log.ch.info[`transform;"seeded the mid history from the HDB";(`job`syms`before!(`posbook;count seed;before))];

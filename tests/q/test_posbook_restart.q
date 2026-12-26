@@ -52,7 +52,8 @@
 .qt.qpipe.job.posbook.hdb_rows:{[]
     ([] sym:`EURUSD`EURUSD`BTCUSD; venue:`lp`lp`bn; market:`fx`fx`crypto;
         source_time:2026.10.09D23:30:00 2026.10.09D23:59:00 2026.10.09D23:59:30;
-        bid:1.0990 1.1000 61000f; ask:1.0992 1.1002 61002f; clock:3#`receipt)}
+        bid:1.0990 1.1000 61000f; ask:1.0992 1.1002 61002f; clock:3#`receipt;
+        time:2026.10.09D23:30:00 2026.10.09D23:59:00 2026.10.09D23:59:30)}
 
 / The restart: the replay of D+1's log (the snapshot only, nothing marked yet),
 / the seed from the HDB the runner does after it, and the fill.
@@ -94,6 +95,59 @@
     .qunit.assertEquals[.qpipe.job.posbook.mid_history[`rows]`sym;enlist `EURUSD;"only EURUSD is in the history"];
     .qunit.assertEquals[.qpipe.job.posbook.mid_history[`rows]`source_time;enlist 2026.10.09D23:59:00;"at the book's own time"]};
 
+/ The mark of a fill at 00:01:30 on the new day, by the job that took in day D's `rows` and by one restarted with them in the HDB.
+.qt.qpipe.job.posbook.running_and_restarted:{[rows]
+    fill:.qt.qpipe.job.posbook.fill[2026.10.10D00:01:30;1.1050];
+    .qetl.job.stream.reset `posbook;
+    .qetl.job.stream.wire[`posbook;{[t;x] .qt.qpipe.job.posbook.sent,:enlist (t;x); count x}];
+    `.qt.qpipe.job.posbook.sent set ();
+    side:{[p] $[null p; `float$(); enlist p]};
+    x:update bid_prices:side each bid, ask_prices:side each ask, rid:0N, two_sided_rid:0N from `time xasc rows;
+    x:update bid_sizes:1f+0*bid_prices, ask_sizes:1f+0*ask_prices from x;
+    .qpipe.job.posbook.on_batch[`market_data;(cols .qpipe.job.posbook.market_data)#x];
+    .qpipe.job.posbook.on_batch[`executions;fill];
+    a:first .qt.qpipe.job.posbook.positions[]`mark_price;
+    .qt.qpipe.job.posbook.stand_in_hdb rows;
+    .qt.qpipe.job.posbook.restart_then fill;
+    a,first .qt.qpipe.job.posbook.positions[]`mark_price}
+
+/ One day-D book per (minute before midnight; venue; bid; ask), received a second after its stamp, plus `lag`.
+.qt.qpipe.job.posbook.day_rows:{[ago;venue;bid;ask;lag]
+    st:2026.10.10D00:00:00-0D00:01*ago; n:count st;
+    ([] time:st+0D00:00:01+lag; sym:n#`EURUSD; market:n#`fx; venue:venue; source_time:st; clock:n#`receipt; bid:bid; ask:ask)}
+
+/ A venue that withdraws a side (or both) before the close leaves the running job the mid before it, and a restarted one must hold the same.
+.qt.qpipe.job.posbook.test_the_seed_is_the_newest_two_sided_book_not_a_later_one_sided_one:{[t]
+    f:.qt.qpipe.job.posbook.running_and_restarted; d:.qt.qpipe.job.posbook.day_rows;
+    .qunit.assertEquals[f d[3 2 1;3#`lp;1.10 1.12 1.12;1.12 0n 0n;3#0D];1.11 1.11;"its offer withdrawn"];
+    .qunit.assertEquals[f d[3 1;2#`lp;1.10 0n;1.12 0n;2#0D];1.11 1.11;"both sides withdrawn"];
+    .qunit.assertEquals[f d[2000 1;2#`lp;1.10 1.10;1.12 0n;2#0D];1.11 1.11;"the two-sided book is in the partition before"];
+    .qunit.assertEquals[f d[5 4 1;`lp`ox`lp;1.10 1.20 1.10;1.12 1.22 0n;3#0D];1.21 1.21;"another venue's newer two-sided book stands"]};
+
+/ A day written before the pointer was stored answers by its latest book, and costs the other days nothing.
+.qt.qpipe.job.posbook.test_a_partition_without_the_pointer_costs_only_its_own_answer:{[t]
+    one:{[sym;st;ask] ([] sym:enlist sym; venue:enlist `lp; market:enlist `fx; source_time:enlist st; bid:enlist 1f; ask:enlist ask; clock:enlist `receipt; time:enlist st)};
+    rows:raze (one[`EURUSD;2026.10.09D12:00;2f];one[`GBPUSD;2026.10.08D12:00;3f];one[`USDJPY;2026.10.08D11:00;4f];one[`USDJPY;2026.10.08D13:00;0n];one[`USDJPY;2026.10.07D13:00;5f]);
+    real:.qetl.mapped.part;
+    .qetl.mapped.part:{[real;sel;d] if[(d=2026.10.08) and `two_sided_rid in value sel; '"io"]; real[sel;d]}[real];
+    `market_data set .qt.support.stand_in_market_data rows;
+    r:@[{.qetl.mapped.last_tops x};`order`before`read_from`two_sided!(.qetl.mapped.market_order[];2026.10.10D0;2026.10.03D0;1b);{[e] `threw,`$e}];
+    ![`.;();0b;enlist `market_data];
+    .qetl.mapped.part:real;
+    .qunit.assertEquals[exec sym!ask from r;`EURUSD`GBPUSD`USDJPY!2 3 5f;"the old day's two-sided book, and past its one-sided one the day before"]};
+
+/ An HDB process not yet restarted after an upgrade answers in the old shape: the job says so and starts unseeded, it does not stop.
+.qt.qpipe.job.posbook.test_an_hdb_process_of_an_older_version_leaves_the_job_unseeded:{[t]
+    `.qetl.job.stream.hdb_handle set {[] {[q] ([] sym:enlist `EURUSD; venue:enlist `lp; market:enlist `fx; source_time:enlist 2026.10.09D23:59; bid:enlist 1.1; ask:enlist 1.2; clock:enlist `receipt)}};
+    n:@[.qpipe.job.posbook.seed_mids;2026.10.10D00:00:00;{[e] `threw,`$e}];
+    .qunit.assertEquals[n;0;"nothing seeded, nothing thrown"]};
+
+/ Two venues' books of one source_time: the running job marks to the one it received last, whichever venue sorts last.
+.qt.qpipe.job.posbook.test_the_seed_breaks_a_venue_tie_by_arrival:{[t]
+    f:.qt.qpipe.job.posbook.running_and_restarted; d:.qt.qpipe.job.posbook.day_rows;
+    .qunit.assertEquals[f d[1 1;`lp`ox;1.10 1.20;1.12 1.22;0D00:00:00.2 0D];1.11 1.11;"lp's came last"];
+    .qunit.assertEquals[f d[1 1;`lp`ox;1.10 1.20;1.12 1.22;0D 0D00:00:00.2];1.21 1.21;"ox's came last"]};
+
 .qt.qpipe.job.posbook.test_a_process_with_no_hdb_restarts_as_it_did:{[t]
     `.qetl.job.stream.hdb_handle set {[] 0Ni};
     n:.qpipe.job.posbook.seed_mids 2026.10.10D00:00:00;
@@ -109,7 +163,7 @@
 .qt.qpipe.job.posbook.test_last_tops_is_the_latest_book_of_each_sym_and_source_before_the_instant:{[t]
     rows:([] sym:`EURUSD`EURUSD`EURUSD`EURUSD`GBPUSD; venue:`lp`lp`lp`ox`lp; market:5#`fx;
         source_time:2026.10.08D10:00:00 2026.10.09D12:00:00 2026.10.10D00:00:05 2026.10.09D13:00:00 2026.10.07D09:00:00;
-        bid:1 2 3 4 5f; ask:2 3 4 5 6f; clock:5#`receipt);
+        bid:1 2 3 4 5f; ask:2 3 4 5 6f; clock:5#`receipt; time:5#2026.10.10D00:00:06);
     got:.qt.qpipe.job.posbook.last_tops[rows;2026.10.10D00:00:00;7D];
     .qunit.assertEquals[exec bid from `sym`venue xasc got;2 4 5f;"EURUSD ox 4, EURUSD lp 2 (the 00:00:05 book is after the instant), GBPUSD lp 5"]};
 

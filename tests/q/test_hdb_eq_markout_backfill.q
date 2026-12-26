@@ -331,3 +331,42 @@
     other:.qpipe.transform.config_markout.id[.qpipe.transform.eq_domain.domain;@[spec;`reference;:;`qt_eq_two_venues]];
     .qetl.reference.variants:(enlist `qt_eq_two_venues) _ .qetl.reference.variants;
     .qunit.assertTrue[not other~.qpipe.transform.eq_markout_outputs.config_id;"another venue list, another config_id"]};
+
+/ Fills a nanosecond either side of a session's open and close, on each and ten seconds before the close, and books
+/ around both: the stand-in HDB's two tables, then the query over the day.
+.qt.qpipe.job.hdb_eq_markout_backfill.edge_day:2026.02.25
+.qt.qpipe.job.hdb_eq_markout_backfill.edge_fills:til 7
+.qt.qpipe.job.hdb_eq_markout_backfill.edge_query:{[]
+    ses:first .qpipe.transform.eq_markout_outputs.regular_sessions[.qt.qpipe.job.hdb_eq_markout_backfill.edge_day;.qt.qpipe.job.hdb_eq_markout_backfill.edge_day];
+    o:ses`open_time; c:ses`close_time;
+    ft:(o+-1 0 1),(c-0D00:00:10),c+-1 0 1;
+    `executions set ([] date:7#`date$c; source_time:ft; venue:7#`XNAS; sym:7#`AAPL; side:7#1; size:7#100f; price:7#271.5;
+        fill_id:("open-1";"open";"open+1";"near";"close-1";"close";"close+1"); clock:7#`venue) .qt.qpipe.job.hdb_eq_markout_backfill.edge_fills;
+    bt:(o-0D00:00:02;o+0D00:00:03;c-0D00:00:20;c-0D00:00:03;c+0D00:00:01);
+    `market_data set .qt.support.stand_in_market_data ([] source_time:bt; market:5#`equity; sym:5#`AAPL; venue:5#`XNAS;
+        bid:270.5+til 5; ask:271.5+til 5; clock:5#`venue);
+    .qpipe.source.hdb_eq_markouts.query[.qt.qpipe.job.hdb_eq_markout_backfill.hdb;`timestamp$`date$c;`timestamp$1+`date$c],
+        enlist[`all_books]!enlist select source_time, sym, venue, bid, ask, clock from market_data}
+
+/ A fill stamped exactly at the close was `unavailable when scored with none before it and priced with one (the calendar
+/ was cut a nanosecond short of the session it closes), and the twin's close probe did not know the sessions beyond the
+/ declared calendar: a fill near a close of 2025 was marked on an earlier book. The live job scores each fill alone.
+.qt.qpipe.job.hdb_eq_markout_backfill.test_fills_at_the_open_and_the_close_score_as_live_does_one_at_a_time:{[t]
+    / a plain day and a half day, inside the declared calendar and either side of it
+    {[d]
+        `.qt.qpipe.job.hdb_eq_markout_backfill.edge_day set d;
+        / alone, so that no other fill's probes read the book at the close for it
+        `.qt.qpipe.job.hdb_eq_markout_backfill.edge_fills set enlist 3;
+        near:delete time from .qt.qpipe.job.hdb_eq_markout_backfill.scored `executions`market_data#
+            .qt.qpipe.job.hdb_eq_markout_backfill.with_hdb {.qt.qpipe.job.hdb_eq_markout_backfill.edge_query[]};
+        `.qt.qpipe.job.hdb_eq_markout_backfill.edge_fills set til 7;
+        r:.qt.qpipe.job.hdb_eq_markout_backfill.with_hdb {.qt.qpipe.job.hdb_eq_markout_backfill.edge_query[]};
+        twin:delete time from .qt.qpipe.job.hdb_eq_markout_backfill.scored `executions`market_data#r;
+        live:raze {[r;i] .qetl.transform.apply[`eq_markout_score;`executions`market_data!(enlist r[`executions] i;r`all_books)]}[r] each til 7;
+        k:`fill_id`horizon`kind;
+        .qunit.assertEquals[k xasc twin;k xasc live;"the twin's batch is the live job's rows: ",string d];
+        .qunit.assertEquals[k xasc near;k xasc select from live where fill_id like "near";"and so is a fill the twin reads alone: ",string d];
+        s:select from live where kind=`total, horizon=0D00:00:05;
+        .qunit.assertEquals[(s`fill_id) where `ok=s`status;("open+1";"near";"close-1";"close");"in session from just after the open to the close itself: ",string d];
+        .qunit.assertEquals[exec distinct ref_t1 from live where kind=`total, fill_id like "near", horizon>0D00:00:05;enlist 274f;"a horizon past the close is read on the last book before it: ",string d]
+        } each 2026.02.25 2026.11.27 2025.03.05 2025.11.28 2029.06.05};

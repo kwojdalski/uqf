@@ -720,7 +720,8 @@ qetl.job.stream,unwired,function,1,job
 qetl.job.stream,watch_subscription,function,2,job tr
 qetl.job.stream,wire,function,2,job publisher
 qetl.job.stream,with_defaults,function,1,decl
-qetl.job.stream,withheld_last,dict,,
+qetl.job.stream,withheld_marks,dict,,
+qetl.job.stream,withheld_since,function,2,jb w0
 qetl.job.stream,withheld_whole,function,2,job w0
 qetl.job.stream.bars,assign,function,3,width tc x
 qetl.job.stream.bars,close_ready,function,2,name now
@@ -751,7 +752,7 @@ qetl.job.stream.horizons,earliest_need,function,3,d left now
 qetl.job.stream.horizons,expired_keep,value,,
 qetl.job.stream.horizons,installed,value,,
 qetl.job.stream.horizons,is_shared,function,1,d
-qetl.job.stream.horizons,mark_rescore,function,3,name d tb
+qetl.job.stream.horizons,mark_rescore,function,4,name d tb nx
 qetl.job.stream.horizons,note_reordered,function,3,name d x
 qetl.job.stream.horizons,optional_keys,value,,
 qetl.job.stream.horizons,ready_rules,value,,
@@ -2560,6 +2561,7 @@ qpipe.job.crypto_mock,venue_jitter,value,,
 qpipe.job.crypto_mock,venue_mids,function,2,mkt mids
 qpipe.job.crypto_mock,venues,value,,
 qpipe.job.crypto_mock,walk,function,1,m
+qpipe.job.crypto_trade_markout,any_of,function,1,pending
 qpipe.job.crypto_trade_markout,completed,table,,
 qpipe.job.crypto_trade_markout,expired,table,,
 qpipe.job.crypto_trade_markout,history,table,,
@@ -2629,6 +2631,7 @@ qpipe.job.dropcopy_file_feed,clock,value,,
 qpipe.job.dropcopy_file_feed,envelope,function,3,lines first_offset at
 qpipe.job.dropcopy_file_feed,head,value,,
 qpipe.job.dropcopy_file_feed,head_bytes,value,,
+qpipe.job.dropcopy_file_feed,kept_paths,value,,
 qpipe.job.dropcopy_file_feed,line_end,function,2,path size
 qpipe.job.dropcopy_file_feed,now,function,1,
 qpipe.job.dropcopy_file_feed,offset,value,,
@@ -3449,11 +3452,14 @@ qpipe.job.hdb_vol_measure_trades_backfill,source_version,value,,
 qpipe.job.hdb_vol_measure_trades_backfill,spec,function,1,
 qpipe.job.hdb_vol_measure_trades_backfill,width,value,,
 qpipe.job.kafka_feed,api,dict,,
+qpipe.job.kafka_feed,await_assignment,function,1,
 qpipe.job.kafka_feed,client,value,,
 qpipe.job.kafka_feed,config_from,function,1,env
 qpipe.job.kafka_feed,defaults,dict,,
 qpipe.job.kafka_feed,facts,function,1,
+qpipe.job.kafka_feed,fetch_wait,value,,
 qpipe.job.kafka_feed,inbox,value,,
+qpipe.job.kafka_feed,join_wait,value,,
 qpipe.job.kafka_feed,last_readiness,value,,
 qpipe.job.kafka_feed,last_seen,dict,,
 qpipe.job.kafka_feed,load_library,function,1,

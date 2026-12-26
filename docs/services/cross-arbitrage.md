@@ -42,6 +42,10 @@ against the direct book:
 - direct **bid** above the synthetic **ask** → the reverse
   (`` `buy_synthetic ``)
 
+A pair crossed both ways gets one row: the larger edge, unless that one cannot
+be worked (too thin, or too old) and the smaller one can. Each direction is
+judged on the levels it would trade.
+
 Worked through, with EURUSD 1.1000/1.1002 and USDJPY 150.00/150.02:
 
 ```

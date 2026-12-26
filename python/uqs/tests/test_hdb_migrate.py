@@ -908,3 +908,48 @@ def test_a_date_a_killed_swap_had_landed_in_can_be_written_after_its_migration(h
     assert not retired.exists()
     said = _run(q_binary, script, hdb.hdb_dir, "write")
     assert "WROTE 1" in said.stdout, said.stdout + said.stderr
+
+
+@pytest.mark.parametrize("apply", [False, True])
+@pytest.mark.parametrize("reset_empty", [False, True])
+def test_an_unfinished_offline_compression_of_the_partition_is_refused(hdb, apply, reset_empty):
+    """Its recovery moves the columns it backed up over the partition: a migration made meanwhile
+    was undone by it, after "migrated" and exit 0. Another date's or table's is no concern."""
+    live = hdb.hdb_dir / "2026.01.01" / "trade"
+    before = _snapshot(live)
+    entry = hdb.hdb_dir.parent / "journal.json"
+    entry.write_text('{"state":"installing"}\n')
+    markers = hdb.hdb_dir.parent / f"{hdb.hdb_dir.name}.staging" / "compress"
+    markers.mkdir(parents=True)
+    ops = ({}, set()) if reset_empty else ({"px": "price"}, {"price"})
+
+    def migrate() -> str:
+        return hdb_migrate.migrate(hdb, "trade", DAY, *ops, apply=apply, reset_empty=reset_empty)
+
+    (markers / "2026.01.01.trade").write_text(f"{entry}\n")
+    with pytest.raises(UqsError, match=r"an offline compression of trade is unfinished in 2026"):
+        migrate()
+    assert _snapshot(live) == before
+    (markers / "2026.01.01.trade").rename(markers / "2026.01.02.trade")
+    (markers / "2026.01.01.quote").write_text(f"{entry}\n")
+    if reset_empty:
+        with pytest.raises(UqsError, match="populated column"):
+            migrate()
+    else:
+        assert "migrate" in migrate()
+
+
+def test_a_plan_leaves_a_finished_compressions_marker(hdb):
+    """The check deleted a marker whose compression had finished: a dry run wrote, and where the
+    staging area was not writable it failed with q's own error."""
+    markers = hdb.hdb_dir.parent / f"{hdb.hdb_dir.name}.staging" / "compress"
+    markers.mkdir(parents=True)
+    marker = markers / "2026.01.01.trade"
+    marker.write_text(f"{hdb.hdb_dir.parent}/no-such-journal.json\n")
+    markers.chmod(0o555)
+    try:
+        plan = hdb_migrate.migrate(hdb, "trade", DAY, {"px": "price"}, {"price"})
+    finally:
+        markers.chmod(0o755)
+    assert plan.startswith("would migrate")
+    assert marker.exists()

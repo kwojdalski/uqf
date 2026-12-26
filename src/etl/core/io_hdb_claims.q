@@ -599,3 +599,15 @@
 / backup holding the original. It is dropped once the install is verified, or when the entry is gone (compress_pending).
 / @private
 .qetl.io.compress_marker:{[root;d;t] (neg[count ".write.lock"]_.qetl.io.hdb_lock root),".staging/compress/",string[d],".",string t}
+
+/ Private: the journal entry of an unfinished offline compression of this table in this date, "" when none. The marker
+/ is beside the staging area, never in the table directory: a stray file there made KDB-X refuse the directory ('parse).
+/ Writes nothing, for a plan or a check; compress_pending also clears a marker that is stale.
+/ @private
+.qetl.io.compress_unfinished:{[root;d;t]
+    m:.qetl.io.compress_marker[root;d;t];
+    if[()~key hsym `$m; :""];
+    j:first read0 hsym `$m;
+    / an entry that says installed is a finished install whose marker a kill left (the compressor journals installed, then drops it)
+    gone:$[()~key hsym `$j; 1b; 0<count ss[raze read0 hsym `$j;"\"state\":\"installed\""]];
+    $[gone; ""; j]}

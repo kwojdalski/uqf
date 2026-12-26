@@ -520,17 +520,13 @@
     .qetl.io.sh["mv";(base;q)];
     1b}
 
-/ Private: the journal entry of an unfinished offline compression of this table in this date, "" when none. The marker
-/ is beside the staging area, never in the table directory: a stray file there made KDB-X refuse the directory ('parse).
-/ A marker whose entry is gone - a person put the backup back and deleted it - is dropped.
+/ Private: compress_unfinished for a write: a marker whose entry is gone - a person put the backup back and deleted it - or
+/ says installed is dropped.
 / @private
 .qetl.io.compress_pending:{[root;d;t]
-    m:.qetl.io.compress_marker[root;d;t];
-    if[()~key hsym `$m; :""];
-    j:first read0 hsym `$m;
-    / an entry that says installed is a finished install whose marker a kill left (the compressor journals installed, then drops it)
-    gone:$[()~key hsym `$j; 1b; 0<count ss[raze read0 hsym `$j;"\"state\":\"installed\""]];
-    $[gone; [.qetl.io.sh["rm -f";m]; ""]; j]}
+    j:.qetl.io.compress_unfinished[root;d;t];
+    if[0=count j; if[not ()~key hsym `$m:.qetl.io.compress_marker[root;d;t]; .qetl.io.sh["rm -f";m]]];
+    j}
 
 / Private: refuse any write, swap, retire or repair of a table's date while an offline compression of it is unfinished. Its
 / recovery puts the ORIGINAL columns back over the partition, so rows written meanwhile would be replaced by the old ones.

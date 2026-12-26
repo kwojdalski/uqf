@@ -15,6 +15,17 @@
 /   reset        the same check, then stage the declaration's empty table (#2251)
 / Both ignore the rename/cast lists (the caller passes "-"). A reset never
 / guesses: one populated, unreadable or unaccounted-for file refuses it.
+/ .
+/ Every mode refuses a table whose offline compression is unfinished in this
+/ date, as the q writers and alter.q do: the compression's recovery puts the
+/ columns it backed up over the partition, so it would undo the migration.
+/ Run from the repository root: that check is src/etl/core's own.
+
+\l src/etl/core/backfill_state.q
+\l src/etl/core/lock_wait.q
+\l src/etl/core/io_hdb.q
+\l src/etl/core/io_hdb_staging.q
+\l src/etl/core/io_hdb_claims.q
 
 args:.z.x;
 if[8>count args; -2 "hdb_stage_migration: needs 8 arguments"; exit 2];
@@ -67,6 +78,8 @@ if[count cast_names except target_cols;
 source_dir:.Q.par[root;part;table_name];
 dfile:` sv source_dir,`.d;
 if[()~key dfile; fail "no table at ",string source_dir];
+if[count entry:.qetl.io.compress_unfinished[root;part;table_name];
+    fail "an offline compression of ",string[table_name]," is unfinished in ",string[part],": put its originals back first (the compression's journal, ",entry,", names them; `uqs data compress --offline --apply` prints the commands)"];
 source_cols:get dfile;
 
 / Reset: every stored column file must be readable and hold no rows. A file

@@ -474,3 +474,48 @@
     want:{$["every"~x; 1_raze ",",/:string .qetl.kafka.topic.known[]; x]} each c`subscribes;
     .qunit.assertEquals[c[`topics]!got;c[`topics]!want;"every case, as the table says"];
     .qunit.assertThrows[.qpipe.job.kafka_feed.topics_from;(enlist `TOPICS)!enlist enlist ",";"*names no topic*";"the refusal says why"]};
+
+/ A group that takes three polls to assign a partition, and then holds one message.
+.qt.qpipe.job.kafka_feed.turns:0
+.qt.qpipe.job.kafka_feed.joining:{[]
+    (.qt.qpipe.job.kafka_feed.fake[]),`poll`assignment!(
+        {[c;ms;n] `.qt.qpipe.job.kafka_feed.turns set 1+.qt.qpipe.job.kafka_feed.turns;
+            if[4=.qt.qpipe.job.kafka_feed.turns; .qpipe.job.kafka_feed.on_message .qt.qpipe.job.kafka_feed.msg 0j]; 0};
+        {[c] $[2<.qt.qpipe.job.kafka_feed.turns; ([] topic:enlist `uqf.client.flow; partition:enlist 0i); ()]})}
+
+/ Run the feed with --once over an api: the outcome, and the rows that reached the plant.
+.qt.qpipe.job.kafka_feed.once:{[api]
+    s:(.qetl.once.exit;.qpipe.job.kafka_feed.load_library;.qpipe.job.kafka_feed.read_env;.qpipe.job.kafka_feed.publish;@[value;`.z.exit;{(::)}];.qpipe.job.kafka_feed.state;getenv `UQF_STATUS_DIR);
+    setenv[`UQF_STATUS_DIR;first system "mktemp -d"];
+    `.qt.qpipe.job.kafka_feed.turns set 0;
+    `.qt.qpipe.job.kafka_feed.calls set ();
+    `.qpipe.job.kafka_feed.inbox set ();
+    `.qpipe.job.kafka_feed.state set .qetl.kafka.state_new[];
+    `.qpipe.job.kafka_feed.api set api;
+    `.qetl.once.exit set {[c] };
+    `.qpipe.job.kafka_feed.load_library set {[] };
+    `.qpipe.job.kafka_feed.read_env set {[] enlist[`BROKERS]!enlist "127.0.0.1:1"};
+    r:@[.qetl.job.stream.once.run[`kafka_feed;;0D00:01];
+        `connect`publisher`subscribe`timer!({[] };{[u] {[t;x] count x}};{[a;h;c] };{[a;b;c] });{[e] e}];
+    system "rm -rf '",getenv[`UQF_STATUS_DIR],"'";
+    `.qetl.once.exit`.qpipe.job.kafka_feed.load_library`.qpipe.job.kafka_feed.read_env`.qpipe.job.kafka_feed.publish`.z.exit`.qpipe.job.kafka_feed.state set' 6#s;
+    setenv[`UQF_STATUS_DIR;last s];
+    `.qetl.job.stream.running set .qetl.job.stream.running except `kafka_feed;
+    r}
+
+/ A consumer that has just subscribed holds no partition until its group settles: the one poll of a --once run came
+/ before that, so every run was `done with 0 rows however full the topic.
+.qt.qpipe.job.kafka_feed.test_a_once_run_waits_for_its_partition_and_the_first_record:{[t]
+    r:.qt.qpipe.job.kafka_feed.once .qt.qpipe.job.kafka_feed.joining[];
+    .qunit.assertEquals[r`outcome`rows;(`done;1);"the record on the topic is published"]};
+
+/ An empty topic ends the wait too, and a group that gives nothing is a failure that says so.
+.qt.qpipe.job.kafka_feed.test_a_once_run_that_gets_no_partition_says_so:{[t]
+    w:(.qpipe.job.kafka_feed.join_wait;.qpipe.job.kafka_feed.fetch_wait);
+    `.qpipe.job.kafka_feed.join_wait`.qpipe.job.kafka_feed.fetch_wait set' 2#0D00:00:00.05;
+    quiet:.qt.qpipe.job.kafka_feed.once .qt.qpipe.job.kafka_feed.fake[];
+    none:.qt.qpipe.job.kafka_feed.once (.qt.qpipe.job.kafka_feed.fake[]),enlist[`assignment]!enlist {[c] ()};
+    `.qpipe.job.kafka_feed.join_wait`.qpipe.job.kafka_feed.fetch_wait set' w;
+    .qunit.assertEquals[quiet`outcome`rows;(`done;0);"a partition with nothing on it: one turn that found nothing"];
+    .qunit.assertEquals[none`outcome;`failed;"no partition: nothing was consumed, and that is not done"];
+    .qunit.assertTrue[none[`reason] like "*the consumer group assigned no partition within*";"the outcome says why"]};

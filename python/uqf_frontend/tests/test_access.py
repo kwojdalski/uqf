@@ -10,6 +10,7 @@ default policy changes nothing for a deployment that configures nothing.
 from __future__ import annotations
 
 import datetime as dt
+import os
 import sqlite3
 import time
 from pathlib import Path
@@ -712,6 +713,56 @@ def test_a_broken_version_is_parsed_once_not_on_every_check(tmp_path, monkeypatc
     _touch_later(path, "p, nobody, desk, read\n")
     assert not store.allowed(identity.Identity(), "desk", "read"), "the fixed file is in force"
     assert len(parsed) == 2 and store.last_error is None
+
+
+def test_a_policy_file_back_as_it_was_is_no_longer_broken(tmp_path, monkeypatch):
+    """A file that failed one check and came back with its old mtime and size
+    (moved away and back, restored with `cp -p`) read as broken for ever, and
+    every save of the policy was refused."""
+    path = tmp_path / "policy.csv"
+    path.write_text("p, *, *, *\n")
+    good = path.stat()
+    store = access.PolicyStore(path)
+    parsed: list[str] = []
+    real = access.parse
+    monkeypatch.setattr(access, "parse", lambda *a, **k: parsed.append("x") or real(*a, **k))
+
+    path.rename(tmp_path / "away")
+    store.current()
+    assert "FileNotFoundError" in (store.last_error or "")
+    (tmp_path / "away").rename(path)
+    store.current()
+    assert store.last_error is None and parsed == []
+
+    _touch_later(path, "p, *, *, *\nthis is not a rule\n")
+    store.current()
+    assert "line 2" in (store.last_error or "")
+    path.write_text("p, *, *, *\n")
+    os.utime(path, ns=(good.st_atime_ns, good.st_mtime_ns))
+    for _ in range(3):
+        store.current()
+    assert store.last_error is None and len(parsed) == 1, "the version in force is not read again"
+    _touch_later(path, "p, nobody, desk, read\n")
+    assert not store.allowed(identity.Identity(), "desk", "read"), "a later edit still takes effect"
+
+
+def test_a_policy_version_that_could_not_be_read_is_tried_again(tmp_path, monkeypatch):
+    """A read that failed for the disk's sake, not the content's, was held
+    against the version, so a good file was never read until it was touched."""
+    path = tmp_path / "policy.csv"
+    path.write_text("p, *, *, *\n")
+    store = access.PolicyStore(path)
+    _touch_later(path, "p, nobody, desk, read\n")
+
+    def unreadable(*_a, **_k):
+        raise PermissionError("denied")
+
+    with monkeypatch.context() as m:
+        m.setattr(access.Path, "read_text", unreadable)
+        store.current()
+        assert "PermissionError" in (store.last_error or "")
+    assert not store.allowed(identity.Identity(), "desk", "read")
+    assert store.last_error is None
 
 
 def test_saving_a_symlinked_policy_writes_its_target_and_keeps_the_link(tmp_path):

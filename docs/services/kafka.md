@@ -96,6 +96,13 @@ The unit tests use a fake `kfk`
 [`smoke_kafka_feed.q`](../../tests/q/smoke_kafka_feed.q) runs the feed against a
 real broker and prints `SKIPPED: <reason>` when either is absent.
 
+**One unit (`uqs job run kafka_feed --once`).** A consumer that has just
+subscribed holds no partition until its group settles, so the run first waits,
+for a minute at most, until it has one, then up to two seconds for a first
+record, and does one turn. A run that was assigned none is `failed`, exit 1, and
+says so: the broker or the group could not be reached, or other members of the
+group hold every partition.
+
 **Shutdown, reconnect, rebalance.** On exit the feed publishes what it holds,
 commits it, unsubscribes and closes the client, which leaves the group cleanly.
 librdkafka reconnects on its own; the error callback reports each *cause* once

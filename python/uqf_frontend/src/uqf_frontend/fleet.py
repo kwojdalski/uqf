@@ -83,6 +83,17 @@ class Fleet(Protocol):
 class KolaFleet:
     """A :class:`Fleet` over real IPC connections, one per process."""
 
+    #: Seconds a call waits for one of its process's few handles (pool.budget_of). Longer
+    #: than a gateway request does, as a refusal reads as a process that is not up, but
+    #: short enough that a wait and then a timed-out read end within the browser's 45 s.
+    OPEN_WAIT = 10.0
+
+    #: Handles open at once on a process, the gateway included, beside its own
+    #: client's: what the stack's connection plan keeps free on each (uqs'
+    #: INBOUND_RESERVE, which a server without a stack root does not import). More,
+    #: and a full process refused the probe and read as down.
+    MAX_OPEN = 2
+
     def __init__(self, settings: Settings) -> None:
         self._settings = settings
         #: Idle handles, one per (host, port, login) at most, never more than a
@@ -123,7 +134,9 @@ class KolaFleet:
         return KolaGateway(
             at,
             pool=self._pool,
-            pool_key=(host, port, login_id),
+            pool_login=login_id,
+            open_wait=self.OPEN_WAIT,
+            max_open=self.MAX_OPEN,
             login=self._settings.service_login,
             login_variable=service_login_variable(self._settings),
             noun="process",
