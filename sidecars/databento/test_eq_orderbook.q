@@ -201,3 +201,13 @@
     b:.qetl.transform.apply[`eq_orderbook;enlist[`batch]!enlist f];
     r:.qf.mkt.check_market_data_quality[.qt.qpipe.job.eq_orderbook.live_quotes b;1000];
     .qunit.assertEquals[count select from r where status=`one_sided;1;"the live check calls the zero-size top one_sided"]};
+
+/ The setting is documented as made before the job loads, and loading put XNAS back over it.
+.qt.qpipe.job.eq_orderbook.test_a_market_source_set_before_the_load_is_kept:{[t]
+    nm:`.qpipe.job.eq_orderbook.market_source;
+    line:first l where (l:read0 `:src/etl/streaming/eq_orderbook.q) like string[nm],":*";
+    was:get nm;
+    nm set `XNYS; value line; kept:get nm;
+    ![`.qpipe.job.eq_orderbook;();0b;enlist `market_source]; value line; unset:get nm;
+    nm set was;
+    .qunit.assertEquals[(kept;unset);`XNYS`XNAS;"a site's own dataset stands, and XNAS is only the default"]};

@@ -451,6 +451,17 @@
     .qt.qetl.segment.refuses[enlist[`input]!enlist `;"segment: eg_refused input must be the non-null name*";"no input"];
     .qt.qetl.segment.refuses[`model`min_fit!(`name`params!(`kmeans;enlist[`k]!enlist 2 3 4 5);3);"segment: eg_refused min_fit 3 is below the 6 entities model kmeans needs to fit";"a fit that cannot hold its largest k"]};
 
+/ The source reads the fit_span before a window and nothing older: a window that reaches further back was accepted, and judged its
+/ entities over less history than its config_id names.
+.qt.qetl.segment.test_a_window_longer_than_the_fit_span_is_refused:{[t]
+    many:{[w;span] `entity`features`model`label`window`fit_span!(`venue;enlist `size;`name`params!(`tiers;`column`edges!(`size_log;enlist 0f));`name`params!(`named;enlist[`names]!enlist `a`b);w;span)};
+    trail:`name`params!(`trailing;enlist[`span]!enlist 5D);
+    decay:`name`params!(`exp_decay;enlist[`halflife]!enlist 5D);
+    .qt.qetl.segment.refuses[many[trail;1D];"segment: eg_refused window trailing needs 5D00:00:00.000000000 of history, and fit_span 1D00:00:00.000000000 is all that is read*";"a span the read does not cover"];
+    .qt.qetl.segment.refuses[many[decay;1D];"segment: eg_refused window exp_decay needs 5D00:00:00.000000000 of history*";"a half-life the read does not cover"];
+    .qunit.assertTrue[all {[d] .qt.qetl.segment.id_of[d] like "flow_segmentation_*"} each many[;5D] each (trail;decay);"a fit_span as long as the window covers it"];
+    .qunit.assertThrows[.qetl.segment.add_window[`eg_w];`many`defaults`revision`check`fn`reach!(1b;(`symbol$())!();1;(::);{[age;p] age};7D);"segment: window eg_w's reach must be a function of the params";"a reach that is not a function"]};
+
 / #3262: a weight on a describing feature was accepted, ignored by the fit, and changed the config_id.
 .qt.qetl.segment.test_a_weight_on_a_describing_feature_is_refused:{[t]
     .qt.qetl.segment.refuses[`features`weights!(`markout_curve`size`venue;`markout_curve`venue!3 9f);

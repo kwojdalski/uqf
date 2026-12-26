@@ -316,3 +316,19 @@
     d:`source`tz`time_column!(`zsrc;.qt.qetl.time_zone.london;`time);
     .qunit.assertThrows[{[d;x] .qetl.source.narrow_to_utc[d;x;2026.06.01D00:00;2026.06.02D00:00]}[d];([] time:(2026.06.01D10:00;0Np); px:1 2f);
         "narrow_to_utc: zsrc's time is null on 1 row(s) - a row with no time has no window to fall in";"a fetched window names its source"]};
+
+/ A quiet hour between two busy ones: the padded read holds a neighbour's rows and the window none of its own. Its time
+/ column came back untyped, so the live path died of a bare 'type and the fixture path broke its contract.
+.qt.qetl.time_zone.test_a_window_with_only_its_neighbours_rows_is_empty_and_typed:{[t]
+    rows:([] time:2026.06.10D09:00 2026.06.10D12:00; id:0 1; sym:`a`b; note:("ab";"c"); px:0n 0n; sizes:(1 2f;0#0n));
+    decl:`source`table_name`time_column`row_key`columns`types`query`fixture`tz`transport`credential_example!(
+        `eg_quiet;`eg_quiet_rows;`time;enlist `id;cols rows;"pjsCfF";{[r;h;a;b] select from r where time>=a, time<b}[rows];{[r;u] r}[rows];
+        .qt.qetl.time_zone.london;`ipc;"x");
+    .qetl.source.define[`eg_quiet;decl];
+    got:{last .qetl.source.fetch_window[`eg_quiet;x;2026.06.10D09:30;2026.06.10D10:30]} each (0i;0Ni);
+    `.qetl.source.sources set delete from .qetl.source.sources where name=`eg_quiet;
+    .qunit.assertEquals[count each got;0 0;"no row of its own, live or on the fixture"];
+    .qunit.assertEquals[{type each value flip x} each got;2#enlist type each value flip 0#rows;"and every column keeps its type"];
+    / the window that owns a row still has it, in UTC
+    d:`source`tz`time_column!(`eg_quiet;.qt.qetl.time_zone.london;`time);
+    .qunit.assertEquals[(.qetl.source.narrow_to_utc[d;rows;2026.06.10D08:00;2026.06.10D09:00])`time;enlist 2026.06.10D08:00;"09:00 in London is 08:00 UTC in June"]};

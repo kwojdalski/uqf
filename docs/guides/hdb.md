@@ -657,9 +657,10 @@ uqs data replay --into-tickerplant --hdb /data/hdb --date 2026-11-17 --port 2510
 ```
 
 The tables default to `crypto_book` and `crypto_public_trades`; `--table` names
-others, any plant table. They are merged by `source_time` (a table without one,
-or a row with it null, by `time`), ties in the order the tables are named. The
-range is a date or a timestamp and cuts by event time. `--speed N` replays N
+others, any plant table. A date of the range whose partition lacks a table is
+named in the plan and skipped. They are merged by `source_time` (a table without
+one, or a row with it null, by `time`), ties in the order the tables are named.
+The range is a date or a timestamp and cuts by event time. `--speed N` replays N
 times as fast as recorded (1 is real time, 0 as fast as the target takes it);
 `--start-offset DURATION` skips into the range. A q process of the command does
 the pacing and the publishing, so Python is not in the loop, and it holds only

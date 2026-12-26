@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import signal
 import socket
 import subprocess
@@ -643,6 +644,35 @@ def test_the_engine_refuses_a_batch_size_below_one_itself(q, rows):
 def test_the_hdb_lacking_a_table_is_refused_by_name(q, hdb, target, tmp_path):
     with pytest.raises(UqsError, match="the HDB has no table demo_gone"):
         engine.plan(_paths(tmp_path), req_for(hdb, target, tables=(BOOK, "demo_gone")))
+
+
+def test_a_partition_that_lacks_a_table_is_skipped_and_named_when_it_is_in_the_range(
+    q, hdb, target, tmp_path
+):
+    """KDB-X counts `i` over every partition, so one lacking the table - a table added later -
+    killed the plan and the run, in the range or out of it; PeachQ skipped it unsaid."""
+    shutil.rmtree(hdb / "2026.11.17" / TRADES)
+    outside = req_for(hdb, target, start=DAY2)
+    plan = engine.plan(_paths(tmp_path), outside)
+    assert (plan["absent"], plan["total_rows"]) == ([], 24)
+    assert engine.apply(_paths(tmp_path), outside)["rows"] == {BOOK: 12, TRADES: 12}
+    r = cli("--into-tickerplant", "--hdb", str(hdb), "--port", str(target.port),
+            "--from", "2026-11-17", "--to", "2026-11-19", "--json")  # fmt: skip
+    doc = json.loads(r.stdout)
+    assert doc["absent"] == [{"partition": "2026.11.17", "table": TRADES}]
+    assert doc["total_rows"] == 36
+    r = cli("--into-tickerplant", "--hdb", str(hdb), "--port", str(target.port),
+            "--date", "2026-11-17", "--apply", "--yes", "--speed", "0")  # fmt: skip
+    assert r.exit_code == 0, r.output
+    assert f"2026.11.17  {TRADES}: not in this partition" in r.stdout
+
+
+def test_a_q_error_is_told_with_the_line_that_names_what_failed(q, hdb, target, tmp_path):
+    """Only the last lines of the backtrace were shown, never the message above it."""
+    (hdb / "2026.11.17" / TRADES / "time").unlink()
+    with pytest.raises(UqsError) as told:
+        engine.plan(_paths(tmp_path), req_for(hdb, target))
+    assert f"2026.11.17/{TRADES}" in str(told.value) and "replay_hdb_main.q" in str(told.value)
 
 
 @pytest.mark.parametrize(

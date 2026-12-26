@@ -227,7 +227,11 @@ def _q(paths: UqsPaths, req: Request) -> tuple[Path, dict[str, str]]:
 
 
 def _refusal(stderr: str, stdout: str) -> str:
-    said = [ln for ln in (stderr or stdout).strip().splitlines() if ln.strip()]
+    """A refusal as the script said it; of an uncaught q error, its message - the line above
+    the backtrace, which names the table or file - and the outermost frame."""
+    said = [ln.strip() for ln in (stderr or stdout).splitlines() if ln.strip() not in ("", "^")]
+    if error := next((ln for ln in said if ln.startswith("'")), None):
+        return error if error == said[-1] else f"{error} - at {said[-1]}"
     return " ".join(said[-3:]).removeprefix("replay_hdb: ") or "the q script failed"
 
 

@@ -29,7 +29,9 @@
 / every process, so kafka_flow1 knows a sidecar's topics without loading its
 / decoder. A record is therefore always accounted for while kafka_flow1 runs.
 / Without it, a record for an unclaimed topic stays on kafka_message, raw and
-/ undecoded, and a decoder that is started later catches up from the log.
+/ undecoded. Either way a decoder that is started later catches up from the
+/ log: a `no_mapping` dead letter says nobody decoded the record, so it does
+/ not count as handled by the job that has since come to own the topic.
 / .
 / The deduplication, the marks and the restart are explained where they began,
 / in kafka_flow.q's header; they are unchanged.
@@ -160,8 +162,8 @@
 / kafka_message rows of this job's topics are judged against the marks and
 / decoded; rows of the job's own outputs coming back (live) change nothing,
 / because their coordinates were marked when they were published; during a
-/ replay both kinds are bookkeeping - outputs add to the handled set, raw rows
-/ are held for on_replayed. Rows of another job's topics are not this job's.
+/ replay both kinds are bookkeeping - outputs add to the handled set (but for a
+/ `no_mapping` dead letter of a topic the job owns), raw rows are held for on_replayed. Rows of another job's topics are not this job's.
 / .
 / Publishing nothing is a normal outcome, not a failure: a batch that is
 / entirely a redelivery is exactly what a decoder is for.
@@ -175,6 +177,8 @@
     if[t in (.qetl.job.stream.def job)`outputs;
         if[.qetl.job.stream.replaying;
             mine:.qetl.kafka.decoder.mine[job;x];
+            / `no_mapping` on a topic this job owns was written before it did, by the catch-all: nobody has decoded the record
+            if[`reason in cols mine; mine:mine where not (mine[`reason]=`no_mapping) and mine[`topic] in .qetl.kafka.topic.owned job];
             .qetl.kafka.decoder.put[job;`done;(.qetl.kafka.decoder.var[job;`done]) upsert .qetl.kafka.coordinate_set mine]];
         :()];
     if[not t=`kafka_message; :()];
