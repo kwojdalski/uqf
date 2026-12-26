@@ -195,7 +195,7 @@
     cur:get v;
     if[count lacks:(cols 0!cur) except cols x;
         '"carry snapshot on ",string[c`table]," lacks ",(", " sv string lacks),", which ",string[c`state]," now has - the state changed shape since it was published"];
-    rows:.qetl.job.stream.carry_keep[job;(cols 0!cur)#x];
+    rows:.qetl.job.stream.carry_keep[job;.qetl.job.stream.without_blank[0!cur;(cols 0!cur)#x]];
     v set $[99h=type cur; (keys cur) xkey rows; rows];
     / The state now holds what the snapshot applied, so the next snapshot says
     / so too (#2337). Neither null nor -0Wp (max over nulls) is a boundary.
@@ -224,9 +224,24 @@
 / @param job the job's name
 / @return how many rows were published
 / @eg .qetl.job.stream.snapshot[`fx_positions]
-.qetl.job.stream.snapshot:{[job]
+.qetl.job.stream.snapshot:{[job] .qetl.job.stream.snapshot_as[job;0b]}
+
+/ Private: one row of nulls in a state's columns: an empty state, in a snapshot. No state holds one, a null key naming nothing.
+/ @private
+.qetl.job.stream.blank_row:{[state] flip (cols state)!{$[0h=type x; enlist ""; 1#0#x]} each value flip state}
+
+/ Private: a snapshot's rows, none when they are the blank one: the state is empty as of its `carried_to`.
+/ @private
+.qetl.job.stream.without_blank:{[state;rows]
+    $[1=count rows; $[(first rows)~first .qetl.job.stream.blank_row state; 0#rows; rows]; rows]}
+
+/ Private: `snapshot`, where with `blank` 1b an empty state is published as its blank row. End of day publishes nothing for
+/ one - a log with no snapshot means the same - but one accepted in the middle of a day must undo what the log holds already.
+/ @private
+.qetl.job.stream.snapshot_as:{[job;blank]
     c:.qetl.job.stream.def[job]`carry;
     rows:.qetl.job.stream.carry_keep[job;0!get ` sv (.qetl.job.stream.def[job]`ns),c`state];
+    if[blank and 0=count rows; rows:.qetl.job.stream.blank_row 0!get ` sv (.qetl.job.stream.def[job]`ns),c`state];
     if[count rows;
         hwm:$[job in key .qetl.job.stream.carried_to; .qetl.job.stream.carried_to job; 0Np];
         rows:update carried_to:hwm from rows;

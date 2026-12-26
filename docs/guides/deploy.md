@@ -257,6 +257,14 @@ fails the deployment, before `current` moves, if a streaming job reports
 `failing` or wrote no health record. A job writes that record once a minute
 (`.qetl.uptime.period`), so a soak shorter than 90 seconds is refused.
 
+A job that carries positions reports `failing` from its start when it knows its
+state is incomplete, however healthy the release is, so `--soak` then fails the
+push and the previous release comes back. The soak's reason names the day that
+is missing. Settle that first, on the release that is running: restart the job
+once its log is back, or accept the state ([When it
+breaks](when-it-breaks.md#a-job-that-carries-positions-says-its-state-is-incomplete)).
+Then push again.
+
 ### When a push fails
 
 A failure before `start` leaves only a new directory under `releases/`, kept for

@@ -122,6 +122,14 @@ def missing_tables(answer: object) -> str:
     return "" if text in ("`symbol$()", "0#`") else text
 
 
+def same_tree(one: Path, other: Path) -> bool:
+    """Whether two paths name one directory, by whatever link or letter case."""
+    try:
+        return one.samefile(other)
+    except OSError:  # one of them is not there to look at
+        return one.resolve() == other.resolve()
+
+
 def check_process(
     proc: ProcessCheck, query: Query, live: bool = False, root: Path | None = None
 ) -> ProcessCheck:
@@ -136,7 +144,8 @@ def check_process(
         return proc
     if root is not None:
         runs = query(ROOT_EXPR, proc.port)
-        if runs and isinstance(runs, str) and Path(runs).resolve() != root.resolve():
+        # str first: an unset variable is q's "", which kola hands over as an empty Series
+        if isinstance(runs, str) and runs and not same_tree(Path(runs), root):
             proc.error = f"runs from {runs}, not {root}: it was up before the start, so stop it"
             proc.ok = False
             return proc

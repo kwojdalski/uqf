@@ -600,6 +600,7 @@
 /   subscribe           [tables; handler; replay]: deliver batches of `tables`
 /                       to handler[table; rows]. With replay 1b, deliver the
 /                       day's log first, synchronously, before it returns.
+/                       May return the date of that log (rolled_in_start).
 /   timer               [name; period; f]: call niladic f every period.
 /   check_publishable   optional, [tables]: refuse a table the plant lacks.
 / .
@@ -699,18 +700,19 @@
         if[replay; `.qetl.job.stream.replaying set 1b; .qetl.job.stream.catching_up[job;1b]];
         today:.qetl.job.stream.plant_today tr; .qetl.job.stream.plant_day[job]:today; if[replay and `carry in key .qetl.job.stream.def job; .qetl.job.stream.mark_first_start[job;today]];
         r:@[{[job;tr;tbls;h;replay]
-                if[replay and `carry in key .qetl.job.stream.def job; .qetl.job.stream.catch_up[job;tr;tbls;h]];
-                if[.qetl.job.stream.restores job; .qetl.job.stream.catch_up_restore[job;tr;tbls;h]];
-                tr[`subscribe][tbls;h;replay]; (1b;::)}[job;tr;tbls;.qetl.job.stream.serial.wrap[job;.qetl.job.stream.tolerant[job;.qetl.job.stream.handler[job]]]];
+                day:.qetl.job.stream.catch_up_to_plant[job;tr;tbls;h];
+                .qetl.job.stream.plant_day[job]:0Nd;  / the transport may record its own
+                (1b;day;tr[`subscribe][tbls;h;replay])}[job;tr;tbls;.qetl.job.stream.serial.wrap[job;.qetl.job.stream.tolerant[job;.qetl.job.stream.handler[job]]]];
             replay;{[e] (0b;e)}];
         if[mute; pub set live]; `.qetl.job.stream.replaying set 0b; .qetl.job.stream.catching_up[job;0b];
-        if[replay and `carry in key d; .qetl.job.stream.missed_end_of_day[job;today]];
+        day:$[first r; r 1; today];
+        if[replay and `carry in key d; .qetl.job.stream.missed_end_of_day[job;day]];
         .qetl.job.stream.replayed[job];
-        if[not first r; 'last r]; if[(.qetl.job.stream.restores job) and job in key .qetl.job.stream.bars.registry; .qetl.job.stream.bars.withhold_rolled job]; / N05 (#3516)
+        if[not first r; 'last r]; .qetl.job.stream.rolled_in_start[job;tr;day;r 2]; if[(.qetl.job.stream.restores job) and job in key .qetl.job.stream.bars.registry; .qetl.job.stream.bars.withhold_rolled job]; / N05 (#3516)
         / not a --once run: it never runs the timer that publishes the windows it replayed,
         / so the next start must replay those days again (#3153). After on_replayed: one that dies publishing what those days left owed must too
         if[`on_replayed in key d; (d`on_replayed)[]];
-        if[(.qetl.job.stream.restores job) and not .qetl.job.stream.once.active; .qetl.job.stream.mark_day_ran[job;today]]];
+        if[(.qetl.job.stream.restores job) and not .qetl.job.stream.once.active; .qetl.job.stream.mark_day_ran[job;day]]];
     / Protected: a record that cannot be written must never stop the job
     / it records. Logged, so a missing session is explained. Every job, not
     / only a subscriber: the beat is what writes the health file, and a feed

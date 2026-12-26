@@ -236,5 +236,9 @@ healthy from its next beat, and a restart restores that snapshot. What was
 missing stays missing: work out the difference from the HDB or your upstream
 records, and book it as adjusting fills.
 
+A job that was starting at the very moment the plant ended its day can say so
+too: the day that ended fell between the logs it replayed and the one it
+subscribed on. Restart it, and it replays that day.
+
 A log cut off by a crash usually lacks only the message being written when the
 plant died. The job cannot tell how much followed it, so it asks all the same.

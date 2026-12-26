@@ -10,6 +10,7 @@ import json
 import subprocess
 from pathlib import Path
 
+import polars as pl
 import pytest
 from typer.testing import CliRunner
 
@@ -586,3 +587,7 @@ def test_a_process_running_another_releases_code_fails_the_verifier(tmp_path):
     (tmp_path / "current").symlink_to(new)
     assert says(str(new))[0] and says(str(tmp_path / "current"))[0], "its own, however spelled"
     assert says("")[0], "a process that does not know is not judged"
+    assert says(pl.Series([], dtype=pl.String))[0], "nor is q's empty string, as kola decodes it"
+    new.mkdir(parents=True)
+    if (shouted := tmp_path / "Releases" / "NEW").exists():  # a disk that ignores letter case
+        assert says(str(shouted))[0], "one directory, in other letters"

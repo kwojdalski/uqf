@@ -249,6 +249,14 @@ subscribe_tables:{[nm;sub_tables;replay]
     .qetl.log.ch.dbg[`ipc;"subscribed";(enlist[`job]!enlist nm),enlist[`result]!enlist r];
     r}
 
+/ subscribe_tables, answering the plant day of the log it replayed: which day a job subscribed on, when the plant rolls while it starts.
+/ @return a date, 0Nd when nothing was replayed
+/ @private
+subscribe_on_day:{[nm;sub_tables;replay]
+    `.qtorq.replayed_day set 0Nd;
+    subscribe_tables[nm;sub_tables;replay];
+    .qtorq.replayed_day}
+
 / Tell the plant, on the handle this job subscribed through, that it takes a schema notice (uqs_live_schema.q does the same for
 / the processes that load it). A plant with no such function only logs the call on its side.
 / @param proc the plant's row, as .sub.subscribe takes it
@@ -371,10 +379,22 @@ one_read_per_log:{[logfilelist]
     g:group f;
     ({[l;g;k] (max l[g k;0]; k)}[logfilelist;g]) each distinct f}
 
+/ The plant day of the logs TorQ's last replay was given, 0Nd before one or when they do not say.
+replayed_day:0Nd
+
+/ The plant day a list of log files belongs to: their directory's (dir_day), the latest of several.
+/ @param logfilelist a list of (message count; file) pairs, as `.sub.replay` takes it
+/ @return a date, 0Nd for none
+/ @eg .qtorq.day_of_logs enlist (2;`:/data/tplogs/stp1_2026.10.09/stp1_trade)  / 2026.10.09
+day_of_logs:{[logfilelist]
+    if[2<>count first logfilelist,enlist 0 0; :0Nd];
+    d:{$[-11h=type x; dir_day first ` vs x; 0Nd]} each logfilelist[;1];
+    $[count d:d where not null d; max d; 0Nd]}
+
 / TorQ's replay, behind one_read_per_log. Wrapped once, where this file loads: a process that loads it twice is not wrapped twice.
 if[(`replay in key `.sub) and not `sub_replay_orig in key `.qtorq;
     `.qtorq.sub_replay_orig set .sub.replay;
-    `.sub.replay set {[tabs;realsubs;schemalist;logfilelist] .qtorq.sub_replay_orig[tabs;realsubs;schemalist;.qtorq.one_read_per_log logfilelist]}];
+    `.sub.replay set {[tabs;realsubs;schemalist;logfilelist] `.qtorq.replayed_day set .qtorq.day_of_logs logfilelist; .qtorq.sub_replay_orig[tabs;realsubs;schemalist;.qtorq.one_read_per_log logfilelist]}];
 
 / Whether housekeeping gzipped a plant day (tplogzip): its `stpmeta.gz` is there and its
 / `stpmeta` is not (OPSSCR-6).
@@ -557,7 +577,9 @@ plant_hooks:{[ask;want]
             $[loc~`; (); earlier_days[loc 0;loc 1;tbls;first_day;last_day]]}[id;ask];
         {[id;ask;unused]  / called as plant_day[]: the generic null fills `unused`
             / null, never the host's .z.D: east of the plant's roll zone that is the plant's
-            / tomorrow, and today's log was replayed as a missed day and again (#3153)
+            / tomorrow, and today's log was replayed as a missed day and again (#3153).
+            / Asked anew each time: the plant rolls, and the answer kept is where its logs were
+            `.qtorq.plant_found set (enlist id) _ plant_found;
             plant_try[id;ask;"plant_day cannot say which day the plant is on";0Nd;{[loc] dir_day loc 2}]}[id;ask];
         {[id;ask;want;day]
             plant_try[id;ask;"has_log says no log";0b;{[want;day;loc] has_log[loc 0;loc 1;want;day]}[want;day]]}[id;ask;want];
@@ -889,12 +911,8 @@ sub_check_roll:{[hooks]
     missed:" " sv string want+til now-want;
     why:"missed the end of day of ",missed," while cut off from its tickerplant: the rows logged on those days and the state they carried are not applied. ",.qetl.job.stream.gap_advice[job],". Until then it publishes no carry snapshot and moves no end-of-day marker";
     .qetl.log.ch.err[`ipc;"resubscribed after the plant rolled - ",why;`job`expected_day`plant_day!(job;want;now)];
-    .qetl.stream_health.gap[job;why];
     .qtorq.sub_gap_day[job]:now;
-    / a bars job's windows of the missed day would be published in the day they close in, not the day they belong to
-    if[job in key .qetl.job.stream.bars.registry; .qetl.job.stream.bars.withhold_rolled job];
-    / a rolling job's windows reaching across the missed rows would be published understated
-    if[job in key .qetl.job.stream.rolling.registry; .qetl.job.stream.rolling.withhold_rolled job];
+    .qetl.job.stream.gap_rolled[job;why];
     1b}
 
 / TorQ's own resubscription (.sub.autoreconnect, switched on by AUTORECONNECT)

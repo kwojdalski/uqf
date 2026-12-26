@@ -202,6 +202,9 @@ def test_a_process_up_from_another_release_is_not_the_one_started(stack, monkeyp
     assert why.startswith(f"not started: pid {up.pid}, up from release old, was taken for")
     assert look(dataclasses.replace(here, repo_root=old)) == [], "its own release's"
     assert look(stack_paths.default_paths()) == [], "a checkout has no releases to tell apart"
+    old.mkdir(parents=True)
+    if (shouted := old.with_name("OLD")).exists():  # a disk that ignores letter case
+        assert look(dataclasses.replace(here, repo_root=shouted)) == [], "its own, in other letters"
 
 
 def test_a_port_held_by_a_foreign_listener_refuses_the_start_before_launching(stack, monkeypatch):

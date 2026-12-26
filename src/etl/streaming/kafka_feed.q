@@ -322,17 +322,22 @@
     `.qpipe.job.kafka_feed.held set topics!.z.p^.qpipe.job.kafka_feed.held topics;
     }
 
+/ When a record last arrived, null for never.
+.qpipe.job.kafka_feed.delivered_at:0Np
+
 / When a failed turn was last raised, for the runner to log.
 .qpipe.job.kafka_feed.raised_at:0Np
 
 / Why the turn just run got nothing through, "" when it did or there was nothing to get: what the cycle trapped, else - in a
-/ turn that polled no record - what the client says keeps it from them. An idle topic is not a failure.
+/ turn that polled no record - what the client says keeps every record from it. An idle topic is not a failure, nor is one
+/ broker down of several.
 / @param polled the records polled before the turn
 / @return a string
 .qpipe.job.kafka_feed.trouble:{[polled]
+    if[got:polled<.qpipe.job.kafka_feed.state[`stats;`polled]; `.qpipe.job.kafka_feed.delivered_at set .z.p];
     if[count .qpipe.job.kafka_feed.fault; :.qpipe.job.kafka_feed.fault];
-    if[polled<.qpipe.job.kafka_feed.state[`stats;`polled]; :""];
-    .qetl.kafka.diag.trouble[.qpipe.job.kafka_feed.held;.z.p]}
+    if[got; :""];
+    .qetl.kafka.diag.trouble[.qpipe.job.kafka_feed.held;.qpipe.job.kafka_feed.delivered_at;.z.p]}
 
 / One turn: poll, publish, commit - in that order (kafka_ingest.q).
 / .

@@ -7,6 +7,8 @@
 / then a 100k fill on each of .z.D-2, .z.D-1 and today. The whole book is 1.3mm.
 
 .qt.qetl.job.stream.carry_short.saved:()
+.qt.qetl.job.stream.carry_short.beforeNamespace_save_jobs:{[] .qt.support.save_stream_jobs[`.qt.qetl.job.stream.carry_short]}
+.qt.qetl.job.stream.carry_short.afterNamespace_restore_jobs:{[] .qt.support.restore_stream_jobs[`.qt.qetl.job.stream.carry_short]}
 .qt.qetl.job.stream.carry_short.setUp_fresh:{[]
     setenv[`UQF_STATUS_DIR;"build/test-status-short"];
     system "rm -rf build/test-status-short; mkdir -p build/test-status-short";
@@ -176,3 +178,94 @@
     `.qetl.job.stream.carry_cap set cap;
     .qunit.assertTrue[r`failing;"failing"];
     .qunit.assertTrue[(r`why) like "*after its recording hit the cap of 0 rows*";"with the reason"]};
+
+/ An accepted state may be empty, which end of day publishes nothing for: today's log still opened with the snapshot that
+/ would not restore, and the next restart was gapped by it again. For each job that carries.
+.qt.qetl.job.stream.carry_short.accept_empty:{[job]
+    .qetl.job.stream.reset job;
+    c:.qetl.job.stream.def[job]`carry;
+    / today's log: a snapshot short of a column the state has now
+    bad:(enlist first cols 0!get ` sv (.qetl.job.stream.def[job]`ns),c`state) _ .qetl.job.stream.blank_row 0#.qetl.plant.published c`table;
+    `.qt.qetl.job.stream.carry_short.log set enlist (c`table;bad);
+    tr:`connect`publisher`subscribe`timer`earlier_days`plant_day`has_log!({[] };
+        {[] {[t;x] `.qt.qetl.job.stream.carry_short.log set .qt.qetl.job.stream.carry_short.log,enlist (t;update time:.z.p from x); count x}};
+        {[tbls;h;replay] {[h;m] h . m}[h] each .qt.qetl.job.stream.carry_short.log;};
+        {[n;p;f] };{[tbls;a;b] ()};{[] .z.D};{[dt] 1b});
+    .qetl.job.bounded.state.ensure_dir .qetl.job.bounded.state.lock_dir[];
+    .qetl.job.bounded.state.durable_set[.qetl.job.stream.carry_marker_path job;([] last_end_of_day:enlist .z.D-1)];
+    go:{[job;tr] .qetl.job.stream.reset job; .qetl.job.stream.start[job;tr]; job in key .qetl.stream_health.gapped}[job];
+    short:go tr;
+    .qetl.job.stream.accept_carry job;
+    r:(short;go tr;count get ` sv (.qetl.job.stream.def[job]`ns),c`state);
+    .qetl.job.stream.reset job;
+    r}
+
+.qt.qetl.job.stream.carry_short.test_an_empty_state_accepted_survives_a_restart:{[t]
+    r:.qt.qetl.job.stream.carry_short.accept_empty each `fx_positions`posbook`order_lifecycle;
+    .qunit.assertEquals[r;3#enlist (1b;0b;0);"gapped, then accepted for good, and the state is empty: the blank row is not in it"]};
+
+/ --- the plant rolls while the job starts --------------------------------------
+/ start asked for the plant's day once, replayed the days before it and then subscribed, which replays the log of the day
+/ the plant is on by then: the day that ended in between was replayed by neither, and the job was healthy.
+
+/ Restart fx_positions down since .z.D-3, on the plant of .z.D-1 which rolls to today at `rolls_at.
+.qt.qetl.job.stream.carry_short.rolling:{[rolls_at]
+    .qt.qetl.job.stream.endofday.missed_logs .z.D-3;
+    `.qt.qetl.job.stream.carry_short.on set .z.D-1;
+    roll:{[f;at;rolls_at;a] if[at=rolls_at; `.qt.qetl.job.stream.carry_short.on set .z.D]; f . a};
+    tr:.qt.qetl.job.stream.carry_short.transport[];
+    tr[`plant_day]:{[] .qt.qetl.job.stream.carry_short.on};
+    tr[`earlier_days]:{[roll;f;tbls;a;b] roll[f;`catch_up;(tbls;a;b)]}[roll[;;rolls_at;];tr`earlier_days];
+    tr[`subscribe]:{[roll;tbls;h;replay] roll[{[tbls;h] .qetl.tick.replay[.qetl.tick.day_log .qt.qetl.job.stream.carry_short.on;{[tbls;h;t;r] if[t in tbls; h[t;r]]}[tbls;h]]; ::};`subscribe;(tbls;h)]}[roll[;;rolls_at;]];
+    .qt.qetl.job.stream.carry_short.restart_on tr}
+
+.qt.qetl.job.stream.carry_short.test_a_roll_during_the_catch_up_replays_the_day_that_ended_too:{[t]
+    r:.qt.qetl.job.stream.carry_short.rolling`catch_up;
+    .qunit.assertEquals[r`book`failing;(1.3e6;0b);"the whole book, and healthy"]};
+
+.qt.qetl.job.stream.carry_short.test_a_roll_before_the_subscription_gaps_the_job_until_it_restarts:{[t]
+    r:.qt.qetl.job.stream.carry_short.rolling`subscribe;
+    .qunit.assertTrue[r`failing;"the day that ended is in neither the days replayed nor the log subscribed on"];
+    .qunit.assertTrue[(r`why) like "the plant's day ",string[.z.D-1]," ended while it was starting*";"and is named"];
+    .qunit.assertEquals[.qt.qetl.job.stream.carry_short.restart[]`book`failing;(1.3e6;0b);"a restart replays it"]};
+
+/ The same hole in a job that restores from its output (bars, rolling, a decoder with `memory`): `seen` are the days replayed.
+.qt.qetl.job.stream.carry_short.restoring:{[rolls_at]
+    nm:`short_restores;
+    if[not nm in key .qetl.job.stream.jobs;
+        .qetl.job.stream.define[nm;`procname`subscribe_to`outputs`on_batch`replay`restore_from!(`shortrestores1;enlist `executions;`symbol$();
+            {[t;x] `.qt.qetl.job.stream.carry_short.seen set .qt.qetl.job.stream.carry_short.seen,x`day};1b;enlist `short_out)]];
+    `.qt.qetl.job.stream.carry_short.seen set `date$();
+    `.qt.qetl.job.stream.carry_short.on set .z.D-1;
+    msg:{[d] (`executions;([] day:enlist d))};
+    tr:`connect`publisher`subscribe`timer`earlier_days`plant_day`has_log!({[] };{[] {[t;x]}};
+        {[at;msg;tbls;h;replay] if[at=`subscribe; `.qt.qetl.job.stream.carry_short.on set .z.D]; h . msg .qt.qetl.job.stream.carry_short.on; .qt.qetl.job.stream.carry_short.on}[rolls_at;msg];
+        {[n;p;f] };
+        {[at;msg;tbls;a;b] if[at=`catch_up; `.qt.qetl.job.stream.carry_short.on set .z.D]; msg each a+til 1+b-a}[rolls_at;msg];
+        {[] .qt.qetl.job.stream.carry_short.on};{[dt] 1b});
+    .qetl.job.bounded.state.ensure_dir .qetl.job.bounded.state.lock_dir[];
+    .qetl.job.stream.reset nm;
+    .qetl.job.stream.mark_day_ran[nm;.z.D-3];
+    .qetl.job.stream.start[nm;tr];
+    r:(.qt.qetl.job.stream.carry_short.seen;nm in key .qetl.stream_health.gapped;.qetl.job.stream.last_day_ran nm);
+    .qetl.job.stream.reset nm;
+    r}
+
+.qt.qetl.job.stream.carry_short.test_a_roll_during_the_start_of_a_restoring_job_loses_no_day_unsaid:{[t]
+    .qunit.assertEquals[.qt.qetl.job.stream.carry_short.restoring`catch_up;(.z.D-3 2 1 0;0b;.z.D);"rolled during the catch-up: every day once, and today marked"];
+    r:.qt.qetl.job.stream.carry_short.restoring`subscribe;
+    .qunit.assertEquals[r;(.z.D-3 2 0;1b;.z.D-3);"rolled after it: gapped, with the marker left for a restart to replay the day"]};
+
+/ --- an uptime record is no proof by itself ------------------------------------
+
+/ The service, its plant in the same process, slept through .z.D-1: its own session runs over that day's end, and yet its marker did not
+/ move at it - no day ended. Another job's session over it is proof.
+.qt.qetl.job.stream.carry_short.test_a_day_the_host_slept_through_is_not_missing:{[t]
+    f:{[job]
+        .qt.qetl.job.stream.endofday.missed_logs .z.D-3;
+        system "rm ",.qt.qetl.job.stream.carry_short.log_of .z.D-1;
+        `etl_stream_uptime set ([] session:enlist first 1?0Ng; job:enlist job; process:enlist `p; host:enlist .z.h; pid:enlist 0i; started_at:enlist .z.p-6D; last_seen:enlist .z.p-0D00:01);
+        .qetl.job.bounded.state.ensure_dir .qetl.job.bounded.state.lock_dir[];
+        .qetl.job.bounded.state.durable_set[.qetl.uptime.path[];.qetl.uptime.sessions[]];
+        .qt.qetl.job.stream.carry_short.restart[]`failing};
+    .qunit.assertEquals[f each `fx_positions`posbook;01b;"its own session over the end of the day, then another job's"]};

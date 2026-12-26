@@ -637,12 +637,14 @@ qetl.job.stream,at_horizons,function,2,name decl
 qetl.job.stream,at_rolling,function,2,name decl
 qetl.job.stream,bars,dict,,
 qetl.job.stream,carried_to,dict,,
+qetl.job.stream,carries,function,1,job
 qetl.job.stream,carry_end_of_day,function,2,dt j
 qetl.job.stream,carry_inputs,function,2,job tbls
 qetl.job.stream,carry_log,dict,,
 qetl.job.stream,carry_marker_path,function,1,job
 qetl.job.stream,catch_up,function,4,job tr tbls h
 qetl.job.stream,catch_up_restore,function,4,job tr tbls h
+qetl.job.stream,catch_up_to_plant,function,4,job tr tbls h
 qetl.job.stream,catching_day,value,,
 qetl.job.stream,catching_up,function,2,job on
 qetl.job.stream,catchup_position,dict,,
@@ -662,6 +664,7 @@ qetl.job.stream,end_of_day,function,1,dt
 qetl.job.stream,evict,function,2,table_name mask
 qetl.job.stream,for_procname,function,1,procname
 qetl.job.stream,gap_advice,function,1,job
+qetl.job.stream,gap_rolled,function,2,job why
 qetl.job.stream,gap_unsubscribed,function,2,dt job
 qetl.job.stream,handler,function,1,job
 qetl.job.stream,hdb_handle,function,1,
@@ -708,6 +711,7 @@ qetl.job.stream,require_recovery,function,2,job tr
 qetl.job.stream,required_declarations,value,,
 qetl.job.stream,reset,function,1,job
 qetl.job.stream,restores,function,1,job
+qetl.job.stream,rolled_in_start,function,4,job tr day got
 qetl.job.stream,rolling,dict,,
 qetl.job.stream,running,value,,
 qetl.job.stream,serial,dict,,
@@ -868,6 +872,7 @@ qetl.kafka.decoder,on_batch,function,3,job t x
 qetl.kafka.decoder,on_replayed,function,1,job
 qetl.kafka.decoder,state_names,value,,
 qetl.kafka.decoder,unpublished,function,1,job
+qetl.kafka.diag,all_down_at,value,,
 qetl.kafka.diag,causes,dict,,
 qetl.kafka.diag,classify,function,2,code reason
 qetl.kafka.diag,classify_topic,function,3,code reason topic
@@ -876,6 +881,7 @@ qetl.kafka.diag,clear_delivered,function,1,topics
 qetl.kafka.diag,clear_quiet,function,1,stages
 qetl.kafka.diag,context,dict,,
 qetl.kafka.diag,delivered,value,,
+qetl.kafka.diag,fresh,value,,
 qetl.kafka.diag,kind_of,function,2,code reason
 qetl.kafka.diag,kind_stage,dict,,
 qetl.kafka.diag,names,dict,,
@@ -888,7 +894,7 @@ qetl.kafka.diag,report_topic,function,3,code reason topic
 qetl.kafka.diag,settling,value,,
 qetl.kafka.diag,take_delivered,function,1,
 qetl.kafka.diag,topic_chars,value,,
-qetl.kafka.diag,trouble,function,2,held now
+qetl.kafka.diag,trouble,function,3,held delivered now
 qetl.kafka.topic,claims,function,1,
 qetl.kafka.topic,def,function,1,topic
 qetl.kafka.topic,define,function,2,topic decl
@@ -1788,6 +1794,7 @@ qetl.uptime,mine,value,,
 qetl.uptime,own,dict,,
 qetl.uptime,period,value,,
 qetl.uptime,sessions,function,1,
+qetl.uptime,slept,value,,
 qetl.uptime,twins,function,1,job
 qetl.variant,evaluate,function,6,names tob max_age syms times clocks
 qetl.variant,flat,function,2,name slice
@@ -3472,6 +3479,7 @@ qpipe.job.kafka_feed,await_assignment,function,1,
 qpipe.job.kafka_feed,client,value,,
 qpipe.job.kafka_feed,config_from,function,1,env
 qpipe.job.kafka_feed,defaults,dict,,
+qpipe.job.kafka_feed,delivered_at,value,,
 qpipe.job.kafka_feed,facts,function,1,
 qpipe.job.kafka_feed,fault,value,,
 qpipe.job.kafka_feed,fetch_wait,value,,

@@ -109,6 +109,7 @@ scripts/processes/torq_pipeline.q	.qtorq.assert_subscribable	test_torq_pipeline.
 scripts/processes/torq_pipeline.q	.qtorq.credential_from	test_docstring_examples.q,test_torq_pipeline.q
 scripts/processes/torq_pipeline.q	.qtorq.day_dir	test_stream_replay_guard.q,test_torq_pipeline.q
 scripts/processes/torq_pipeline.q	.qtorq.day_logs	test_stream_replay_guard.q,test_torq_pipeline.q
+scripts/processes/torq_pipeline.q	.qtorq.day_of_logs	test_torq_pipeline.q
 scripts/processes/torq_pipeline.q	.qtorq.gzipped_day	test_torq_pipeline.q
 scripts/processes/torq_pipeline.q	.qtorq.dir_day	test_stream_replay_guard.q,test_torq_pipeline.q
 scripts/processes/torq_pipeline.q	.qtorq.earlier_days	test_torq_pipeline.q
@@ -146,6 +147,7 @@ scripts/processes/torq_pipeline.q	.qtorq.sub_retry_tick	test_stream_replay_guard
 scripts/processes/torq_pipeline.q	.qtorq.sub_shape	test_stream_replay_guard.q
 scripts/processes/torq_pipeline.q	.qtorq.sub_start_hwm	test_stream_replay_guard.q
 scripts/processes/torq_pipeline.q	.qtorq.sub_upd	test_stream_replay_guard.q
+scripts/processes/torq_pipeline.q	.qtorq.subscribe_on_day	test_torq_pipeline.q
 scripts/processes/torq_pipeline.q	.qtorq.with_reconnect	test_torq_delivery.q
 scripts/processes/uqs_old_log.q	.qtorq.logshape.changed	test_old_log.q
 scripts/processes/uqs_old_log.q	.qtorq.logshape.differs	test_old_log.q
@@ -1434,6 +1436,7 @@ src/etl/core/stranded_fills.q	.qetl.stranded.partitions	test_stranded_fills.q
 src/etl/core/stranded_fills.q	.qetl.stranded.report	test_stranded_fills.q
 src/etl/core/stranded_fills.q	.qetl.stranded.sources	test_stranded_fills.q
 src/etl/core/stranded_fills.q	.qetl.stranded.workers	test_stranded_fills.q
+src/etl/core/stream_carry.q	.qetl.job.stream.blank_row	test_carry_short.q
 src/etl/core/stream_carry.q	.qetl.job.stream.carried	test_endofday.q,test_replay_equivalence.q,test_stream_job.q
 src/etl/core/stream_carry.q	.qetl.job.stream.carry_cap	test_endofday.q,test_replay_equivalence.q,test_stream_job.q
 src/etl/core/stream_carry.q	.qetl.job.stream.check_carry	test_endofday.q,test_stream_job.q
@@ -1442,13 +1445,20 @@ src/etl/core/stream_carry.q	.qetl.job.stream.record	test_endofday.q,test_replay_
 src/etl/core/stream_carry.q	.qetl.job.stream.restore	test_endofday.q
 src/etl/core/stream_carry.q	.qetl.job.stream.snapshot	test_endofday.q,test_job_output_contracts.q
 src/etl/core/stream_carry.q	.qetl.job.stream.carry_inputs	test_posbook_restart.q
+src/etl/core/stream_carry.q	.qetl.job.stream.snapshot_as	test_carry_short.q,test_endofday.q
+src/etl/core/stream_carry.q	.qetl.job.stream.without_blank	test_carry_short.q
 src/etl/core/stream_carry_recovery.q	.qetl.job.stream.accept_carry	test_carry_short.q,test_docstring_examples.q
+src/etl/core/stream_carry_recovery.q	.qetl.job.stream.carries	test_carry_short.q,test_docstring_examples.q,test_endofday.q
+src/etl/core/stream_carry_recovery.q	.qetl.job.stream.carry_across	test_carry_short.q,test_endofday.q
 src/etl/core/stream_carry_recovery.q	.qetl.job.stream.carry_end_of_day	test_endofday.q
 src/etl/core/stream_carry_recovery.q	.qetl.job.stream.carry_marker_path	test_endofday.q,test_stream_job.q,test_torq_pipeline.q
+src/etl/core/stream_carry_recovery.q	.qetl.job.stream.catch_days	test_carry_short.q,test_endofday.q
 src/etl/core/stream_carry_recovery.q	.qetl.job.stream.catch_up	test_endofday.q,test_stream_job.q,test_torq_pipeline.q
 src/etl/core/stream_carry_recovery.q	.qetl.job.stream.catch_up_restore	test_bars.q,test_docstring_examples.q,test_kafka_flow.q
+src/etl/core/stream_carry_recovery.q	.qetl.job.stream.catch_up_to_plant	test_carry_short.q,test_docstring_examples.q,test_endofday.q,test_stream_job.q
 src/etl/core/stream_carry_recovery.q	.qetl.job.stream.day_marker_path	test_bars.q,test_docstring_examples.q,test_kafka_flow.q
 src/etl/core/stream_carry_recovery.q	.qetl.job.stream.fall_short	test_carry_short.q
+src/etl/core/stream_carry_recovery.q	.qetl.job.stream.gap_rolled	test_bars.q,test_carry_short.q,test_rolling.q,test_torq_pipeline.q
 src/etl/core/stream_carry_recovery.q	.qetl.job.stream.gap_short	test_carry_short.q
 src/etl/core/stream_carry_recovery.q	.qetl.job.stream.healed	test_carry_short.q
 src/etl/core/stream_carry_recovery.q	.qetl.job.stream.judge_logs	test_carry_short.q
@@ -1464,6 +1474,7 @@ src/etl/core/stream_carry_recovery.q	.qetl.job.stream.plant_today	test_bars.q,te
 src/etl/core/stream_carry_recovery.q	.qetl.job.stream.replayed	test_bars.q,test_docstring_examples.q,test_endofday.q,test_kafka_flow.q,test_last_value.q,test_once.q,test_stream_job.q,test_stream_replay_guard.q,test_uptime.q
 src/etl/core/stream_carry_recovery.q	.qetl.job.stream.require_recovery	test_bars.q,test_endofday.q,test_kafka_flow.q,test_last_value.q,test_once.q,test_stream_job.q,test_stream_replay_guard.q,test_uptime.q
 src/etl/core/stream_carry_recovery.q	.qetl.job.stream.restores	test_bars.q,test_docstring_examples.q,test_endofday.q,test_kafka_flow.q,test_last_value.q,test_once.q,test_stream_job.q,test_stream_replay_guard.q,test_uptime.q
+src/etl/core/stream_carry_recovery.q	.qetl.job.stream.rolled_in_start	test_carry_short.q,test_docstring_examples.q,test_stream_job.q
 src/etl/core/stream_carry_recovery.q	.qetl.job.stream.shortfall_text	test_carry_short.q
 src/etl/core/stream_carry_recovery.q	.qetl.job.stream.snapshot_lost	test_carry_short.q
 src/etl/core/stream_carry_recovery.q	.qetl.job.stream.withheld_since	test_bars.q,test_horizon.q,test_once.q,test_rolling.q,test_stream_delivery.q

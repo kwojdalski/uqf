@@ -79,7 +79,8 @@ def _other_release(paths: UqsPaths, pids: Iterable[int]) -> dict[int, str]:
     """pid -> the release its command line runs files of, for each of `pids` that runs another
     release of this tree's server (releases/<id>, deploy/): they share one process file, so
     `alive.stoppable` calls them ours. Empty for a tree that is not a release."""
-    releases = paths.repo_root.resolve().parent
+    mine = paths.repo_root.resolve()
+    releases = mine.parent
     if releases.name != "releases" or not (wanted := set(pids)):
         return {}
     found: dict[int, str] = {}
@@ -90,7 +91,8 @@ def _other_release(paths: UqsPaths, pids: Iterable[int]) -> dict[int, str]:
             path = Path(word)
             if path.is_absolute() and path.resolve().is_relative_to(releases):
                 release = path.resolve().relative_to(releases).parts[0]
-                if release != paths.repo_root.resolve().name:
+                here = releases / release
+                if release != mine.name and not (here.exists() and here.samefile(mine)):
                     found[pid] = release
     return found
 

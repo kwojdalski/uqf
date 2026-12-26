@@ -537,8 +537,9 @@
 
 / Run f with a fresh consumer, and put back what it changed.
 .qt.qpipe.job.kafka_feed.fresh:{[f]
-    names:`.qpipe.job.kafka_feed.api`.qpipe.job.kafka_feed.state`.qpipe.job.kafka_feed.publish`.qpipe.job.kafka_feed.held`.qpipe.job.kafka_feed.raised_at`.qpipe.job.kafka_feed.inbox`.qpipe.job.kafka_feed.client;
+    names:`.qpipe.job.kafka_feed.api`.qpipe.job.kafka_feed.state`.qpipe.job.kafka_feed.publish`.qpipe.job.kafka_feed.held`.qpipe.job.kafka_feed.raised_at`.qpipe.job.kafka_feed.inbox`.qpipe.job.kafka_feed.client`.qpipe.job.kafka_feed.delivered_at`.qetl.kafka.diag.all_down_at;
     s:get each names;
+    `.qpipe.job.kafka_feed.delivered_at`.qetl.kafka.diag.all_down_at set\: 0Np;
     `.qpipe.job.kafka_feed.state set .qetl.kafka.state_new[];
     `.qpipe.job.kafka_feed.held set (`symbol$())!`timestamp$();
     `.qpipe.job.kafka_feed.raised_at set 0Np;
@@ -587,14 +588,36 @@
         n:.z.p; none:(`symbol$())!`timestamp$();
         .qetl.kafka.diag.context[`bootstrap]:enlist "localhost:9092";
         say:{.qetl.kafka.diag.report[-195i;"localhost:9092/bootstrap: Connect to ipv6#[::1]:9092 failed: Connection refused"]};
-        say[]; once:.qetl.kafka.diag.trouble[none;n+0D01];
-        say[]; early:.qetl.kafka.diag.trouble[none;n+0D00:00:01];
-        late:.qetl.kafka.diag.trouble[none;n+0D01];
-        joined:.qetl.kafka.diag.trouble[enlist[`a]!enlist .z.p+0D00:00:01;n+0D01];
-        lost:.qetl.kafka.diag.trouble[enlist[`a]!enlist n-0D01;n+0D01];
-        (once;early;joined;late;lost)};
-    .qunit.assertEquals[3#r;("";"";"");"refused once, still starting, or before a partition was held"];
-    .qunit.assertTrue[all (3_r) like "bootstrap stage failed: connect at localhost:9092*";"but not when it goes on, with no partition or after one was held"]};
+        say[]; once:.qetl.kafka.diag.trouble[none;0Np;n+0D00:01];
+        say[]; early:.qetl.kafka.diag.trouble[none;0Np;n+0D00:00:01];
+        late:.qetl.kafka.diag.trouble[none;0Np;n+0D00:01];
+        gone_quiet:.qetl.kafka.diag.trouble[none;0Np;n+0D05];
+        (once;early;gone_quiet;late)};
+    .qunit.assertEquals[3#r;("";"";"");"refused once, still starting, or not said again for hours"];
+    .qunit.assertTrue[(last r) like "bootstrap stage failed: connect at localhost:9092*";"but not when it goes on with no partition held"]};
+
+/ One broker of three down, its partitions led by the others: the feed read failing at every turn that found nothing new.
+.qt.qpipe.job.kafka_feed.test_one_broker_down_is_no_failure_and_all_of_them_is:{[t]
+    down:{[said;c;ms;n] {[c;m] .qpipe.job.kafka_feed.on_error[c] . m}[c] each said; 0};
+    two:enlist (-195i;"b2:9092/2: Connect to ipv4#10.0.0.2:9092 failed: Connection refused");
+    r:.qt.qpipe.job.kafka_feed.fresh {[down;two;u]
+        one:.qt.qpipe.job.kafka_feed.turns_of[20;enlist[`poll]!enlist down two;.qt.qpipe.job.kafka_feed.taken];
+        every:.qt.qpipe.job.kafka_feed.turns_of[3;enlist[`poll]!enlist down two,enlist (-187i;"3/3 brokers are down");.qt.qpipe.job.kafka_feed.taken];
+        / the others are back, and deliver
+        .qpipe.job.kafka_feed.on_message .qt.qpipe.job.kafka_feed.msg 0j;
+        .qt.qpipe.job.kafka_feed.turns_of[1;()!();.qt.qpipe.job.kafka_feed.taken];
+        back:.qt.qpipe.job.kafka_feed.turns_of[20;enlist[`poll]!enlist down two;.qt.qpipe.job.kafka_feed.taken];
+        (one`failed;every`failed;back`failed)}[down;two];
+    .qunit.assertEquals[r;0 3 0;"failed turns with one broker down, with every one, and with one again once a record came"]};
+
+/ A spare member of the group holds no partition, for good: two refusals of a broker restarted hours ago kept it failing.
+.qt.qpipe.job.kafka_feed.test_a_spare_member_forgets_an_old_failure:{[t]
+    r:.qt.qpipe.job.kafka_feed.fresh {
+        spare:enlist[`assignment]!enlist {[c] ()};
+        .qt.qpipe.job.kafka_feed.turns_of[3;.qt.qpipe.job.kafka_feed.said[-195i;"b:9092/bootstrap: Connect to ipv4#10.0.0.1:9092 failed: Connection refused"];.qt.qpipe.job.kafka_feed.taken];
+        update first_seen:first_seen-0D05, touched:touched-0D05 from `.qetl.kafka.diag.causes;
+        .qt.qpipe.job.kafka_feed.turns_of[5;spare;.qt.qpipe.job.kafka_feed.taken]`failed};
+    .qunit.assertEquals[r;0;"nothing reported since: it is a spare, not a failure"]};
 
 / One turn is all a --once run has: what the cycle trapped ends it as failed, not done.
 .qt.qpipe.job.kafka_feed.test_a_once_run_whose_turn_fails_is_not_done:{[t]

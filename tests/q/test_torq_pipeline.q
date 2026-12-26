@@ -570,6 +570,24 @@
     f 1: -4_read1 f;
     .qunit.assertTrue[(hooks[`log_fault] 2026.10.08) like "its log */stp1_fill20261008000000 is cut off after 0 whole message(s)";"and one cut off part way"]};
 
+/ The hooks keep where the plant's logs are, and kept its day with it: a roll while a job caught up was never seen.
+.qt.qtorq.pipeline.test_plant_day_is_asked_again_each_time:{[t]
+    root:.qt.qtorq.pipeline.plant_root[];
+    `.qt.qtorq.pipeline.on_day set `stp1_2026.10.08;
+    hooks:.qtorq.plant_hooks[{[root;unused] (root;`stp1;` sv root,.qt.qtorq.pipeline.on_day)}[root];enlist `pos];
+    a:hooks[`plant_day][];
+    `.qt.qtorq.pipeline.on_day set `stp1_2026.10.09;
+    .qunit.assertEquals[(a;hooks[`plant_day][]);2026.10.08 2026.10.09;"the day the plant is on now"]};
+
+.qt.qtorq.pipeline.test_a_subscription_answers_the_day_of_the_log_it_replayed:{[t]
+    was:.qtorq.subscribe_tables;
+    logs:((3;`:/tplogs/stp1_2026.10.08/stp1_pos1);(0Wj;`:/tplogs/stp1_2026.10.09/stp1_pos2));
+    .qtorq.subscribe_tables:{[logs;nm;tbls;replay] if[replay; `.qtorq.replayed_day set .qtorq.day_of_logs logs]}[logs];
+    r:.qtorq.subscribe_on_day[`j;enlist `pos] each 10b;
+    .qtorq.subscribe_tables:was;
+    .qunit.assertEquals[r;(2026.10.09;0Nd);"the latest its files say, and none without a replay"];
+    .qunit.assertEquals[.qtorq.day_of_logs each (();enlist (1;"x"));0N 0Nd;"nor for a list that names no file"]};
+
 / The #1190 case on TorQ: the job's clock is a day ahead of a plant that has
 / not rolled. Logs for the 8th and the 9th, plant still on the 9th, marker the
 / 7th: the 9th is the log `subscribe` replays, so catch_up reads the 8th only.

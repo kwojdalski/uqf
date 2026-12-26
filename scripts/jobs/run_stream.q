@@ -274,13 +274,16 @@ if[all `job`tp in key .Q.opt .z.x;
         {[tbls;handler;replay]
             tbls:(),tbls;
             `upd set .qproc.standalone.route;
-            msgs:$[replay; .qproc.standalone.h({[want] .qetl.tick.replay_then_subscribe[want;neg .z.w]};tbls);
-                [.qproc.standalone.h({[want] .qetl.tick.subscribe[want;neg .z.w]};tbls); ()]];
+            / the day of the log in the same call: the plant may roll before it is asked again
+            r:$[replay; .qproc.standalone.h({[want] (.qetl.tick.replay_then_subscribe[want;neg .z.w];.qetl.tick.plant_day[])};tbls);
+                [.qproc.standalone.h({[want] .qetl.tick.subscribe[want;neg .z.w]};tbls); (();0Nd)]];
+            msgs:first r;
             {[h;m] h . m}[handler] each msgs;
             if[count msgs; -1 "run_stream: recovered ",string[count msgs]," message(s) from the plant's log"];
             / Routed only AFTER the replay: a live batch the plant sent before
             / it answered is in the replay too, and reaches this job once.
-            .qproc.standalone.routes[tbls]:{[h;t] .qproc.standalone.handlers_of[t],enlist h}[handler] each tbls;};
+            .qproc.standalone.routes[tbls]:{[h;t] .qproc.standalone.handlers_of[t],enlist h}[handler] each tbls;
+            last r};
         .qproc.standalone.add_timer;
         {[tbls;first_day;last_day] .qproc.standalone.h({[w;a;b] .qetl.tick.earlier_days[w;a;b]};tbls;first_day;last_day)};
         {[] .qproc.standalone.h({[] .qetl.tick.plant_day[]};())};
