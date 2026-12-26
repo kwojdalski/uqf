@@ -328,6 +328,10 @@ of each `par.txt` segment, every splayed table at the root, every flat table
 file at the root, and every column of each, nested ones too. A compaction
 refuses what it cannot walk or rewrite: a flat table enumerated against a
 domain, a directory that is not a partition, a table or a segment, and the WDB.
+It also refuses while `<hdb>.staging/quarantine` keeps a copy of a table: the
+copy is enumerated against the present domain, and its symbols would read as
+others. Put the rows you want back into the HDB, then delete the copies; moving
+them elsewhere does not help, since they still need this domain.
 
 **The WDB.** A running WDB enumerates today's splays against this HDB's sym file
 and keeps them in its own save directory, outside the root, where the compaction
@@ -335,8 +339,8 @@ cannot see them. Those rows would read as other symbols after it, and end of day
 would move them into the HDB so. So `compact` is told the directory and refuses
 while it holds anything: this runtime's own HDB names its WDB directory itself;
 for an HDB named with `--hdb`, pass `--wdb DIR` or say `--no-wdb`. Nothing else
-outside the root is looked at: whatever else writes symbols into the HDB is a
-writer, and the hold stops it.
+outside the root but `<hdb>.staging` is looked at: whatever else writes symbols
+into the HDB is a writer, and the hold stops it.
 
 `compact` rewrites each domain to hold only the symbols some column uses, each
 once, in the order it held them, and re-enumerates every column against it.

@@ -261,6 +261,20 @@
     .qunit.assertEquals[((first r)`status;last r);("refused";1);"refused"];
     .qunit.assertEquals[.qt.qproc.hdbsym.snapshot root;before;"nothing written"]};
 
+/ A copy kept in quarantine is enumerated against the present domain too: whole, nested in a directory of its own, or with no .d, it refuses the
+/ compaction, plan and apply alike. A quarantine directory holding no copy does not.
+.qt.qproc.hdbsym.test_a_compaction_is_refused_while_quarantine_keeps_a_copy:{[t]
+    root:.qt.qproc.hdbsym.build[]; q:root,".staging/quarantine/";
+    system "mkdir -p ",q,"2026.01.02/t.late.9";
+    .qunit.assertEquals[last .qt.qproc.hdbsym.run "-hdb ",root," -compact";0;"empty directories hold nothing up"];
+    live:root,"/2026.01.01/t";
+    system "mkdir -p ",q,"2026.01.01/t.compress.1/backup ",q,"2026.01.01/t.torn && cp -R ",live," ",q,"2026.01.01/t.late.1 && cp ",live,"/s ",q,"2026.01.01/t.torn/s && cp ",live,"/s ",q,"2026.01.01/t.compress.1/backup/s";
+    before:.qt.qproc.hdbsym.snapshot root;
+    rs:.qt.qproc.hdbsym.run each ("-hdb ",root," -compact";"-hdb ",root," -compact -apply");
+    .qunit.assertEquals[{((x 0)`status;x 1)} each rs;2#enlist ("refused";1);"refused, planned or applied"];
+    .qunit.assertTrue[all {[r] m:(r 0)`refused; all {[m;n] 0<count m ss n}[m] each ("keeps 3 copies in quarantine";"2026.01.01/t.compress.1";"2026.01.01/t.late.1";"2026.01.01/t.torn";"then delete the copies under")} each rs;"naming the copies and the way past"];
+    .qunit.assertEquals[.qt.qproc.hdbsym.snapshot root;before;"nothing written"]};
+
 / A finished compression can leave its marker behind. It holds nothing up, and a check, which writes nothing, leaves it.
 .qt.qproc.hdbsym.test_a_check_leaves_a_finished_compressions_marker:{[t]
     root:.qt.qproc.hdbsym.build[];
