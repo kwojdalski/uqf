@@ -1337,10 +1337,11 @@ qetl.retention,kinds,value,,
 qetl.retention,ledger_age,dict,,
 qetl.retention,plan,function,2,name as_of
 qetl.retention,plan_cols,value,,
-qetl.retention,put_back,function,2,cl since
+qetl.retention,put_back,function,3,ds d at
 qetl.retention,record_schema,value,,
 qetl.retention,run,function,3,name as_of opts
-qetl.retention,withdraw_on,function,2,ds d
+qetl.retention,withdraw_on,function,3,ds d at
+qetl.retention,withdrawn_on,function,3,ds d at
 qetl.run,attach,function,1,
 qetl.run,begin,function,2,worker spec
 qetl.run,close_orphans,function,1,worker

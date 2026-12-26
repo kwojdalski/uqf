@@ -18,6 +18,7 @@ from uqs.attach import backfill_audit, hdb_where, service
 from uqs.attach import hdb_write_policy as policy
 from uqs.attach.backfill import state_dir_of
 from uqs.attach.backfill_policy import override_lines
+from uqs.cli.common.shared import _paths
 from uqs.logger import get_logger
 from uqs.paths import UqsError
 from uqs.stack.hdb_alter import Request
@@ -76,6 +77,7 @@ def writers(handle: Handle) -> None:
         service.ipc_for(handle.where.att),
         waived=handle.waived,
         command=handle.command,
+        paths=_paths(),
     )
     new = [f for f in lifted if f.message not in {a.message for a in handle.accepted}]
     _warn_lifted(handle, new)

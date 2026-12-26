@@ -207,6 +207,7 @@ def ship(
     rehearsal = mode in run_modes.REHEARSAL_MODES
     if not rehearsal:
         ship_state.drop_abandoned(state_dir)
+        waiting = [run_dir for run_dir in waiting if ship_state.take(run_dir)]  # all, then deliver
     resumed = (
         []
         if rehearsal

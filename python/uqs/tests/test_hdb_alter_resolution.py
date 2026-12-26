@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import subprocess
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
 
@@ -26,7 +27,7 @@ from uqs.attach.config import AttachmentError
 from uqs.attach.facts import Host
 from uqs.cli.common import shared, target_confirm
 from uqs.cli.common.shared import app
-from uqs.cli.data import hdb_scope
+from uqs.cli.data import hdb_scope, hdb_waivers
 from uqs.cli.target import target
 from uqs.deploy import control
 from uqs.paths import UqsError, paths_for_root
@@ -127,6 +128,27 @@ def test_a_live_backfill_owner_is_refused(stack):
     backfill_owner.claim("pb", "duckdb_deals_backfill", os.getpid(), "abc")
     with pytest.raises(AttachmentError, match="attached backfill running"):
         hdb_where.refuse_running_writers(where, fake)
+
+
+def test_a_receiver_another_attach_root_started_is_refused(stack, monkeypatch, tmp_path):
+    """Its owner record lies under the other root; the one beside the journal is shared."""
+    fake, hdb = stack
+    save_attachment("pb", hdb)
+    where = hdb_where.resolve("pb", fake, writes=True)
+    monkeypatch.setattr(service, "ipc_for", lambda att: fake)
+    monkeypatch.setenv("UQF_STATUS_DIR", str(tmp_path / "status"))
+    state = tmp_path / "status" / "attached" / "pb-0123456789ab"
+    until = datetime.now(UTC) + timedelta(hours=1)
+    backfill_owner.claim(
+        "pb",
+        "uqs-receiver",
+        os.getpid(),
+        "0123456789ab",
+        tmp_path / "other",
+        journal=(state, until),
+    )
+    with pytest.raises(AttachmentError, match="another receiver or import is working on"):
+        hdb_waivers.writers(_attach_handle(where))
 
 
 #: apply_plan hands the request to Handle.run, which these tests replace.

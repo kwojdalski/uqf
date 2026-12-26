@@ -23,7 +23,7 @@ from uqs.cli.common.json_out import emit, json_opt
 from uqs.cli.common.safety import ChangesState, DryRunOpt, YesOpt, dry_run_note
 from uqs.cli.common.shared import EXIT_PARTIAL, EXIT_STOPPED, EXIT_UNKNOWN, _die, console
 from uqs.cli.target.target_config import config_app
-from uqs.deploy import portal_http, portal_push
+from uqs.deploy import portal_files, portal_http, portal_push
 from uqs.paths import UqsError
 
 #: Where the API listens when --api is not given: `uvicorn` as the frontend's
@@ -47,7 +47,7 @@ SHOWN = {
 PushJson = json_opt(
     '{"ok", "target", "api", "dest", "config_dir", "overwrite", "dry_run", "push_id", '
     '"session_id", "interrupted", "closed", "close_error", "counts", "exit_code", '
-    '"files": [{path, local, size, outcome, message, http_status, error, sha256, '
+    '"files": [{path, local, link, size, outcome, message, http_status, error, sha256, '
     "replaced, previous_sha256, created_dirs}]}"
 )
 
@@ -74,7 +74,8 @@ def _line(item: portal_push.Item) -> str:
     said = SHOWN[item.outcome]
     sha = item.answer.get("sha256")
     extra = [f"sha256 {sha[:12]}" if sha else "", item.message]
-    return escape(f"  {said:<26} {item.path!r} {item.size} bytes"
+    path = repr(item.path) + (f" -> {item.link!r}" if item.link else "")
+    return escape(f"  {said:<26} {path} {item.size} bytes"
                   + "".join(f" - {e}" for e in extra if e))  # fmt: skip
 
 
@@ -128,7 +129,8 @@ def push(
     Does what the frontend's Files view does, through the same API, so the push
     is in its activity history and the server's push history as a browser's is:
     the files are checked as the browser checks them (16 MiB a file, 500 files
-    and 256 MiB a push, a path the server takes), the push is shown and asked
+    and 256 MiB a push, a path the server takes; a link to a file is sent as that
+    file, one to a folder only from inside the folder named), the push is shown and asked
     for, then opened, each file sent once, in turn, and the push closed with
     what was not sent. A file whose outcome is unknown - a timeout, a lost
     connection, a Ctrl-C while it was in flight - is never retried.
@@ -144,7 +146,7 @@ def push(
     try:
         if not dry_run:
             safety.json_needs_yes(as_json, yes, "push the files")
-        items = portal_push.queue(portal_push.expand(paths), base)
+        items = portal_push.queue(portal_files.expand(paths), base)
         queued = [item for item in items if item.outcome == "queued"]
         if not queued:
             raise UqsError("no file can be uploaded - nothing was sent:\n" + "\n".join(

@@ -13,7 +13,7 @@ import shutil
 import socket
 import subprocess
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -584,6 +584,18 @@ def test_a_second_run_is_refused_while_the_attachment_owns_one(world):
     assert "`uqs job runs stop some_worker --attachment pb-uat` stops it" in message
     assert message.endswith("then run this backfill again. Nothing was changed.")
     assert "detach" not in message and "uqs job backfill" not in message
+
+
+def test_a_run_is_refused_while_another_attach_root_s_receiver_writes(world, tmp_path):
+    """Its owner record is under the other $UQS_ATTACH_DIR, the journal's in the shared status
+    directory (#3706)."""
+    state = world.status / "attached" / "pb-uat-0123456789ab"
+    until = datetime.now(UTC) + timedelta(hours=1)
+    backfill_owner.claim(
+        "pb-uat", "r", os.getpid(), "abc", tmp_path / "other", journal=(state, until)
+    )
+    with pytest.raises(AttachmentError, match="another receiver or import is working on"):
+        run(world)
 
 
 def test_the_refusal_names_the_receiver_stop_for_a_receiver(tmp_path):

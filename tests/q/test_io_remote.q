@@ -112,6 +112,9 @@
         p:hsym `$.qetl.io.part_path[root;2026.01.02;`rdeals],"/"; p set update time:time+0D03 from select from get p;
         cl:([] dataset:enlist `rdeals; range_from:enlist o`range_from; range_to:enlist o`range_to; touched:enlist enlist 2026.01.02);
         .qunit.assertEquals[count .qetl.io.remote.replaced[journal;cl;2026.01.02;0b];1;"it is counted"];
+        both:update touched:enlist 2026.01.02 2026.01.03 from cl; / a claim of rows in two days: under append only when both go
+        .qunit.assertEquals[count .qetl.io.remote.replaced[journal;both;2026.01.02 2026.01.03;0b];1;string[how],": both its days go"];
+        .qunit.assertEquals[count .qetl.io.remote.replaced[journal;both;2026.01.02;0b];"j"$how=`upsert;string[how],": one of them goes"];
         .qunit.assertEquals[.qetl.io.remote.accept[req;`]`status;`duplicate;"counting changes nothing"];
         marked:.qetl.io.remote.replaced[journal;cl;2026.01.02;1b];
         .qetl.io.remote.put_back[journal;marked`batch_id];

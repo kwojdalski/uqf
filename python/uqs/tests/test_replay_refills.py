@@ -10,13 +10,25 @@ import re
 import shlex
 import shutil
 import subprocess
+from datetime import date
 from pathlib import Path
 
 import pytest
 
 from uqs.interpreter import q_interpreter
-from uqs.paths import default_paths, repo_root
-from uqs.stack import replay, replay_claims, replay_refills, replay_tables, runs
+from uqs.model import load_plan_q
+from uqs.paths import UqsError, default_paths, repo_root
+from uqs.stack import (
+    clean,
+    coverage_loss,
+    hdb_seed,
+    hdb_types,
+    replay,
+    replay_claims,
+    replay_refills,
+    replay_tables,
+    runs,
+)
 
 ROOT = repo_root()
 DAY = "2026.09.13"
@@ -63,9 +75,9 @@ class Site:
     """A scratch HDB, the ledger of what filled it, and a replay of one of its days."""
 
     def __init__(self, tmp: Path):
-        self.tmp, self.hdb = tmp, tmp / "data" / "hdb"
+        self.tmp, self.hdb = tmp, tmp / "hdb"
         self.hdb.mkdir(parents=True)
-        self.paths = dataclasses.replace(default_paths(), torqdata=tmp / "data")
+        self.paths = dataclasses.replace(default_paths(), torqdata=tmp)
 
     def fill(self, start: str, end: str, how: str, width: str = "own", dates: str = "told"):
         said = _q(self.tmp / "w.q", WORKER, str(self.hdb), start, end, how, width, dates)
@@ -83,7 +95,7 @@ class Site:
             self.tmp, self.hdb, self.tmp / "s.q", 24100, ("demo_deals",), None, day=day
         )
         claims = tuple(replay_tables._claims(self.paths, plan))
-        said = replay_refills.refills(self.paths, claims, day)
+        said = replay_refills.refills(self.paths, claims, [day])
         replay_claims.withdraw(self.paths, dataclasses.replace(plan, claims=claims))
         shutil.rmtree(self.hdb / day)
         return said
@@ -188,7 +200,7 @@ def test_without_upsert_only_the_backfills_own_rows_are_to_be_removed(
              "ledger": str(tmp_path / "attached" / "desk-0123456789ab"),
              "touched": ["2026-09-13", "2026-09-14"]}  # fmt: skip
     commands, (said,) = replay_refills.refills(
-        default_paths(), [claim], DAY, lambda ledger, r: writer
+        default_paths(), [claim], [DAY], lambda ledger, r: writer
     )
     assert commands == () and "job backfill" not in said
     assert "Remove from 2026.09.14 only the rows this backfill wrote" in said
@@ -203,11 +215,11 @@ def test_a_run_whose_strategy_cannot_be_told_is_taken_to_have_appended(tmp_path,
     claim = {"table": "t", "partition": "", "run_id": "1", "ledger": str(tmp_path), **run}
     one, two = {**claim, "touched": ["2026-09-13"]}, {**claim, "touched": []}
     paths = default_paths()
-    _, (said,) = replay_refills.refills(paths, [one, two], DAY)
+    _, (said,) = replay_refills.refills(paths, [one, two], [DAY])
     assert "may have appended" in said and "[2026-09-12, 2026-09-15)" in said
-    assert replay_refills.refills(paths, [one], DAY)[1] == ()  # the replayed day alone: safe
+    assert replay_refills.refills(paths, [one], [DAY])[1] == ()  # the replayed day alone: safe
     facts.append({"label": "on_conflict", "text": "replace"})
-    assert replay_refills.refills(paths, [one, two], DAY)[1] == ()
+    assert replay_refills.refills(paths, [one, two], [DAY])[1] == ()
 
 
 def test_a_run_that_refused_rows_already_there_is_not_repeated_over_the_days_that_have_them(
@@ -222,9 +234,129 @@ def test_a_run_that_refused_rows_already_there_is_not_repeated_over_the_days_tha
     monkeypatch.setattr(replay_refills, "_declared", lambda paths, worker: ("upsert", True))
     claim = {"table": "t", "partition": "", "run_id": "1", **run, "ledger": str(tmp_path)}
     two = {**claim, "touched": ["2026-09-13", "2026-09-14"]}
-    commands, (said,) = replay_refills.refills(default_paths(), [two], DAY)
+    commands, (said,) = replay_refills.refills(default_paths(), [two], [DAY])
     assert commands == () and "refuses a row that is already there" in said
     assert "--on-conflict upsert" in said.split("Refill it with: ")[1]
     one = {**claim, "touched": ["2026-09-13"]}
-    (command,), by_hand = replay_refills.refills(default_paths(), [one], DAY)
+    (command,), by_hand = replay_refills.refills(default_paths(), [one], [DAY])
     assert "--on-conflict fail" in command and by_hand == ()
+
+
+def _covered(site: Site) -> list[str]:
+    """The starts of the ranges the ledger still claims."""
+    rows = runs.query(
+        site.paths,
+        "select range_from from .qetl.coverage.read_disk[] "
+        "where superseded_at=.qetl.coverage.still_current",
+        directory=site.tmp / "status", attach=False, loads=(), lines=load_plan_q.selected_tree(()),
+    )  # fmt: skip
+    return sorted(str(r["range_from"])[:10] for r in rows)
+
+
+def test_a_clean_of_the_hdb_withdraws_the_claims_of_the_rows_it_removes(site):
+    """`uqs clean --match '^hdb$'` left them, and the same backfill then said "already covered"
+    and wrote nothing."""
+    site.fill("2026.09.12", "2026.09.15", "append")
+    (day,) = coverage_loss.of_removed(site.paths, [site.hdb / DAY])
+    assert day.said()[0].endswith("withdraws 1 coverage claim(s)")
+    clean.clean(site.paths, f"^hdb/{DAY}$")
+    assert _covered(site) == ["2026-09-12", "2026-09-14"]
+
+    (rest,) = coverage_loss.of_removed(site.paths, [site.hdb])
+    (table, refill), *more = rest.told
+    assert (table, more) == ("demo_deals", []) and "job backfill demo_deals_backfill" in refill
+    clean.clean(site.paths, "^hdb$")
+    assert _covered(site) == [] and not site.hdb.exists()
+
+
+def test_a_clean_that_takes_the_ledger_too_asks_nothing_of_it(site, monkeypatch):
+    site.fill("2026.09.12", "2026.09.13", "own")
+    monkeypatch.setattr(replay_tables, "_ledger_q", lambda *a: pytest.fail("the ledger goes too"))
+    assert coverage_loss.of_removed(site.paths, [site.hdb, site.tmp / "status"]) == []
+
+
+def test_a_removal_that_fails_first_leaves_the_claims_standing(site):
+    site.fill("2026.09.12", "2026.09.15", "own")
+    found = coverage_loss.of_removed(site.paths, [site.hdb])
+    with pytest.raises(OSError, match="disk"), coverage_loss.withdrawn(site.paths, found):
+        assert _covered(site) == []
+        raise OSError("disk")
+    assert _covered(site) == ["2026-09-12", "2026-09-13", "2026-09-14"]
+
+
+@pytest.mark.parametrize("stuck", ["2026.09.12", "2026.09.13", "2026.09.14"])
+def test_a_removal_stopped_half_way_withdraws_only_the_days_that_went(site, stuck, log_text):
+    """What refills was told for every day, and followed it appended to the days still there."""
+    site.fill("2026.09.12", "2026.09.15", "append")
+    before = site.rows()
+    os.chmod(site.hdb / stuck / "demo_deals", 0o555)
+    with pytest.raises(OSError):
+        clean.clean(site.paths, "^hdb$")
+    os.chmod(site.hdb / stuck / "demo_deals", 0o755)
+    left = sorted(d.name for d in site.hdb.glob("2*"))
+    assert left == [d for d in ("2026.09.12", "2026.09.13", "2026.09.14") if d >= stuck]
+    assert _covered(site) == [d.replace(".", "-") for d in left]
+    said = [ln.split("refill: ")[1] for ln in log_text().splitlines() if "refill: " in ln]
+    assert len(said) == 3 - len(left)
+    for command in said:
+        site.follow(command)
+    assert site.rows() == before
+
+
+def test_a_seed_stopped_half_way_keeps_the_coverage_of_the_days_it_did_not_replace(site, log_text):
+    """It swaps in one table's day at a time."""
+    site.fill("2026.09.12", "2026.09.15", "append")
+    days = ["2026.09.12", "2026.09.13"]
+    found = coverage_loss.lost(
+        site.paths, site.hdb, [(d, "demo_deals") for d in days], undone="nothing was written"
+    )
+    with pytest.raises(UqsError, match="disk"), coverage_loss.withdrawn(site.paths, found):
+        live = site.hdb / days[0] / "demo_deals"
+        shutil.copytree(live, site.tmp / "staged")
+        shutil.rmtree(live)
+        (site.tmp / "staged").rename(live)
+        raise UqsError("disk")
+    assert _covered(site) == ["2026-09-13", "2026-09-14"]
+    (said,) = [ln for ln in log_text().splitlines() if "refill: " in ln]
+    assert "--from 2026-09-12T00:00:00 --to 2026-09-13T00:00:00" in said
+
+
+def test_a_ledger_shared_by_several_runtimes_is_left_and_named(site, monkeypatch, log_text):
+    """$UQF_STATUS_DIR gives every runtime of the shell one ledger, and it does not say whose HDB a
+    claim is of: a clean of one runtime's HDB withdrew the coverage of another's."""
+    site.fill("2026.09.12", "2026.09.15", "append")
+    other = dataclasses.replace(site.paths, runtime="fx", torqdata=site.tmp / "fx")
+    shutil.copytree(site.hdb, other.hdb_dir)
+    (plan,) = coverage_loss.of_removed(other, [other.hdb_dir])
+    (said,) = plan.said()
+    ledger = site.tmp / "status" / "etl_coverage"
+    assert said.startswith(
+        f"3 coverage claim(s) of demo_deals over these days are left in {ledger}"
+    )
+    assert "--source-version" in said
+    clean.clean(other, "^hdb$")
+    assert not other.hdb_dir.exists() and said in log_text()
+    assert len(_covered(site)) == 3
+
+
+@pytest.mark.needs_kx_os
+def test_a_replacing_seed_withdraws_the_claims_of_the_rows_it_replaces(site, monkeypatch):
+    """Over the replaced day alone, and the plan says so."""
+    site.fill("2026.09.12", "2026.09.15", "append")
+    source = dataclasses.replace(site.paths, runtime="other", torqdata=site.tmp / "other")
+    shutil.copytree(site.hdb, source.hdb_dir)
+    schema = site.tmp / "database.q"
+    schema.write_text(hdb_types.declared_schema(site.paths))
+    monkeypatch.setattr(hdb_seed, "fill_hdb_partitions", lambda *a, **k: True)
+    day = date(2026, 9, 13)
+
+    def seed(**kw):
+        return hdb_seed.seed(
+            site.paths, source, ["demo_deals"], day, day, hdb=site.hdb, schema=schema, **kw
+        )
+
+    assert "withdraws" not in seed(dry_run=True)
+    said = seed(dry_run=True, overwrite=True)
+    assert "withdraws 1 coverage claim(s)" in said and "demo_deals: refill: " in said
+    seed(overwrite=True)
+    assert _covered(site) == ["2026-09-12", "2026-09-14"]

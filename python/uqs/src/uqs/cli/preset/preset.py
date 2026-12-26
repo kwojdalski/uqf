@@ -197,7 +197,7 @@ def _rows() -> list[dict[str, Any]]:
     hidden = store.overridden()
     out = []
     for r in store.load().values():
-        last = store.last_outcome(r.name) or {}
+        last = store.last_outcome(r.name, r.layer) or {}
         out.append(
             {
                 "run": r.name,
@@ -242,12 +242,12 @@ def show(name: PresetArg, as_json: ShowJson = False) -> None:
         "runtime": r.runtime,
         "note": r.note,
         "file": str(store.path(r.layer)),
-        "last": store.last_outcome(r.name),
+        "last": store.last_outcome(r.name, r.layer),
     }
     if as_json:
         emit(doc)
         return
-    last = store.last_outcome(r.name)
+    last = doc["last"]
     said = (
         "never run here"
         if last is None
@@ -288,9 +288,7 @@ def remove(
         safety.confirm(f"Remove preset {name} from {store.path(layer)}?", yes=yes)
         with store.locked(layer):
             store.drop(layer, name)
-            if layer == "machine" or name not in store.names("machine"):
-                # the outcomes are keyed by name: a preset saved later under it has not run
-                store.outcomes_path(name).unlink(missing_ok=True)
+            store.forget(name, layer)
     except UqsError as exc:
         _die(exc)
     if as_json:

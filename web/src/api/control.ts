@@ -12,6 +12,8 @@ export interface ControlStatus extends Pollable {
   lifecycle_actions: string[];
   settable_fields: string[];
   processes: ControlProcess[];
+  /** why `processes` is of an earlier reading of the job declarations */
+  declarations_error?: string | null;
 }
 /** POST /control/lifecycle/{action} - models.LifecycleRequest. `procs` is
  * required on both sides: it once defaulted to "all" on the server, so a body

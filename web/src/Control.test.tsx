@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import App, { livenessOf } from "./App";
 
@@ -441,4 +447,99 @@ it("says that stop all takes every running process, manual ones too (#3186)", as
   expect(screen.getByText("manual").getAttribute("title")).toMatch(
     /stopped by it when running/,
   );
+});
+
+it("keeps the running action and its outcome while another view is open", async () => {
+  let answer!: (value: unknown) => void;
+  const fetcher = mockApi(true, (path) =>
+    path === "/control/lifecycle/stop"
+      ? new Promise((resolve) => (answer = resolve))
+      : ok({}),
+  );
+  await openControl();
+  fireEvent.click(await screen.findByRole("button", { name: "stop" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirm stop" }));
+  await waitFor(() =>
+    expect(fetcher.mock.calls.map(([path]) => path)).toContain(
+      "/control/lifecycle/stop",
+    ),
+  );
+  fireEvent.click(screen.getByRole("button", { name: /Fleet/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Control/ }));
+  expect(await screen.findByRole("button", { name: "start" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: /Fleet/ }));
+  await act(async () =>
+    answer(
+      ok({
+        action: "stop",
+        procs: "all",
+        exit_code: 1,
+        ok: false,
+        output: "rdb1 did not stop",
+      }),
+    ),
+  );
+  fireEvent.click(screen.getByRole("button", { name: /Control/ }));
+  expect(await screen.findByText(/rdb1 did not stop/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "start" })).toBeEnabled();
+  // it says when, since it may be hours old, and can be put away
+  expect(
+    screen.getByText(/Finished \d{4}-\d\d-\d\d \d\d:\d\d:\d\dZ/),
+  ).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+  expect(screen.queryByText(/rdb1 did not stop|Finished/)).toBeNull();
+});
+
+it("offers no liveness that could not be refreshed, and asks again after a proxy's 502", async () => {
+  vi.useFakeTimers();
+  const fetcher = mockApi(true);
+  const answered = fetcher.getMockImplementation()!;
+  await openControl();
+  const tick = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  await tick(50);
+  const rdb1 = () => screen.getByText("rdb1").closest("label")!;
+  expect(rdb1()).toHaveTextContent("up");
+  fetcher.mockImplementation(async (path, options) =>
+    path === "/ops/processes"
+      ? {
+          ok: false,
+          status: 502,
+          json: () => Promise.reject(new Error("html")),
+        }
+      : answered(path, options),
+  );
+  await tick(5000);
+  expect(rdb1()).not.toHaveTextContent("up");
+  expect(screen.queryByRole("button", { name: "up only" })).toBeNull();
+  expect(screen.getByText(/Which processes are up is not shown/)).toBeVisible();
+  fetcher.mockImplementation(async (path, options) =>
+    path === "/ops/processes"
+      ? ok({ processes: [{ process: "rdb1", up: false }], poll_seconds: 5 })
+      : answered(path, options),
+  );
+  await tick(5000);
+  expect(rdb1()).toHaveTextContent("down");
+});
+
+it("says why the job declarations could not be read, and still offers stop", async () => {
+  const fetcher = mockApi(true);
+  const answered = fetcher.getMockImplementation()!;
+  fetcher.mockImplementation(async (path, options) =>
+    path === "/control"
+      ? ok({
+          writes_enabled: true,
+          lifecycle_actions: ["start", "stop"],
+          settable_fields: [],
+          processes: PROCESSES,
+          declarations_error: "second.q cannot be read",
+          poll_seconds: 5,
+        })
+      : answered(path, options),
+  );
+  await openControl();
+  expect(await screen.findByText("second.q cannot be read")).toBeVisible();
+  expect(screen.getByRole("button", { name: "stop" })).toBeEnabled();
 });

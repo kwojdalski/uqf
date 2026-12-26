@@ -27,7 +27,13 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
-from uqs.attach import backfill_audit, backfill_owner, config, run_log_retention
+from uqs.attach import (
+    backfill_audit,
+    backfill_owner,
+    config,
+    journal_owner,
+    run_log_retention,
+)
 from uqs.attach.backfill import Destination, require_verified
 from uqs.attach.backfill_plan import plan_attached
 from uqs.attach.remote import Ipc
@@ -280,6 +286,7 @@ def launch(
         # Read again under the lock: a detach may have finished since admission (#1526).
         require_verified(attachment, attach_root)
         backfill_owner.refuse_while_active(attachment, attach_root, then=AGAIN)
+        journal_owner.refuse_while_any(paths, attachment, then=AGAIN)
         dest = Destination(**_destination(plan))
         owner = backfill_owner.owner_file(attachment, worker, attach_root)
         att = config.load(attachment, attach_root)

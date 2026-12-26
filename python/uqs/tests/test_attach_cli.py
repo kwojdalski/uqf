@@ -11,6 +11,8 @@ from __future__ import annotations
 import json
 import os
 import socket
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -634,11 +636,11 @@ def test_a_replacement_save_rechecks_the_owner_under_the_lock(world, monkeypatch
     real = workflow.refuse_replacing_backfilled
     calls = []
 
-    def late(resolved, state_dir=None):
+    def late(resolved, state_dir=None, paths=None):
         if not calls:
             calls.append(_a_backfill_runs())  # the run starts just after the first check
             return
-        real(resolved, state_dir)
+        real(resolved, state_dir, paths)
 
     monkeypatch.setattr(workflow, "refuse_replacing_backfilled", late)
     result = run("add", "pb-uat", "--user", "bob", "--replace", "--yes", "--no-start")
@@ -647,6 +649,52 @@ def test_a_replacement_save_rechecks_the_owner_under_the_lock(world, monkeypatch
     assert "attached backfill running" in text and "nothing was saved" in text
     assert config.load("pb-uat").stack.user == "admin"
     assert Manifest.load("pb-uat").state == "verified"
+
+
+def _a_receiver_of_another_root_runs(world, monkeypatch) -> None:
+    status = world.state_dir.parent / "status"
+    monkeypatch.setenv("UQF_STATUS_DIR", str(status))
+    backfill_owner.claim(
+        "pb-uat", "uqs-receiver", os.getpid(), "0123456789ab", world.state_dir.parent / "other",
+        journal=(status / "attached" / "pb-uat-0123456789ab", datetime.now(UTC) + timedelta(1)),
+    )  # fmt: skip
+
+
+def test_a_replacement_is_refused_while_another_attach_root_s_receiver_writes(world, monkeypatch):
+    """Its owner record is under the other $UQS_ATTACH_DIR; the journal's is in the status
+    directory both share."""
+    assert run("add", *new(world, "--yes", "--no-start")).exit_code == 0
+    _a_receiver_of_another_root_runs(world, monkeypatch)
+    before = snapshot(world.state_dir)
+    result = run("add", "pb-uat", "--user", "bob", "--replace", "--yes", "--no-start")
+    assert result.exit_code == 1, result.output
+    assert any("another receiver or import is working on" in m for m in world.errors)
+    assert snapshot(world.state_dir) == before
+
+
+@pytest.mark.parametrize("mine", ["replace", "rerun"])
+def test_a_configuration_saved_while_the_question_waits_is_not_undone(world, monkeypatch, mine):
+    """The one read before the plan was written back after the answer, undoing it silently."""
+    from uqs.attach import workflow
+
+    assert run("add", *new(world, "--yes", "--no-start")).exit_code == 0
+    if mine == "rerun":  # the publisher is up, and the ssh it is given needs no apply
+        monkeypatch.setattr(workflow, "already_running", lambda *a, **k: True)
+        monkeypatch.setattr(workflow, "refuse_running_unregistered", lambda *a, **k: None)
+    real, theirs = workflow.execute, []
+
+    def answered(*args, **kwargs):
+        saved = config.load("pb-uat")
+        theirs.append(replace(saved, stack=replace(saved.stack, tickerplant="stp2")))
+        config.save(theirs[0])  # another shell's, while this one waited
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(workflow, "execute", answered)
+    words = ("--user", "bob", "--replace") if mine == "replace" else ("--ssh", "ops@box")
+    result = run("add", "pb-uat", *words, "--yes", "--no-start")
+    assert result.exit_code == 1, result.output
+    assert "changed by another command since this one read it" in flat(result.output)
+    assert config.load("pb-uat") == theirs[0]
 
 
 def test_a_plain_rerun_while_a_backfill_runs_is_allowed(world):

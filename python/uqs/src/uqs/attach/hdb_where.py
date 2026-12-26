@@ -45,7 +45,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from uqs.attach import backfill_owner, config
+from uqs.attach import backfill_owner, config, journal_owner
 from uqs.attach import hdb_write_policy as policy
 from uqs.attach.backfill import _PIN, canonical, manifest_state, require_verified
 from uqs.attach.backfill_admission import gateways_of, readers_of
@@ -56,7 +56,7 @@ from uqs.attach.facts import Host
 from uqs.attach.findings import Finding
 from uqs.attach.remote import Endpoint, Ipc, IpcError
 from uqs.attach.topology import Observation, observe, probe_dir
-from uqs.paths import UqsError
+from uqs.paths import UqsError, UqsPaths, default_paths
 from uqs.stack.hdb_alter import reader_row
 
 #: This machine, as the resolution asks about it (a test replaces it).
@@ -218,8 +218,10 @@ def refuse_running_writers(
     *,
     waived: Mapping[str, str] | None = None,
     command: str = "data alter",
+    paths: UqsPaths | None = None,
 ) -> list[Finding]:
-    """Refuse while an attached backfill owns the attachment, or a wdb writing
+    """Refuse while an attached backfill owns the attachment - or a receiver or an import works on
+    a journal in `paths`' status directory, from any attach root (journal_owner) - or a wdb writing
     this HDB reports an end-of-day reload in progress, or its clock is within
     EOD_GUARD of a roll - or it does not report its clock - each refusal naming its
     guardrail (hdb_write_policy). `waived` ({id: reason}) lifts `eod-fence` where
@@ -228,6 +230,9 @@ def refuse_running_writers(
     accepted: list[Finding] = []
     try:
         backfill_owner.refuse_while_active(where.att.name, root, then="run this command again")
+        journal_owner.refuse_while_any(
+            paths or default_paths(), where.att.name, then="run this command again"
+        )
     except AttachmentError as exc:
         raise policy.HdbWriteRefused(policy.BACKFILL_RUNNING, str(exc), command) from None
     if where.observation is None or not where.observation.discovery.up:

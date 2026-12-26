@@ -559,7 +559,9 @@ def seeded(monkeypatch, tmp_path):
 
     monkeypatch.setattr(cli_seed, "_die", refuse)
 
-    def seed(target, source, tables, first, last, overwrite, dry_run=False, hdb=None, schema=None):
+    def seed(
+        target, source, tables, first, last, overwrite, dry_run=False, hdb=None, schema=None, **_kw
+    ):
         seen.update(source=source.runtime, tables=tables, first=first, last=last, hdb=hdb)
         return "seeded"
 
@@ -628,7 +630,9 @@ def copying(monkeypatch, tmp_path):
     monkeypatch.setattr(cli_seed, "_paths", lambda: _paths(tmp_path, "torq"))
     monkeypatch.setattr(cli_seed.runtime, "bootstrap", lambda p: calls.append("bootstrap"))
 
-    def seed(target, source, tables, first, last, overwrite, dry_run=False, hdb=None, schema=None):
+    def seed(
+        target, source, tables, first, last, overwrite, dry_run=False, hdb=None, schema=None, **_kw
+    ):
         calls.append("plan" if dry_run else ("copy", schema.read_text()) if schema else "copy")
         return "2026.09.01 trade"
 

@@ -42,10 +42,11 @@ alone, and test_target_config_push.py holds them equal to services.ts.
 from __future__ import annotations
 
 import json
+import os
 import signal
 import threading
 import uuid
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -81,13 +82,16 @@ class Item:
     #: queued -> succeeded | failed | refused | unknown | cancelled; or invalid
     outcome: str = "queued"
     message: str = ""
+    #: What the file is a link to, as it is spelled; "" for a file that is none.
+    link: str = ""
     http_status: int | None = None
     error: str | None = None
     answer: dict[str, Any] = field(default_factory=dict)
 
     def doc(self) -> dict[str, Any]:
         return {
-            "path": self.path, "local": str(self.local), "size": self.size,
+            "path": self.path, "local": str(self.local), "link": self.link or None,
+            "size": self.size,
             "outcome": self.outcome, "message": self.message or None,
             "http_status": self.http_status, "error": self.error,
             "sha256": self.answer.get("sha256"), "replaced": self.answer.get("replaced"),
@@ -106,31 +110,23 @@ def config_dir(into: str | None) -> str:
     return f"{root}/{below}" if below else root
 
 
-def expand(paths: Iterable[Path]) -> list[tuple[Path, str]]:
-    """(file, path below the destination) for every file named and every file
-    under every folder named, a folder's files under its own name - as the
-    browser's folder upload and drop keep them. Sorted within a folder."""
-    picked: list[tuple[Path, str]] = []
-    for given in paths:
-        if given.is_dir():
-            files = sorted(p for p in given.rglob("*") if p.is_file())
-            picked += [(p, f"{given.resolve().name}/{p.relative_to(given).as_posix()}")
-                       for p in files]  # fmt: skip
-        elif given.is_file():
-            picked.append((given, given.name))
-        else:
-            raise UqsError(f"{given}: no such file or folder - nothing was sent")
-    return picked
-
-
-def queue(picked: list[tuple[Path, str]], base: str) -> list[Item]:
+def queue(picked: list[tuple[Path, str, str]], base: str) -> list[Item]:
     """The queue, each file checked as the browser checks it on adding it
     (UploadPanel's `add`): the whole selection refused past the queue's
-    bounds, a file over the limit, already queued or at a path the server
-    refuses `invalid`."""
+    bounds, a file over the limit, already queued, a link not
+    followed or at a path the server refuses `invalid`."""
     from uqf_frontend import remote_helper
 
-    items = [Item(local, relative, local.stat().st_size) for local, relative in picked]
+    items = [
+        Item(
+            local,
+            relative,
+            0 if problem else local.stat().st_size,
+            message=problem,
+            link=os.readlink(local) if local.is_symlink() else "",
+        )
+        for local, relative, problem in picked
+    ]
     if not items:
         raise UqsError("no files to push - nothing was sent")
     if len(items) > MAX_FILES:
@@ -144,7 +140,9 @@ def queue(picked: list[tuple[Path, str]], base: str) -> list[Item]:
     for item in items:
         item.path = f"{base}/{item.relative}"
         problem = None
-        if item.size > remote_helper.MAX_UPLOAD:
+        if item.message:  # expand's: a link that is not followed
+            problem = item.message
+        elif item.size > remote_helper.MAX_UPLOAD:
             problem = f"larger than the {remote_helper.MAX_UPLOAD}-byte limit"
         elif item.relative in seen:
             problem = "already queued"

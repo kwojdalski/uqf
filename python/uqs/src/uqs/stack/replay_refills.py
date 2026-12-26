@@ -28,19 +28,19 @@ def attachment_of(ledger: Path) -> str | None:
 
 
 def _refill(
-    paths: UqsPaths, claims: list[dict[str, Any]], day: str, writer_of: WriterOf
+    paths: UqsPaths, claims: list[dict[str, Any]], days: set[str], whole: bool, writer_of: WriterOf
 ) -> tuple[list[str], list[str]]:
     """(the commands, what to do by hand) that put back the rows behind `claims`, those of one
     run - or one claim that names no run, for the one worker that fills the table. An attached
     stack's names the attachment, and the writer it went through, or it would fill this
     runtime's own HDB.
 
-    A claim is withdrawn whole, and only the replayed day was deleted. Repeating a run that
-    upserted or replaced is the refill, over its whole range. One that appended or, under `fail`,
+    A claim is withdrawn whole, and only `days` were deleted. Repeating a run that
+    upserted or replaced is the refill, over their range. One that appended or, under `fail`,
     refuses a row already there - or whose strategy cannot be told - is repeated claim by claim:
     a window of its range that nothing covers may still hold its rows, and would be appended
-    again. Not even that for a claim that wrote another day than `day`, whose rows are still
-    there."""
+    again. Not even that for a claim that wrote a day outside `days`, whose rows are still
+    there. With `whole`, the table's every day went, so no row is left to be doubled."""
     claim, ledger = claims[0], Path(claims[0]["ledger"])
     attach = attachment_of(ledger)
     ran, facts = (
@@ -77,12 +77,6 @@ def _refill(
         strategy, may_upsert = None, False
     commands: list[str] = []
     by_hand: list[str] = []
-    if strategy not in (None, "append", "fail"):
-        if command := rerun.rerun_command(run, attach, writer, facts):
-            refill(command, claims)
-        else:
-            by_hand.append(f"backfill {_what(claims)}")
-        return commands, by_hand
 
     def repeat(over: list[dict[str, Any]], how: list[dict[str, Any]]) -> str | None:
         """The run repeated over the windows of `over` alone, recorded `how`."""
@@ -92,9 +86,19 @@ def _refill(
             {**run, "range_from": start, "range_to": end}, attach, writer, kept
         )
 
+    if whole or strategy not in (None, "append", "fail"):
+        named_days = any(str(f.get("label")) == "dates" for f in facts)  # no range to narrow
+        if command := (
+            rerun.rerun_command(run, attach, writer, facts) if named_days else repeat(claims, facts)
+        ):
+            refill(command, claims)
+        else:
+            by_hand.append(f"backfill {_what(claims)}")
+        return commands, by_hand
+
     unsafe = []
     for c in claims:
-        if [str(d).replace("-", ".")[:10] for d in c["touched"]] != [day]:
+        if not c["touched"] or not _dates(c) <= days:
             unsafe.append(c)
         elif command := repeat([c], facts):
             refill(command, [c])
@@ -104,7 +108,7 @@ def _refill(
         upsert = [f for f in facts if str(f.get("label")) != "on_conflict"]
         upsert.append({"label": "on_conflict", "text": "upsert"})
         by_hand.append(
-            _by_hand(unsafe, strategy, day, repeat(unsafe, upsert) if may_upsert else None)
+            _by_hand(unsafe, strategy, days, repeat(unsafe, upsert) if may_upsert else None)
         )
     return commands, by_hand
 
@@ -160,7 +164,7 @@ def _what(claims: list[dict[str, Any]]) -> str:
 
 
 def _by_hand(
-    claims: list[dict[str, Any]], strategy: str | None, day: str, upsert: str | None
+    claims: list[dict[str, Any]], strategy: str | None, gone: set[str], upsert: str | None
 ) -> str:
     """What to do for claims whose run must not simply be repeated: `upsert`, the command that
     writes each row once, where there is one."""
@@ -168,10 +172,10 @@ def _by_hand(
     twice = f"so {claims[0]['table']} would hold its rows on {{}} twice"
     if strategy == "fail":
         how, twice = "refuses a row that is already there", "and its rows on {} are"
-    told = {str(d).replace("-", ".")[:10] for c in claims for d in c["touched"]} - {day}
+    told = {d for c in claims for d in _dates(c)} - gone
     days = ", ".join(sorted(told))
     if not all(c["touched"] for c in claims):
-        days = "the days around the replayed one"
+        days = "the days around the one replaced"
     refuse = (
         f"do not repeat the backfill of {_what(claims)} as it ran: it {how}, {twice.format(days)}"
     )
@@ -182,6 +186,11 @@ def _by_hand(
         "this backfill wrote, then repeat it. Do NOT delete a whole day: it may hold rows of the "
         "log, the live stack or another backfill, which no refill brings back"
     )
+
+
+def _dates(claim: dict[str, Any]) -> set[str]:
+    """The partitions a claim says it wrote, as they are spelled on disk."""
+    return {str(d).replace("-", ".")[:10] for d in claim["touched"]}
 
 
 def _slice(claim: dict[str, Any]) -> str:
@@ -197,15 +206,18 @@ def _attributed(claim: dict[str, Any]) -> bool:
 def refills(
     paths: UqsPaths,
     claims: Iterable[dict[str, Any]],
-    day: str,
+    days: Iterable[str],
     writer_of: WriterOf = lambda ledger, run: None,
+    *,
+    whole: bool = False,
 ) -> tuple[tuple[str, ...], tuple[str, ...]]:
-    """What puts back the backfilled rows of `day` behind `claims`: the commands, and what to do
-    where there is none to give. A run is asked for once, however many windows it claimed."""
+    """What puts back the backfilled rows of `days` behind `claims`: the commands, and what to do
+    where there is none to give. `whole`: every day the tables had
+    goes, not these alone. A run is asked for once, however many windows it claimed."""
     by_run: dict[object, list[dict[str, Any]]] = {}
     for i, c in enumerate(claims):
         by_run.setdefault((c["table"], c["run_id"] if _attributed(c) else i), []).append(c)
-    said = [_refill(paths, group, day, writer_of) for group in by_run.values()]
+    said = [_refill(paths, group, set(days), whole, writer_of) for group in by_run.values()]
     return (
         tuple(dict.fromkeys(text for commands, _ in said for text in commands)),
         tuple(dict.fromkeys(text for _, by_hand in said for text in by_hand)),

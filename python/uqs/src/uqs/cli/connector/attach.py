@@ -161,7 +161,6 @@ def attach(
         )
         out.secrets = secrets_of(resolved.att)
         att = dc_replace(resolved.att, overrides=()) if clear_overrides else resolved.att
-        resolved = dc_replace(resolved, att=att)
         ipc = service.ipc_for(att)
         specs = waivers(override, override_reason)
         att = service.accept(att, ipc, paths.repo_root, specs, override_reason)
@@ -188,7 +187,7 @@ def attach(
     try:  # before the verdict: a refused run is not "already attached and verified"
         workflow.refuse_replacing_running(resolved, running)
         workflow.refuse_running_unregistered(att, planned, running)
-        workflow.refuse_replacing_backfilled(resolved)
+        workflow.refuse_replacing_backfilled(resolved, paths=paths)
         repinned = resolution.repins(resolved, planned)
     except UqsError as exc:
         out.fail(exc)
@@ -202,7 +201,10 @@ def attach(
         out.finish(ok=planned.ok or running)
     if not planned.ok and not running:
         if clear_overrides and resolved.source != "new":
-            workflow.save(resolved, planned)
+            try:
+                workflow.save(resolved, planned, paths=paths)
+            except UqsError as exc:
+                out.fail(exc)
             out.text("[yellow]the accepted risks were withdrawn and saved[/]")
         out.fail(
             "refused: "
@@ -256,11 +258,9 @@ def _execute(
     debug = out.debug
     outcome = workflow.execute(
         resolved, planned, ipc, paths.repo_root, publisher,
-        start=start, confirmed_risks=confirmed,
+        start=start, confirmed_risks=confirmed, paths=paths,
     )  # fmt: skip
-    stages = [asdict(s) | {"stage": s.name} for s in outcome.stages]
-    for s in stages:
-        s.pop("name")
+    stages = [{"stage": (d := asdict(s)).pop("name"), **d} for s in outcome.stages]
     applied = (
         {"state": outcome.applied.state, "steps": [asdict(s) for s in outcome.applied.steps]}
         if outcome.applied

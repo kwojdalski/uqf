@@ -61,6 +61,7 @@ def install(app: FastAPI, *, settings: Settings, gateway: Gateway) -> None:
             lifecycle_actions=list(control.LIFECYCLE_ACTIONS),
             settable_fields=control.settable_fields(settings) if enabled else [],
             processes=control.process_choices(settings) if enabled else [],
+            declarations_error=(control.unread_jobs() or None) if enabled else None,
             poll_seconds=ops.POLL_SECONDS["processes"],
         )
 

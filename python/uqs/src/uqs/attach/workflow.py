@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from uqs.attach import apply as applying
-from uqs.attach import backfill_owner, config, native, plan, reach
+from uqs.attach import backfill_owner, config, journal_owner, native, plan, reach
 from uqs.attach import verify as verifying
 from uqs.attach.config import Attachment, AttachmentError
 from uqs.attach.facts import Host
@@ -28,6 +28,7 @@ from uqs.attach.publisher import Publisher, stop_publisher
 from uqs.attach.remote import Endpoint, Ipc
 from uqs.attach.resolution import Resolved, repins
 from uqs.attach.service import manifest_of, newly_pinned, save_planned
+from uqs.paths import UqsPaths, default_paths
 
 
 def already_running(att: Attachment, p: plan.Plan, state_dir: Path | None = None) -> bool:
@@ -102,7 +103,9 @@ def refuse_running_unregistered(
     )
 
 
-def refuse_replacing_backfilled(resolved: Resolved, state_dir: Path | None = None) -> None:
+def refuse_replacing_backfilled(
+    resolved: Resolved, state_dir: Path | None = None, paths: UqsPaths | None = None
+) -> None:
     """A `--replace` of an attachment an attached backfill owns (#2758).
 
     A running backfill writes into the destination it was launched for, and keeps
@@ -116,13 +119,35 @@ def refuse_replacing_backfilled(resolved: Resolved, state_dir: Path | None = Non
     replacement: it keeps every saved pin and applies nothing on a converged stack.
     """
     if resolved.source == "replaced":
-        backfill_owner.refuse_while_active(resolved.att.name, state_dir, then="replace it")
+        name = resolved.att.name
+        backfill_owner.refuse_while_active(name, state_dir, then="replace it")
+        # a receiver another attach root started
+        journal_owner.refuse_while_any(paths or default_paths(), name, then="replace it")
 
 
-def save(resolved: Resolved, p: plan.Plan, state_dir: Path | None = None) -> Path:
-    """Save the configuration, with the storage the plan saw pinned into it.
+def _refuse_changed(resolved: Resolved) -> None:
+    """The configuration was read before the plan and its question, which wait for a person: one
+    another shell saved meanwhile would be undone by what this one read."""
+    path = resolved.path
+    now = path.read_text() if path.is_file() else None
+    if now != resolved.read:
+        raise AttachmentError(
+            f"attachment {resolved.att.name}'s saved configuration ({path}) was "
+            f"{'removed' if now is None else 'changed'} by another command since this one read it, "
+            "so what was shown is no longer what would be saved. Nothing was saved: run it again"
+        )
 
-    A replacement is saved under the attachment's lock, refused while a backfill
+
+def save(
+    resolved: Resolved,
+    p: plan.Plan,
+    state_dir: Path | None = None,
+    paths: UqsPaths | None = None,
+) -> Path:
+    """Save the configuration, with the storage the plan saw pinned into it, under the
+    attachment's lock; refused when it was saved again since `resolved` read it.
+
+    A replacement is refused while a backfill
     owns the attachment (refuse_replacing_backfilled): launch claims under that
     lock (#1454, #1526), so no run can start between the check and the save. It is
     journalled, and takes a `verified` manifest back to `applied` (#2762):
@@ -132,10 +157,11 @@ def save(resolved: Resolved, p: plan.Plan, state_dir: Path | None = None) -> Pat
     blocker, risks nobody confirmed), or the command stop at a blocked plan, with
     the replacement already saved."""
     name = resolved.att.name
-    if resolved.source != "replaced":
-        return save_planned(resolved.att, p, state_dir)
     with config.locked(name, state_dir):
-        refuse_replacing_backfilled(resolved, state_dir)
+        _refuse_changed(resolved)
+        if resolved.source != "replaced":
+            return save_planned(resolved.att, p, state_dir)
+        refuse_replacing_backfilled(resolved, state_dir, paths)
         said = [*resolved.changed, *repins(resolved, p)]
         where = save_planned(resolved.att, p, state_dir)
         if Manifest.exists(name, state_dir):
@@ -181,6 +207,7 @@ def execute(
     confirmed_risks: str = "",
     state_dir: Path | None = None,
     host: Host | None = None,
+    paths: UqsPaths | None = None,
 ) -> Outcome:
     """Save, apply, verify and start, in that order, stopping at the first
     failure: a failed apply or verify never reaches the publisher.
@@ -204,6 +231,18 @@ def execute(
         out.stages.append(Stage(what, status, detail, round(time.monotonic() - began, 3)))
         return out.stages[-1]
 
+    def saved() -> Path | None:
+        try:
+            return save(resolved, p, state_dir, paths)
+        except AttachmentError as exc:  # a backfill owns it, or another operation holds it
+            stage("save", "failed", str(exc), t)
+            left = "nothing on the stack changed and the publisher was not started"
+            out.recovery = [
+                f"nothing was saved{'' if running else f', {left}'}",
+                "resolve what it names, then re-run the same command",
+            ]
+            return None
+
     t = time.monotonic()
     if running:
         # nothing to apply, but storage the attachment left unpinned (a wdb that was
@@ -214,21 +253,15 @@ def execute(
         # reaches no process apply changes. A replacement never gets here (above)
         own = resolved.changed
         if pins or own:
-            where = save_planned(att, p, state_dir)
+            if (where := saved()) is None:
+                return out
             said = [f"pinned {', '.join(pins)} the stack now reports"] if pins else []
             stage("save", "done", f"{'; '.join([*said, *own])} ({where})", t)
         else:
             stage("save", "skipped", "already attached and verified; the publisher is running", t)
         stage("apply", "skipped", "nothing to apply", t)
     else:
-        try:
-            where = save(resolved, p, state_dir)
-        except AttachmentError as exc:  # a backfill owns it, or another operation holds it
-            stage("save", "failed", str(exc), t)
-            out.recovery = [
-                "nothing was saved, nothing on the stack changed and the publisher was not started",
-                "resolve what it names, then re-run the same command",
-            ]
+        if (where := saved()) is None:
             return out
         stage("save", "done", str(where), t)
         t = time.monotonic()
