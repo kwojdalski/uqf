@@ -419,8 +419,7 @@
         was:.qetl.tick.log_handle;
         `.qetl.tick.log_handle set hopen path;
         @[hclose;was;::]};(.qetl.tick.log_path;.qetl.tick.torn_at);
-        {[err] '"publish: the log ",(1_string .qetl.tick.log_path)," ends in half a message and could not be cut back to ",string[.qetl.tick.torn_at],
-            " bytes (",err,") - no batch is accepted until it can be: free the disk, or restart the plant"}];
+        {[err] '"publish: no batch is accepted - the log ends in half a message and could not be cut back (",(120 sublist err),"): free the disk, or restart the plant. ",1_string .qetl.tick.log_path}];
     `.qetl.tick.torn_at set 0N;}
 
 / Replay a log through a handler, returning how many messages it carried.

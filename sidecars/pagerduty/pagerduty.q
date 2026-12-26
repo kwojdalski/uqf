@@ -24,7 +24,8 @@
 / connection failure are retried with exponential backoff (honoring
 / Retry-After) up to max_attempts, then recorded as failed; any other 4xx
 / (PagerDuty answers 400 for a malformed event) can never succeed and is
-/ dropped and logged at once. A later action on an incident never overtakes an
+/ dropped and logged at once. Either way the job reads failing in `uqs status`,
+/ with how many events and the last answer, until one is delivered. A later action on an incident never overtakes an
 / earlier one still waiting to be retried. pending and the dedup state are in
 / memory: a restart loses what was queued, as alert_sink's does.
 / .
@@ -72,6 +73,9 @@
 / Events awaiting delivery. `body` is the event as JSON WITHOUT the routing key,
 / which is added at send so it is never held or recorded.
 .qpipe.job.pagerduty.pending:([] id:`long$(); dedup_key:`symbol$(); action:`symbol$(); rule:`symbol$(); body:(); attempts:`long$(); next_try:`timestamp$(); error:())
+
+/ How many events were given up on since the last one delivered.
+.qpipe.job.pagerduty.undelivered:0
 
 / The next pending id.
 .qpipe.job.pagerduty.next_id:0j
@@ -314,6 +318,8 @@
     $[status=`dropped;
         .qetl.log.ch.warn[`ipc;"pagerduty event dropped - PagerDuty refused it and a retry cannot succeed";fields];
         .qetl.log.ch.err[`ipc;"pagerduty event not delivered - recorded as failed";fields]];
+    `.qpipe.job.pagerduty.undelivered set k:1+.qpipe.job.pagerduty.undelivered;
+    .qetl.stream_health.stand[`pagerduty;k;string[k]," event(s) not delivered, the last ",string[status],": ",$[null http; resp; "answered ",string http]];
     status}
 
 / Attempt one pending event: send it, or record what a dry run would send.
@@ -335,6 +341,8 @@
     resp:$[got; .qpipe.job.pagerduty.answer_body raw; raw];
     if[$[null http; 0b; http within 200 299];
         .qpipe.job.pagerduty.settle[r;`sent;n;http;resp];
+        `.qpipe.job.pagerduty.undelivered set 0;
+        .qetl.stream_health.clear `pagerduty;
         :`sent];
     / 429, 5xx and a connection failure can succeed later; any other answer never will
     again:$[null http; 1b; (http=429) or http>=500];
@@ -428,5 +436,5 @@
     .qpipe.job.pagerduty.on_timer;
     .qpipe.job.pagerduty.ready;
     "PagerDuty Events API v2 events from fx_limit_breach and connections, by declared rules; at least once; refuses to start without UQF_SOURCE_CRED_PAGERDUTY (UQF_PAGERDUTY_DRY_RUN=1 records instead of sending). On demand: it needs a routing key";
-    `incidents`last_sent`pending`next_id;
+    `incidents`last_sent`pending`next_id`undelivered;
     "a restart loses the open incidents and events still pending - an incident whose resolve was lost is closed in PagerDuty by hand or by its next trigger/resolve; replaying the day would re-send every event, and delivery is at-least-once by design (see the header)")];

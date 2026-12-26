@@ -426,3 +426,39 @@
     .qpipe.job.dropcopy_file_feed.kept_paths:was;
     .qt.qpipe.job.dropcopy_file_feed.forget[];
     .qunit.assertEquals[r`path;("/day3";"/day2");"the newest two, each once"]};
+
+/ A log out of sight for one poll - a share unmounted - and back unchanged was read again from its start: every message of it
+/ published twice, under new offsets. Absent is not rotated.
+.qt.qpipe.job.dropcopy_file_feed.test_a_log_out_of_sight_keeps_its_place_and_a_rotated_one_does_not:{[t]
+    away:{[back]
+        .qt.qpipe.job.dropcopy_file_feed.forget[];
+        .qt.qpipe.job.dropcopy_file_feed.put "one\ntwo\nth";
+        .qt.qpipe.job.dropcopy_file_feed.restart "start";
+        .qpipe.job.dropcopy_file_feed.poll[];
+        system "rm -f '",.qt.qpipe.job.dropcopy_file_feed.path[],"'";
+        n:.qpipe.job.dropcopy_file_feed.poll[]; .qpipe.job.dropcopy_file_feed.poll[];
+        .qetl.stream_health.write[`dropcopy_file_feed;0b];
+        said:.j.k first read0 hsym `$.qetl.status.status_dir[],"/stream_health_dropcopy_file_feed.txt";
+        .qt.qpipe.job.dropcopy_file_feed.put back;
+        .qpipe.job.dropcopy_file_feed.poll[];
+        m:.qt.fixture.dropcopy.rows_of `kafka_message;
+        .qt.qpipe.job.dropcopy_file_feed.forget[];
+        (n;said`failing;said[`last_error] like "*dropcopy.log is not there*";`dropcopy_file_feed in key .qetl.stream_health.standing;m`payload;m`offset)};
+    .qunit.assertEquals[away "one\ntwo\nth";(0;1b;1b;0b;("one";"two");0 1j);"unchanged: nothing published again; failing while it was away, and not after"];
+    .qunit.assertEquals[(away "one\ntwo\nthree\n") 4 5;(("one";"two";"three");0 1 2j);"grown meanwhile: only what is new, the held half line whole"];
+    .qunit.assertEquals[(away "new\n") 4 5;(("one";"two";"new");0 1 2j);"a shorter file is a rotated one"];
+    .qunit.assertEquals[(away "a new and longer log\nmore\n") 4 5;(("one";"two";"a new and longer log";"more");0 1 2 3j);"and so is one with other first bytes"]};
+
+/ A start while the share was away began at 0 and stayed there: once back, the whole log was published again.
+.qt.qpipe.job.dropcopy_file_feed.test_a_log_that_comes_back_after_the_start_is_read_from_its_saved_place:{[t]
+    .qt.qpipe.job.dropcopy_file_feed.forget[];
+    .qt.qpipe.job.dropcopy_file_feed.put "one\ntwo\n";
+    .qt.qpipe.job.dropcopy_file_feed.restart "start";
+    .qpipe.job.dropcopy_file_feed.poll[];
+    system "rm -f '",.qt.qpipe.job.dropcopy_file_feed.path[],"'";
+    .qt.qpipe.job.dropcopy_file_feed.restart "end";
+    .qt.qpipe.job.dropcopy_file_feed.put "one\ntwo\nthree\n";
+    .qpipe.job.dropcopy_file_feed.poll[];
+    m:.qt.fixture.dropcopy.rows_of `kafka_message;
+    .qt.qpipe.job.dropcopy_file_feed.forget[];
+    .qunit.assertEquals[(m`payload;m`offset);(enlist "three";enlist 2j);"only the new line, its offset running on"]};

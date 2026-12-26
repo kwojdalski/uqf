@@ -62,9 +62,24 @@
 /                  page fetched while the previous one is in doubt is
 /                  published only for the keys the table does not already
 /                  hold (stream_delivery.q, #1651)
+/     max_ahead    optional positive timespan, default 0D00:05: how far ahead
+/                  of this process's clock a row's cursor time may be and the
+/                  row still be published (below)
 /     ack          optional boolean, 1b to confirm every publish with the
 /                  plant's logged count, failing the tick when it did not
 /                  advance (stream_delivery.q, #1651)
+/ .
+/ A ROW STAMPED IN THE FUTURE. A cursor saved at such a row's time passes over
+/ every row that comes after it until that date, with the feed idle and healthy:
+/ one deal typed as 2099 stopped a feed for good. So a row whose cursor time - a
+/ timestamp cursor, or the first field of a compound one - is more than
+/ `max_ahead` past this process's clock is held back: not published, and not
+/ acknowledged, while the rows before it are. It is fetched again at every poll
+/ and published, once, when it is corrected or its time comes; until then the
+/ job reads failing, naming it. A bounded backfill stops at now for the same
+/ reason. `max_ahead` is for a source that stamps in another zone's time, or
+/ whose clock is known to run ahead. A cursor that is not a time is not judged.
+/ A cursor already saved in the future refuses the tick: `rewind` moves it.
 / .
 / RECENT-DATA PREVIEW (preview_recent, #681). The saved cursor can be far
 / behind, and the feed's first-run lookback wider than a troubleshooter
@@ -119,6 +134,9 @@
     if[`page_limit in key p;
         if[not $[-7h=type p`page_limit; 0<p`page_limit; 0b];
             '"define: ",string[job],"'s poll page_limit must be a positive long - the most rows one fetch returns"]];
+    if[`max_ahead in key p;
+        if[not $[-16h=type p`max_ahead; 0D<p`max_ahead; 0b];
+            '"define: ",string[job],"'s poll max_ahead must be a positive timespan - how far ahead of our clock its source may stamp a row"]];
     .qetl.job.stream.delivery.check[job;decl];
     if[count decl`subscribe_to;
         '"define: ",string[job]," declares poll and subscribes to ",(", " sv string decl`subscribe_to),
@@ -169,6 +187,67 @@
       `load`save`advances#p;
       `load`save`advances!(.qetl.job.continuous.load_cursor;.qetl.job.continuous.save_cursor;.qetl.job.stream.default_advances)]}
 
+/ How far ahead of this process's clock a row's cursor time may be: clocks differ by seconds, not by this.
+.qetl.job.stream.max_ahead:0D00:05
+
+/ The time a cursor stands at: itself, or the first field of a compound one.
+/ @param cursor a cursor, or (::)
+/ @return a timestamp; null when the cursor is not, or does not begin with, a time
+/ @eg .qetl.job.stream.cursor_time `deal_time`deal_id!(2026.09.13D09:00;7)  ->  2026.09.13D09:00:00.000000000
+/ @eg null .qetl.job.stream.cursor_time 42  ->  1b
+.qetl.job.stream.cursor_time:{[cursor]
+    c:$[99h=type cursor; first value cursor; cursor];
+    $[(type c) in -12 -15h; `timestamp$c; 0Np]}
+
+/ Private: the latest cursor time a row of the job's may have now.
+/ @private
+.qetl.job.stream.latest_time:{[job] p:(.qetl.job.stream.def job)`poll; .z.p+$[`max_ahead in key p; p`max_ahead; .qetl.job.stream.max_ahead]}
+
+/ Private: refuse a saved cursor that is itself in the future.
+/ @private
+.qetl.job.stream.require_cursor_now:{[job;current]
+    if[.qetl.job.stream.cursor_time[current]>.qetl.job.stream.latest_time job;
+        / the command first: KDB-X cuts an error at 254 characters
+        '"poll: ",string[job],"'s saved cursor is in the future and passes over every row before it. Put it back: uqs query ",string[(.qetl.job.stream.def job)`procname],
+         " \".qetl.job.stream.rewind[`",string[job],";",string[.z.d-1],"D00:00]\" - rows after that are published again. It is ",-3!current]}
+
+/ Private: which rows of a page are stamped further ahead than latest_time.
+/ The page's own cursor is its last row's, so a page without one costs one look.
+/ @private
+.qetl.job.stream.ahead_rows:{[job;page]
+    next_cursor:((.qetl.job.stream.def job)`poll)`next_cursor;
+    latest:.qetl.job.stream.latest_time job;
+    if[0=count page; :`boolean$()];
+    if[not latest<.qetl.job.stream.cursor_time next_cursor page; :(count page)#0b];
+    latest<{[next_cursor;page;i] .qetl.job.stream.cursor_time next_cursor enlist page i}[next_cursor;page] each til count page}
+
+/ Private: the page without the rows stamped in the future, which the job's health then names; cleared once there are none.
+/ @private
+.qetl.job.stream.hold_ahead:{[job;page]
+    ahead:.qetl.job.stream.ahead_rows[job;page];
+    if[not any ahead; .qetl.stream_health.clear job; :page];
+    .qetl.stream_health.stand[job;sum `long$ahead;.qetl.job.stream.ahead_said[page;ahead]];
+    page where not ahead}
+
+/ Private: what is said of the rows held back.
+/ @private
+.qetl.job.stream.ahead_said:{[page;ahead] string[sum ahead]," row(s) stamped in the future are held back - correct them at the source: the first is ",-3!first page where ahead}
+
+/ Put a polling job's saved cursor just before an instant: its next poll
+/ publishes the rows at or after it again, or for the first time.
+/ @param job the job's name
+/ @param instant a timestamp, not in the future
+/ @return the cursor saved
+/ @throws error for an instant that is not a past timestamp, or a feed with its own cursor and no start_cursor
+.qetl.job.stream.rewind:{[job;instant]
+    if[not $[-12h=type instant; (not null instant) and instant<=.z.p; 0b]; '"rewind: the instant must be a timestamp, not in the future - got ",-3!instant];
+    c:.qetl.job.stream.start_cursor_of[job] instant;
+    name:.qetl.job.stream.cursor_name job;
+    (.qetl.job.stream.cursor_ops[job]`save)[name;c];
+    .qetl.job.stream.delivery.unmark name;
+    .qetl.log.ch.warn[`coverage;"cursor moved by hand";`job`cursor!(job;c)];
+    c}
+
 / One poll: fetch the page after the cursor, normalize it, check the cursor
 / it would move to, publish every table, then save that cursor. What a
 / polling job's generated on_timer calls.
@@ -197,10 +276,11 @@
     ops:.qetl.job.stream.cursor_ops[job];
     name:.qetl.job.stream.cursor_name[job];
     current:ops[`load] name;
+    .qetl.job.stream.require_cursor_now[job;current];
     doubt:.qetl.job.stream.delivery.in_doubt[name;current];
     / Every line the fetch logs - a traced query above all - carries the job
     / and the cursor it fetched after.
-    page:.qetl.log.with_context[`job`cursor!(job;current);p`fetch;enlist current];
+    page:.qetl.job.stream.hold_ahead[job;.qetl.log.with_context[`job`cursor!(job;current);p`fetch;enlist current]];
     if[0=count page; :`state`rows`cursor!(`idle;0;current)];
     out:.qetl.job.stream.outputs[job;p[`normalize] page];
     / Checked before anything is published or saved: a page the plant would
@@ -266,7 +346,8 @@
 / @param n how many rows of each table to return as a sample
 / @return dict of job, mode (`next_page), state (`previewed, `idle or
 /   `invalid), live, cursor, fetched, next_cursor, advances, rows and sample
-/   (each table -> ...), and failures (messages; empty unless `invalid)
+/   (each table -> ...), and failures (messages; empty unless `invalid); and
+/   held, what a run would hold back, only when a row is stamped in the future
 / @throws error when the job is not a polling feed, or its fetch, normalize
 /   or next_cursor throws
 .qetl.job.stream.preview:{[job;n] .qetl.job.stream.run_preview[job;n;::]}
@@ -379,10 +460,13 @@
     context:`job`cursor!(job;current);
     if[recent; context,:`window`page_limit!(window`from`to;limit)];
     fetched:.qetl.log.with_context[context;p`fetch;enlist current];
-    page:$[recent; fetched where .qetl.job.stream.in_window[job;window;fetched]; fetched];
+    if[not recent; .qetl.job.stream.require_cursor_now[job;current]];
+    ahead:$[recent; (count fetched)#0b; .qetl.job.stream.ahead_rows[job;fetched]];
+    page:fetched where $[recent; .qetl.job.stream.in_window[job;window;fetched]; not ahead];
     base:`job`mode`live`cursor`fetched!(job;$[not recent; `next_page; -16h=type span; `recent; `window];.qetl.job.stream.liveness[job];current;count fetched);
     if[recent;
         base,:`window`kept`page_limit`limited!(window;count page;limit;(not null limit) and limit<=count fetched)];
+    if[any ahead; base,:enlist[`held]!enlist .qetl.job.stream.ahead_said[fetched;ahead]];
     if[0=count page;
         :base,`state`next_cursor`advances`rows`sample`failures!(`idle;(::);0b;()!();()!();())];
     out:.qetl.job.stream.outputs[job;p[`normalize] page];

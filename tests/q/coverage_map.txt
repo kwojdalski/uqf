@@ -3227,6 +3227,15 @@ src/etl/sources/hdb_executions_sources.q	.qpipe.source.hdb_executions_sources.qu
 src/etl/core/io_hdb_stream.q	.qetl.io.stream_for	test_io_hdb_stream.q,test_normalized_rebuild.q,test_docstring_examples.q
 src/etl/core/io_hdb_stream.q	.qetl.io.stream_settle	test_io_hdb_stream.q,test_normalized_rebuild.q,test_docstring_examples.q
 src/etl/core/io_hdb_stream.q	.qetl.io.stream_drop	test_io_hdb_stream.q,test_normalized_rebuild.q,test_docstring_examples.q
+src/etl/core/stream_health.q	.qetl.stream_health.clear	test_alert_sink.q,test_dropcopy_file_feed.q,test_stream_poll.q
+src/etl/core/stream_health.q	.qetl.stream_health.stand	test_alert_sink.q,test_dropcopy_file_feed.q,test_stream_poll.q
+src/etl/core/stream_poll.q	.qetl.job.stream.ahead_rows	test_stream_poll.q
+src/etl/core/stream_poll.q	.qetl.job.stream.ahead_said	test_stream_poll.q
+src/etl/core/stream_poll.q	.qetl.job.stream.cursor_time	test_stream_poll.q
+src/etl/core/stream_poll.q	.qetl.job.stream.hold_ahead	test_stream_poll.q
+src/etl/core/stream_poll.q	.qetl.job.stream.latest_time	test_stream_poll.q
+src/etl/core/stream_poll.q	.qetl.job.stream.require_cursor_now	test_stream_poll.q
+src/etl/core/stream_poll.q	.qetl.job.stream.rewind	test_stream_poll.q
 src/etl/core/tick.q	.qetl.tick.append	test_tick.q
 src/etl/core/tick.q	.qetl.tick.cut	test_tick.q
 src/etl/core/tick.q	.qetl.tick.mend	test_tick.q
@@ -3234,5 +3243,7 @@ src/etl/workers/hdb_executions_rebuild_backfill.q	.qpipe.job.hdb_executions_rebu
 src/etl/workers/hdb_market_data_rebuild_backfill.q	.qpipe.job.hdb_market_data_rebuild_backfill.normalizer	test_normalized_rebuild_real.q
 src/etl/transforms/eq_markout_outputs.q	.qpipe.transform.eq_markout_outputs.shipped_calendar	test_eq_markout.q,test_hdb_eq_markout_backfill.q,test_docstring_examples.q
 src/etl/streaming/cross_arbitrage.q	.qpipe.job.cross_arbitrage.size_now	test_cross_arbitrage.q,test_docstring_examples.q
+src/etl/streaming/dropcopy_file_feed.q	.qpipe.job.dropcopy_file_feed.missing	test_dropcopy_file_feed.q
+src/etl/streaming/dropcopy_file_feed.q	.qpipe.job.dropcopy_file_feed.resume	test_dropcopy_file_feed.q
 src/etl/transforms/exec_benchmark.q	.qpipe.transform.exec_benchmark.order_of	test_exec_benchmark.q,test_hdb_exec_benchmark_fills_backfill.q,test_hdb_exec_benchmark_fit_backfill.q,test_docstring_examples.q
 src/etl/transforms/exec_benchmark.q	.qpipe.transform.exec_benchmark.fit_of_fills	test_docstring_examples.q,test_exec_benchmark.q,test_hdb_exec_benchmark_fills_backfill.q

@@ -649,6 +649,7 @@ qetl.job.stream,clock,function,1,x
 qetl.job.stream,clock_of,function,2,now x
 qetl.job.stream,cursor_name,function,1,job
 qetl.job.stream,cursor_ops,function,1,job
+qetl.job.stream,cursor_time,function,1,cursor
 qetl.job.stream,day_marker_path,function,1,job
 qetl.job.stream,day_open,dict,,
 qetl.job.stream,def,function,1,job
@@ -673,6 +674,7 @@ qetl.job.stream,last_day_ran,function,1,job
 qetl.job.stream,last_end_seen,function,1,job
 qetl.job.stream,mark_day_ran,function,2,job day
 qetl.job.stream,mark_first_start,function,2,job today
+qetl.job.stream,max_ahead,value,,
 qetl.job.stream,memory_days,function,1,job
 qetl.job.stream,missed_end_of_day,function,2,job today
 qetl.job.stream,namespace,function,1,job
@@ -705,6 +707,7 @@ qetl.job.stream,require_recovery,function,2,job tr
 qetl.job.stream,required_declarations,value,,
 qetl.job.stream,reset,function,1,job
 qetl.job.stream,restores,function,1,job
+qetl.job.stream,rewind,function,2,job instant
 qetl.job.stream,rolling,dict,,
 qetl.job.stream,running,value,,
 qetl.job.stream,serial,dict,,
@@ -1713,6 +1716,7 @@ qetl.stranded,report,function,4,root workers from_date to_date
 qetl.stranded,sources,function,1,
 qetl.stranded,workers,function,1,
 qetl.stream_health,batches,dict,,
+qetl.stream_health,clear,function,1,job
 qetl.stream_health,doubts,dict,,
 qetl.stream_health,doubts_of,function,1,job
 qetl.stream_health,gap,function,2,job reason
@@ -1720,6 +1724,8 @@ qetl.stream_health,gapped,dict,,
 qetl.stream_health,of,function,1,job
 qetl.stream_health,record,function,3,job ok err
 qetl.stream_health,record_doubt,function,4,job resolved n m
+qetl.stream_health,stand,function,3,job n reason
+qetl.stream_health,standing,dict,,
 qetl.stream_health,write,function,2,job failing
 qetl.tick,day_log,function,1,dt
 qetl.tick,earlier_days,function,3,want first_day last_day

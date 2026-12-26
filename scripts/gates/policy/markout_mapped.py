@@ -15,10 +15,10 @@ text of the code on the markout's path:
   (`select date from market_data where date within ...`) and nothing else.
 * a select of `market_data` with no `where` at all: every partition is read. Only a
   select that lists the dates (`select date from market_data`) may leave it out.
-* a whole-window read of a book: `.qetl.source.local_read` (every row of the window, decoded into
-  the heap) or an `aj` whose right-hand table was built by `raze` across partitions. The mapped
-  search runs on HDB files too - `.qetl.source.hdb_call` locally, the HDB over IPC (#3488) - so the
-  fallback has no excuse.
+* a whole-window read of a book: `.qetl.source.local_read`, `hdb_read` or `local` (every row of the
+  window, decoded into the heap) or an `aj` whose right-hand table was built by `raze` across
+  partitions. The mapped search runs on HDB files too - `.qetl.source.hdb_call` locally, the HDB
+  over IPC (#3488) - so the fallback has no excuse.
 * a depth column. A markout prices from the flat top of book (`bid`, `ask`); a ladder
   (`bid_prices`, `ask_prices`, `bid_sizes`, `ask_sizes`) is a nested column the select would
   copy, and `.qf.mkt.top_sides` is what read it. The depth reader (`depth_at`, in
@@ -356,7 +356,10 @@ def _selects(rel: str, text: str, table: str) -> list[str]:
     return found
 
 
-_WINDOW_READ = re.compile(r"\blocal_read\b")
+# hdb_read and source.local are local_read by another road; hdb_call is not one
+_WINDOW_READ = re.compile(r"\b(?:local_read|hdb_read|source\.local)\b")
+# the table such a read names: the first of its spec, or its only argument
+_READ_OF = re.compile(r"!\s*\(\s*`(\w+)|\bread\[`(\w+);")
 # a name assigned a raze anywhere in a line, and an as-of join (aj, aj0, ajf, ajf0) whose last
 # argument is a bare name or a raze itself (D9)
 _RAZED = re.compile(r"\b(\w+)\s*:\s*\(?\s*(?:raze\b|,/)")
@@ -370,15 +373,18 @@ _REMEDY = (
 
 
 def _whole_window(rel: str, text: str) -> list[str]:
-    """A book read that puts the whole window in the heap: local_read, or `aj` over a
-    table `raze`d across partitions (#3553)."""
+    """A book read that puts the whole window in the heap: local_read, hdb_read or source.local
+    (but for one that names another table), or `aj` over a table `raze`d across partitions
+    (#3553)."""
     found: list[str] = []
     lines = code(text)
     razed = {m.group(1) for _, ln in lines for m in _RAZED.finditer(ln)}
-    for n, line in lines:
-        if _WINDOW_READ.search(line):
+    for i, (n, line) in enumerate(lines):
+        read = _WINDOW_READ.search(line)
+        of = _READ_OF.search(_statement(lines, i, read.end())) if read else None
+        if read and (of is None or (of[1] or of[2]) in ("market_data", "crypto_book")):
             found.append(
-                f"{rel}:{n}: local_read is a whole-window read: every row of the window is "
+                f"{rel}:{n}: {read.group()} is a whole-window read: every row of the window is "
                 f"decoded into the heap - {_REMEDY}"
             )
         for m in [*_AJ.finditer(line), *_AJ_DOT.finditer(line)]:
