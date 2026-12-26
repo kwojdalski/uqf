@@ -448,9 +448,9 @@
     / The window is cleared on opts`time_column - the column it was cut on, as
     / the output holds it (#972) - while the PARTITION is still by `time`. They
     / differ when a transform moves time (markouts: trade_time+horizon), and
-    / then only the visited dates are cleared: the window's own days and the
-    / batch's. A row an earlier run filed on a later day, which this batch no
-    / longer produces, is not reached.
+    / then the visited dates are cleared - the window's own days and the
+    / batch's - and the day the window ends on (spill). A row filed later than
+    / that, which this batch no longer produces, is not reached.
     / NO ROW OF THE WINDOW ON DISK: the replace is an append (#3102, io_hdb_window.q)
     if[`replace=strategy;
         fold:.qetl.io.window_append[root;target;data;days;dates;o];
@@ -529,15 +529,16 @@
         }[root;target;data;days;strategy;o] each dates;
     1b}
 
-/ Private: the spill steps a keyed write owes (#884): spill's, under `replace
-/ or `upsert with a key that leaves out both `time and the window column, and
-/ with a window to judge by; () otherwise.
+/ Private: the spill steps a keyed write owes (#884): spill's, with a window to
+/ judge by and a key that leaves out `time, under `replace, or under `upsert
+/ when the key leaves out the window column too; () otherwise.
 / @private
 .qetl.io.spill_steps:{[root;target;data;opts;dates;strategy]
     if[not strategy in `replace`upsert; :()];
     if[not all `row_key`time_column`range_from`range_to in key opts; :()];
-    if[any (`time,opts`time_column) in (),opts`row_key; :()];
-    .qetl.io.spill[root;target;data;opts;dates]}
+    if[`time in (),opts`row_key; :()];
+    if[(opts[`time_column] in (),opts`row_key) and strategy=`upsert; :()];
+    .qetl.io.spill[root;target;data;opts;dates;strategy]}
 
 / Private: the partition after a keyed window, without the window's late-filed twins:
 / rows whose key the window wrote AND that are the window's own - their time
@@ -546,6 +547,11 @@
 / row keyed by its broker time, stamped just after midnight). A partitioned
 / worker's twins are its own partition's only (#3260 COREB-1): a sibling's
 / row sharing a key that omits the partition column is not this window's.
+/ .
+/ Under a `replace cut on another column than `time, also every row of the
+/ window filed there, whatever its key: a bar stamped with its end, a markout
+/ with its horizon, that the batch no longer makes. A batch holding any row of
+/ that day clears them as it plans the day; one holding none left them.
 / .
 / Empty when there is nothing to do: the window ends at midnight on a day
 / already planned, on today or later, on a day with no such partition, or
@@ -557,28 +563,31 @@
 / @param opts the write's options: row_key, time_column, range_from, range_to,
 /   and partition_column and partition for a partitioned worker
 / @param dates the dates already planned
+/ @param strategy `replace or `upsert
 / @return () or one (part;date;rows) step, as write_hdb_keyed plans them
 / @private
-.qetl.io.spill:{[root;target;data;opts;dates]
+.qetl.io.spill:{[root;target;data;opts;dates;strategy]
     d:.qetl.io.days_of[root;opts`range_to];
     part:hsym `$(string .Q.par[root;d;target]),"/";
     if[(d in dates) or (d>=.qetl.io.plant_today root) or ()~key part; :()];
-    kc:(),opts`row_key;
     tc:opts`time_column;
+    whole:$[(strategy=`replace) and not tc=`time; 0=count .qetl.io.eod_waiting[root;enlist d]; 0b];
+    / a key holding the window's own time has no twin elsewhere: only the whole window is cleared, on a day end of day has handed over
+    kc:$[tc in (),opts`row_key; `symbol$(); (),opts`row_key];
     pc:$[(`partition_column in key opts) and not null opts`partition_column; opts`partition_column; `];
     have:cols tbl:get part;
     if[not all (kc,tc) in have; :()];
-    rc:distinct kc,tc,$[null pc; `symbol$(); pc];
+    rc:distinct kc,tc,$[null pc; `symbol$(); pc],$[`life_columns in key opts; opts`life_columns; `symbol$()];
     if[not all rc in have; :()];
     / a logged query (.qetl.query.local), as the fast path's key check is
     sel:.qetl.query.local[`storage;{[part;rc] ?[part;();0b;rc!rc]};(part;rc)];
     / A key alone proves nothing - the next day's row of the same account is a
     / different row (#2197) - unless the key itself is an event time.
-    t:sel tc;
-    own:(t>=opts`range_from) and t<opts`range_to;
-    if[any (type each data kc) in 12 14 15h; own:count[sel]#1b];
-    if[not null pc; own:own and (sel pc)=opts`partition];
-    hit:own and (kc#sel) in kc#data;
+    / A row whose subject ended inside the window is its late-filed twin too (window_rows).
+    own:.qetl.io.window_rows[sel;opts];
+    if[any (type each data kc) in 12 14 15h; own[1]:count[sel]#1b];
+    if[not null pc; own:own and\: (sel pc)=opts`partition];
+    hit:$[count kc; own[1] and (kc#sel) in kc#data; count[sel]#0b] or $[whole; own 0; count[sel]#0b];
     if[not any hit; :()];
     existing:flip {x til count x} each flip select from tbl;
     enlist (part;d;.qetl.io.plain existing where not hit)}

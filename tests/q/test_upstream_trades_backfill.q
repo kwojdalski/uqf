@@ -32,3 +32,7 @@
     r:.qetl.transform.apply[`upstream_trades_to_local;enlist[`batch]!enlist f];
     .qunit.assertEquals[count r;(count f)-sum f[`size]=0i;"only the zero-size rows are dropped"];
     .qunit.assertEquals[exec check from .qpipe.job.upstream_trades_backfill.quality_check r;enlist `positive_price_and_size;"the negative size fails the batch"]};
+
+/ The key holds the price and size, so under an upsert a trade the upstream corrected stood beside its correction.
+.qt.qpipe.job.upstream_trades_backfill.test_the_window_is_replaced_and_an_empty_one_spared:{[t]
+    .qunit.assertEquals[(.qetl.job.bounded.def `upstream_trades_backfill)`on_conflict`spare_unread;(`replace;enlist `window);"as declared"]};

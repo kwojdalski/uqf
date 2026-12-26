@@ -136,6 +136,17 @@
     .qunit.assertEquals[count get `order_quality;n;"same count after a second run"];
     .qunit.assertEquals[count distinct `book`window`as_of#get `order_quality;n;"and the key is unique"]};
 
+/ With the worker's own strategy: a book the hour's orders no longer name leaves no row.
+.qt.qpipe.job.hdb_order_quality_backfill.test_a_corrected_book_leaves_no_rows_behind:{[t]
+    .qetl.cfg.set_layers[()!();()!();()!()];
+    f:.qt.qpipe.job.hdb_order_quality_backfill.t0;
+    .qt.qpipe.job.hdb_order_quality_backfill.twin[f;f+0D01];
+    n:count get `order_quality;
+    `order_quality set (get `order_quality),update book:`wrong_book from 1#0!get `order_quality;
+    .qt.support.reset_coverage_ledger[];
+    .qt.qpipe.job.hdb_order_quality_backfill.twin[f;f+0D01];
+    .qunit.assertEquals[(count get `order_quality;`wrong_book in (get `order_quality)`book);(n;0b);"the hour holds what the rebuild computed"]};
+
 / --------------------------------------------------------- WHERE IT DIFFERS
 
 .qt.qpipe.job.hdb_order_quality_backfill.test_an_hour_with_no_orders_publishes_nothing_by_a_bounded_workers_rule:{[t]

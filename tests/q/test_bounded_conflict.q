@@ -53,6 +53,17 @@
     .qetl.cfg.reset[];
     }
 
+/ --- what a replace leaves (spare_unread) ------------------------------------------
+
+.qt.qetl.job.bounded.conflict.test_spare_unread_is_the_window_or_two_timestamp_columns_of_a_replace:{[t]
+    f:{[extra] .qetl.job.bounded.runtime.require_spare_unread[`w;.qt.qetl.job.bounded.conflict.decl extra]};
+    .qunit.assertEquals[f ()!();`symbol$();"none declared"];
+    .qunit.assertEquals[f `on_conflict`spare_unread!(`replace;`window);enlist `window;"the whole window"];
+    .qunit.assertEquals[f `on_conflict`spare_unread!(`replace;`deal_time`deal_time);`deal_time`deal_time;"two timestamp columns"];
+    .qunit.assertThrows[f;enlist[`spare_unread]!enlist `window;"define: w's spare_unread is a replace scope: declare on_conflict `replace";"an upsert clears nothing to spare"];
+    .qunit.assertThrows[f;`on_conflict`spare_unread!(`replace;`deal_time`sym);"define: w's spare_unread must be `window, or two timestamp columns*not deal_time, sym";"a column that is no timestamp"];
+    .qunit.assertThrows[f;`on_conflict`spare_unread!(`replace;5);"define: w's spare_unread must be `window, or the two output columns*";"not a symbol"]};
+
 / --- the declaration ------------------------------------------------------------
 
 .qt.qetl.job.bounded.conflict.test_an_undeclared_policy_is_every_column_and_any:{[t]

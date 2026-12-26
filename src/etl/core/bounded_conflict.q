@@ -102,3 +102,35 @@
     out:cols (.qetl.transform.require["define: ",string worker;decl`transform])`output;
     if[not c in out; '"define: ",string[worker],"'s spare_by ",string[c]," is not among transform ",string[decl`transform],"'s output columns (",(", " sv string out),")"];
     c}
+
+/ ------------------------------------------------------------ WHAT A REPLACE LEAVES (spare_unread)
+/ .
+/ A rebuild under `replace clears its window and writes what it computed, so a row a correction no longer makes goes: under
+/ `upsert, with a key holding a value the rebuild can change (a venue, a final status), the wrong row stayed beside the right
+/ one. But a rebuild that read NOTHING to compute from must clear nothing: an hour without a book of its own runs no transform,
+/ while the live job kept publishing through it. A worker says which rows those are with `spare_unread`:
+/ .
+/   `window         the whole window: it is written as `upsert, which for no rows changes nothing, when the source had no primary
+/                   row in it, or when its look-back (the source's read_margin) starts on an earlier plant day and no row of that
+/                   day was read - the partition may be gone, and a key active only there would be cleared and not made again
+/   (began;ended)   an empty window as above, and otherwise row by row (.qetl.io.window_rows): two output columns saying when
+/                   the row's subject began and ended. For a look-back of many days, where one missing day must not stop the rest
+/ .
+/ An operator's own on_conflict override is obeyed as asked: --on-conflict replace clears an empty window too.
+/ What a window read is noted, and the strategy chosen by it, in bounded_window.q.
+
+/ Private: a worker's spare_unread, checked: none, `window, or two output columns.
+/ @return a symbol vector, empty for none
+/ @throws error when it is neither, or the worker does not declare `replace
+/ @private
+.qetl.job.bounded.runtime.require_spare_unread:{[worker;decl]
+    c:$[`spare_unread in key decl; (),decl`spare_unread; `symbol$()];
+    if[0=count c; :`symbol$()];
+    who:"define: ",string[worker],"'s spare_unread ";
+    if[not 11h=type c; 'who,"must be `window, or the two output columns saying when a row's subject began and ended"];
+    if[not $[`on_conflict in key decl; `replace=decl`on_conflict; 0b]; 'who,"is a replace scope: declare on_conflict `replace"];
+    if[c~enlist `window; :c];
+    out:(.qetl.transform.require["define: ",string worker;decl`transform])`output;
+    if[not (2=count c) and all c in exec c from meta out where t="p";
+        'who,"must be `window, or two timestamp columns of transform ",string[decl`transform],"'s output, not ",", " sv string c];
+    c}

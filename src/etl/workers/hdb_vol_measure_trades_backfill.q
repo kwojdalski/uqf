@@ -57,8 +57,9 @@
 
 \d .
 
-/ The worker: window = one aligned hour; the key upserts over what the live job published for the feed. Not `replace: a quiet hour runs no
-/ transform, and a replace clears the window even for an empty result.
+/ The worker: window = one aligned hour, and a `replace of the feed's rows in it: a trade filed under a corrected venue or sym leaves none of the
+/ old one's. spare_unread `window: a quiet hour runs no transform, and an hour whose look-back day was not read cannot make every key again, so
+/ neither clears what the live job published.
 .qetl.transform.define[`hdb_vol_measure_trades;`inputs`output`fn`examples!(
     `crypto_public_trades`trades_before!(2#enlist .qetl.plant.columns[`crypto_public_trades;.qpipe.source.hdb_vol_trades.columns]);
     .qetl.plant.shape `vol_measure;
@@ -68,9 +69,9 @@
         .qpipe.job.hdb_vol_measure_trades_backfill.example_expected[]))];
 
 .qetl.job.bounded.define[`hdb_vol_measure_trades_backfill;
-    `source`outputs`width`transform`check`facts`procname`note`target_key`window_column`align`on_conflict`twin_of`partition`partition_column!
+    `source`outputs`width`transform`check`facts`procname`note`target_key`window_column`align`on_conflict`spare_unread`twin_of`partition`partition_column!
     (`hdb_vol_trades;enlist `vol_measure;.qpipe.job.hdb_vol_measure_trades_backfill.width;`hdb_vol_measure_trades;
      .qpipe.job.hdb_vol_measure_trades_backfill.quality_check;.qpipe.job.hdb_vol_measure_trades_backfill.facts;
      `hdb_vol_measure_trades_backfill1;
      "bounded: re-derives the volatility measures of the public trades from the HDB's crypto_public_trades with the statistic vol_measure_trades1 applies live";
-     `sym`venue`window`as_of`measure;`as_of;.qpipe.job.hdb_vol_measure_trades_backfill.width;`upsert;`vol_measure_trades;`trade;`feed)];
+     `sym`venue`window`as_of`measure;`as_of;.qpipe.job.hdb_vol_measure_trades_backfill.width;`replace;`window;`vol_measure_trades;`trade;`feed)];

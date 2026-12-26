@@ -144,6 +144,45 @@
     .qetl.job.bounded.write_state[worker;`progress;@[.qetl.job.bounded.read_state[worker;`progress];`windows_failed;+;1]];
     0b}
 
+/ Private: note what a window's fetch read, for a worker that spares by it: the primary's rows, and the spans of the plant days any
+/ input held rows of on the source's time column, from where the read began.
+/ @private
+.qetl.job.bounded.runtime.note_read:{[worker;w;fetched]
+    cfg:.qetl.job.bounded.def worker;
+    if[0=count cfg`spare_unread; :(::)];
+    tc:(.qetl.source.def cfg`source)`time_column;
+    primary:.qetl.source.primary[cfg`source;fetched];
+    inputs:$[98h=type fetched; enlist fetched; value fetched];
+    days:raze {[tc;t] $[tc in cols t; distinct .qetl.io.scoped_day_of t tc; `date$()]}[tc] each inputs;
+    days:asc distinct days where not null days;
+    starts:`timestamp$.qetl.io.plant_day_start each days;
+    ends:`timestamp$.qetl.io.plant_day_start each 1+days;
+    .qetl.job.bounded.write_state[worker;`source_read;
+        `rows`spans!(count primary;([] range_from:starts|w[`range_from]-.qetl.source.read_margin cfg`source; range_to:ends))];}
+
+/ Private: the strategy a window is written under once what it read is known: `upsert in place of the worker's own `replace when
+/ the window must be left as it is (spare_unread).
+/ @private
+.qetl.job.bounded.runtime.unread_strategy:{[worker;w;strategy]
+    cfg:.qetl.job.bounded.def worker;
+    if[(not `replace=strategy) or (0=count cfg`spare_unread) or 0<count .qetl.cfg.raw `on_conflict; :strategy];
+    read:.qetl.job.bounded.read_state[worker;`source_read];
+    if[0=read`rows; :`upsert];
+    if[not (cfg`spare_unread)~enlist `window; :strategy];
+    if[not 0D<.qetl.source.read_margin cfg`source; :strategy];
+    before:w[`range_from]-0D00:00:00.000000001;
+    if[(~). .qetl.io.scoped_day_of before,w`range_from; :strategy];
+    / the look-back is wholly on another plant day: was any row of it read?
+    $[any (before>=read[`spans]`range_from) and before<read[`spans]`range_to; strategy; `upsert]}
+
+/ Private: the options a `replace that spares row by row takes, none otherwise. A window a fixture run wrote is cleared whole.
+/ @private
+.qetl.job.bounded.runtime.unread_opts:{[worker;strategy;w]
+    c:(.qetl.job.bounded.def worker)`spare_unread;
+    if[(not `replace=strategy) or not 2=count c; :()!()];
+    if[.qetl.job.bounded.runtime.fixture_claimed[worker;w]; :()!()];
+    `life_columns`read_spans!(c;.qetl.job.bounded.read_state[worker;`source_read]`spans)}
+
 / Private: FETCH the window from the source, through the worker's own fetch so
 / an override still applies. A fetch that gave up carries its classified kind
 / and the attempts it made.
@@ -153,6 +192,7 @@
     f:.qetl.job.bounded.own[worker;`fetch][w`range_from;w`range_to];
     if[`failed~f`state;
         :.qetl.job.bounded.failed_with[s;"window failed";`kind`attempts`error!(f`kind;f`attempts;f`error)]];
+    .qetl.job.bounded.runtime.note_read[worker;w;f`result];
     @[s;`batch`fetched;:;(f`result;count .qetl.source.primary[(s`cfg)`source;f`result])]}
 
 / Private: TRANSFORM, between fetch and the quality gate, so the gate judges

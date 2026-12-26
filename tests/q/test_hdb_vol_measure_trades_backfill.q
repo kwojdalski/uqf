@@ -112,6 +112,15 @@
     .qunit.assertEquals[count get `vol_measure;n;"same count after a second run"];
     .qunit.assertEquals[count select from (get `vol_measure) where feed=`book;1;"the book feed's row in the window is untouched: the twin is the trade partition"]};
 
+/ With the worker's own strategy: a trade filed under a venue since corrected leaves no row in the rebuilt hour.
+.qt.qpipe.job.hdb_vol_measure_trades_backfill.test_a_corrected_venue_leaves_no_rows_behind:{[t]
+    .qetl.cfg.set_layers[()!();()!();()!()];
+    f:.qt.qpipe.job.hdb_vol_measure_trades_backfill.t0;
+    wrong:([] time:enlist f+0D00:00:30; sym:enlist `X; venue:enlist `V_WRONG; window:enlist 0D00:05; as_of:enlist f+0D00:00:30; measure:enlist `trade_rate; val:enlist 1f; model_id:enlist `; feed:enlist `trade);
+    `vol_measure set (get `vol_measure),wrong,update feed:`book from wrong;
+    .qt.qpipe.job.hdb_vol_measure_trades_backfill.twin[f;f+0D01];
+    .qunit.assertEquals[exec feed from (get `vol_measure) where venue=`V_WRONG;enlist `book;"the trade feed's wrong row is gone; the book feed's is not this worker's"]};
+
 .qt.qpipe.job.hdb_vol_measure_trades_backfill.test_the_quality_check_refuses_rows_a_trade_twin_cannot_have_made:{[t]
     ok:([] sym:enlist `X; venue:enlist `V1; window:enlist 0D00:05; as_of:enlist 2026.09.17D10:00:30; measure:enlist `trade_rate; val:enlist 1f; model_id:enlist `; feed:enlist `trade);
     .qunit.assertEquals[count .qpipe.job.hdb_vol_measure_trades_backfill.quality_check ok;0;"a trade row is fine"];

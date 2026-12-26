@@ -63,6 +63,15 @@
         "a re-fetch with other rows would append beside the first"];
     .qunit.assertEquals[count rdeals;2;"nothing was added"]};
 
+/ A replace that spares rows by what its run read (life_columns, read_spans) is the same write at the receiver.
+.qt.qetl.io.remote.test_a_sparing_replace_reaches_the_receiver:{[t]
+    .qt.qetl.io.remote.reset[];
+    .qt.qetl.io.remote.grant[.qetl.io.memory;`symbol$()];
+    `rdeals set ([] time:2026.01.02D11:00:00 2026.01.02D12:00:00; sym:`STALE`OLD; notional:1 2f);
+    o:.qt.qetl.io.remote.opts[`replace],`life_columns`read_spans!(`time`time;([] range_from:enlist 2026.01.02D; range_to:enlist 2026.01.02D12:00:00));
+    .qetl.io.write_keyed[.qt.qetl.io.remote.client[];`rdeals;.qt.qetl.io.remote.batch[];o];
+    .qunit.assertEquals[asc exec sym from rdeals;asc `EURUSD`GBPUSD`OLD;"the row inside what was read is cleared, the one outside it kept"]};
+
 .qt.qetl.io.remote.test_an_upsert_window_may_be_written_again:{[t]
     .qt.qetl.io.remote.reset[];
     .qt.qetl.io.remote.grant[.qetl.io.memory;`symbol$()];

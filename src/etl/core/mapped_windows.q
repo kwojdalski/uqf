@@ -150,8 +150,9 @@
     drop:early & (((pid=next pid) & (next tm)<=t0 pid) | (t0[pid]-tm)>stale);
     r where not drop}
 
-/ The sources a set of syms has in a list of parts, restricted to some venues and, optionally, to one clock: a (sym; venue) is on one
-/ clock (mapped_books.q), so a run's clock is its first book's.
+/ The sources a set of syms has in a list of parts, restricted to some venues and, optionally, to one clock.
+/ shortcut: a run is taken to be on its first book's clock, though one source can file unstamped books on `receipt (mapped_books.q);
+/ judge the clock row by row in `take` and `events` when a definition must price a source that mixes them.
 / @param o the table's order
 / @param parts a list of arranged tables
 / @param syms the instruments

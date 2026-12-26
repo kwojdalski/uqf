@@ -288,8 +288,9 @@ example of both: `q scripts/examples/hdb_fx_markouts_example.q`.
 **`hdb_order_quality_backfill1` · the rolling order-quality series, from the
 HDB** --- the bounded twin of `order_quality1`: recomputes `order_quality` from
 the HDB's `orders` through the live pair's own adapter and statistic, replacing
-the live rows under `book, window, as_of`. `uqs job gaps order_quality` names
-it. Worked example: `q scripts/examples/hdb_order_quality_example.q`.
+the hour's live rows; an hour with no order keeps them.
+`uqs job gaps order_quality` names it. Worked example:
+`q scripts/examples/hdb_order_quality_example.q`.
 
 **`book_liquidity_1m1` and `hdb_book_liquidity_1m_backfill1` · one-minute FX
 book liquidity** --- per FX liquidity provider and requested size, the minute's

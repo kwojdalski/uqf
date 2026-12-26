@@ -187,6 +187,31 @@
     .qt.qpipe.job.hdb_vol_measure_backfill.twin[f;f+0D01];
     .qunit.assertEquals[count select from (get `vol_measure) where sym=`Q;0;"a book row the re-derivation no longer makes is gone, not kept beside it"]};
 
+/ The worker's own strategy, no override. A book filed under a venue since corrected leaves no row, though the key holds the venue; an hour with
+/ no book, and an hour whose look-back is on a day of which nothing was read, clear nothing.
+.qt.qpipe.job.hdb_vol_measure_backfill.stale_row:{[a] ([] time:enlist a; sym:enlist `X; venue:enlist `LP_WRONG; window:enlist 0D00:05; as_of:enlist a; measure:enlist `rv; val:enlist 9f; model_id:enlist `; feed:enlist `book)}
+
+.qt.qpipe.job.hdb_vol_measure_backfill.test_a_corrected_venue_leaves_no_rows_and_an_unread_hour_keeps_its_own:{[t]
+    .qetl.cfg.set_layers[()!();()!();()!()];
+    f:.qt.qpipe.job.hdb_vol_measure_backfill.t0;
+    midnight:2026.09.18D00:00:00;
+    `vol_measure set (get `vol_measure),raze .qt.qpipe.job.hdb_vol_measure_backfill.stale_row each (f;f+0D05;midnight)+0D00:00:30;
+    wrong:{[from_ts] count select from (get `vol_measure) where venue=`LP_WRONG, as_of>=from_ts, as_of<from_ts+0D01};
+    r:.qt.qpipe.job.hdb_vol_measure_backfill.twin[f;f+0D01];
+    .qunit.assertEquals[((r 0)`state;0<count r 1;wrong f);(`completed;1b;0);"the rebuilt hour holds its own rows and none of the wrong venue"];
+    .qt.qpipe.job.hdb_vol_measure_backfill.twin[f+0D05;f+0D06];
+    .qunit.assertEquals[wrong f+0D05;1;"an hour with no book keeps what it held"];
+    / books of the 18th only: the hour before midnight is on the 17th, of which the read holds nothing
+    `.qt.qpipe.job.hdb_vol_measure_backfill.scn set update source_time:source_time+0D14, time:time+0D14 from .qt.qpipe.job.hdb_vol_measure_backfill.scenario[];
+    .qt.support.set_field[`.qetl.source.sources;`hdb_vol_book;`fixture;{[] `market_data`books_before!(.qt.qpipe.job.hdb_vol_measure_backfill.scn;0#.qt.qpipe.job.hdb_vol_measure_backfill.scn)}];
+    r:.qt.qpipe.job.hdb_vol_measure_backfill.twin[midnight;midnight+0D01];
+    .qunit.assertEquals[(1<count r 1;wrong midnight);(1b;1);"written, and nothing cleared: the day before may be missing"];
+    / and with a book of the 17th's last hour read, it is cleared
+    .qt.support.set_field[`.qetl.source.sources;`hdb_vol_book;`fixture;{[] `market_data`books_before!(.qt.qpipe.job.hdb_vol_measure_backfill.scn;update source_time:2026.09.17D23:50:00, time:2026.09.17D23:50:00 from .qt.qpipe.job.hdb_vol_measure_backfill.before[])}];
+    .qt.support.reset_coverage_ledger[];
+    .qt.qpipe.job.hdb_vol_measure_backfill.twin[midnight;midnight+0D01];
+    .qunit.assertEquals[wrong midnight;0;"the day before was read, so the hour is replaced"]};
+
 / ---------------------------------------------------------------- WHERE IT DIFFERS
 
 .qt.qpipe.job.hdb_vol_measure_backfill.test_an_hour_with_no_books_publishes_nothing_by_a_bounded_workers_rule:{[t]

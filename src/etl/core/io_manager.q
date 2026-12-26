@@ -211,7 +211,8 @@
 /   range_from and range_to - the window, end exclusive - and, when several
 /   workers fill the dataset, partition_column and partition: the column that
 /   holds a worker's partition and its value, which confine the clear to that
-/   worker's rows (#1476)
+/   worker's rows (#1476) - and life_columns with read_spans, which spare the
+/   rows the writer could not have made again (window_rows)
 / @return the table the target should hold afterwards
 / @throws error when the columns differ, or under `fail when a key clashes
 / @eg .qetl.io.resolve[`upsert;([] id:1 2; v:10 20);([] id:2 3; v:21 30);`row_key`target!(`id;`t)]  ->  ([] id:1 2 3; v:10 21 30)
@@ -257,8 +258,8 @@
         '"on_conflict replace: ",string[opts`target]," has no time column to bound the window by (time_column ",
          $[null tcol; "unset"; string tcol]," is not one of ",(" " sv string cols existing),
          ") - replace clears a window, never a key across the table"];
-    t:existing tcol;
-    inside:(t>=opts`range_from) and t<opts`range_to;
+    own:.qetl.io.window_rows[existing;opts];
+    inside:own 0;
     / A partitioned worker clears its own rows only: the window holds its
     / siblings' rows too, and they are not this batch's to withdraw (#1476).
     / Absent for a dataset one worker fills, where the window is all its own.
@@ -266,11 +267,35 @@
     / row sharing a key that omits the partition column was otherwise
     / withdrawn as a key hit (#3196).
     if[(`partition_column in key opts) and not null opts`partition_column;
-        inside:inside and (existing opts`partition_column)=opts`partition];
+        own:own and\: (existing opts`partition_column)=opts`partition;
+        inside:own 0];
     / A key match outside the window is another window's row, kept: by key
     / alone a key without time took the earlier windows' rows with it (#2595).
-    hit:hit and inside;
+    hit:hit and own 1;
     (existing where not hit or inside),fresh}
+
+/ Which stored rows a `replace of a window may clear: those it owns, and those it clears only when the batch holds their key.
+/ .
+/ Both are the rows whose time column lies inside the window - unless the write names `life_columns`, the columns saying when a
+/ row's subject began and ended (an order's created_time and done_time; the end is null while it is open). Then a row in the
+/ window the writer could not have made again is not its own to clear: one whose subject began on an instant outside `read_spans`,
+/ what the writer read (an order older than the source's reach, or created on a day whose partition is gone), and one whose
+/ subject ended before the window (the day before's, stamped just after its end). Such a row goes only when the batch holds its
+/ key; so does a row whose subject ended inside the window, wherever its own stamp fell.
+/ @param existing the stored rows, or a mapped table with these columns
+/ @param opts as resolve takes them; life_columns and read_spans (table range_from, range_to, ascending) together, or neither
+/ @return two booleans per row, as two vectors: owned; clearable by key
+/ @eg .qetl.io.window_rows[([] t:2026.01.02D09:00 2026.01.02D00:00:01; born:2#2026.01.01D10:00; done:0Np,2026.01.01D23:59);`time_column`range_from`range_to`life_columns`read_spans!(`t;2026.01.02D00:00;2026.01.03D00:00;`born`done;([] range_from:enlist 2026.01.01D00:00; range_to:enlist 2026.01.03D00:00))]  ->  (10b;11b)
+.qetl.io.window_rows:{[existing;opts]
+    in_window:{[o;x] (x>=o`range_from) and x<o`range_to}[opts];
+    inside:in_window existing opts`time_column;
+    if[not `life_columns in key opts; :(inside;inside)];
+    born:existing first opts`life_columns;
+    ended:existing last opts`life_columns;
+    s:opts`read_spans;
+    i:(s`range_from) bin born;
+    read:(i>=0) and born<(s`range_to) i;
+    (inside and read and (null ended) or ended>=opts`range_from;inside or in_window ended)}
 
 / The batch without the rows a LATER one already holds the key of, for a run that goes newest first (#3456).
 / .
