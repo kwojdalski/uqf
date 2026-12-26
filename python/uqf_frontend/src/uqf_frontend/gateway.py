@@ -26,7 +26,7 @@ from uqf_frontend.errors import (
     QueryTimedOut,
     ValidationFailed,
 )
-from uqf_frontend.pool import HandlePool, close_handle
+from uqf_frontend.pool import HandlePool, budget_of, close_handle, make_room, process_of
 from uqs import kola_safe
 
 #: The text the vendored TorQ gateway (lib/torq/code/processes/gateway.q)
@@ -153,9 +153,10 @@ class KolaGateway:
     #: concurrent request - but only this many wait between requests.
     MAX_IDLE = 4
 
-    #: Handles open at once, per gateway and its data client together (#3613):
-    #: KDB-X refuses connections past 16, so an unbounded burst of route threads
-    #: would lock out operators and TorQ reconnects.
+    #: Handles open at once on one process, whichever clients hold them (#3613):
+    #: the gateway's, its data client's, the fleet's (pool.budget_of). KDB-X refuses
+    #: connections past 16, so an unbounded burst of route threads would lock out
+    #: operators and TorQ reconnects.
     MAX_OPEN = 4
 
     #: Seconds a request waits for a handle before it is answered 503.
@@ -170,17 +171,20 @@ class KolaGateway:
         login_variable: str | None = None,
         noun: str = "gateway",
         pool: HandlePool | None = None,
-        pool_key: Hashable | None = None,
-        budget: threading.BoundedSemaphore | None = None,
+        pool_login: Hashable | None = None,
+        open_wait: float | None = None,
+        max_open: int | None = None,
     ) -> None:
         self._settings = settings
-        #: Held from checkout to checkin; shared with the data client.
-        self._budget = budget or threading.BoundedSemaphore(self.MAX_OPEN)
-        #: A pool lent by the caller, with the key this client's handles go under
-        #: (address and login identity), or the client's own, keyed by address.
+        if open_wait is not None:
+            self.OPEN_WAIT = open_wait
+        if max_open is not None:
+            self.MAX_OPEN = max_open
+        #: A pool lent by the caller, with the login identity this client's handles go
+        #: under in it, or the client's own.
         self._own_pool = pool is None
         self._pool = HandlePool(self.MAX_IDLE, self.MAX_IDLE) if pool is None else pool
-        self._pool_key = pool_key
+        self._pool_login = pool_login
         self._login = login or settings.service_login
         #: The variable that sets the login this client connects as, for the
         #: hint a refused connection gives: the one actually used (#3185).
@@ -235,7 +239,6 @@ class KolaGateway:
                     connect,
                     login=(s.data_user, s.data_passwd),
                     login_variable="UQF_FRONTEND_DATA_USER",
-                    budget=self._budget,
                     pool=self._pool,  # one idle pool, so idle sockets stay inside MAX_OPEN
                 )
             data = self._data
@@ -247,17 +250,20 @@ class KolaGateway:
         return Browsed(rows=read, cap=limit)
 
     def _exec(self, program: str, args: tuple[Any, ...]) -> Any:
-        if not self._budget.acquire(timeout=self.OPEN_WAIT):
+        address = self.address()
+        budget = budget_of(process_of(address), self.MAX_OPEN)
+        if not budget.acquire(self.OPEN_WAIT):
             raise GatewayUnavailable(
-                f"the {self._noun} connection budget ({self.MAX_OPEN}) is in use; try again shortly"
+                f"this server's connection budget ({self.MAX_OPEN}) on the {self._noun} at "
+                f"{address[0]}:{address[1]} was in use for {self.OPEN_WAIT:g}s: it is slow to "
+                "answer, not necessarily down; try again shortly"
             )
         try:
-            return self._exec_held(program, args)
+            return self._exec_held(program, args, address)
         finally:
-            self._budget.release()
+            budget.release()
 
-    def _exec_held(self, program: str, args: tuple[Any, ...]) -> Any:
-        address = self.address()
+    def _exec_held(self, program: str, args: tuple[Any, ...], address: tuple[str, int]) -> Any:
         q = self._checkout(address)
         try:
             result = q.sync(program, *args)
@@ -293,16 +299,21 @@ class KolaGateway:
         # never reused (after a restart on another base port it would answer as
         # whatever now holds the old port), and the pool's TTL closes it.
         q = self._pool.take(self._key(address))
+        if q is not None:
+            return q
+        process = process_of(address)
+        make_room(process, self.MAX_OPEN - budget_of(process, self.MAX_OPEN).held)
         # Outside the pool's lock: a slow connect must not stall requests that
         # have an idle handle waiting.
-        return q if q is not None else (self._connect or self._kola_connect)()
+        return (self._connect or self._kola_connect)()
 
     def _checkin(self, q: Any, address: tuple[str, int] | None = None) -> None:
         self._pool.give(self._key(address or self.address()), q)
 
     def _key(self, address: tuple[str, int]) -> Hashable:
         # the login too: the gateway and its data client share one pool, as different users
-        return self._pool_key if self._pool_key is not None else (address, self._login)
+        login = self._login if self._pool_login is None else self._pool_login
+        return process_of(address), login
 
     def close(self) -> None:
         """Disconnect every idle handle - for a shutdown. A pool lent by the
