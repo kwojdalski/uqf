@@ -135,6 +135,10 @@ _CALLER_SET = "set by the caller before src/etl/init.q loads; never defined in q
 
 ALLOWED_MISSING = {
     (
+        "docs/guides/new-pipeline.md",
+        ".qetl.plant.fx_rates",
+    ): "the plant table of the pipeline the guide scaffolds; the reader's tree has it",
+    (
         ".claude/skills/kdb-q-conventions/SKILL.md",
         ".qf.x",
     ): "a throwaway name in the rule that says to write the full path of a definition",

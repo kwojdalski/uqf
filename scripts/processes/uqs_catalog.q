@@ -134,6 +134,9 @@ hidden[`order_open]:
 / browsable before this list existed, and nobody has measured their rate
 / and written a policy with its basis. Each one assessed leaves this list
 / for the policy file.
+/ .
+/ A policy row with no role that allows `raw` also publishes the table, live,
+/ to outside subscribers on sctp1 (scripts/torqcode/handlers/subscribers.q).
 unbounded:(`symbol$())!();
 unbounded[`predictions`ccy_exposure`reference_data`order_routing`connections`economic_calendar]:
     6#enlist "declared, not yet produced: no rows to bound. Its policy row is due with its first producer";

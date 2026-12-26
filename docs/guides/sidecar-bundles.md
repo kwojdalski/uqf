@@ -38,7 +38,10 @@ rules](attach-existing-torq.md#sort-rules)), `row_ids[...]` or `condition[...]`
 every table it defines, or hide it with `` .qcat.hidden[`table]:"reason" `` when
 it is the raw input to a fold. A bundle cannot add rows to `querypolicy.csv`, so
 a table of its own that the browser may read without a policy needs a
-`` .qcat.unbounded[`table]:"reason" `` line in `catalog.q`. An indented
+`` .qcat.unbounded[`table]:"reason" `` line in `catalog.q`. If an operator adds
+a row for a bundle's table by hand, and it has no role and allows `raw`, it also
+publishes the table to [outside
+subscribers](real-time-subscribers.md#which-tables-are-open). An indented
 `catalog.q` line continues the entry above it, so it may hold only that entry's
 quoted text (`    "a description";`).
 

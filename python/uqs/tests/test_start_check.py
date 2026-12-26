@@ -150,6 +150,18 @@ def test_a_log_stamped_a_tick_before_the_launch_is_still_this_start_s(stack):
     assert tail == ("2026.11.06D10:00:00.000|host|rdb1|ERROR|fileload|boom",)
 
 
+def test_a_flood_of_bad_exits_does_not_hide_the_first_error(stack):
+    """A tickerplant whose load failed on KDB-X wrote its reason once and "Bad exit!" 660 times."""
+    why = "2026.12.26D10:00:00.000|host|segmentedtickerplant|stp1|ERROR|uqs_old_log|not started"
+    bad = "2026.12.26D10:00:00.000|host|segmentedtickerplant|stp1|ERROR|stpexit|Bad exit!"
+    log = stack.logs / "err_stp1.log"
+    log.write_text("\n".join([why, *[bad] * 660, "'2026.12.26T10:00:00.000 stack"]) + "\n")
+    _, tail = start_check.log_tail(stack_paths.default_paths(), "stp1")
+    assert tail == (why, "'2026.12.26T10:00:00.000 stack")
+    log.write_text(f"{bad}\n" * 3)
+    assert start_check.log_tail(stack_paths.default_paths(), "stp1")[1] == (bad,) * 3, "all it has"
+
+
 def test_a_log_from_a_previous_run_is_not_shown_as_this_start_s(stack):
     since = time.time()
     log = stack.logs / "err_rdb1.log"

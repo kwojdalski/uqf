@@ -34,7 +34,9 @@ client <- result, or the refusal
   | merge                | `.dataaccess.autojoin`               | wrapped: the merged result's rows and bytes are checked |
 
 The wrapping is in
-[`scripts/torqcode/gateway/querypolicy.q`](../../scripts/torqcode/gateway/querypolicy.q).
+[`scripts/torqcode/gateway/querypolicy.q`](../../scripts/torqcode/gateway/querypolicy.q),
+and the reader of the policy file in
+[`scripts/torqcode/common/querypolicy_file.q`](../../scripts/torqcode/common/querypolicy_file.q).
 getdata calls both wrapped functions by name, so redefining them is enough; the
 vendored tree is not edited.
 
@@ -69,7 +71,9 @@ querypolicy: duckdb_deals cannot join med over hdb and rdb - each tier holds onl
 ## What a policy says
 
 [`scripts/torqconfig/dataaccess/querypolicy.csv`](../../scripts/torqconfig/dataaccess/querypolicy.csv)
-has one row per table, plus a row for each role that needs an exception:
+has one row per table, plus a row for each role that needs an exception. A row
+with no role that allows `raw` also publishes the table, live and unfiltered, to
+[outside subscribers](../guides/real-time-subscribers.md#which-tables-are-open).
 
   | Column                | Meaning                                                                                                    |
   | ---                   | ---                                                                                                        |
