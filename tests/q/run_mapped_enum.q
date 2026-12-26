@@ -32,10 +32,10 @@
         g:.qt.fixture.mapped_enum.syms cross `VEN1`VEN2;
         t:raze {[dt;rows;g] ([] sym:rows#g 0; venue:rows#g 1; source_time:(`timestamp$dt)+0D10+`timespan$1000000000*til rows)}[dt;rows] each g;
         n:count t;
-        t:update bid:n?1.2, ask:n?1.3, clock:`LOCAL, market:`MKT from t;
+        t:update bid:n?1.2, ask:n?1.3, clock:`LOCAL, market:`MKT, time:source_time from t;
         t:`sym`venue`source_time xasc t;
         t:update rid:til n from t;
-        e:.Q.en[root;select sym, source_time, bid, ask, clock, market, rid from t];
+        e:.Q.en[root;select sym, source_time, bid, ask, clock, market, time, rid from t];
         e:update venue:`venue$t`venue from e;
         if[not sd=`sym; e:update sym:sd$t`sym from e];
         tp:` sv root,(`$string dt),`market_data`;

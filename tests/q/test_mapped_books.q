@@ -283,7 +283,7 @@
 / partition then holds an older-stamped book than the one before it. The latest book is the later stamp, not the newer partition's.
 .qt.qetl.mapped.straggler_market:{[]
     rows:([] sym:4#`EURUSD; venue:4#`a; source_time:2026.11.06D20:00:00 2026.11.06D23:59:59.950 2026.11.06D23:59:59.900 2026.11.09D10:00:00;
-        market:4#`fx; bid:1.10 1.15 1.12 1.20; ask:1.101 1.151 1.121 1.201; clock:4#`venue);
+        market:4#`fx; bid:1.10 1.15 1.12 1.20; ask:1.101 1.151 1.121 1.201; clock:4#`venue; time:4#2026.11.09D10:00:01);
     md:.qt.support.stand_in_market_data rows;
     / the third row was received at 00:00:00.05: Saturday's partition
     md:update date:2026.11.07 from md where source_time=2026.11.06D23:59:59.900;
