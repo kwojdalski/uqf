@@ -12,6 +12,7 @@
 \l lib/torq/code/gateway/dataaccess.q
 .checkinputs.checkinputs:{[dict] dict}
 .dataaccess.autojoin:{[options] raze}
+\l scripts/torqcode/common/querypolicy_file.q
 \l scripts/torqcode/gateway/querypolicy.q
 \l scripts/torqcode/gateway/browse.q
 \l scripts/torqcode/handlers/pmusers.q

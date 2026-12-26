@@ -41,7 +41,7 @@ websocket ([`subscribers.q`](../../scripts/torqcode/handlers/subscribers.q)).
 
 A table is open to an outside login when it is in the catalog (described in
 [`uqs_catalog.q`](../../scripts/processes/uqs_catalog.q) and not hidden there)
-and has a row with no role in
+and has a row with no role that allows `raw` in
 [`querypolicy.csv`](../../scripts/torqconfig/dataaccess/querypolicy.csv). Today
 that is `mkt_orderbook`, `crypto_markout`, `duckdb_deals` and `last_value`.
 `sctp1` reads both files when it starts. To open another table, add what it

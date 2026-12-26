@@ -14,7 +14,7 @@
 / console text (qcon's, which q hands to .z.pi) are refused to them. Process
 / logins are untouched.
 / .
-/ And only to a table the catalog describes and querypolicy.csv has a row for:
+/ And only to a table the catalog describes and querypolicy.csv lets everyone read raw:
 / sctp1 carries every plant table, our executions and client flow among them.
 / Both files are read here when the process starts, the gateway's own copies,
 / so there is no list of tables to keep. When either cannot be read, no table
@@ -43,15 +43,15 @@
 .uqf.subscriber.tables:`symbol$()
 
 / The tables open to outside subscribers: described in the catalog, not hidden there, and with a policy row that is for no
-/ one role (a role's exception opens the table to that role alone).
+/ one role (a role's exception opens the table to that role alone) and allows `raw`, which is what a subscription sends.
 / @param catalog path of uqs_catalog.q, as text
 / @param policy path of querypolicy.csv, as text
 / @return symbol list
-/ @throws when either file cannot be read
+/ @throws when either file cannot be read, or the gateway would refuse the policy file (.checkinputs.readquerypolicy)
 .uqf.subscriber.declared:{[catalog;policy]
     system"l ",catalog;
-    rows:("SS********";enlist",")0:hsym`$policy;
-    (exec distinct tablename from rows where not null tablename, null role) inter .qcat.surface[]`table}
+    policies:.checkinputs.readquerypolicy hsym`$policy;
+    (exec tablename from policies where null role, `raw in/:operations) inter .qcat.surface[]`table}
 
 / The subscription call m makes, as (entry point; its arguments), or () when it is anything else.
 / .
@@ -85,7 +85,7 @@
     / under 255 characters, where KDB-X cuts an error's text
     if[0=count open; '"subscriber: ",string[u]," may not subscribe: no table is open to an outside login, and this process's log says why"];
     if[count bad;
-        '"subscriber: ",string[u]," may not subscribe to ",(", "sv string bad)," - it needs a description in uqs_catalog.q, a row in querypolicy.csv and a restart of this process. Open now: ",", "sv string open];
+        '"subscriber: ",string[u]," may not subscribe to ",(", "sv string bad)," - it needs a description in uqs_catalog.q, a raw, no-role row in querypolicy.csv and a restart of this process. Open now: ",", "sv string open];
     $[every; open inter .stpps.t; t]}
 
 / Run subscription call r for subscriber u through handler f, for the open tables only.
@@ -121,7 +121,7 @@ if[(`segmentedchainedtickerplant~@[value;`.proc.proctype;`]) and not (enlist"1")
     / the catalog of the tree this file came from: KDBSERVCODE is scripts/torqcode
     .uqf.subscriber.tables:.[.uqf.subscriber.declared;(getenv[`KDBSERVCODE],"/../processes/uqs_catalog.q";getenv[`KDBSERVCONFIG],"/dataaccess/querypolicy.csv");
         / a warning, not .lg.e, which ends a process that is still loading: the stack's own subscribers need this one
-        {.lg.w[`subscribers;"no table is open to outside subscribers: the catalog or querypolicy.csv could not be read - ",x]; `symbol$()}];
+        {.lg.w[`subscribers;"no table is open to outside subscribers: the catalog or querypolicy.csv was refused or could not be read - ",x]; `symbol$()}];
     .dotz.set[`.z.pg;{[f;m] .uqf.subscriber.call[f;.z.u;m]} @[value;.dotz.getcommand`.z.pg;{{[x]}}]];
     .dotz.set[`.z.ps;{[f;m] .uqf.subscriber.call[f;.z.u;m]} @[value;.dotz.getcommand`.z.ps;{{[x]}}]];
     {[h] .dotz.set[h;{[f;x] .uqf.subscriber.ipconly[f;.z.u;x]} @[value;.dotz.getcommand h;{{[x]}}]]} each `.z.ph`.z.pp`.z.ws`.z.pi;

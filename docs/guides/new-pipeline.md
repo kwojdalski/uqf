@@ -53,8 +53,10 @@ Write the description in
 [`uqs_catalog.q`](../../scripts/processes/uqs_catalog.q) for someone deciding
 whether the table is the one they want. Where a whole select of the table is not
 safe to read, replace the `.qcat.unbounded` reason beside it with a
-`querypolicy.csv` row. To keep the table from the desk, delete both and add the
-table to `.qcat.hidden` with the reason.
+`querypolicy.csv` row. A row with no role that allows `raw` also publishes the
+table to [outside subscribers](real-time-subscribers.md#which-tables-are-open).
+To keep the table from the desk, delete both and add the table to `.qcat.hidden`
+with the reason.
 
 ## Bounded or continuous?
 

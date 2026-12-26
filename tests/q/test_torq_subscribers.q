@@ -5,6 +5,7 @@
 // default .z.pg: any expression, `system` included. TorQ is not loaded here, so
 // the file installs nothing; the checks it installs are tested directly.
 
+\l scripts/torqcode/common/querypolicy_file.q
 \l scripts/torqcode/handlers/subscribers.q
 
 / The full logins, as sctp1 reads them from the starter pack's access list, and the tables open to anyone else.
@@ -43,7 +44,7 @@
 
 / sctp1 carries every plant table: an outside login got our executions and client flow by asking for them.
 .qt.qtorq.subscribers.test_a_table_without_a_policy_is_refused_in_every_spelling:{[t]
-    {[m] .qunit.assertThrows[.qt.qtorq.subscribers.asked;m;"subscriber: rts may not subscribe to executions - it needs a description in uqs_catalog.q, a row in querypolicy.csv and a restart of this process. Open now: *";"refused, naming the table and what to do: ",-3!m]} each
+    {[m] .qunit.assertThrows[.qt.qtorq.subscribers.asked;m;"subscriber: rts may not subscribe to executions - it needs a description in uqs_catalog.q, a raw, no-role row in querypolicy.csv and a restart of this process. Open now: *";"refused, naming the table and what to do: ",-3!m]} each
         ((".u.sub";`executions;`);(`.u.sub;`executions;`BTCUSD);".u.sub[`executions;`]";".u.sub[`crypto_markout`executions;`]";(".u.sub";`crypto_markout`executions;`);
         `.u.sub`executions`;(`subdetails;`executions;`);(`subdetails;`crypto_markout`executions;`);"subdetails[`crypto_markout`executions;`]");
     .qunit.assertThrows[.qt.qtorq.subscribers.asked;(".u.sub";`nosuch;`);"subscriber: rts may not subscribe to nosuch - *";"a table that does not exist reads the same"]};
@@ -67,13 +68,22 @@
     .qunit.assertTrue[@[{.uqf.subscriber.declared . x; 0b};(catalog;"scripts/torqconfig/nosuch.csv");1b];"and a missing policy file"];
     .qunit.assertTrue[@[{.uqf.subscriber.declared . x; 0b};(catalog;"scripts/torqconfig/permissions/subscriber_users.csv");1b];"and a file that is not one"]};
 
-.qt.qtorq.subscribers.test_a_table_needs_a_description_and_a_row_for_every_role:{[t]
+/ Adding a policy row for gateway users also publishes the table, live, to every outside login.
+.qt.qtorq.subscribers.test_the_open_tables_are_the_ones_meant_to_be_open:{[t]
+    .qunit.assertEquals[asc .uqf.subscriber.declared["scripts/processes/uqs_catalog.q";"scripts/torqconfig/dataaccess/querypolicy.csv"];`crypto_markout`duckdb_deals`last_value`mkt_orderbook;
+        "a catalogued table with a raw, no-role row in querypolicy.csv is published live to every outside subscriber on sctp1, unfiltered: if that is meant, add it here and to real-time-subscribers.md; if not, take the row out"]};
+
+.qt.qtorq.subscribers.test_a_table_needs_a_description_and_a_raw_row_for_every_role:{[t]
     f:"/tmp/uqf_subscriber_policy_",string[.z.i],".csv";
     head:first read0 `:scripts/torqconfig/dataaccess/querypolicy.csv;
-    (hsym `$f) 0: enlist[head],("crypto_markout,,1D,,raw,,1,1,1D,x";"executions,quant,1D,,raw,,1,1,1D,x";"undescribed_t,,1D,,raw,,1,1,1D,x";"kafka_message,,1D,,raw,,1,1,1D,x";"");
+    (hsym `$f) 0: enlist[head],("crypto_markout,,1D,,raw,,1,1,1D,x";"executions,quant,1D,,raw,,1,1,1D,x";"undescribed_t,,1D,,raw,,1,1,1D,x";"kafka_message,,1D,,raw,,1,1,1D,x";"trades,,1D,,aggregate,,1,1,1D,totals only";"");
     open:.uqf.subscriber.declared["scripts/processes/uqs_catalog.q";f];
+    / a file the gateway refuses whole opens nothing here either
+    refused:{[f;head;row] (hsym `$f) 0: (head;"crypto_markout,,1D,,raw,,1,1,1D,x";row); @[{.uqf.subscriber.declared["scripts/processes/uqs_catalog.q";x]};f;{x}]}[f;head] each
+        ("executions,,1D,,,,1,1,1D,operations blank";"crypto_markout,,1D,,raw,,1,1,1D,twice");
     hdel hsym `$f;
-    .qunit.assertEquals[open;enlist `crypto_markout;"not one role's exception, an undescribed table or a hidden one"]};
+    .qunit.assertEquals[open;enlist `crypto_markout;"not one role's exception, an undescribed table, a hidden one or one with totals only"];
+    .qunit.assertTrue[all refused like\:"querypolicy: *";"blank operations, and two rows for one table and role"]};
 
 / Start one plant of the test below and wait until it serves. sctp2 is an sctp1 with no policy file.
 / @return its pid
