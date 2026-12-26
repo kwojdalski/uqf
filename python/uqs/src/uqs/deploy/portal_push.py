@@ -106,31 +106,51 @@ def config_dir(into: str | None) -> str:
     return f"{root}/{below}" if below else root
 
 
-def expand(paths: Iterable[Path]) -> list[tuple[Path, str]]:
-    """(file, path below the destination) for every file named and every file
-    under every folder named, a folder's files under its own name - as the
-    browser's folder upload and drop keep them. Sorted within a folder."""
-    picked: list[tuple[Path, str]] = []
+def expand(paths: Iterable[Path]) -> list[tuple[Path, str, str]]:
+    """(file, path below the destination, why it cannot be sent or "") for every file
+    named and every file under every folder named, a folder's files under the name it was
+    given by - as the browser's folder upload and drop keep them. Sorted within a folder.
+    A link named is followed; one found inside a folder only to a file of that folder,
+    and any other is listed with the reason, never left out or sent in silence."""
+    picked: list[tuple[Path, str, str]] = []
     for given in paths:
         if given.is_dir():
-            files = sorted(p for p in given.rglob("*") if p.is_file())
-            picked += [(p, f"{given.resolve().name}/{p.relative_to(given).as_posix()}")
-                       for p in files]  # fmt: skip
+            name = given.name if given.name not in ("", "..") else given.resolve().name
+            picked += [
+                (p, f"{name}/{p.relative_to(given).as_posix()}", _link_problem(p, given))
+                for p in sorted(given.rglob("*"))
+                if p.is_symlink() or p.is_file()
+            ]
         elif given.is_file():
-            picked.append((given, given.name))
+            picked.append((given, given.name, ""))
         else:
             raise UqsError(f"{given}: no such file or folder - nothing was sent")
     return picked
 
 
-def queue(picked: list[tuple[Path, str]], base: str) -> list[Item]:
+def _link_problem(path: Path, folder: Path) -> str:
+    """Why `path`, found in `folder`, is a link that is not followed; "" for any other file."""
+    if not path.is_symlink():
+        return ""
+    to = path.resolve()
+    if not to.exists():
+        return f"a link to {to}, which does not exist"
+    if not to.is_relative_to(folder.resolve()):
+        return f"a link out of the folder, to {to}: name that file or folder to push it"
+    return "" if to.is_file() else f"a link to the folder {to}, which links are not followed into"
+
+
+def queue(picked: list[tuple[Path, str, str]], base: str) -> list[Item]:
     """The queue, each file checked as the browser checks it on adding it
     (UploadPanel's `add`): the whole selection refused past the queue's
-    bounds, a file over the limit, already queued or at a path the server
-    refuses `invalid`."""
+    bounds, a file over the limit, already queued, a link not
+    followed or at a path the server refuses `invalid`."""
     from uqf_frontend import remote_helper
 
-    items = [Item(local, relative, local.stat().st_size) for local, relative in picked]
+    items = [
+        Item(local, relative, 0 if link else local.stat().st_size, message=link)
+        for local, relative, link in picked
+    ]
     if not items:
         raise UqsError("no files to push - nothing was sent")
     if len(items) > MAX_FILES:
@@ -144,7 +164,9 @@ def queue(picked: list[tuple[Path, str]], base: str) -> list[Item]:
     for item in items:
         item.path = f"{base}/{item.relative}"
         problem = None
-        if item.size > remote_helper.MAX_UPLOAD:
+        if item.message:  # a link expand does not follow
+            problem = item.message
+        elif item.size > remote_helper.MAX_UPLOAD:
             problem = f"larger than the {remote_helper.MAX_UPLOAD}-byte limit"
         elif item.relative in seen:
             problem = "already queued"

@@ -98,7 +98,7 @@ def test_a_queue_past_the_browsers_bounds_is_refused_whole(tmp_path):
     files = []
     for n in range(portal_push.MAX_FILES + 1):
         (tmp_path / f"f{n}").write_bytes(b"")
-        files.append((tmp_path / f"f{n}", f"f{n}"))
+        files.append((tmp_path / f"f{n}", f"f{n}", ""))
     with pytest.raises(UqsError, match="at most 500 files; this would make 501"):
         portal_push.queue(files, "shared/config")
 
@@ -113,6 +113,31 @@ def test_a_path_queued_twice_is_invalid_the_second_time(tmp_path):
         ("queued", ""),
         ("invalid", "already queued"),
     ]
+
+
+def test_a_link_in_a_folder_is_sent_from_inside_it_and_named_otherwise(tmp_path):
+    """Links were left out in silence, one to a file elsewhere was sent under its own name, and
+    a folder named by a link was pushed under another name."""
+    folder, outside = tmp_path / "v12", tmp_path / "shared"
+    folder.mkdir()
+    outside.mkdir()
+    (folder / "process.csv").write_bytes(b"x")
+    (outside / "limits.csv").write_bytes(b"secret")
+    for link, to in {
+        "alias.csv": "process.csv", "common": outside, "gone.csv": "nowhere.csv",
+        "leak.csv": outside / "limits.csv", "loop": folder,
+    }.items():  # fmt: skip
+        (folder / link).symlink_to(to)
+    (tmp_path / "live").symlink_to(folder)
+    items = portal_push.queue(portal_push.expand([tmp_path / "live"]), "shared/config")
+    said = {i.path.removeprefix("shared/config/"): (i.outcome, i.message) for i in items}
+    assert said.pop("live/process.csv") == said.pop("live/alias.csv") == ("queued", "")
+    assert {k: v[0] for k, v in said.items()} == dict.fromkeys(
+        ("live/common", "live/gone.csv", "live/leak.csv", "live/loop"), "invalid"
+    )
+    assert "a link out of the folder" in said["live/leak.csv"][1]
+    assert "does not exist" in said["live/gone.csv"][1]
+    assert "not followed into" in said["live/loop"][1]
 
 
 def test_into_may_not_leave_shared_config(tmp_path):
