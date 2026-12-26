@@ -253,16 +253,19 @@ checkrequest:{[policy;instcol;dict]
 / window, or no table name. A tier that holds the table but none of the window
 / is kept, its leg clipped to nothing (clipqueries): narrowing it away would
 / change the columns - the rdb adds `date` only when read beside another tier.
+/ They are named oldest dates first (partdict's order), whatever order the caller
+/ used: the answers are joined in this order, and `first`, `last` and a grouping's
+/ last row take it as time.
 / @param dict the request
 / @param parameter `procs
-/ @return the request, its procs narrowed to the tiers that hold the table
+/ @return the request, its procs narrowed to the tiers that hold the table, oldest first
 checkprocs:{[dict;parameter]
     dict:checktype[-11 11h;dict;parameter];
     p:(),dict parameter;
     if[count bad:p except exec distinct servertype from .gw.servers;
         '`$"checkprocs: no such server type ",(", "sv string bad)];
     pd:.dataaccess.partdict dict;
-    if[not count p:p inter key pd;
+    if[not count p:(key pd) inter p;
         '`$"checkprocs: ",string[dict`tablename]," is on none of ",", "sv string (),dict parameter];
     dict[parameter]:p;
     dict};
@@ -381,16 +384,38 @@ askedwindow:{[s;e] (`timestamp$s;$[-14h=type e;-1+`timestamp$e+1;`timestamp$e])}
 / adjustqueries starts the first leg at that tier's first partition and the last at its
 / first midnight - a timestamp starttime is never applied - so the policy checked one span
 / and the HDB was read for its whole history.
+/ .
+/ The hdb and the rdb are split where the plant's first day that only the rdb holds begins
+/ (partdict), not at that date's midnight and not at all for a window of dates: at the end
+/ of a day both tiers hold it until the rdb drops it, and each row is read once throughout.
 / @param options the request, as checkinputs returned it
+/ @param part the dates each tier is read for, (first;last), as partdict returned them
 / @param r what adjustqueries returned: the request, or a dictionary of one per tier
-/ A leg the window misses becomes one instant inside the window, as a backend refuses a
-/ starttime after its endtime: what that tier holds there is in the window, and the tiers
-/ hold different dates, so nothing is read twice.
-/ @return r, each leg's starttime and endtime inside the asked window
-clipqueries:{[options;r]
-    if[(2>count options`procs) or not (type options`starttime) in -12 -14 -15h; :r];
+/ @return r, each leg's starttime and endtime inside the asked window. A leg the window
+/   misses reads `nothing`, as a backend refuses a starttime after its endtime
+clipqueries:{[options;part;r]
+    if[not (type options`starttime) in -12 -14 -15h; :r];
     w:askedwindow . options`starttime`endtime;
-    {[w;q] b:w[0]|w[1]&askedwindow . q`starttime`endtime; @[q;`starttime`endtime;:;(b 0;max b)]}[w] each r}
+    / one tier: a date's end is the last instant of its day, where TorQ reads on to the next midnight's row
+    if[2>count options`procs; :$[-14h=type options`endtime; @[r;`starttime`endtime;:;w]; r]];
+    r:(raze key r)!value r;  / TorQ keys each leg by a one-item list
+    bounds:{askedwindow . x`starttime`endtime} each r;
+    primary:$[`timecolumn in key options; options[`timecolumn]~.checkinputs.policytimecol options`tablename; 1b];
+    if[primary and (all `hdb`rdb in key r) and -14h=type first part`rdb;
+        s:.uqf.plant_day_start first part`rdb;
+        bounds[`hdb`rdb]:((w 0;s-1);(s;w 1))];
+    {[w;q;b] b:(w[0]|b 0;w[1]&b 1); @[q;`starttime`endtime;:;$[b[0]>b 1; 2#nothing; b]]}[w]'[r;bounds]}
+
+/ An instant no table holds a row at.
+nothing:1800.01.01D00:00:00
+
+/ The plant's days a window touches, which are what the tiers' dates are: a stack that rolls
+/ at 17:00 holds its evening under the next date, and TorQ's attributesrouting takes the
+/ calendar's.
+/ @return the request with starttime and endtime as dates
+plantwindow:{[options]
+    if[not (type options`starttime) in -12 -14 -15h; :options];
+    @[options;`starttime`endtime;:;.uqf.plant_day each askedwindow . options`starttime`endtime]}
 
 / The tiers' answers as one table. When every tier answers with the same columns this is `raze`. When they differ - a live schema change
 / gave the RDB a column the HDB has not got yet (or the HDB has it from today's partition and an older one does not) - `raze` of tables
@@ -407,6 +432,126 @@ clipqueries:{[options;r]
     / keyed answers with different columns: `raze` of them is a dictionary of dictionaries; `uj` unions them, and where it cannot (key types differ) the old raze stands
     $[1<count distinct cols each ne; $[all 98h=type each ne; (uj/) ne; @[(uj/);ne;{[r;e] e; raze r}[res]]]; count ne; raze ne; (uj/) res]}
 
+/ An aggregate no two partial answers combine into - a median, an aggregate of a grouping's
+/ own `freeformcolumn` - is right only for a group ONE tier answered. TorQ razes the tiers'
+/ answers, and razing keyed tables keeps the last tier's: every aggregate of the request was
+/ then today's alone. Refused by name, as `uqs query` refuses the same join (#3508).
+/ Grouped by `date` no group is on two tiers, so nothing is refused there. Ungrouped, a tier
+/ that holds no row of the window still answers one, a null: `tierrows says so (askrows).
+/ @param options the request
+/ @param res the tiers' answers
+/ @throws error naming the table, and what to change
+checkmergeable:{[options;res]
+    if[not any `aggregations`freeformcolumn in key options; :(::)];
+    k:$[all 99h=type each res; raze {flip value flip key x} each res;
+        `aggregations in key options; raze (count each res)#\:0;
+        ()];
+    if[(count k)>count distinct k;
+        '"querypolicy: ",string[options`tablename]," cannot join ",
+            $[count b:$[`aggregations in key options;key options`aggregations;`symbol$()] except key aggadjust; (", "sv string b)," over"; "this aggregate over"],
+            " ",(" and "sv string (),options`procs)," - each tier holds only its own days' share of a group; ",
+            $[`freeformcolumn in key options; "ask for it with aggregations, "; ""],"group by date, or ask one tier (procs)"];}
+
+/ While the WDB's reload runs (.gw.eod) TorQ holds a request for two tiers until reloadend, but it was split on
+/ arrival: the hdb was told to stop before the day that ended, and the rdb has dropped it by then - the day was
+/ missing with no error, as it was from a request routed to the rdb alone. Refused in the words TorQ's own
+/ synchronous path uses, which a client reads as `ask again`. A window without that day is answered as it was.
+/ @param options the request: its starttime and endtime
+/ @param part the dates of each tier, as partdict returned them
+/ @param tiers those the request is for
+/ @throws error naming the table, while the day it asks for changes hands
+refusehandover:{[options;part;tiers]
+    if[not 1b~@[value;`.gw.eod;0b]; :(::)];
+    if[(not `rdb in tiers) or not (type options`starttime) in -12 -14 -15h; :(::)];
+    if[not -14h=type ended:first part`rdb; :(::)];
+    days:.uqf.plant_day each askedwindow . options`starttime`endtime;
+    if[not ended within days; :(::)];
+    said:"querypolicy: ",string[options`tablename]," - unable to query multiple servers during eod reload: ",
+        string[ended]," is being saved, ask again in a moment";
+    / a caller waiting on an async request, which TorQ would have answered, is told too
+    if[not @[{.gw.call x};.z.w;1b]; @[neg .z.w;.gw.errorprefix,said;()]];
+    'said}
+
+/ Private: the count that rides with ungrouped aggregates the tiers' answers cannot be reduced from.
+tierrows:`tierrows
+
+/ Private: whether a request is one: aggregates with no group, one of them not reducible.
+irreducible:{[options]
+    $[not `aggregations in key options; 0b; any `grouping`timebar`freeformby in key options; 0b;
+        not all key[options`aggregations] in key aggadjust]}
+
+/ Private: ask each tier how many rows it answers from, beside the aggregates themselves.
+/ @param r the request of each tier
+askrows:{[options;r]
+    if[(2>count options`procs) or not irreducible options; :r];
+    c:first (raze/) value options`aggregations;
+    {[c;q] a:q`aggregations; @[q;`aggregations;:;((key a),tierrows)!(value a),enlist enlist c]}[c] each r}
+
+/ Private: the answers of the tiers that hold rows (the first, when none does), without that count.
+heldrows:{[options;res]
+    if[not irreducible options; :res];
+    n:{[t] last value first t} each res;
+    {[t] (-1_cols t)#t} each $[any 0<n; res where 0<n; 1#res]}
+
+/ TorQ splits an aggregate across tiers into parts each tier can answer (aggadjust) and
+/ reduces the parts (mapaggregate). Its avg, var, dev, cov and cor divided by a count that
+/ includes nulls, which q's own leave out; its wavg failed; its first and last took a tier
+/ that holds no row for one. These are the entries that replace them. `nonnull, `sumpair,
+/ `avgpair and `varpair are parts scripts/torqcode/handlers/dataaccess.q teaches the tiers.
+/ A variance is reduced as the tiers' own plus the spread of their means, not from a sum of
+/ squares, which rounds a price's small variance away.
+
+/ Private: the parts of a one-column aggregate.
+/ @param fs the parts
+/ @param x the column
+onecol:{[fs;x]
+    if[not -11h=type x; '"aggregations: ",(string first fs)," takes one column at a time"];
+    flip(fs;count[fs]#x)}
+
+/ Private: a two-column aggregate's columns, or a refusal: a bare `size`px reads as two columns, one at a time.
+twocol:{[f;x]
+    if[not 2=count x; '"aggregations: ",string[f]," takes pairs of columns - (enlist `",string[f],")!enlist enlist `size`px"];
+    x}
+
+/ Private: a covariance's parts.
+covparts:{[x] (`cov`nonnull`avgpair,\:enlist enlist x),enlist(`avgpair;enlist reverse x)}
+
+/ What each tier is asked for in place of an aggregate, as aggadjust holds it.
+tierparts:`avg`var`dev`first`last`wavg`cov`cor!(
+    onecol[`avg`nonnull];
+    onecol[`var`avg`nonnull];
+    onecol[`var`avg`nonnull];
+    onecol[`first`count];
+    onecol[`last`count];
+    {`wsum`sumpair,\:enlist enlist twocol[`wavg;x]};
+    {covparts twocol[`cov;x]};
+    {covparts[twocol[`cor;x]],((`varpair;enlist x);(`varpair;enlist reverse x))})
+
+/ Private: a part's column in the razed answers. x is a column as TorQ names it in a
+/ result (`px is "Px"), or a pair of them.
+partname:{[f;x] `$f,raze x}
+
+/ Private: the parse tree of a variance or covariance over the tiers, from each one's own
+/ over n values and its mean(s) of them.
+spread:{[n;own;mx;my] (%;(+;(wsum;n;own);(sum;(*;n;(*;(-;mx;(wavg;n;mx));(-;my;(wavg;n;my))))));(sum;n))}
+varover:{[x] spread[partname["nonnull";x];partname["var";x];m;m:partname["avg";x]]}
+covover:{[x] spread[partname["nonnull";x];partname["cov";x];partname["avgpair";x];partname["avgpair";reverse x]]}
+varpairover:{[x;y] spread[partname["nonnull";x];partname["varpair";y];m;m:partname["avgpair";y]]}
+
+/ Private: the first or last answer among the tiers that hold a row for it.
+heldover:{[f;x] (value f;(@;partname[f;x];(where;(<;0;partname["count";x]))))}
+
+/ How the parts are reduced, each a parse tree over the razed answers.
+tierreduce:`avg`var`dev`first`last`wavg`cov`cor!(
+    {[x] (wavg;partname["nonnull";x];partname["avg";x])};
+    varover;
+    {[x] (sqrt;varover x)};
+    heldover["first"];
+    heldover["last"];
+    {[x] (%;(sum;partname["wsum";x]);(sum;partname["sumpair";x]))};
+    covover;
+    {[x] (%;covover x;(sqrt;(*;varpairover[x;x];varpairover[x;reverse x])))})
+
 / Several tiers' rows, in time order. Each tier's rows arrive in its own order and the
 / tiers in the order they were named, so a cap (sublist) applied to the bare raze kept the
 / RDB's rows and then the HDB's oldest: not a slice of the result. An ordering the caller
@@ -419,9 +564,16 @@ timeordered:{[options;r]
     $[(98h=type r) and (c in cols r) and not `ordering in key options; c xasc r; r]}
 
 if[(not ()~key`.dataaccess.autojoin)&not`querypolicywrapped in key`.dataaccess;
-    adjustqueries:{[f;options;part] clipqueries[options;f[options;part]]}[adjustqueries];
+    adjustqueries:{[f;options;part] if[1<count options`procs; refusehandover[options;part;options`procs]]; askrows[options;clipqueries[options;part;f[options;part]]]}[adjustqueries];
+    attributesrouting:{[f;options;part]
+        tiers:f[$[-14h=type first first value part; plantwindow options; options];part];
+        refusehandover[options;part;tiers];
+        tiers}[attributesrouting];
     / enlisted: TorQ's razeresults razes again, and raze of a bare table is not that table
-    razeresults:{[f;options;res] f[options;enlist timeordered[options;.uqf.tiermerge res]]}[razeresults];
+    razeresults:{[f;options;res] res:heldrows[options;res]; checkmergeable[options;res]; f[options;enlist timeordered[options;.uqf.tiermerge res]]}[razeresults];
+    aggadjust,:tierparts;
+    / TorQ's entries answer a one-item dictionary, the result's column and its tree
+    mapaggregate,:key[tierreduce]!{[f;tree] {[f;tree;x] enlist[partname[f;x]]!enlist tree x}[f;tree]}'[string key tierreduce;value tierreduce];
     / .uqf.browse_reply is built for every read .uqf.browse sends (.uqf.browsing), the trusted
     / login's too: getdata defers the reply (-30!) and sends this, so browse's own value never
     / reaches the client (#3)
@@ -430,10 +582,10 @@ if[(not ()~key`.dataaccess.autojoin)&not`querypolicywrapped in key`.dataaccess;
         lim:$[`querypolicy in key options;options`querypolicy;()];
         b:1b~@[value;`.uqf.browsing;0b];
         if[not b or count lim; :j];
-        {[lim;b;o;j;r]
+        {[lim;b;since;o;j;r]
             r:j r;
             if[count lim; r:checkresponsesize[lim;r]];
-            $[b;.uqf.browse_reply[r;o`sublist];r]}[lim;b;options;j]}[autojoin];
+            $[b;.uqf.browse_reply[r;o`sublist;since];r]}[lim;b;@[value;`.uqf.browsed_since;0Np];options;j]}[autojoin];
     querypolicywrapped:1b]
 
 \d .

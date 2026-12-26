@@ -424,7 +424,12 @@ def q_session():
             except Exception:  # noqa: BLE001 - not listening yet
                 time.sleep(0.1)
         assert conn is not None, "q did not start"
-        yield lambda expr, lite=False: qjson.uncarried(conn.sync(qjson.carried(expr, lite=lite)))
+
+        def ask(expr: str, lite: bool = False, raw: bool = False):
+            answer = conn.sync(qjson.carried(expr, lite=lite))
+            return answer if raw else qjson.uncarried(answer)
+
+        yield ask
     finally:
         if conn is not None:
             conn.disconnect()
@@ -570,3 +575,46 @@ def test_a_parquet_export_keeps_a_columns_type_and_carries_only_what_kola_cannot
     out = tmp_path / "x.parquet"
     table_export.export_table(frame, out)
     assert pl.read_parquet(out)["m"].cast(pl.String).to_list() == ["2026.01", "2026.02"]
+
+
+@needs_q
+@pytest.mark.parametrize(
+    ("expr", "lite", "want"),
+    [
+        # what Parquet writes as null, 2262 or 23:59:59.999999, counted by column
+        (
+            "([k:`a`b`c] i:0W -0W 0Ni; j:9007199254740993 0W 0N; t:25:00:00.000 -00:00:01.000 0Nt;"
+            " u:(23:59;0Wu;0Nu); p:0Wp,-0Wp,0Np; n:(0Wn;0Nn;1D);"
+            " d:(0Wd;0Nd;2026.01.01))",
+            True,
+            {"i": 2, "j": 1, "t": 2, "u": 1, "p": 2, "n": 1, "d": 1},
+        ),
+        ("([] v:(1 0W;0N 2;`long$()); f:0w 0n 1)", True, {"v": 1}),  # in a list; a float holds it
+        ("([] i:1 0N; s:`a`; t:23:59:59.999 0Nt)", True, {}),
+        ("([] i:`int$(); p:`timestamp$())", True, {}),
+        ("1 0W", True, {}),
+        # --json with --export x.parquet: an integer went as a float, a time as a span
+        ("([] i:1 0W; t:25:00:00.000 0Wt; p:0Wp,0Np)", False, {"t": 1, "p": 1}),
+    ],
+)
+def test_what_a_columns_type_cannot_hold_is_counted(q_session, expr, lite, want):
+    assert qjson.lost(q_session(expr, lite=lite, raw=True)) == want
+    frame = q_session(expr, lite=lite)
+    assert qjson.LOST not in getattr(frame, "columns", [])
+
+
+@needs_q
+def test_a_parquet_export_names_the_columns_whose_values_changed(
+    q_session, tmp_path, monkeypatch, log_text
+):
+    """`0W` was written as null and `0Wp` as a date in 2262, without a word."""
+    monkeypatch.setattr(
+        runtime, "query", lambda expr, port, **kw: q_session("([] i:1 0W 0N)", lite=True, raw=True)
+    )
+    out = tmp_path / "x.parquet"
+    result = CliRunner().invoke(cli.app, ["query", "--port", "6002", "--export", str(out), "t"])
+    assert result.exit_code == 0, result.output
+    assert pl.read_parquet(out).to_dict(as_series=False) == {"i": [1, None, None]}
+    said = log_text()
+    assert "in a list, the largest integer" in said
+    assert "by column: i (1) - " in said and ".csv and --json spell them out" in said

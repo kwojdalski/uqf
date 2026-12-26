@@ -185,10 +185,12 @@ def _browse(
     needs: Sequence[str],
     filters: list[tuple[str, str, Any]],
     tier: Tier,
-) -> tuple[pl.DataFrame, str | None]:
+) -> tuple[pl.DataFrame, str | None, list[str]]:
     """One table read through /query's own path: the catalog,
-    `build_filters`, `.uqf.browse`. Returns the rows and, when a cap cut
-    them, the note saying which cap and where - else None."""
+    `build_filters`, `.uqf.browse`. Returns the rows; when a cap cut
+    them, the note saying which cap and where - else None; and what the
+    chart should say of a read given no start, whose older rows the policy's
+    window left out."""
     tbl = sources.catalog.table(table)
     _require(tbl, needs)
     columns, operators, values = queries.build_filters(tbl, filters)
@@ -207,7 +209,15 @@ def _browse(
         cut = f"{tbl.name} read cut at the row cap ({cap:,} rows)"
     else:
         cut = None
-    return frame.head(cap), cut
+    unread = (
+        [
+            f"no start was given, so {tbl.name} was read from {read.since} on, the longest span "
+            "the query policy allows: older rows are not drawn - give From to draw them"
+        ]
+        if read.since
+        else []
+    )
+    return frame.head(cap), cut, unread
 
 
 def _require(tbl: Table, needs: Sequence[str]) -> None:
@@ -370,46 +380,59 @@ def _markout_read(sources: Sources, p: MarkoutParams) -> Read:
     filters = [("kind", "eq", "total")]
     if p.sym:
         filters.append(("sym", "eq", p.sym))
-    frame, cut = _browse(
-        sources,
-        p.dataset,
-        ["venue", "horizon", "kind", measure],
-        # the fills' own time: a markout row is stamped `time` = fill + horizon, so a window on
-        # it shifts each curve point by its horizon and cuts the furthest horizons off (#3102)
-        filters + _time_filters(p.range_from, p.range_to, "source_time") + _markout_time_bounds(p),
-        p.tier,
+    # the fills' own time: a markout row is stamped `time` = fill + horizon, so a window on
+    # it shifts each curve point by its horizon and cuts the furthest horizons off (#3102)
+    filters += _time_filters(p.range_from, p.range_to, "source_time")
+    frames, cuts, notes = [], [], []
+    for bounds in _markout_windows(p.range_from, p.range_to):
+        frame, cut, unread = _browse(
+            sources,
+            p.dataset,
+            ["venue", "horizon", "kind", measure],
+            filters + bounds,
+            p.tier,
+        )
+        frames.append(frame)
+        cuts += [cut] if cut else []
+        notes += unread
+    if p.tier == "hdb" and p.range_to and _reaches_today(p.range_to):
+        notes.append(
+            "a fill near the end whose furthest horizon ended today is stored in today's rows, "
+            "which the hdb tier does not hold - draw with tier both to include it"
+        )
+    held = [f for f in frames if not f.is_empty()] or frames[:1]
+    return Read(
+        {"markout": pl.concat(held, how="diagonal_relaxed")},
+        truncated=bool(cuts),
+        notes=[*dict.fromkeys(cuts), *notes],
     )
-    return Read({"markout": frame}, truncated=cut is not None, notes=[cut] if cut else [])
 
 
 #: How long after its fill a markout row can be stamped: a row's `time` is the fill plus the
-#: job's furthest horizon, and every shipped grid ends within a minute. The bound the chart puts
-#: on `time` for a window of fills (#3589).
+#: job's furthest horizon, and every shipped grid ends within a minute (#3589).
 _MARKOUT_REACH_NS = 3600 * 10**9
 
 
-def _markout_time_bounds(p: MarkoutParams) -> list[tuple[str, str, Any]]:
+def _reaches_today(range_to: str) -> bool:
+    """Whether a row of a fill before *range_to* can be stamped today (UTC) or later."""
+    today = dt.datetime.now(dt.UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    return instants.nanoseconds(range_to) + _MARKOUT_REACH_NS > instants.nanoseconds(
+        today.isoformat()
+    )
+
+
+def _markout_windows(range_from: str, range_to: str) -> list[list[tuple[str, str, Any]]]:
     """Bounds on `time` for a window of fills, so the gateway reads that window and not the
-    latest span of the policy (#3589). `time` is the fill plus the furthest horizon, never
-    before the fill, so `time >= range_from` loses nothing; the end is `range_to` plus
-    _MARKOUT_REACH_NS. The rows are still selected by `source_time`: these only say where the
-    gateway looks."""
-    out: list[tuple[str, str, Any]] = []
-    if p.range_from:
-        out.append(("time", "ge", p.range_from))
-    if p.range_to:
-        end = instants.nanoseconds(p.range_to) + _MARKOUT_REACH_NS
+    latest span of the policy (#3589); the rows are still selected by `source_time`. `time`
+    is never before the fill, so `time >= range_from` loses nothing. The rows stamped after
+    `range_to` are a read of their own: added to the first, their hour made a whole day of
+    fills longer than the policy's day, and the chart was refused."""
+    windows = [_time_filters(range_from, range_to)]
+    if range_to:
+        end = instants.nanoseconds(range_to) + _MARKOUT_REACH_NS
         if end < queries._STAMP_LIMITS[1]:  # past q's last timestamp no later row exists
-            out.append(("time", "lt", instants.text(end)))
-    return out
-
-
-#: Said beside a curve over a window with an end and no start: the gateway then reads the
-#: policy's span back from that end, so fills before it are not reached.
-_OLD_FILLS = [
-    "no start was given, so the gateway reads the policy's span back from the end: "
-    "fills older than that are not reached by this chart"
-]
+            windows.append(_time_filters(range_to, instants.text(end)))
+    return windows
 
 
 def _markout_build(read: Read, p: MarkoutParams, cap: int) -> Built:
@@ -422,11 +445,7 @@ def _markout_build(read: Read, p: MarkoutParams, cap: int) -> Built:
         yaxis={"title": {"text": f"mean markout ({unit})"}},
     )
     if frame.is_empty():
-        notes = [
-            "no markout rows in this window",
-            *(_OLD_FILLS if p.range_to and not p.range_from else []),
-        ]
-        return Built(fig, 0, notes=notes)
+        return Built(fig, 0, notes=["no markout rows in this window"])
     horizon = pl.col("horizon")
     if isinstance(frame.schema["horizon"], pl.Duration):
         horizon = horizon.dt.total_nanoseconds()
@@ -464,7 +483,6 @@ def _markout_build(read: Read, p: MarkoutParams, cap: int) -> Built:
         points += curve.height
         shown += 1
     notes = [f"{dropped} venue(s) left out to stay under {cap} points"] if dropped else []
-    notes += _OLD_FILLS if p.range_to and not p.range_from else []
     return Built(fig, points, truncated=bool(dropped), notes=notes)
 
 
@@ -746,10 +764,18 @@ def _mid_spread_read(sources: Sources, p: MidSpreadParams) -> Read:
     # the top it priced (.qf.mkt.top_sides), null for a level .qf.mkt.level_ok
     # refuses - a zero size or a non-positive price - which a ladder still
     # holds, and which drew a mid nobody quoted (FRONTPY-16).
-    book, book_cut = _browse(sources, _BOOK, ["time", "venue", "bid", "ask"], window + on, p.tier)
-    fills, fills_cut = _browse(sources, p.fills, ["time", "side", "price"], window, p.tier)
-    notes = [cut for cut in (book_cut, fills_cut) if cut]
-    return Read({"book": book, "fills": fills}, truncated=bool(notes), notes=notes)
+    book, book_cut, book_unread = _browse(
+        sources, _BOOK, ["time", "venue", "bid", "ask"], window + on, p.tier
+    )
+    fills, fills_cut, fills_unread = _browse(
+        sources, p.fills, ["time", "side", "price"], window, p.tier
+    )
+    cuts = [cut for cut in (book_cut, fills_cut) if cut]
+    return Read(
+        {"book": book, "fills": fills},
+        truncated=bool(cuts),
+        notes=cuts + book_unread + fills_unread,
+    )
 
 
 def _quoted(bid: Any, ask: Any, f: Callable[[float, float], float]) -> float | None:

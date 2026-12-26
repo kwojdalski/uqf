@@ -1046,6 +1046,7 @@ qetl.metrics,inc_item,function,4,jb nm it n
 qetl.metrics,kind_of,function,2,jb nm
 qetl.metrics,period,value,,
 qetl.metrics,progress,function,1,rows
+qetl.metrics,progress_counters,value,,
 qetl.metrics,progress_empty,table,,
 qetl.metrics,registry,dict,,
 qetl.metrics,run_id,value,,
@@ -1780,6 +1781,9 @@ qetl.transform,def,function,1,name
 qetl.transform,define,function,2,name decl
 qetl.transform,defined,function,1,
 qetl.transform,float_tolerance,value,,
+qetl.transform,float_tolerance_large,value,,
+qetl.transform,float_zero,value,,
+qetl.transform,float_zero_of_column,value,,
 qetl.transform,input_names,function,1,name
 qetl.transform,output_schema,function,1,name
 qetl.transform,passthrough,function,4,name input_name schema rows
@@ -1787,6 +1791,7 @@ qetl.transform,registry,dict,,
 qetl.transform,require,function,2,who name
 qetl.transform,require_verified,function,1,name
 qetl.transform,required_keys,value,,
+qetl.transform,same_floats,function,2,x y
 qetl.transform,users,function,1,xf
 qetl.transform,verify,function,1,name
 qetl.transform,verify_all,function,1,

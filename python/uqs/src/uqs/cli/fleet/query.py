@@ -257,7 +257,9 @@ def query(
 
     Results print as q's console prints them; `--render kola` shows the
     Python objects kola makes of them instead. `--export` always writes the
-    data itself.
+    data itself: a .csv spells an infinity `inf`; a .parquet keeps each column's
+    type, which has none for an integer or a time, and a warning counts the
+    values that changed.
 
     `--tunnel TARGET` asks a deployed target instead, from this machine: an
     ssh tunnel to it opens on a free loopback port for the call and closes
@@ -381,6 +383,9 @@ def _ask(
             _die(via.failed(exc))
         _die(UqsError(f"query failed: {exc}"))
     if carry:
+        parquet = export is not None and export.suffix.lower() == ".parquet"
+        if (lite or parquet) and (changed := qjson.lost(result)):
+            log.warning("{}", qjson.lost_text(changed))
         result = qjson.uncarried(result)
     if as_json:
         _export(result, export)  # first: a result it cannot write is refused alone

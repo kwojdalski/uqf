@@ -16,6 +16,11 @@
 \l scripts/torqcode/gateway/browse.q
 \l scripts/torqcode/handlers/pmusers.q
 \l lib/torq/code/dataaccess/extractqueryparams.q
+\l lib/torq/code/dataaccess/queryorder.q
+\l scripts/torqcode/handlers/dataaccess.q
+.uqf.correct_dataaccess[]
+/ the plant rolls at midnight GMT, as shipped (TorQ's common/eodtime.q)
+if[not `rolltimeoffset in key `.eodtime; .eodtime.rolltimeoffset:0D; .eodtime.rolltimezone:.eodtime.datatimezone:`GMT]
 
 
 .qt.qtorq.querypolicy.shipped:.checkinputs.readquerypolicy `:scripts/torqconfig/dataaccess/querypolicy.csv
@@ -437,8 +442,37 @@
     / #1255: the caller compares what came back against this cap, so a cut
     / the policy made is not mistaken for a complete result.
     r:.qt.qtorq.querypolicy.browse_with[`maxrange`maxrows!(1D;10);{[] .uqf.browse[`config_change;`symbol$();`symbol$();();50000;enlist `rdb]}];
-    .qunit.assertEquals[key r;`rows`cap;"rows and cap"];
+    .qunit.assertTrue[all `rows`cap in key r;"rows and cap"];
     .qunit.assertEquals[r`cap;10;"the policy's maxrows, not the 50000 asked for"]};
+
+/ With no start the window is the policy's, and the answer looked complete: a table whose rows are older came back empty.
+.qt.qtorq.querypolicy.since:{[c;o;v;oldest]
+    was:.dataaccess.partdict;
+    `.dataaccess.partdict set {[d;x] d}[oldest];
+    r:.qt.qtorq.querypolicy.browse_with[`maxrange`maxrows!(1D;10);{[c;o;v;unused] .uqf.browse[`executions;c;o;v;10;`rdb`hdb]}[c;o;v]];
+    `.dataaccess.partdict set was;
+    r}
+.qt.qtorq.querypolicy.test_browse_says_where_its_window_started_when_older_dates_are_held:{[t]
+    held:`hdb`rdb!(.z.d-9 1;2#.z.d);
+    r:.qt.qtorq.querypolicy.since[`symbol$();`symbol$();();held];
+    .qunit.assertEquals[r`since;.qt.qtorq.querypolicy.asked`starttime;"the start getdata was given"];
+    r:.qt.qtorq.querypolicy.since[enlist `time;enlist `lt;enlist .z.p-2D;held];
+    .qunit.assertEquals[r`since;.qt.qtorq.querypolicy.asked`starttime;"an end alone gives no start"];
+    r:.qt.qtorq.querypolicy.since[enlist `time;enlist `ge;enlist .z.p-0D01;held];
+    .qunit.assertFalse[`since in key r;"the caller's own start cuts nothing"];
+    r:.qt.qtorq.querypolicy.since[`symbol$();`symbol$();();enlist[`rdb]!enlist 2#.z.d];
+    .qunit.assertFalse[`since in key r;"nothing older is held"]};
+
+/ 1.13 typed, 1.1300000000000001 stored: `=` finds it, and q's `in` does not.
+.qt.qtorq.querypolicy.test_a_floats_in_and_ne_agree_with_its_eq:{[t]
+    px:1.1 1.13 1.2+0 2.220446e-016 0;
+    .qunit.assertTrue[not px[1] in 1.13;"the stored value is not the typed one"];
+    hit:{[px;o;v] p:.uqf.browse_pair[o;v]; $[(not)~p 0; not p[1][px;p 2]; p[0][px;p 1]]}[px];
+    .qunit.assertEquals[hit[`eq;1.13];010b;"eq"];
+    .qunit.assertEquals[hit[`in;1.13 1.2];011b;"in finds what eq finds"];
+    .qunit.assertEquals[hit[`ne;1.13];101b;"ne is the rest"];
+    .qunit.assertEquals[hit[`in;`float$()];000b;"in nothing"];
+    .qunit.assertEquals[.uqf.browse_pair[`in;`a`b];(in;`a`b);"other types keep q's in, which an attribute serves"]};
 
 .qt.qtorq.querypolicy.test_browse_reads_the_latest_window_the_policy_allows:{[t]
     .qt.qtorq.querypolicy.browse_with[`maxrange`maxrows!(0D01;10);{[] .uqf.browse[`mkt_orderbook;enlist `sym;enlist `eq;enlist `EURUSD;10;enlist `rdb]}];
@@ -682,10 +716,10 @@
     r:.qt.qtorq.querypolicy.with_global[`.checkinputs.checktype;ct;{[x]
         .qt.qtorq.querypolicy.with_global[`.gw.servers;.qt.qtorq.querypolicy.tiers;{[x]
             d:`tablename`starttime`endtime`procs!(`mkt_orderbook;2026.01.01D23:00;2026.01.02D01:00;`rdb`hdb);
-            (.checkinputs.checkprocs[d;`procs]~d;
+            (.checkinputs.checkprocs[d;`procs]~@[d;`procs;reverse];
              .[.checkinputs.checkprocs;(@[d;`procs;:;`nope];`procs);{x}];
              .[.checkinputs.checkprocs;(@[d;`procs;:;"rdb"];`procs);{x}])}]}];
-    .qunit.assertTrue[r 0;"rdb and hdb are the gateway's own tiers, and both hold the window"];
+    .qunit.assertTrue[r 0;"rdb and hdb are the gateway's own tiers, and both hold the window: kept, oldest dates first"];
     .qunit.assertEquals[r 1;"checkprocs: no such server type nope";"an unknown tier is refused by name"];
     .qunit.assertEquals[r 2;"type";"not a symbol"]}
 
@@ -768,21 +802,70 @@
     .qunit.assertEquals[lt[`rdb]`starttime`endtime;2026.01.02D00:00 2026.01.02D01:00;"the rdb from its midnight to the asked end"];
     dd:@[d;`starttime`endtime;:;2026.01.01 2026.01.02];
     ld:last .qt.qtorq.querypolicy.legs dd;
-    / TorQ swaps the date legs' bounds; each tier holds only its own dates, so the asked window is the bound
-    .qunit.assertEquals[ld[`hdb]`starttime`endtime;2026.01.01D00:00 2026.01.02D23:59:59.999999999;"date bounds: the hdb reads the asked days, not its history"];
-    .qunit.assertEquals[ld[`rdb]`starttime`endtime;2026.01.01D00:00 2026.01.02D23:59:59.999999999;"and so does the rdb"];
+    .qunit.assertEquals[ld[`hdb]`starttime`endtime;2026.01.01D00:00 2026.01.01D23:59:59.999999999;"date bounds: the hdb reads the asked days it alone holds, not its history"];
+    .qunit.assertEquals[ld[`rdb]`starttime`endtime;2026.01.02D00:00 2026.01.02D23:59:59.999999999;"and the rdb the rest"];
     / review: a datetime window was never clipped, and the hdb read its whole history
     lz:last .qt.qtorq.querypolicy.legs @[d;`starttime`endtime;:;2026.01.01T23:00 2026.01.02T01:00];
-    .qunit.assertEquals[lz[`hdb]`starttime`endtime;2026.01.01D23:00 2026.01.02D01:00;"datetime bounds: the hdb reads the asked window, not its history"]};
+    .qunit.assertEquals[lz[`hdb]`starttime`endtime;2026.01.01D23:00 2026.01.01D23:59:59.999999999;"datetime bounds: the hdb reads its part of the asked window, not its history"]};
 
 / Both tiers stay named - the rdb adds `date` to its rows only when read beside another tier, so
-/ dropping the hdb would change the reply's columns - and the hdb's leg is clipped to an instant
-/ of the window, where it holds nothing.
+/ dropping the hdb would change the reply's columns - and the hdb's leg reads an instant no
+/ table holds a row at.
 .qt.qtorq.querypolicy.test_a_window_on_one_tier_reads_nothing_from_the_other:{[t]
     r:.qt.qtorq.querypolicy.legs .qt.qtorq.querypolicy.today,enlist[`procs]!enlist`rdb`hdb;
-    .qunit.assertEquals[r 0;`rdb`hdb;"both tiers named, as asked"];
+    .qunit.assertEquals[r 0;`hdb`rdb;"both tiers named, oldest dates first whatever the order asked"];
     .qunit.assertEquals[(r 1)[`rdb]`starttime`endtime;2026.01.02D11:00 2026.01.02D12:00;"the rdb reads the window asked"];
-    .qunit.assertEquals[(r 1)[`hdb]`starttime`endtime;2026.01.02D11:00 2026.01.02D11:00;"the hdb one instant of it, on a date it does not hold"]};
+    .qunit.assertEquals[(r 1)[`hdb]`starttime`endtime;2#1800.01.01D00:00;"the hdb an instant nothing is stamped at"]};
+
+/ The hand-over at the end of a day: the rdb holds the day that ended beside the new one until it reloads, the hdb gets it
+/ before that. Whatever each holds, every instant of a window is in exactly one leg, on a tier that has its rows.
+.qt.qtorq.querypolicy.handover:{[hdb_to;rdb_dates;window]
+    tiers:([] servertype:`rdb`hdb;
+        attributes:(`tables`partition!(enlist`mkt_orderbook;rdb_dates);`tables`partition!(enlist`mkt_orderbook;2025.12.01+til 1+hdb_to-2025.12.01)));
+    d:`tablename`starttime`endtime`procs!(`mkt_orderbook;window 0;window 1;`rdb`hdb);
+    lt:.qt.qtorq.querypolicy.with_global[`.gw.servers;tiers;{[d;u] .dataaccess.adjustqueries[d;.dataaccess.partdict d]}[d]];
+    raze {x`starttime`endtime} each lt `hdb`rdb}
+.qt.qtorq.querypolicy.test_a_row_is_read_once_at_every_moment_of_the_end_of_day:{[t]
+    two:2026.01.01 2026.01.02;
+    w:2026.01.01D22:00 2026.01.02D02:00;
+    eve:2026.01.01D22:00 2026.01.01D23:59:59.999999999;
+    morn:2026.01.02D00:00 2026.01.02D02:00;
+    none:2#1800.01.01D00:00;
+    .qunit.assertEquals[.qt.qtorq.querypolicy.handover[2025.12.31;enlist 2026.01.01;w];none,w;"before the roll: the rdb"];
+    .qunit.assertEquals[.qt.qtorq.querypolicy.handover[2025.12.31;two;w];none,w;"rolled, not yet written: the rdb still"];
+    .qunit.assertEquals[.qt.qtorq.querypolicy.handover[2026.01.01;two;w];eve,morn;"the hdb has the day, the rdb not dropped it: one of them"];
+    .qunit.assertEquals[.qt.qtorq.querypolicy.handover[2026.01.01;enlist 2026.01.02;w];eve,morn;"dropped"];
+    .qunit.assertEquals[.qt.qtorq.querypolicy.handover[2026.01.01;two;2026.01.01 2026.01.01];2026.01.01D00:00 2026.01.01D23:59:59.999999999,none;"a window of dates, both holding it"]};
+
+/ A request that arrives while the WDB's reload runs was held by TorQ and run as it was split before: the day that ended was on
+/ neither side, and nothing said so.
+.qt.qtorq.querypolicy.test_the_day_that_ended_is_refused_while_it_is_being_saved:{[t]
+    ask:{[eod;procs;w]
+        d:`tablename`starttime`endtime!(`mkt_orderbook;w 0;w 1);
+        part:`hdb`rdb!(2025.12.01 2025.12.31;2026.01.01 2026.01.02);
+        .qt.qtorq.querypolicy.with_global[`.gw.eod;eod;{[d;procs;part;u]
+            @[{[d;procs;part] if[not count procs; :.dataaccess.attributesrouting[d;part]]; .dataaccess.adjustqueries[d,enlist[`procs]!enlist procs;part]; procs}[d;;part];procs;{x}]}[d;procs;part]]};
+    said:"querypolicy: mkt_orderbook - unable to query multiple servers during eod reload: 2026.01.01 is being saved, ask again in a moment";
+    both:`hdb`rdb;
+    .qunit.assertEquals[ask[1b;both;2025.12.31 2026.01.02];said;"both tiers, by dates"];
+    .qunit.assertEquals[ask[1b;both;2026.01.01D22:00 2026.01.02D02:00];said;"by instants"];
+    .qunit.assertEquals[ask[1b;();2026.01.01D01:00 2026.01.01D05:00];said;"no tiers named, routed to the rdb, which may have dropped it"];
+    .qunit.assertEquals[ask[1b;();2025.12.30 2025.12.31];enlist `hdb;"a window without that day is routed as ever"];
+    .qunit.assertEquals[ask[1b;();2026.01.02D01:00 2026.01.02D05:00];enlist `rdb;"and the new day"];
+    .qunit.assertEquals[ask[0b;();2025.12.31 2026.01.02];both;"no reload: nothing is refused"]};
+
+/ A stack that rolls at 17:00 holds the evening under the next date, on the rdb.
+.qt.qtorq.querypolicy.test_the_tiers_split_where_the_plant_rolls:{[t]
+    r:.qt.qtorq.querypolicy.with_global[`.eodtime.rolltimeoffset;-0D07;{[u]
+        (.qt.qtorq.querypolicy.handover[2026.01.01;enlist 2026.01.02;2026.01.01D16:00 2026.01.01D20:00];
+         .dataaccess.attributesrouting[`tablename`starttime`endtime!(`mkt_orderbook;2026.01.01D18:00;2026.01.01D20:00);`hdb`rdb!(2025.12.01 2026.01.01;2026.01.02 2026.01.02)])}];
+    .qunit.assertEquals[r 0;2026.01.01D16:00 2026.01.01D16:59:59.999999999 2026.01.01D17:00 2026.01.01D20:00;"split at the roll, not at midnight"];
+    .qunit.assertEquals[(),r 1;enlist `rdb;"an evening is routed to the tier that holds it"]};
+
+/ TorQ read a date's end as the next midnight, inclusive: a row stamped on it was in both days' reads.
+.qt.qtorq.querypolicy.test_a_date_ends_before_the_next_midnight_on_one_tier_too:{[t]
+    d:`tablename`starttime`endtime`procs!(`mkt_orderbook;2025.12.30;2025.12.31;enlist `hdb);
+    .qunit.assertEquals[(last .qt.qtorq.querypolicy.legs d)`starttime`endtime;2025.12.30D00:00 2025.12.31D23:59:59.999999999;"the days asked, whole"]};
 
 .qt.qtorq.querypolicy.test_a_table_only_the_hdb_holds_is_read_from_the_hdb:{[t]
     d:`tablename`starttime`endtime`procs!(`wd;2026.01.01D12:00;2026.01.02D12:00;`rdb`hdb);
@@ -790,6 +873,68 @@
     .qunit.assertEquals[r 0;enlist`hdb;"the rdb does not hold it"];
     .qunit.assertEquals[(r 1)`tablename`starttime`endtime;(`wd;2026.01.01D12:00;2026.01.02D12:00);"asked over the window as sent"];
     .qunit.assertThrows[.qt.qtorq.querypolicy.legs;@[d;`tablename`procs;:;(`wd;`rdb)];"checkprocs: wd is on none of rdb";"a tier list without it is refused by name"]};
+
+/ An aggregate over two tiers as getdata runs it: TorQ's mapreduce says what each tier is asked, each
+/ answers from its own rows, and mapreduceres reduces the answers.
+.qt.qtorq.querypolicy.older:([] sym:`EURUSD`EURUSD`USDJPY; px:1 0n 3f; size:10 20 30f)
+.qt.qtorq.querypolicy.newer:([] sym:`EURUSD`EURUSD`USDJPY; px:5 7 0n; size:1 2 3f)
+.qt.qtorq.querypolicy.over_tiers:{[aggs;grouping;tiers]
+    o:`tablename`procs`aggregations`postprocessing`sublist!(`t;`hdb`rdb;aggs;{x};0W);
+    if[count grouping; o[`grouping]:grouping];
+    parts:.dataaccess.mapreduce[aggs;$[count grouping;grouping;`]];
+    tree:(!). flip {[p] .eqp.extracteachaggregation[p 0;p 1;`time]} each flip (key parts;raze value parts);
+    by1:$[count grouping;(enlist grouping)!enlist grouping;0b];
+    .dataaccess.mapreduceres[o;{[b;c;t] ?[t;();b;c]}[by1;tree] each tiers]}
+.qt.qtorq.querypolicy.by_sym:{[aggs] .qt.qtorq.querypolicy.over_tiers[aggs;`sym;(.qt.qtorq.querypolicy.older;.qt.qtorq.querypolicy.newer)]}
+.qt.qtorq.querypolicy.near:{[got;want;msg] .qunit.assertTrue[all 1e-12>abs got-want;msg,": ",-3!got]}
+
+/ EURUSD's px are 1, 5 and 7 (one null): mean 13/3, variance 25-(13/3)^2 = 56/9. Counting the null gave 3.25.
+.qt.qtorq.querypolicy.test_a_mean_and_a_variance_over_two_tiers_leave_out_nulls:{[t]
+    r:.qt.qtorq.querypolicy.by_sym[`avg`var`dev!3#`px];
+    .qunit.assertEquals[cols r;`sym`avgPx`varPx`devPx;"the columns one tier answers with"];
+    .qt.qtorq.querypolicy.near[r[`EURUSD]`avgPx`varPx`devPx;(13%3;56%9;sqrt 56%9);"EURUSD"];
+    .qt.qtorq.querypolicy.near[r[`USDJPY]`avgPx`varPx`devPx;3 0 0f;"USDJPY, null on one tier"]};
+
+/ The rows with both: size 10 1 2, px 1 5 7. wavg (10+5+14)/13; covariance 29/3-169/9 = -82/9; size's variance 35-169/9 = 146/9.
+.qt.qtorq.querypolicy.test_a_two_column_aggregate_over_two_tiers_reads_the_rows_that_have_both:{[t]
+    r:.qt.qtorq.querypolicy.by_sym[`wavg`cov`cor!3#enlist enlist `size`px];
+    .qunit.assertEquals[cols r;`sym`wavgSizePx`covSizePx`corSizePx;"the columns one tier answers with"];
+    .qt.qtorq.querypolicy.near[r[`EURUSD]`wavgSizePx`covSizePx`corSizePx;(29%13;-82%9;-82%sqrt 146*56);"EURUSD"];
+    .qunit.assertThrows[.qt.qtorq.querypolicy.by_sym;enlist[`wavg]!enlist `size`px;"aggregations: wavg takes pairs of columns*";"columns that are not a pair are refused by name"]};
+
+.qt.qtorq.querypolicy.test_first_and_last_are_the_oldest_and_newest_row_held:{[t]
+    r:.qt.qtorq.querypolicy.by_sym[`first`last!2#`size];
+    .qunit.assertEquals[r[`EURUSD]`firstSize`lastSize;10 2f;"yesterday's first, today's last"];
+    none:0#.qt.qtorq.querypolicy.newer;
+    r:.qt.qtorq.querypolicy.over_tiers[`first`last!2#`size;();(.qt.qtorq.querypolicy.older;none)];
+    .qunit.assertEquals[first each value flip r;10 30f;"a tier with no rows has no last row to give"];
+    r:.qt.qtorq.querypolicy.over_tiers[`first`last!2#`size;();(none;.qt.qtorq.querypolicy.newer)];
+    .qunit.assertEquals[first each value flip r;1 3f;"nor a first one"]};
+
+/ A median cannot be made from two tiers' medians, and razing their keyed answers gave today's alone - of every aggregate asked with it.
+.qt.qtorq.querypolicy.test_an_aggregate_two_tiers_cannot_combine_is_refused_by_name:{[t]
+    o:`tablename`procs`aggregations`grouping`postprocessing`sublist!(`deals;`hdb`rdb;`sum`med!2#`size;`sym;{x};0W);
+    a:([sym:`a`b] sumSize:30 5f; medSize:15 5f);
+    b:([sym:enlist `a] sumSize:enlist 3f; medSize:enlist 1.5);
+    msg:"querypolicy: deals cannot join med over hdb and rdb - *";
+    .qunit.assertThrows[.dataaccess.razeresults[o];(a;b);msg;"a group on both tiers"];
+    .qunit.assertEquals[.dataaccess.razeresults[o;(a;([sym:enlist `c] sumSize:enlist 3f; medSize:enlist 1.5))]`c;`sumSize`medSize!3 1.5;"groups each on one tier are right as they are"];
+    f:(`aggregations _ o),enlist[`freeformcolumn]!enlist "med size";
+    .qunit.assertThrows[.dataaccess.razeresults[f];(a;b);"querypolicy: deals cannot join this aggregate over hdb and rdb - each tier holds only its own days' share of a group; ask for it with aggregations, group*";"a select clause's own aggregate"];
+    g:`aggregations _ o;
+    .qunit.assertEquals[.dataaccess.razeresults[g;(a;b)][`a]`sumSize;3f;"a grouping alone is each group's last row: the newer tier's"]};
+
+/ Ungrouped, a tier with no row of the window still answers one, a null: with yesterday asked of both tiers `med` was refused.
+.qt.qtorq.querypolicy.test_a_median_one_tier_alone_has_rows_for_is_that_tiers:{[t]
+    o:`tablename`procs`aggregations`starttime`endtime!(`deals;`hdb`rdb;`med`max!`px`size;2026.01.01D00:00;2026.01.01D01:00);
+    legs:.dataaccess.askrows[o;`hdb`rdb!(o;o)];
+    .qunit.assertEquals[legs[`rdb]`aggregations;`med`max`tierrows!(`px;`size;enlist `px);"each tier is asked how many rows it answers from"];
+    ans:{[m;s;n] ([] medPx:enlist m; maxSize:enlist s; tierrowsPx:enlist n)};
+    j:.dataaccess.razeresults[o,`postprocessing`sublist!({x};0W)];
+    .qunit.assertEquals[j (ans[2.5;20f;4];ans[0n;-0w;0]);([] medPx:enlist 2.5; maxSize:enlist 20f);"the hdb's, the rdb holding nothing"];
+    .qunit.assertEquals[j (ans[0n;-0w;0];ans[0n;-0w;0]);([] medPx:enlist 0n; maxSize:enlist -0w);"nothing on either: one null"];
+    .qunit.assertThrows[j;(ans[2.5;20f;4];ans[1.5;9f;2]);"querypolicy: deals cannot join med over hdb and rdb*";"rows on both: refused"];
+    .qunit.assertEquals[.dataaccess.askrows[@[o;`aggregations;:;`max`min!`px`px];`hdb`rdb!(o;o)];`hdb`rdb!(o;o);"nothing is added to what can be reduced"]};
 
 .qt.qtorq.querypolicy.test_a_capped_read_on_two_tiers_is_a_slice_in_time_order:{[t]
     hdb:([] time:2026.01.01D20:00+0D01*til 4; x:til 4);
