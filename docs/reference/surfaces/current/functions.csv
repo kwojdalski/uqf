@@ -629,6 +629,7 @@ qetl.job.continuous,load_cursor,function,1,worker
 qetl.job.continuous,load_cursor_value,function,1,worker
 qetl.job.continuous,save_cursor,function,2,worker cursor
 qetl.job.continuous,save_cursor_value,function,2,worker cursor
+qetl.job.stream,as_declared,function,2,t x
 qetl.job.stream,as_rows,function,2,c x
 qetl.job.stream,at_bars,function,2,name decl
 qetl.job.stream,at_horizons,function,2,name decl
@@ -2644,6 +2645,7 @@ qpipe.job.dropcopy_file_feed,now,function,1,
 qpipe.job.dropcopy_file_feed,offset,value,,
 qpipe.job.dropcopy_file_feed,on_start,function,1,
 qpipe.job.dropcopy_file_feed,on_timer,function,1,
+qpipe.job.dropcopy_file_feed,others_file,function,1,f
 qpipe.job.dropcopy_file_feed,path,value,,
 qpipe.job.dropcopy_file_feed,pending,value,,
 qpipe.job.dropcopy_file_feed,poll,function,1,

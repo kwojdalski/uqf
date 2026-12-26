@@ -10,20 +10,32 @@ xdist worker, per run - so another session's run, or a stack, never trips it.
 
 from __future__ import annotations
 
+import os
 import sys
 
 import pytest
 from attach_backfill_support import receivers_under, stop_process
 
 
+@pytest.fixture(scope="session")
+def no_crontab_bin(tmp_path_factory):
+    """A PATH directory whose `crontab` answers as for a user without one."""
+    fake = tmp_path_factory.mktemp("bin") / "crontab"
+    fake.write_text("#!/bin/sh\necho 'no crontab' >&2\nexit 1\n")
+    fake.chmod(0o755)
+    return fake.parent
+
+
 @pytest.fixture(autouse=True)
-def no_real_crontab(monkeypatch):
+def no_real_crontab(monkeypatch, no_crontab_bin):
     """`uqs cron` never reads or writes this machine's crontab from a test (#2987):
     it holds lines that are not uqs's. `false` makes any unprepared call fail; a
-    test of the crontab gives its own fake."""
+    test of the crontab gives its own fake. A server's scripts run here with bash find
+    `crontab` on PATH, so that one is a fake too."""
     from uqs.cron import crontab
 
     monkeypatch.setattr(crontab, "COMMAND", ("false",))
+    monkeypatch.setenv("PATH", f"{no_crontab_bin}{os.pathsep}{os.environ['PATH']}")
 
 
 @pytest.fixture(autouse=True)

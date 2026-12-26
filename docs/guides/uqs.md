@@ -539,6 +539,10 @@ schedule line looks like:
 - Each line names its schedules file. `install` replaces only its own file's
   lines, so checkouts with different schedules files share one crontab. A line
   whose checkout was moved or deleted can never run, and `install` removes it.
+- On a deployed server the line names `<dest>/current`, not the release that
+  wrote it, so it runs the release a push or rollback left current. A line
+  installed before 2026-12-26 names its release: `status` calls it stale, and
+  `install` writes it again.
 - `install` refuses to write if the crontab changed after it read it, such as a
   `crontab -e` saved meanwhile. Run it again.
 - An entry is one line: `add` refuses a line break or other control character in

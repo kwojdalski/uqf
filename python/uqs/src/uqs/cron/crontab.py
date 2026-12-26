@@ -54,6 +54,7 @@ from uqs.cron import schedule
 from uqs.cron.crontab_env import ENTRY_ENV, Shell, on_line
 from uqs.cron.crontab_text import BEGIN, CRON_TZ, END, CrontabError, in_words, printable, split
 from uqs.cron.entries import Entry
+from uqs.cron.release_path import through_current
 
 #: The crontab program, as argv. Replaced by tests: never this machine's real one there.
 COMMAND: Sequence[str] = ("crontab",)
@@ -90,20 +91,19 @@ def entry_lines(e: Entry, ctx: Context, installed: str = "") -> list[str]:
     """One entry's annotation, its comments and its schedule line - with what the line
     `installed` for it carries, where this shell has nothing to say (crontab_env.py)."""
     fields = schedule.line_schedule(e.parsed, e.tz, ctx.host_tz, ctx.now)
+    repo, uqs_words = through_current(ctx.repo, ctx.uqs)
     tag = {
         "entry": e.name,
         "managed-by": "uqs",
         "schedules": str(ctx.schedules),
-        "repo": str(ctx.repo),
+        "repo": str(repo),
         "tz": e.tz,
         "sha": entry_sha(e),
     }
     annotation = ANNOTATION + " ".join(f"{k}={shlex.quote(v)}" for k, v in tag.items())
-    uqs = shlex.join([ctx.uqs] if isinstance(ctx.uqs, str) else ctx.uqs)
+    uqs = shlex.join(uqs_words)
     env = "".join(f"{k}={shlex.quote(v)} " for k, v in ctx.shell.onto(on_line(installed)))
-    command = (
-        f"cd {shlex.quote(str(ctx.repo))} && {ENTRY_ENV}={e.name} {env}{uqs} cron run {e.name}"
-    )
+    command = f"cd {shlex.quote(str(repo))} && {ENTRY_ENV}={e.name} {env}{uqs} cron run {e.name}"
     # cron reads a bare % as a newline and `\%` as a %, and unescapes nothing else: a
     # backslash is left as it is, and one before a % cannot be written at all (#3253)
     if "\\%" in command:

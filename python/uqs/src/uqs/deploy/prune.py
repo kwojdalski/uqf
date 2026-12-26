@@ -2,7 +2,7 @@
 
 Every push adds releases/<id>/ with its own offline .venv, typically hundreds
 of MB, and nothing else ever removes one. This keeps the newest --keep N and
-removes the rest, under the deploy lock, except three kinds it never touches
+removes the rest, under the deploy lock, except the kinds it never touches
 whatever N is - N=0 included:
 
   - the release `current` names;
@@ -15,7 +15,9 @@ whatever N is - N=0 included:
     push whose rollback could not stop its processes is `failed`, not
     `running`, yet they still run from its tree and its .venv;
   - any release whose report says its rollback FAILED to stop its processes,
-    for a server whose /proc does not show them (another user's, say).
+    for a server whose /proc does not show them (another user's, say);
+  - any release a line of the server's crontab names (deploy/scheduled.py): removed,
+    the line would fail at its `cd` and never run again, with no log and no outcome.
 
 What each release holds is read on the server by one python3 program
 (LIST_PY): name, size, and its report's status and previous_release. Only a
@@ -37,6 +39,7 @@ import json
 import re
 from collections.abc import Callable
 
+from uqs.deploy import scheduled
 from uqs.deploy.artifact import RELEASE_ID
 from uqs.deploy.components import COMPONENTS
 from uqs.deploy.config import Config, DeployError, redact
@@ -152,9 +155,10 @@ def listing(dep: Deployment) -> dict:
         + kinds,
     )
     try:
-        return json.loads(out.strip().splitlines()[-1])
+        found = json.loads(out.strip().splitlines()[-1])
     except IndexError, ValueError:
         raise DeployError("prune", "the release listing printed no result") from None
+    return {**found, "scheduled": scheduled.releases(dep, "prune")}
 
 
 def decide(listing: dict, keep: int, confirmed: dict | None = None) -> dict:
@@ -179,6 +183,8 @@ def decide(listing: dict, keep: int, confirmed: dict | None = None) -> dict:
             reasons[name] = "a process on the server still runs from it"
         elif r.get("stop_failed"):
             reasons[name] = "its rollback failed to stop its processes"
+        elif name in listing.get("scheduled", []):
+            reasons[name] = "the crontab runs it: `uqs cron install` there makes it follow current"
     if rollback_to in releases:
         reasons[rollback_to] = "a rollback would return to it"
     if current in releases:

@@ -86,9 +86,44 @@
     .qetl.job.stream.catchup_position[job]:p;
     p}
 
+/ A batch under the types the plant declares now. A day logged by an earlier release is read under the columns
+/ recorded with it, in that release's types, and a job folds it into state beside today's rows: ids logged as symbols made
+/ its ledger of the fills it has applied a symbol column, and it refused every fill of the new day, whose id is a string.
+/ An id is the same text either way, so a symbol becomes the string. No other change of type is one the rows can answer (a
+/ side that was `buy and is 1): the batch is refused by name. A column that is missing or renamed is left so: a job that
+/ never reads it has lost nothing, and one that does fails naming it.
+/ @param t the table
+/ @param x the rows
+/ @return the rows; as they are when they are not a table, or the plant declares no such table
+/ @throws error naming each column whose logged type is not the declared one
+/ @eg .qetl.job.stream.as_declared[`executions;([] fill_id:`f1`f2)]  ->  ([] fill_id:("f1";"f2"))
+/ @eg .qetl.job.stream.as_declared[`executions;([] side:`buy`sell)]  ->  throws
+.qetl.job.stream.as_declared:{[t;x]
+    if[not 98h=type x; :x];
+    if[(0=count x) or not t in .qetl.plant.names[]; :x];
+    s:.qetl.plant.schema t;
+    cs:(cols x) inter cols s;
+    was:type each x cs; now:type each s cs;
+    if[was~now; :x];
+    ids:(was=11h) and now=0h;
+    / 5 to 9 are q's numbers, which mix; a column of 0h may hold anything
+    bad:cs where (not was=now) and (was>0h) and (not ids) and not (was within 5 9h) and now within 5 9h;
+    if[count bad;
+        '"as_declared: ",(string t)," was logged under other types than the plant declares now (",
+            (", " sv {[x;s;c] (string c)," is type ",(string type x c),", declared ",string type s c}[x;s] each bad),
+            "): this release cannot read these rows"];
+    {[x;c] @[x;c;string]}/[x;cs where ids]}
+
+/ Private: a handler given each batch as_declared; one refused there is counted as a batch the handler refused is (guarded).
+/ @private
+.qetl.job.stream.declared_first:{[job;h;t;x]
+    h[t;.[.qetl.job.stream.as_declared;(t;x);{[job;e] .[.qetl.stream_health.record;(job;0b;e);::]; 'e}[job]]]}
+
 / A job's handler for a catch-up: the handler, with an error quarantined and
 / not re-raised while trapping is 1b, and the handler exactly as it is
-/ otherwise (live batches keep their own semantics).
+/ otherwise (live batches keep their own semantics). Live too the batch comes
+/ as_declared: a job restarted under a new release may be fed by a plant that
+/ still runs the old one, and holds what it replayed in the new types.
 / @param job the streaming job's name
 / @param h the handler, a function of (table; rows)
 / @param t the table
@@ -96,6 +131,7 @@
 / @return what the handler returns, or 0 for a quarantined batch
 / @eg .qetl.job.stream.tolerant[`eg_job;{[t;x] 'boom};`fills;()]  / throws 'boom while trapping is 0b
 .qetl.job.stream.tolerant:{[job;h;t;x]
+    h:.qetl.job.stream.declared_first[job;h];
     if[not .qetl.job.stream.trapping; :h[t;x]];
     p:.qetl.job.stream.next_position[job];
     r:.[{(1b;x[y;z])}[h];(t;x);{(0b;x)}];
