@@ -387,7 +387,7 @@
 / @param job the job's name
 / @param why the reason, a string
 / @return the job's name
-/ @eg .qetl.job.stream.gap_rolled[`eg_gap_job;"missed a roll"]  ->  `eg_gap_job
+/ @eg .qetl.job.stream.gap_rolled[`eg_rolled_job;"missed a roll"]  ->  `eg_rolled_job
 .qetl.job.stream.gap_rolled:{[job;why]
     .qetl.stream_health.gap[job;why];
     if[job in key .qetl.job.stream.bars.registry; .qetl.job.stream.bars.withhold_rolled job];
