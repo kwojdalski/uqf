@@ -712,19 +712,52 @@ _DROP_UPSERT = (
 )
 
 
-def _migrate(db: sqlite3.Connection) -> None:
-    """Bring a history file up to _MIGRATIONS, each step in one transaction."""
-    (version,) = db.execute("PRAGMA user_version").fetchone()
-    for step, statements in enumerate(_MIGRATIONS[version:], start=version + 1):
-        db.execute("BEGIN")
+#: How long an open waits for another process's lock on the file.
+_BUSY_SECONDS = 5.0
+
+
+def _use_wal(db: sqlite3.Connection) -> None:
+    """Put the file in WAL mode. SQLite refuses the switch at once while another connection
+    has the file locked, without the busy timeout every other statement waits for."""
+    deadline = time.monotonic() + _BUSY_SECONDS
+    while True:
         try:
+            db.execute("PRAGMA journal_mode=WAL")
+            return
+        except sqlite3.OperationalError as exc:
+            if "locked" not in str(exc) or time.monotonic() > deadline:
+                raise
+            time.sleep(0.01)
+
+
+def _migrate(db: sqlite3.Connection) -> None:
+    """Create a history file's tables and bring them up to _MIGRATIONS, in one transaction.
+
+    IMMEDIATE, with the version read inside it: two processes opening one file at once (the API
+    and `uqs data compress --apply`) take turns, and the second finds the work done."""
+    if db.execute("PRAGMA user_version").fetchone()[0] >= len(_MIGRATIONS):
+        return  # current: no write lock to wait for
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        (version,) = db.execute("PRAGMA user_version").fetchone()
+        # _SCHEMA is version 0: a file past it has the table already, and
+        # its version-0 `activity_ts` index names a column since renamed.
+        # Not executescript, which commits the transaction first.
+        if version == 0:
+            for sql in _SCHEMA.split(";"):
+                db.execute(sql)
+            columns = {row[1] for row in db.execute("PRAGMA table_info(activity)")}
+            if "level" not in columns:
+                db.execute(_LEVEL_COLUMN)
+            db.execute(_LEVEL_INDEX)
+        for step, statements in enumerate(_MIGRATIONS[version:], start=version + 1):
             for sql in statements:
                 db.execute(sql)
             db.execute(f"PRAGMA user_version = {step}")
-            db.execute("COMMIT")
-        except sqlite3.Error:
-            db.execute("ROLLBACK")
-            raise
+        db.execute("COMMIT")
+    except sqlite3.Error:
+        db.execute("ROLLBACK")
+        raise
 
 
 class ActivityStore:
@@ -774,24 +807,15 @@ class ActivityStore:
             self._db = sqlite3.connect(
                 ":memory:" if path is None else str(path),
                 check_same_thread=False,
-                timeout=5,
+                timeout=_BUSY_SECONDS,
                 isolation_level=None,
             )
             if path is not None:
-                self._db.execute("PRAGMA journal_mode=WAL")
+                _use_wal(self._db)
                 # In WAL mode NORMAL cannot corrupt the file; it can lose the
                 # last writes to a power cut, which operational logging can
                 # afford and a click-rate history cannot afford to fsync for.
                 self._db.execute("PRAGMA synchronous=NORMAL")
-            # _SCHEMA is version 0: a file past it has the table already, and
-            # its version-0 `activity_ts` index names a column since renamed.
-            (version,) = self._db.execute("PRAGMA user_version").fetchone()
-            if version == 0:
-                self._db.executescript(_SCHEMA)
-            columns = {row[1] for row in self._db.execute("PRAGMA table_info(activity)")}
-            if "level" not in columns:
-                self._db.execute(_LEVEL_COLUMN)
-            self._db.execute(_LEVEL_INDEX)
             _migrate(self._db)
         except (sqlite3.Error, OSError) as exc:
             raise ValueError(
