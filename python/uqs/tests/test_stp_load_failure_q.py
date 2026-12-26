@@ -8,13 +8,14 @@ torq.sh starts it - its composed `load` column and the stack's own environment -
 from __future__ import annotations
 
 import os
+import random
+import socket
 import string
 import subprocess
 from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from attach_backfill_support import free_port
 
 from uqs import paths as stack_paths
 from uqs.stack import start_check
@@ -36,6 +37,19 @@ OLD_LOG = """
     }[hsym `$.z.x 0] each .z.d+-1 0 1;
 exit 0
 """.replace("\n    ", " ").replace("\n{", "{")
+
+
+def free_port() -> int:
+    """A port nothing listens on, never an ephemeral one: an outgoing connection of any process may
+    take one of those before q binds it."""
+    for port in random.sample(range(20000, 32000), 100):
+        with socket.socket() as s:
+            try:
+                s.bind(("", port))
+            except OSError:
+                continue
+            return port
+    raise AssertionError("100 ports between 20000 and 31999 are all taken")
 
 
 @pytest.fixture(params=["kdbx", "peachq"])

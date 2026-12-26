@@ -158,6 +158,8 @@ def test_a_flood_of_bad_exits_does_not_hide_the_first_error(stack):
     log.write_text("\n".join([why, *[bad] * 660, "'2026.12.26T10:00:00.000 stack"]) + "\n")
     _, tail = start_check.log_tail(stack_paths.default_paths(), "stp1")
     assert tail == (why, "'2026.12.26T10:00:00.000 stack")
+    log.write_text(f"{bad}\n" * 3)
+    assert start_check.log_tail(stack_paths.default_paths(), "stp1")[1] == (bad,) * 3, "all it has"
 
 
 def test_a_log_from_a_previous_run_is_not_shown_as_this_start_s(stack):

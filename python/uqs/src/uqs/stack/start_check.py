@@ -194,7 +194,8 @@ def _last_words(path: Path) -> tuple[str, ...]:
     this tree's exit.q is not loaded (the torq runtime)."""
     tail = tail_lines(path, TAIL_LINES)
     if any(FLOOD in line for line in tail):
-        tail = [line for line in tail_lines(path, FLOOD_LINES) if FLOOD not in line][-TAIL_LINES:]
+        said = [line for line in tail_lines(path, FLOOD_LINES) if FLOOD not in line]
+        tail = said[-TAIL_LINES:] or tail
     return tuple(tail)
 
 
