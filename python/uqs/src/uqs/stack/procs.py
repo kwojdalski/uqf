@@ -90,14 +90,14 @@ VENDORED_STARTWITHALL_OVERLAY = {"monitor1": "1", "feed1": "0"}
 #: sortworker1/2 load uqs_row_ids.q after the plant and its pointer writer (#3000); tpreplay1 BEFORE
 #: tickerlogreplay.q, which replays as it loads (+ uqs_replay_clean.q). wdb1, sort1: then the fence;
 #: wdb1 and tpreplay1 uqs_sym_check.q BEFORE their script (stack/fence_load.py).
-#:
 #: reporter1, housekeeping1 - uqs_reporter_config.q / housekeeping.LOAD_BEFORE (#2150) BEFORE
 #: reporter.q / housekeeping.q, each reading `.rp.inputcsv` / `.hk.inputcsv` once as it loads,
 #: after every settings layer (stack/reporter.py #1209, stack/housekeeping.py #2155).
 _ROW_IDS_ETL = "plant_registry.q plant_tables.q core/mapped_books.q core/mapped_pointers.q"
 ROW_IDS_LOAD = (*(f"${{UQF_ROOT}}/src/etl/{f}" for f in _ROW_IDS_ETL.split()),)
 ROW_IDS_LOAD += ("${UQF_SCRIPTS}/processes/uqs_row_ids.q",)
-_STP_LOGS = (*(f"${{UQF_SCRIPTS}}/processes/uqs_{f}_log.q" for f in ("fresh", "old", "whole")),)
+_ROLLS = ("${UQF_SCRIPTS}/processes/uqs_rolls.q",)
+_STP = (*(f"${{UQF_SCRIPTS}}/processes/uqs_{f}_log.q" for f in ("fresh", "old", "whole")), *_ROLLS)
 _ROAD = ("log", "declared", "qsql_text", "query_log")  # what the mapped readers log through
 VENDORED_LOAD_OVERLAY: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "gateway1": (
@@ -127,7 +127,8 @@ VENDORED_LOAD_OVERLAY: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         ("${UQF_ROOT}/src/metadata/metatables.q", "${UQF_SCRIPTS}/processes/torq_metatables.q"),
     ),
     "reporter1": (("${UQF_SCRIPTS}/processes/uqs_reporter_config.q",), ()),
-    "stp1": (("${UQF_ROOT}/src/etl/core/log_tail.q", *_STP_LOGS), ()),
+    "stp1": (("${UQF_ROOT}/src/etl/core/log_tail.q", *_STP), ()),
+    "sctp1": (_ROLLS, ()),
     "monitor1": (("${UQF_SCRIPTS}/processes/uqs_monitor_config.q",), ()),
     "wdb1": (SYM_CHECK_LOAD, ROW_IDS_LOAD + FENCE_LOAD),
     "sort1": ((), ROW_IDS_LOAD + COORDINATOR_LOAD + FENCE_LOAD),
