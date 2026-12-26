@@ -34,7 +34,7 @@ c:`tabs`first`last`lo`hi`thr`speed`maxrows`stopfile`stopat`every!(
     opt args 12;ts[args 13;"the stop time";0Np];flt[args 14;"the progress interval"]);
 .qrph.open args 1;
 bad:c[`tabs] except tables[];
-if[count bad; .qrph.refuse "the HDB has no table ",", " sv string bad];
+if[count bad; .qrph.refuse "the HDB has no table ",(", " sv string bad)," in its newest partition, which q reads the tables from - if an older one holds it, `uqs data check --apply` adds it there, empty"];
 nots:c[`tabs] where not `time in/: cols each c`tabs;
 if[count nots; .qrph.refuse "no `time` column in ",", " sv string nots];
 user:opt args 15;
