@@ -84,9 +84,32 @@
     .qunit.assertEquals[distinct exec window from r;0D00:00:30 0D00:05:00;"the hour is not due at 10:00:30"];
     .qunit.assertFalse[any null r`val;"a value with no support has no row, never a null"]};
 
-.qt.qpipe.job.lob_measure.test_an_undeclared_source_is_refused_by_name:{[t]
-    b:update venue:`LP_NOBODY_DECLARED from .qt.qpipe.job.lob_measure.hand_books[];
-    .qunit.assertThrows[.qpipe.transform.lob_measure.book_stats;.qpipe.transform.lob_measure.offered[b;2026.09.17D10:00:30];"*no ladder kind declared for venue LP_NOBODY_DECLARED*";"not taken for an additive ladder"]};
+.qt.qpipe.job.lob_measure.test_an_undeclared_source_loses_its_own_books_only_and_is_said_once:{[t]
+    `.qpipe.transform.lob_measure.undeclared set `symbol$();
+    good:.qt.qpipe.job.lob_measure.hand_books[];
+    f:{[b] .qpipe.transform.lob_measure.book_stats .qpipe.transform.lob_measure.offered[b;2026.09.17D10:00:30]};
+    both:good,update venue:`LP_NOBODY_DECLARED from good;
+    said:.qt.support.captured_log[0b] {[f;b;u] `.qt.qpipe.job.lob_measure.sent set f each (b;b)}[f;both];
+    .qunit.assertEquals[.qt.qpipe.job.lob_measure.sent;2#enlist f good;"the declared source of the same sym is published as if the other were not there"];
+    .qunit.assertEquals[count where {((x 0)=`WARNING) and (x 2) like "book dropped*"} each said;1;"two publications, one line"];
+    .qunit.assertEquals[.qpipe.transform.lob_measure.undeclared;enlist `LP_NOBODY_DECLARED;"naming the undeclared source"];
+    .qunit.assertEquals[count f update venue:`LP_NOBODY_DECLARED from good;0;"alone it publishes nothing, never taken for an additive ladder"]};
+
+/ A row's own max_age against the job's 5 seconds: books 5 seconds apart, so at 1 second each is in force 1 second in 5 (one 2 seconds before the start not at all).
+.qt.qpipe.job.lob_measure.test_a_specs_own_max_age_wins_over_the_jobs:{[t]
+    saved:.qpipe.transform.lob_measure.specs;
+    a:enlist[`max_age]!enlist 0D00:00:01;
+    `.qpipe.transform.lob_measure.specs set saved,([] measure:`two_sided_coverage`depth_size; variant:`age1`age1; params:(a;a); agg:`none`last);
+    r:@[.qt.qpipe.job.lob_measure.hand;::;{x}];
+    `.qpipe.transform.lob_measure.specs set saved;
+    w:0D00:00:30;
+    p:.qt.qpipe.job.lob_measure.pick[r;w];
+    .qt.support.assertApprox[p[`two_sided_coverage;`age1;`none];0.2;1e-12;"six books of a second each in thirty"];
+    .qt.support.assertApprox[p[`two_sided_coverage;`;`none];1f;1e-12;"and the row at the job's max_age is what it was"];
+    .qunit.assertEquals[count select from r where window=w, measure=`depth_size, variant=`age1;0;"a state feature too: a fifth of cover is below its support, and the last book is 2 seconds old"];
+    .qt.support.assertApprox[first exec cover from r where window=w, measure=`two_sided_coverage, variant=`age1;0.2;1e-12;"the cover beside it is at its own max_age"];
+    long_:update params:(2#enlist enlist[`max_age]!enlist 0D00:01) from 2#saved;
+    .qunit.assertThrows[.qpipe.transform.lob_measure.require_max_age;long_;"lob_measure: the max_age of spread_bps is longer than the job's own*";"a longer one is refused: the books before a window are not kept that far"]};
 
 .qt.qpipe.job.lob_measure.test_a_full_amount_source_is_priced_by_its_own_rule:{[t]
     saved:.qetl.venue.ladder_sources;

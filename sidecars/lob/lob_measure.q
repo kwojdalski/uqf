@@ -18,8 +18,8 @@
 / for a state feature computed once over the longest window). The kind owns the windows' edges, the lateness, eviction, the restart and the
 / midnight roll. THE CLOCK is the book's `source_time`, the venue's own stamp; a row with none is dropped by the kind and logged.
 / .
-/ A SOURCE THE ETL HAS NOT DECLARED (.qetl.venue.ladder_sources) REFUSES the publication by name rather than be taken for an exchange book:
-/ an additive and a full-amount ladder price a size differently.
+/ A SOURCE THE ETL HAS NOT DECLARED (.qetl.venue.ladder_sources) publishes nothing, and is logged once by name, rather than be taken for an
+/ exchange book: an additive and a full-amount ladder price a size differently. The other sources are published.
 / .
 / On demand, never with the stack: it buffers an hour and a few seconds of every book, and a venue the stack does not record has nothing to measure.
 / Loaded by src/etl/init.q in any q process: nothing here touches TorQ. `time` is not published - .u.upd stamps its own.

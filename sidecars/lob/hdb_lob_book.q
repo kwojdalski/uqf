@@ -19,7 +19,8 @@
 /   1. keeps the window lengths due at that instant: every length every 30 seconds, except the hour, which is published only when the instant is
 /      a multiple of 5 minutes (the rolling kind has one period per job, so the slower cadence is decided here, by the instant alone, and a twin
 /      reading the same instant decides the same);
-/   2. asks .qetl.venue.ladder_of what kind of ladder each book is, which REFUSES a source nobody declared rather than take it for additive;
+/   2. asks .qetl.venue.ladder_of what kind of ladder each book is; the books of a source nobody declared are dropped and said once, never
+/      taken for additive, and every other source is published (declared_books);
 /   3. cuts each (sym; venue) window with .qf.mkt.lob_book: the opening book (the newest at or before the window's start, which the rolling
 /      kind's look-back offers) and every book up to the instant;
 /   4. expands the specs (below), computes each state feature's value per book ONCE over the longest due window (.qf.mkt.lob_series) and reduces
@@ -187,6 +188,20 @@
 / The specs as a table: measure, variant, params, agg.
 .qpipe.transform.lob_measure.specs:flip `measure`variant`params`agg!flip .qpipe.transform.lob_measure.spec_rows
 
+/ Refuse a spec whose own max_age is longer than the job's: the job keeps, and the twin reads, books that far before a window and no further, so the
+/ opening book such a row needs may not be there. Any other bad param is the library's to refuse.
+/ @param specs the specs: measure, variant, params, agg
+/ @return the specs
+/ @throws error naming the measures whose max_age is too long
+/ @eg count .qpipe.transform.lob_measure.require_max_age .qpipe.transform.lob_measure.specs  ->  45
+.qpipe.transform.lob_measure.require_max_age:{[specs]
+    long_:where {[p] $[`max_age in key p; p[`max_age]>.qpipe.transform.lob_measure.max_age; 0b]} each specs`params;
+    if[count long_;
+        '"lob_measure: the max_age of ",(", " sv string distinct (specs`measure) long_)," is longer than the job's own, ",string[.qpipe.transform.lob_measure.max_age]," (.qpipe.transform.lob_measure.max_age): the books before a window are kept no further back"];
+    specs}
+
+.qpipe.transform.lob_measure.require_max_age .qpipe.transform.lob_measure.specs;
+
 / The shape of a result: the published columns of lob_measure.
 / @return an empty table
 / @private
@@ -206,7 +221,7 @@
 / @return a list of (measure; variant; params; aggs; indices)
 / @private
 .qpipe.transform.lob_measure.groups:{[]
-    s:.qpipe.transform.lob_measure.specs;
+    s:.qpipe.transform.lob_measure.require_max_age .qpipe.transform.lob_measure.specs;
     g:group flip s`measure`variant;
     {[s;k;ix] (k 0;k 1;(s`params) first ix;(s`agg) ix;ix)}[s]'[key g;value g]}
 
@@ -223,7 +238,8 @@
     `window`bounds`w`cover`n_books!(n;q;wn;.qf.mkt.lob_cover[wn;q];`long$sum inf)}
 
 / One feature variant's values for every (window, agg) of the specs that name it. A state feature's value per book is computed ONCE over the
-/ longest window and reduced under each window's own start; any other kind is one call on the window's own cut.
+/ longest window and reduced under each window's own start; any other kind is one call on the window's own cut. A row's own max_age wins over the
+/ job's, and the cover beside its value is judged by it: a value per book does not depend on it, so the one series serves.
 / @param w the key's window over the longest due length
 / @param cuts the due lengths' cuts
 / @param g one group: measure, variant, params, aggs, spec indices
@@ -233,18 +249,20 @@
     m:g 0;
     params:g 2;
     aggs:g 3;
+    own_age:$[`max_age in key params; (enlist `max_age)#params; ()!()];
     state:`state=(.qf.mkt.lob_measures m)`kind;
     v:$[state; .qf.mkt.lob_series[m;w;$[count params; params; (::)]]; ()];
     nc:count cuts;
     na:count aggs;
     ci:raze na#'til nc;
     ai:(nc*na)#til na;
-    one:{[w;m;state;params;v;c;agg]
-        q:params,c`bounds;
-        $[state; .qf.mkt.lob_reduce[m;w;v;q,enlist[`agg]!enlist agg]; .qf.mkt.lob_measure[m;c`w;q]]}[w;m;state;params;v];
+    one:{[w;m;state;params;own_age;v;c;agg]
+        q:params,(c`bounds),own_age;
+        $[state; .qf.mkt.lob_reduce[m;w;v;q,enlist[`agg]!enlist agg]; .qf.mkt.lob_measure[m;c`w;q]]}[w;m;state;params;own_age;v];
     c:cuts ci;
     k:count c;
-    ([] window:{x`window} each c; measure:k#m; variant:k#g 1; agg:aggs ai; val:one'[c;aggs ai]; cover:{x`cover} each c; n_books:{x`n_books} each c; si:(g 4) ai)}
+    cover:$[count own_age; {[a;x] .qf.mkt.lob_cover[x`w;(x`bounds),a]}[own_age] each c; {x`cover} each c];
+    ([] window:{x`window} each c; measure:k#m; variant:k#g 1; agg:aggs ai; val:one'[c;aggs ai]; cover:cover; n_books:{x`n_books} each c; si:(g 4) ai)}
 
 / The features of one (sym; venue) at one instant: every due window length, every spec, a row for each value that has one.
 / @param kr the key's books, ordered by source_time, with their ladder kind
@@ -264,18 +282,35 @@
     n:count t;
     ([] sym:n#k`sym; venue:n#k`venue; window:t`window; as_of:n#as_of; measure:t`measure; variant:t`variant; agg:t`agg; val:t`val; cover:t`cover; n_books:t`n_books)}
 
+/ The undeclared sources this process has dropped books of, so each is a warning once and a debug line after.
+.qpipe.transform.lob_measure.undeclared:`symbol$()
+
+/ The books whose source declares its ladder kind (.qetl.venue.ladder_declared), logging those it drops: one source nobody declared must not
+/ silence the others that quote the same sym, nor fail the twin's whole hour (as book_liquidity_1m, #3199).
+/ @param r books: market and venue are read
+/ @return the books of the declared sources
+/ @eg count .qpipe.transform.lob_measure.declared_books 0#.qpipe.transform.lob_measure.book_rows  ->  0
+.qpipe.transform.lob_measure.declared_books:{[r]
+    ok:.qetl.venue.ladder_declared[r`market;r`venue];
+    gone:distinct (r`venue) where not ok;
+    if[count gone;
+        $[count gone except .qpipe.transform.lob_measure.undeclared; .qetl.log.ch.warn; .qetl.log.ch.dbg][
+            `transform;"book dropped - its source declares no ladder kind in .qetl.venue.ladder_sources";`sources`rows!(gone;"j"$sum not ok)]];
+    .qpipe.transform.lob_measure.undeclared:.qpipe.transform.lob_measure.undeclared union gone;
+    r where ok}
+
 / The features of the book feed for every window length the rolling kind offers rows to, as of one instant, for every (sym; venue) with a book
 / in the longest due window or standing at its opening.
 / @param rows market_data rows with window, as_of and inside (the rolling kind's transform input)
 / @return one row per (sym; venue; window; measure; variant; agg) that has a value: rows of lob_measure, less time
-/ @throws error naming a source whose ladder kind nobody declared (.qetl.venue.ladder_sources)
 / @eg count .qpipe.transform.lob_measure.book_stats 0#.qpipe.transform.lob_measure.book_rows  ->  0
 .qpipe.transform.lob_measure.book_stats:{[rows]
     if[0=count rows; :.qpipe.transform.lob_measure.empty[]];
     as_of:first rows`as_of;
     wins:.qpipe.transform.lob_measure.due[as_of;distinct rows`window];
     if[0=count wins; :.qpipe.transform.lob_measure.empty[]];
-    r:select from rows where window=last wins;
+    r:.qpipe.transform.lob_measure.declared_books select from rows where window=last wins;
+    if[0=count r; :.qpipe.transform.lob_measure.empty[]];
     r:update ladder:.qetl.venue.ladder_of[market;venue] from `source_time xasc r;
     g:0!select ix:i by sym, venue from r;
     plan:.qpipe.transform.lob_measure.groups[];
@@ -336,7 +371,7 @@
         v:{[w;q;sp;i]
             m:sp[`measure] i;
             state:`state=(.qf.mkt.lob_measures m)`kind;
-            .qf.mkt.lob_measure[m;w;((sp`params) i),q,$[state; enlist[`agg]!enlist (sp`agg) i; ()!()]]}[w;q;sp] each til count sp;
+            .qf.mkt.lob_measure[m;w;q,((sp`params) i),$[state; enlist[`agg]!enlist (sp`agg) i; ()!()]]}[w;q;sp] each til count sp;
         c:.qf.mkt.lob_cover[w;q];
         nb:`long$sum .qf.mkt.lob_in_force[w;q];
         ok:not null v;
