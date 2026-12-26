@@ -144,6 +144,18 @@ database to another](../scaffolding/hdb-transfer.md) is the worked example.
 
 ## 2. Write the worker
 
+This worker publishes four columns, and the scaffold wrote the plant table with
+the two in `--schema`. Give the table all four first: in
+[`src/etl/plant_tables.q`](../../src/etl/plant_tables.q), replace the scaffolded
+`fx_rates` line with the one below. `time` is the plant's own column, and the
+others are the transform's output, in its order. While they differ, the tree
+refuses to load.
+
+<!-- q-example: run -->
+```q
+.qetl.plant.fx_rates:([] time:`timestamp$(); rate_time:`timestamp$(); sym:`g#`symbol$(); mid:`float$(); pip_factor:`long$())
+```
+
 Create `src/etl/workers/fx_rates_backfill.q`:
 
 <!-- q-example: run -->
