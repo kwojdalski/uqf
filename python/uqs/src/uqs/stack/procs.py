@@ -98,17 +98,14 @@ ROW_IDS_LOAD += ("${UQF_SCRIPTS}/processes/uqs_row_ids.q",)
 _ROLLS = ("${UQF_SCRIPTS}/processes/uqs_rolls.q",)
 _STP = (*(f"${{UQF_SCRIPTS}}/processes/uqs_{f}_log.q" for f in ("fresh", "old", "whole")), *_ROLLS)
 _ROAD = ("log", "declared", "qsql_text", "query_log")  # what the mapped readers log through
+_LEDGER = ("status", "backfill_state", "append_log", "intervals", "materialisation")
+_LEDGER += ("metrics_progress",)
 _ROAD += ("mapped_books", "mapped_depth", "mapped_windows")
 VENDORED_LOAD_OVERLAY: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "gateway1": (
         (),
         (
-            "${UQF_ROOT}/src/etl/core/status.q",
-            "${UQF_ROOT}/src/etl/core/backfill_state.q",
-            "${UQF_ROOT}/src/etl/core/append_log.q",
-            "${UQF_ROOT}/src/etl/core/intervals.q",
-            "${UQF_ROOT}/src/etl/core/materialisation.q",
-            "${UQF_ROOT}/src/etl/core/metrics_progress.q",
+            *(f"${{UQF_ROOT}}/src/etl/core/{f}.q" for f in _LEDGER),
             "${UQF_SCRIPTS}/processes/uqs_catalog.q",
         ),
     ),

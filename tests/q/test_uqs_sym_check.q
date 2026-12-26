@@ -49,7 +49,7 @@
 .qt.qtorq.sym_check.test_the_process_does_not_start_on_a_sym_file_that_is_gone:{[t]
     r:.qt.qtorq.sym_check.root; f:first system "mktemp -d";
     (hsym `$f,"/start.q") 0: (
-        "{system \"l src/etl/core/\",x} each (\"log.q\";\"backfill_state.q\";\"lock_wait.q\";\"io_hdb.q\";\"io_hdb_claims.q\");";
+        "{system \"l src/etl/core/\",x} each (\"log.q\";\"backfill_state.q\";\"lock_wait.q\";\"io_hdb.q\";\"io_hdb_claims.q\";\"hdb_history.q\");";
         ".lg.e:{[a;b] -1 \"ERR \",b;}; .lg.w:{[a;b] -1 \"WRN \",b;}; .proc.cd:{2026.01.07};";
         ".wdb.hdbdir:`$\"",(1_string r),"\"; .wdb.savedir:`$\"",(1_string .qt.qtorq.sym_check.wdb),"\";";
         "system \"l scripts/processes/uqs_sym_check.q\";";

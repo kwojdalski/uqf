@@ -248,3 +248,21 @@
     .qunit.assertEquals[.qetl.io.left_over[st`root;D];enlist D;"or once a sort process has moved a later one"];
     .qunit.assertEquals[.qetl.io.left_over[`:/no/such/hdb;D];`date$();"no wdb registered"];
     .qunit.assertThrows[.qetl.io.require_eod_done[st`root;`t;];D;"hdb: t would write 2026.11.05, whose end the wdb did not see:*`uqs data replay --date 2026-11-05 --apply`, then run this again";"whole, with the command"]};
+
+/ With a sort process a missed day leaves nothing in the wdb's directory: a nightly backfill wrote one table of it, and from then on
+/ nothing said the rest was missing.
+.qt.qetl.io.hdb_eod.test_a_day_only_the_log_has_is_not_a_backfills:{[t]
+    .qt.qetl.io.hdb_eod.setUp_clean[]; st:.qt.qetl.io.hdb_eod.stack[]; D:.qt.qetl.io.hdb_eod.D;
+    system "rm -rf ",1_string ` sv st[`wdb],`$string D; .qt.qetl.io.hdb_eod.open_next st;
+    logs:(first system "mktemp -d"),"/tplogs"; {[logs;d;n] system "mkdir -p ",f:logs,"/stp1_",string d; (hsym `$f,"/stp1_trade_1") 1: n#0x00}[logs]'[D-4 2 1 0;50 50 8 50];
+    .qunit.assertEquals[.qetl.io.eod_waiting[st`root;D-til 5];`date$();"no log root named"];
+    .qetl.io.watch_logs[st`root;hsym `$logs];
+    .qunit.assertEquals[.qetl.io.eod_waiting[st`root;D-til 5];(D-2),D;"logged and not stored; not a day without rows, nor one before the HDB's first"];
+    .qunit.assertThrows[.qetl.io.require_eod_done[st`root;`t;];D;"hdb: t would write 2026.11.05, whose end the wdb did not see*";"with the command"];
+    system "mkdir ",(1_string st`root),"/",string D; .qunit.assertEquals[.qetl.io.left_over[st`root;D];`date$();"once end of day, or the replay, has written it, it is anyone's"]};
+
+/ Any partition dated later than the plant's day made the live day count as left over, and the replay it named lost the rest of it.
+.qt.qetl.io.hdb_eod.test_the_plants_own_day_is_never_left_over:{[t]
+    .qt.qetl.io.hdb_eod.setUp_clean[]; st:.qt.qetl.io.hdb_eod.stack[];
+    {[st;d;at] system "mkdir -p ",(1_string st at),"/",string d}[st]'[.z.d+2 0 -1;`root`wdb`wdb];
+    .qunit.assertEquals[.qetl.io.left_over[st`root;.z.d+-1 0 1];enlist .z.d-1;"yesterday is"]};

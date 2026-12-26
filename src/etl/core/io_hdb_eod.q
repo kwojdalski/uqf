@@ -40,6 +40,30 @@
     .qetl.io.eod_wdb[root]:enlist string wdb_dir;
     .qetl.io.eod_wdb}
 
+/ HDB root (as a string) -> the log root (as a string) of the tickerplant whose days that wdb saves.
+.qetl.io.eod_logs:(`symbol$())!()
+
+/ Tell the writer where the tickerplant behind a watched root logs, so that a day it logged rows on and no end of day wrote is told
+/ from one that never was.
+/ @param root the HDB root, a file symbol
+/ @param logs the log root, a file symbol
+/ @return the registry
+/ @eg .qetl.io.watch_logs[`:/no/such/hdb;`:/no/such/tplogs]
+.qetl.io.watch_logs:{[root;logs]
+    .qetl.io.eod_logs[root]:enlist string logs;
+    .qetl.io.eod_logs}
+
+/ Private: which of these dates the tickerplant logged rows on and the HDB has no partition of, though it holds an earlier day: the
+/ wdb was not there to save them, or a sort process was not there to move them. They leave nothing in the wdb's directory. A
+/ day before the HDB's first was removed by its retention.
+/ @private
+.qetl.io.logged_only:{[root;dates]
+    if[not root in key .qetl.io.eod_logs; :`date$()];
+    stored:.qetl.io.part_dates root;
+    if[0=count stored; :`date$()];
+    dates:dates where (dates>min stored) and not dates in stored;
+    dates where .qetl.io.day_logged[hsym `$first .qetl.io.eod_logs root] each dates}
+
 / Private: the dates of the partitions under a directory, as a date list.
 / @private
 .qetl.io.part_dates:{[dir]
@@ -58,24 +82,25 @@
 / Which of these dates has end of day not yet handed over to the HDB?
 / @param root the HDB root, a file symbol
 / @param dates a list of dates
-/ @return those dates (before today) still waiting for end of day, ascending
+/ @return those dates (before today) still waiting for end of day, or missed by it, ascending
 / @eg .qetl.io.eod_waiting[`:/no/such/hdb;2026.01.01 2026.01.02]  ->  `date$()
 .qetl.io.eod_waiting:{[root;dates]
     dates:asc distinct d where (d:(),dates)<.qetl.io.plant_today root;
     if[not root in key .qetl.io.eod_wdb; :`date$()];
     p:.qetl.io.part_dates hsym `$first .qetl.io.eod_wdb root;
     if[0=count p; :`date$()];
-    dates where (dates in p) or not dates<max p}
+    asc distinct (dates where (dates in p) or not dates<max p),.qetl.io.logged_only[root;dates]}
 
-/ Private: which of these dates are left over in the wdb's directory: it has opened a later one, as it does after the move, or a
-/ later one is in the HDB (a sort process moves a day and the wdb opens none), so no end of day will move them. The stack was stopped in the evening, or the wdb died in its save. They wait for ever, and a
-/ write into them is refused like any other; `uqs data replay` writes them from the tickerplant's log, and asks this.
+/ Private: which of these dates no end of day will move into the HDB any more: in the wdb's directory, or in the log alone
+/ (logged_only), when the wdb has opened a later one, as it does after the move, or a later one is in the HDB (a sort process
+/ moves a day and the wdb opens none). Always before the plant's day: a partition dated later than it says nothing. The
+/ stack was stopped in the evening, or the wdb died in its save. They wait for ever, and a write into them is refused like any other; `uqs data replay` writes them from the tickerplant's log, and asks this.
 / @private
 .qetl.io.left_over:{[root;dates]
     if[not root in key .qetl.io.eod_wdb; :`date$()];
     p:.qetl.io.part_dates hsym `$first .qetl.io.eod_wdb root;
-    dates:(),dates;
-    asc distinct dates where (dates in p) and dates<max p,.qetl.io.part_dates root}
+    dates:asc distinct dates where (dates:(),dates)<(.qetl.io.plant_today root)&max p,.qetl.io.part_dates root;
+    asc distinct (dates where dates in p),.qetl.io.logged_only[root;dates]}
 
 / Refuse a write into a date end of day has not yet handed over.
 / @param root the HDB root, a file symbol

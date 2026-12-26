@@ -95,12 +95,32 @@ def not_delivering(paths: UqsPaths, rows: Sequence[dict[str, str]]) -> list[str]
     return plant_consumers.not_delivering(rows, plants)
 
 
-def days_not_in_hdb(paths: UqsPaths, rows: Sequence[dict[str, str]]) -> list[left_over.Day]:
-    """The days no end of day wrote (stack/left_over.py), as the WDB of `rows` is up or not.
-    Advisory: none when they cannot be told."""
-    wdb_up = any(r["Process"] == "wdb1" and r["Status"] == "up" for r in rows)
+def hdb_notes(
+    paths: UqsPaths, rows: Sequence[dict[str, str]], port: int | None = None
+) -> list[str]:
+    """What the HDB lacks: its volume, or the days no end of day wrote."""
+    if why := hdb_unmounted(paths):
+        return [f"[bold red]{escape(why)}[/]"]
+    return [
+        f"[bold red]{escape(left_over.message(paths, day, port))}[/]"
+        for day in days_not_in_hdb(paths, rows)
+    ]
+
+
+def hdb_unmounted(paths: UqsPaths) -> str | None:
+    """Why the HDB reads as not mounted (left_over.unmounted); None when it cannot be told."""
     try:
-        return left_over.days(paths, wdb_up=wdb_up)
+        return left_over.unmounted(paths)
+    except Exception as exc:  # noqa: BLE001 - advisory: the table is what was asked for
+        log.debug("could not tell whether the HDB is mounted: {}", exc)
+        return None
+
+
+def days_not_in_hdb(paths: UqsPaths, rows: Sequence[dict[str, str]]) -> list[left_over.Day]:
+    """The days no end of day wrote (stack/left_over.py), by the processes of `rows` that are up.
+    Advisory: none when they cannot be told."""
+    try:
+        return left_over.days(paths, {r["Process"] for r in rows if r["Status"] == "up"})
     except Exception as exc:  # noqa: BLE001 - advisory: the table is what was asked for
         log.debug("could not tell which days the HDB lacks: {}", exc)
         return []

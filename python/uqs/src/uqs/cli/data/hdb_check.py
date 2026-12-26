@@ -54,10 +54,12 @@ from uqs.stack.hdb_alter import Request
 from uqs.timerange import DAY_FORMS, parse_day
 
 CheckJson = json_opt(
-    '{"ok", "hdb", "present", "segmented", "partitions", "missing_tables": {partition: [table]}, '
+    '{"ok", "whole", "hdb", "present", "segmented", "partitions", '
+    '"missing_tables": {partition: [table]}, '
     '"missing_columns": {partition: {table: [column]}}, "types_checked", "type_changes": [...], '
     '"unsorted": [{partition, table, why}], "source_time_order": [{partition, table, checked, '
-    'backwards, null_pairs}], "days_not_in_hdb": [date]} '
+    'backwards, null_pairs}], "hdb_unmounted": reason | null, '
+    '"days_not_in_hdb": [date]} '
     '- or, with --table, --attachment or --hdb, {"ok", "hdb", "resolved_from", "plan", '
     '"result", "overrides": [{override, reason, requested, needed, accepted, effect}], '
     '"overrides_log", ...}'
@@ -274,10 +276,12 @@ def _whole_runtime(*, apply: bool, yes: bool, as_json: bool, additive: bool = Fa
     except UqsError as exc:
         _die(exc)
     unordered, stamps = (None, []) if found is None else found
-    missed = left_over.days(paths)
+    whole = not (short or thin or odd or changed or unordered)
+    why, missed = left_over.unmounted(paths), left_over.days(paths)
     if as_json:
         emit({
-            "ok": not (short or thin or odd or changed or unordered or missed),
+            "ok": whole and not (why or missed),
+            "whole": whole,  # what is there, whatever is not: what a deployment asks
             "hdb": str(hdb_root),
             "present": True,
             "segmented": layout.segmented,
@@ -295,10 +299,11 @@ def _whole_runtime(*, apply: bool, yes: bool, as_json: bool, additive: bool = Fa
             # sym, venue, time. It never changes "ok" or the exit code (#3006).
             "source_time_order": stamps,
             # days no end of day wrote, and `uqs data replay` will (stack/left_over.py)
+            "hdb_unmounted": why,
             "days_not_in_hdb": [d.iso for d in missed],
             "readers": reloaded,
         })  # fmt: skip
-        if short or thin or odd or changed or unordered or missed:
+        if why or missed or not whole:
             raise typer.Exit(code=1)
         return
     if changed is None:
@@ -311,16 +316,16 @@ def _whole_runtime(*, apply: bool, yes: bool, as_json: bool, additive: bool = Fa
                 f"({st['null_pairs']} with a null source_time not judged)[/] - plant time still "
                 "orders the run; an as-of on source_time needs it ascending"
             )
-    for day in missed:
-        console.print(f"[red]{left_over.message(paths, day)}[/]", highlight=False)
-    if not short and not thin and not odd and not changed and not unordered:
+    for said in [why] if why else [left_over.message(paths, day) for day in missed]:
+        console.print(said, style="red", markup=False, highlight=False)
+    if whole:
         where = " in the segments par.txt names" if layout.segmented else ""
         console.print(
             f"[green]{hdb_shape.describe(short)}, "
             f"and every declared column[/] ({len(expected)} tables, "
             f"{len(layout.listing)} partitions{where})"
         )
-        if missed:
+        if why or missed:
             raise typer.Exit(code=1)
         return
     if short:

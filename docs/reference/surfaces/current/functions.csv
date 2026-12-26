@@ -253,6 +253,7 @@ qetl.io,clip_to_eod,function,4,worker cfg range_from range_to
 qetl.io,compacting,value,,
 qetl.io,compaction_journal,function,1,root
 qetl.io,compaction_refusal,function,1,root
+qetl.io,day_logged,function,2,logs day
 qetl.io,days_of,function,2,root times
 qetl.io,default,dict,,
 qetl.io,default_strategy,value,,
@@ -262,6 +263,7 @@ qetl.io,discard,dict,,
 qetl.io,domain_also,function,1,
 qetl.io,domain_budget,value,,
 qetl.io,due,function,4,state status now interval
+qetl.io,eod_logs,dict,,
 qetl.io,eod_waiting,function,2,root dates
 qetl.io,eod_waiting_for,function,3,cfg range_from range_to
 qetl.io,eod_wdb,dict,,
@@ -348,10 +350,12 @@ qetl.io,sym_locked_within,function,4,root wait f args
 qetl.io,touched,table,,
 qetl.io,touched_since,function,1,n
 qetl.io,uneven,function,2,base held
+qetl.io,unmounted,function,3,root logs wdb
 qetl.io,use_calendar,function,1,text
 qetl.io,use_default,function,1,manager
 qetl.io,use_no_lock,function,1,opts
 qetl.io,watch_eod,function,2,root wdb_dir
+qetl.io,watch_logs,function,2,root logs
 qetl.io,without_superseded,function,3,existing batch opts
 qetl.io,write,function,3,mgr target batch
 qetl.io,write_keyed,function,4,mgr target batch opts

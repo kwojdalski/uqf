@@ -105,8 +105,12 @@ def test_a_check_not_ok_for_an_unnamed_reason_is_refused():
 
 
 def test_a_day_the_end_of_day_missed_does_not_stop_a_push():
-    found = {**CLEAN, "ok": False, "days_not_in_hdb": ["2026-11-10"]}
+    found = {**CLEAN, "ok": False, "whole": True, "days_not_in_hdb": ["2026-11-10"]}
     assert hdb.check(_dep(FakeRemote(found)), "/r")["hdb"] == "ok"
+    with pytest.raises(DeployError, match="not ok for a reason deploy cannot name"):
+        hdb.check(_dep(FakeRemote({**found, "whole": False})), "/r")
+    with pytest.raises(DeployError, match="Volume not mounted"):
+        hdb.check(_dep(FakeRemote({**found, "hdb_unmounted": "Volume not mounted? x"})), "/r")
 
 
 def test_the_fill_runs_only_the_additive_apply():

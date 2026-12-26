@@ -17,7 +17,9 @@ import json
 import shutil
 import subprocess
 import tempfile
+from collections.abc import Set
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 from uqs import remedy
@@ -25,6 +27,7 @@ from uqs.interpreter import q_interpreter
 from uqs.liveness import pid_alive
 from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths
+from uqs.stack import alive
 from uqs.stack.compress import refused
 from uqs.stack.env import with_interpreter
 from uqs.stack.hdb_lock_path import write_lock
@@ -99,21 +102,61 @@ def _being_written(paths: UqsPaths) -> bool:
         return False
 
 
-def days(paths: UqsPaths, *, wdb_up: bool = True) -> list[Day]:
-    """The days no end of day wrote and none will, oldest first.
+def unmounted(paths: UqsPaths) -> str | None:
+    """Why an HDB that holds no day is taken for one whose volume is not mounted, or None: the
+    rule of `.qetl.io.unmounted` (src/etl/core/hdb_history.q), whose header says what counts."""
+    root = paths.hdb_dir
+    marker, record = root.with_name(f"{root.name}.new"), root.with_name(f"{root.name}.size")
+    if _dates(root) or (root / "par.txt").exists() or marker.exists():
+        return None
+    try:
+        size = int(record.read_text().split(" ")[0])
+    except OSError, ValueError:
+        size = 0
+    held, today = _dates(wdb_dir(paths)), _utc_day()
+    logs = _logs(paths)
+    saved = [d for d in sorted(logs) if d < today and d not in held and _day_logged(logs[d])]
+    if not saved and (size <= 0 or (root / "sym").exists()):
+        return None
+    evidence = (
+        f"the tickerplant logged {saved[-1]}, which wdb1 has saved"
+        if saved
+        else f"its sym file is on record with {size} bytes"
+    )
+    return (
+        f"no day in the HDB at {root}, but {evidence}. Volume not mounted? Mount it, then start "
+        f"again. New, or emptied on purpose? `touch {marker}`"
+    )
 
-    A day's end is over when the WDB has opened a later one, as TorQ does after the move, or
-    the HDB has a later one - so a day being sorted is never named. With no WDB running
-    (`wdb_up` False) no end of day is, and the plant's newest log says which day it is; of a
-    stack that has none, with nothing in the WDB's directory, that is not asked."""
-    if _being_written(paths):
+
+def _utc_day() -> str:
+    return datetime.now(UTC).strftime("%Y.%m.%d")
+
+
+def _day_logged(directories: list[Path]) -> bool:
+    return any(_has_rows(f) for at in directories for f in at.iterdir())
+
+
+def days(paths: UqsPaths, up: Set[str] | None = None) -> list[Day]:
+    """The days no end of day wrote and none will, oldest first; none of an unmounted HDB.
+
+    `up` is the stack's running processes, asked of `ps` when not given. A day's end is over when
+    the WDB has opened a later one, as TorQ does after the move, or the HDB has a later one - so a
+    day being sorted is never named - and it is before the plant's own day, which its newest log
+    says, whatever later partition the HDB holds. With no WDB running no end of day is; with no
+    plant either, its day is over when the date in UTC is a later one."""
+    if _being_written(paths) or unmounted(paths):
         return []
+    up = set(alive.from_process_file(paths)) if up is None else up
     held, logs = _dates(wdb_dir(paths)), _logs(paths)
     stored = {d for root in roots(paths.hdb_dir) for d in _dates(root)}
-    now = max(held | stored | (set() if wdb_up or not held else set(logs)), default="")
+    plant = max(logs, default="") if "wdb1" in up or "stp1" in up else _utc_day()
+    # of a stack that runs no WDB, with nothing in the WDB's directory, a day is not asked for
+    over = held | stored if "wdb1" in up or not held else {plant}
+    now = min(max(over, default=""), plant or "9999")
     # A day the WDB never opened leaves only its log; one before the HDB's oldest was cleaned away.
     missed = {d for d in logs if min(stored, default="") < d < now} - stored - held
-    lost = {d for d in missed if any(_has_rows(f) for at in logs[d] for f in at.iterdir())}
+    lost = {d for d in missed if _day_logged(logs[d])}
     return [Day(d, d in logs) for d in sorted(held | lost) if d < now]
 
 

@@ -269,12 +269,17 @@ def plan(
     # day is the rdb's and the wdb's, and a partial hdb/D makes movetohdb abort.
     if log_dir is None:
         assert plant is not None
-        if date is None:
-            days = [str(log_date(d)) for d in log_dirs(plant)]
-            ok = replayable_days(days, hdb_dir, wdb_dir, env)
+        days = [str(log_date(d)) for d in log_dirs(plant)]
+        if date is None:  # its newest log is of the day it is on, whatever the date in UTC
+            ok = replayable_days(days[:-1], hdb_dir, wdb_dir, env)
             log_dir = resolve_log_dir(plant, None, ok)
         else:
             require_handed_over(date, hdb_dir, wdb_dir, env)
+            if days and date >= days[-1]:
+                raise UqsError(
+                    f"{date} is the day {plant.procname} is on: today and later belong to the "
+                    "tickerplant and end-of-day, not a replay"
+                )
             log_dir = resolve_log_dir(plant, date)
     elif (named := LOG_DIR.match(log_dir.name)) is not None:
         # A directory named outright is judged by its name when it has one
@@ -316,9 +321,13 @@ def start(
     """
     if replay.day is None:
         raise UqsError("which tables the log holds was not established, so nothing is replayed")
+    own = replay.hdb_dir.resolve() == paths.hdb_dir.resolve()
+    if own and (why := left_over.unmounted(paths)):
+        raise UqsError(f"nothing was replayed: {why}")
     if not replay.tables:
-        left_over.set_aside(paths, replay.day, replay.hdb_dir)
-        left_over.tell_tiers(paths, replay.day, replay.base_port)
+        if own:
+            left_over.set_aside(paths, replay.day, replay.hdb_dir)
+            left_over.tell_tiers(paths, replay.day, replay.base_port)
         return subprocess.CompletedProcess([], 0, "", "")
     flags = replay.flags()
     env = with_interpreter(paths)
@@ -365,13 +374,9 @@ def start(
         )
     finally:  # however it ended: the claims are gone, so the rows are to be backfilled again
         replay_claims.tell(replay, done)
-    if result.returncode == 0 and not replay.named and _same(replay.hdb_dir, paths.hdb_dir):
+    if result.returncode == 0 and not replay.named and own:
         left_over.set_aside(paths, replay.day, replay.hdb_dir)
     return result
-
-
-def _same(one: Path, other: Path) -> bool:
-    return one.resolve() == other.resolve()
 
 
 def own_readers(paths: UqsPaths, replay: ReplayPlan) -> list[dict]:
@@ -386,7 +391,7 @@ def own_readers(paths: UqsPaths, replay: ReplayPlan) -> list[dict]:
         served = running_hdb_dir(replay.base_port)
     except UqsError:
         return []
-    if not _same(served, replay.hdb_dir):
+    if served.resolve() != replay.hdb_dir.resolve():
         return []
     rows = hdb_alter.reload_own_readers(paths, replay.base_port)
     if replay.day is not None:
