@@ -1059,6 +1059,9 @@ install_period_handlers:{[]
 / the error log is exactly what it was), and returns the error text instead
 / of swallowing it. A plant without error mode has no .stp.upd, so .u.upd is
 / called plainly and a failure reaches the publisher as the error it is.
+/ While it runs it says that the sender hears of a refusal (told): only then does
+/ the plant take back the rows of a batch it could not log, as only that sender
+/ sends them again (uqs_whole_log.q). A plant without that file ignores it.
 / Every name is qualified, because the lambda is evaluated in the plant's
 / context.
 / @param t the table
@@ -1066,9 +1069,10 @@ install_period_handlers:{[]
 / @return 1b when the plant accepted the batch, otherwise the error text
 / @private
 accept_fn:{[t;x]
-    if[not `upd in key `.stp; .u.upd[t;x]; :1b];
-    r:.[{[t;x] .stp.upd[t;x]; 1b};(t;x);{[e] $[10h=type e; e; "refused"]}];
-    if[10h=type r; .stplg.badmsg[r;t;x]];
+    .qtorq.wholelog.told:1b;
+    r:.[{[t;x] $[`upd in key `.stp; .stp.upd; .u.upd][t;x]; 1b};(t;x);{[e] $[10h=type e; e; "refused"]}];
+    .qtorq.wholelog.told:0b;
+    if[10h=type r; $[`upd in key `.stp; .stplg.badmsg[r;t;x]; 'r]];
     r}
 
 / Send one batch to the plant and refuse it unless the plant accepted it.

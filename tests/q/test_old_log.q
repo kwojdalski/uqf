@@ -132,6 +132,24 @@ system "l scripts/processes/uqs_whole_log.q";
         (a;b;held;d;.stplg.rowcount`executions)}];
     .qunit.assertEquals[r;(111b;"No space left on device";0;1b;4);"none of it is left to publish, and sent again it is there once"]};
 
+/ An external recorder sends a plain .u.upd, whose error TorQ swallows: it never sends the rows again, so they go to the
+/ subscribers though no log has them, and the plant says how many. Also while the log cannot be cut.
+.qt.qtorq.logshape.test_rows_whose_sender_is_not_told_are_published_and_counted:{[t]
+    r:.qt.qtorq.logshape.on_a_plant["untold";({[replayed;send;full;roll]
+        system "t 60000"; `lines set (); .lg.e:{[a;b] lines,:enlist b;};
+        `out set (); .stpps.pub:{[t;x] if[count x; out,:x`fill_id];};
+        plain:{[id] .u.upd[`executions;(enlist `EURUSD;enlist id)]};
+        real_cut:.qetl.logtail.cut;
+        send "f1"; full[]; plain "f2"; full[]; told:send "f3"; .stplg.ts .z.p;
+        .qetl.logtail.cut:{[p;n] '"read-only"}; full[]; plain "f4"; plain "f5"; told:(told;10h=type send "f6"); .stplg.ts .z.p;
+        .qetl.logtail.cut:real_cut; restoreloghandles[]; again:send each ("f3";"f6"); .stplg.ts .z.p+0D00:02;
+        (told;again;out;replayed[];lines where lines like "*in no log*";.qtorq.wholelog.told)}[.qt.qtorq.logshape.replayed])];
+    .qunit.assertEquals[r 0 1;(("No space left on device";1b);11b);"a sender that is told"];
+    .qunit.assertEquals[r 2;("f1";"f2";"f4";"f5";"f3";"f6");"each at the subscribers once: the told ones only when sent again"];
+    .qunit.assertEquals[r 3;("f1";"f3";"f6");"and in the log only what could be written"];
+    .qunit.assertEquals[(count r 4;r[4] like\: "1 rows of executions were published*";r[4] like\: "3 rows of executions were published*");(2;10b;01b);"said at once, then not again within a minute, with the whole count"];
+    .qunit.assertEquals[r 5;0b;"and no call leaves its word behind"]};
+
 / A log that could not be cut went on taking batches no replay reads.
 .qt.qtorq.logshape.test_a_log_that_cannot_be_cut_takes_no_batch_until_it_can:{[t]
     r:.qt.qtorq.logshape.on_a_plant["uncut";({[replayed;send;full;roll]
@@ -149,7 +167,7 @@ system "l scripts/processes/uqs_whole_log.q";
     append:{[f;msg] if[.qt.qtorq.logshape.full; .qt.qtorq.logshape.half f; '"No space"]; currlog[`t;`handle] enlist msg}[f];
     `.stplg.updtab set enlist[`t]!enlist {[x;now] x};
     `.stplg.upd set `defaultbatch`immediate!({[append;t;x;now] t insert x; append (`upd;t;x)}[append];{[append;t;x;now] if[x~`bad; '"type"]; append (`upd;t;x)}[append]);
-    `.stplg.zts set enlist[`memorybatch]!enlist {[append;now] append (`upd;`t;value flip t); `t set 0#t}[append];
+    `.stplg.zts set `memorybatch`defaultbatch!({[append;now] append (`upd;`t;value flip t); `t set 0#t}[append];{[now]});
     `.stplg.badmsg set {[append;e;t;x] append (`upderr;t;x)}[append];
     `.stplg.openlog set {[multilog;dir;tab;p] ::};
     `.stplg.errorlogname set `err; `.stpps.t set enlist `t;
@@ -158,7 +176,7 @@ system "l scripts/processes/uqs_whole_log.q";
 / One batch of `n` in each batch mode and to the error log while the disk is full: (its error; the rows left in the table), each.
 .qt.qtorq.logshape.refused_each_way:{[n]
     `.qt.qtorq.logshape.full set 1b; e:{[e] e}; x:enlist enlist n;
-    d:.[.stplg.upd`defaultbatch;(`t;x;.z.p);e]; d_left:count t;
+    .qtorq.wholelog.told:1b; d:.[.stplg.upd`defaultbatch;(`t;x;.z.p);e]; .qtorq.wholelog.told:0b; d_left:count t;
     i:.[.stplg.upd`immediate;(`t;x;.z.p);e]; i_left:count t;
     `t insert x; m:@[.stplg.zts`memorybatch;.z.p;e]; m_left:count t;
     b:.[.stplg.badmsg;("x";`t;x);e];

@@ -158,7 +158,9 @@ scripts/processes/uqs_whole_log.q	.qtorq.wholelog.mend	test_old_log.q
 scripts/processes/uqs_whole_log.q	.qtorq.wholelog.passed	test_old_log.q
 scripts/processes/uqs_whole_log.q	.qtorq.wholelog.refused	test_old_log.q
 scripts/processes/uqs_whole_log.q	.qtorq.wholelog.retry	test_old_log.q
+scripts/processes/uqs_whole_log.q	.qtorq.wholelog.say	test_old_log.q
 scripts/processes/uqs_whole_log.q	.qtorq.wholelog.timer	test_old_log.q
+scripts/processes/uqs_whole_log.q	.qtorq.wholelog.unmended	test_old_log.q
 scripts/processes/uqs_whole_log.q	.qtorq.wholelog.upd	test_old_log.q
 src/etl/core/backfill_state.q	.qetl.job.bounded.state.acquire_lock	test_backfill_state.q,test_bounded_batch_read.q,test_bounded_batching.q,test_bounded_stop.q,test_complete_through.q,test_demo_deals_backfill.q,test_duckdb_deals_backfill.q,test_eq_fills_backfill.q,test_event_tape.q,test_every_worker_runs.q,test_fx_markout_characterization.q,test_half_open_windows.q,test_hdb_crypto_book_backfill.q,test_hdb_crypto_markout_backfill.q,test_hdb_crypto_trade_markout_backfill.q,test_hdb_eq_markout_backfill.q,test_hdb_exec_bars_backfill.q,test_hdb_fx_markout_wide_backfill.q,test_hdb_fx_markouts_backfill.q,test_hdb_order_quality_backfill.q,test_hdb_reference_price_backfill.q,test_io_hdb_scoped.q,test_local_source.q,test_once.q,test_react.q,test_rebuild_positions.q,test_verify_behaviour.q,test_verify_report.q
 src/etl/core/backfill_state.q	.qetl.job.bounded.state.break_stale	test_backfill_state.q,test_docstring_examples.q
