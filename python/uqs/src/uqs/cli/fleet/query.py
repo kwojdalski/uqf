@@ -18,7 +18,7 @@ from typing import Annotated
 
 import typer
 
-from uqs import kola_safe, qjson, remedy
+from uqs import kola_safe, qjson, reader, remedy
 from uqs.cli.common import completion
 from uqs.cli.common.choices import ChoiceOpt
 from uqs.cli.common.concepts import target_opt
@@ -71,6 +71,7 @@ def _exec_qcon(host: str, port: int, user: str, passwd: str) -> None:
     # execvp, not subprocess: qcon owns the terminal from here, and replacing
     # this process rather than wrapping it is what makes Ctrl-C, Ctrl-D and
     # the exit code behave as they would if you had typed `qcon` yourself.
+    reader.release()
     try:
         os.execvp(argv[0], argv)
     except OSError as exc:

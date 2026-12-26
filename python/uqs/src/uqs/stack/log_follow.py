@@ -19,6 +19,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
+from uqs import reader
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import logs
 
@@ -205,6 +206,7 @@ def follow_files(
     try:
         for rec in history() if history is not None else []:
             logs.emit(log, rec, min_level)  # `history` chose the channels
+            reader.check()
         if before is not None:
             before()
         if awaited:
@@ -222,6 +224,7 @@ def follow_files(
                 on[stem] = logs._on_channels(rec, channels)
             if on.get(stem, True):
                 logs.emit(log, rec, min_level)
+                reader.check()
     except KeyboardInterrupt:
         pass
     finally:

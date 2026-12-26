@@ -29,11 +29,12 @@ from __future__ import annotations
 
 import sys
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, Any
 
 import typer
 from typer.core import TyperCommand
 
+from uqs import reader
 from uqs.cli.common import completion, skip_options
 from uqs.guardrails import Guardrail, aggregate, spelled
 from uqs.logger import get_logger
@@ -86,6 +87,14 @@ class Effect(StrEnum):
     CHANGES_STATE = "changes-state"
 
 
+class _Outlives(TyperCommand):
+    """A command that may change something: it ends what it began, its output read or not."""
+
+    def invoke(self, ctx: Any) -> Any:
+        with reader.outlived():
+            return super().invoke(ctx)
+
+
 def marked(
     effect: Effect,
     base: type[TyperCommand] = skip_options.SkipOptions,
@@ -113,6 +122,8 @@ def marked(
       --dry-run."""
     if not issubclass(base, skip_options.SkipOptions):
         base = type(base.__name__, (skip_options.SkipOptions, base), {})
+    if effect is not Effect.READ_ONLY and not issubclass(base, _Outlives):
+        base = type(base.__name__, (_Outlives, base), {})
     traits = {
         "effect": effect,
         "dry_run_starts": dry_run_starts,

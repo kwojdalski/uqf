@@ -12,6 +12,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from uqs import reader
 from uqs.generated import q_facts
 from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths, UqsUsageError
@@ -136,15 +137,13 @@ def log_sink() -> Any:
 
     The format is a CALLABLE, not a string: this sink receives kdb log lines
     AND uqs's own records, and only the first kind carries the fields the
-    kdb format needs. See _kdb_or_uqs_format. On stdout, unlike any other
-    command's log (#1881): these lines are what `logs` and `start -f` print.
+    kdb format needs. On stdout, unlike any other command's log (#1881).
     """
     from uqs.logger.core import setup_logging
 
-    # TRACE, not DEBUG: a TRACE line from a `--trace` backfill is a loguru TRACE
-    # record, and a DEBUG sink drops it. uqs logs nothing at TRACE itself, so
-    # this lets through the processes' trace lines and nothing else.
-    return setup_logging(level="TRACE", format_string=_kdb_or_uqs_format, stream=sys.stdout)
+    # TRACE, not DEBUG, which drops a `--trace` backfill's lines: uqs itself logs none.
+    out: Any = reader.Noted(sys.stdout)
+    return setup_logging(level="TRACE", format_string=_kdb_or_uqs_format, stream=out)
 
 
 def resolve_procnames(paths: UqsPaths, procs: str) -> list[str]:
@@ -398,3 +397,4 @@ def print_recent_logs(
     log = log_sink()
     for rec in records:
         emit(log, rec, None)
+        reader.check()
