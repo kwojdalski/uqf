@@ -305,7 +305,9 @@ def _reverse(
         return result
     result.interrupted = False  # _rollback reports its own failures, and sets its own state
     backups = config.directory(att.name, state_dir) / "backups"
-    return _rollback(att, ipc, procs, m, result, ours, expect, own, obs, backups, forget, host)
+    return _rollback(
+        att, ipc, procs, m, result, ours, expect, own, obs, backups, forget, host, state_dir
+    )
 
 
 def _refuse(
@@ -336,13 +338,14 @@ def _rollback(
     backups: Path | None = None,
     forget: frozenset[str] = frozenset(),
     host: Host | None = None,
+    state_dir: Path | None = None,
 ) -> DetachResult:
     m.set_state("detaching", "pre-publication rollback")
     try:
         for op in [o for o in reversed(m.operations) if o.status in (DONE, PENDING)]:
             if op.op in sorting.SORT_OPS and op.ownership == CREATED:
                 assert obs is not None and backups is not None
-                steps = sorting.revert(att, obs, ipc, m, op, backups, host)
+                steps = sorting.revert(att, obs, ipc, m, op, backups, host, state_dir)
                 result.steps += [Step(*s) for s in steps]
             elif op.op in BLOCKS and op.ownership in (CREATED, SHARED):
                 result.steps.append(retain.unblock(att, m, op, ipc, procs))

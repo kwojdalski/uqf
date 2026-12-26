@@ -3584,6 +3584,7 @@ qpipe.job.reference_price,now,function,1,
 qpipe.job.reference_price,on_batch,function,2,t x
 qpipe.job.reference_price,on_timer,function,1,
 qpipe.job.reference_price,publish,projection,2,t x
+qpipe.job.reference_price,refused,dict,,
 qpipe.job.superbook,books,dict,,
 qpipe.job.superbook,full_sources,function,1,
 qpipe.job.superbook,fx_only,function,1,x

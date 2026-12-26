@@ -277,8 +277,8 @@
     .qunit.assertEquals[.qt.qproc.hdbalter.status[root2];"undone";"and closes it"]};
 
 / dbmaint renames a column by hard-linking the old file to the new name and only then rewriting .d: killed between the two, the new
-/ name sits beside the old in a partition whose .d still lists the old. The undo removes the link, and so does the resume; a file under
-/ the new name that is NOT the old column's own (another inode) is left alone.
+/ name sits beside the old in a partition whose .d still lists the old. The undo removes the link, and so does the resume; so does a file
+/ under the new name that is no link of the old column (a compaction or a write gave it another inode): .d lists the old.
 .qt.qproc.hdbalter.test_a_rename_killed_between_dbmaints_link_and_its_dot_d_write_is_undone_and_resumed:{[t]
     {[resume]
         root:.qt.qproc.hdbalter.build[];
@@ -298,7 +298,7 @@
     .qt.qproc.hdbalter.on[root;"-rename amt=amount -apply -test_interrupt_after 1"];
     (hsym `$root,"/2026.01.04/pb/amount") set 9 9f;
     r:.qt.qproc.hdbalter.undo root;
-    .qunit.assertEquals[(r 1;not ()~key hsym `$root,"/2026.01.04/pb/amount");(0;1b);"a file that is not the old column's own is not ours to delete"]};
+    .qunit.assertEquals[(r 1;()~key hsym `$root,"/2026.01.04/pb/amount");(0;1b);"a file under the new name in a partition the journal names is the run's, whatever it links to: .d decides"]};
 
 / An unfinished offline compression of the table refuses an alter of it - its recovery would put the old columns back over the change.
 .qt.qproc.hdbalter.test_an_alter_is_refused_while_an_offline_compression_is_unfinished:{[t]
@@ -877,3 +877,59 @@
            ("-addcol venue";"takes COLUMN:VALUE"));
     res:{[root;c] r:.qt.qproc.hdbalter.on[root;c 0]; (r 1;.qt.qproc.hdbalter.says[r;c 1])}[root] each cases;
     .qunit.assertEquals[res;4#enlist (1;1b);"each is refused, naming why"]};
+
+/ --- a kill leaves what dbmaint had not yet cleaned up ----------------------------------------------------
+
+/ dbmaint's rename writes .d and only then deletes the old column: killed between the two, the partition reads as the target and
+/ the old file(s) remain, links of the new. The resume clears them, and so does the undo - simple and nested columns alike.
+.qt.qproc.hdbalter.test_a_rename_killed_after_dot_d_and_before_the_old_file_goes_is_resumed_and_undone:{[t]
+    {[rn] resume:rn 0; nested:rn 1; copy:rn 2;
+        root:$[nested; .qt.qproc.hdbalter.build_nested[]; .qt.qproc.hdbalter.build[]];
+        tbl:$[nested; "nt"; "pb"]; old:$[nested; "note"; "amt"]; new:$[nested; "memo"; "amount"]; d:$[nested; "2026.01.05"; "2026.01.03"];
+        args:"-hdb ",root," -table ",tbl," -rename ",old,"=",new," -apply";
+        .qunit.assertEquals[(.qt.qproc.hdbalter.run[args," -test_interrupt_after 1"]) 1;3;"stopped after one partition"];
+        p:root,"/",d,"/",tbl,"/";
+        / a link, or - after a sym compaction or a write gave the files other inodes - a copy
+        cmd:$[copy; "cp "; "ln "];
+        system cmd,p,new," ",p,old;
+        if[nested; system cmd,p,new,"# ",p,old,"#"];
+        $[resume;
+            [r:.qt.qproc.hdbalter.run[args];
+             .qunit.assertEquals[r 1;0;"the resume finishes"]];
+            [r:.qt.qproc.hdbalter.undo root;
+             .qunit.assertEquals[r 1;0;"the undo succeeds"];
+             .qunit.assertEquals[key hsym `$p,new;();"and the new name is gone"];
+             r:.qt.qproc.hdbalter.run[args];
+             .qunit.assertEquals[r 1;0;"so the rename can be run again"]]];
+        .qunit.assertEquals[.qt.qproc.hdbalter.dcols[root;"D"$d;`$tbl];$[nested; `sym`px`memo; `time`sym`amount`n];"every partition ends renamed"];
+        .qunit.assertEquals[key hsym `$p,old;();"and the old file is not left behind"];
+        if[resume; r:.qt.qproc.hdbalter.undo root; .qunit.assertEquals[r 1;0;"a finished run is undone after it"]]
+        } each ((0b;0b;1b);(0b;1b;1b);(1b;0b;1b);(1b;1b;0b))}
+
+/ dbmaint writes a rewritten column under <root>/dbmaint.staging$/<run>: killed there, it stays and `uqs data sym compact` refuses the
+/ HDB. A resume and an undo remove what this run left - runs named at or after its journal - and not an older directory.
+.qt.qproc.hdbalter.test_a_cast_killed_while_its_column_is_rewritten_leaves_no_staging_after_a_resume_or_an_undo:{[t]
+    {[resume]
+        root:.qt.qproc.hdbalter.build[];
+        .qunit.assertEquals[(.qt.qproc.hdbalter.on[root;"-cast n:long -apply -test_interrupt_after 1"]) 1;3;"stopped after one partition"];
+        mine:(string .z.p) except ".:";
+        area:root,"/dbmaint.staging$/";
+        system "mkdir -p '",area,mine,"/2026.01.04/pb' '",area,mine,"/2026.01.04/other' '",area,"20200101D000000000000000/2026.01.04/pb'";
+        $[resume; r:.qt.qproc.hdbalter.on[root;"-cast n:long -apply"]; r:.qt.qproc.hdbalter.undo root];
+        .qunit.assertEquals[r 1;0;"the run finishes"];
+        .qunit.assertEquals[asc key hsym `$area;asc `20200101D000000000000000,`$mine;"a run's directory stays while another table's is in it"];
+        .qunit.assertEquals[key hsym `$area,mine,"/2026.01.04";enlist `other;"and only this run's table directory went"]} each 01b}
+
+/ The leftover is only deleted while the column .d lists is the sound copy: where it holds fewer rows than the others, which file holds
+/ the rows is not settled - the run is refused, and nothing is deleted.
+.qt.qproc.hdbalter.test_a_rename_leftover_is_not_deleted_while_the_listed_column_is_short:{[t]
+    root:.qt.qproc.hdbalter.build[];
+    args:"-hdb ",root," -table pb -rename amt=amount -apply";
+    .qt.qproc.hdbalter.run[args," -test_interrupt_after 1"];
+    p:root,"/2026.01.03/pb/";
+    system "cp ",p,"amount ",p,"amt";
+    (hsym `$p,"amount") set enlist 9f;
+    r:.qt.qproc.hdbalter.undo root;
+    .qunit.assertEquals[r 1;1;"the undo is refused"];
+    .qunit.assertTrue[.qt.qproc.hdbalter.says[r;"which file holds the rows is not settled"];"saying why"];
+    .qunit.assertEquals[(get hsym `$p,"amt";get hsym `$p,"amount");(1.5 2.5;enlist 9f);"and neither file was touched"]};

@@ -391,6 +391,7 @@ def test_a_step_after_a_star_or_a_range_still_parses():
 def test_a_firing_whose_preset_is_gone_is_a_failed_outcome(tmp_path, monkeypatch):
     monkeypatch.setenv("UQS_ATTACH_DIR", str(tmp_path / "attachments"))
     e = entries.entry("p1", "10 6 * * *", "preset run gone")
+    entries.save({"p1": e})
     assert runs.refused(e, "gone is not a preset") == 1
     last = runs.last_outcome("p1")
     assert last is not None and last["exit_code"] == 1

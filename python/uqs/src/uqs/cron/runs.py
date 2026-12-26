@@ -33,6 +33,7 @@ from uqs.cron import child, entries, retention, schedule
 from uqs.cron.check import BACKFILL
 from uqs.cron.crontab import ENTRY_ENV
 from uqs.cron.entries import Entry
+from uqs.paths import UqsError
 from uqs.runtimes import RUNTIME_ENV
 
 #: How late a run may be before status calls it overdue: a backfill takes time, and
@@ -104,7 +105,10 @@ def _run_locked(e: Entry, args: list[str], repo: Path, log: Path, root: Path | N
 def _record(
     e: Entry, started: datetime, finished: datetime, args: list[str], code: int, root: Path | None
 ) -> None:
-    """Append one run's outcome to the entry's outcomes file."""
+    """Append one run's outcome to the entry's outcomes file, unless the entry was removed
+    meanwhile, or removed and added again on another schedule: its outcomes went with it, and one
+    added later under the name must not inherit this one's. Under the entries lock, as `drop`
+    is; where that is held past its wait, the outcome is dropped and logged, never the exit code."""
     record = {
         "entry": e.name,
         "started": started.isoformat(),
@@ -113,8 +117,20 @@ def _record(
         "exit_code": code,
     }
     outcomes = entries.outcomes_path(e.name, root)
-    retention.rotate(outcomes)
-    state.append_lines(outcomes, [json.dumps(record)])
+    try:
+        with entries.locked(root):
+            try:
+                now = entries.load(root, only=e.name).get(e.name)
+                # a preset runs resolved (run, runtime differ): its schedule identifies it
+                if now is None or (now.cron, now.tz) != (e.cron, e.tz):
+                    return
+            except UqsError:  # an unreadable file cannot say it was removed: record
+                pass
+            retention.rotate(outcomes)
+            state.append_lines(outcomes, [json.dumps(record)])
+    except state.StateBusy as exc:  # the run's own exit code is not lost to a held lock
+        with entries.log_path(e.name, root).open("a") as out:
+            out.write(f"uqs cron run {e.name}: outcome not recorded: {exc}\n")
 
 
 def refused(e: Entry, message: str, root: Path | None = None) -> int:

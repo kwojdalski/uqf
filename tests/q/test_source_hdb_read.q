@@ -232,6 +232,20 @@
     .qunit.assertEquals[loc;rem;"the prices the HDB process computes from the same books"];
     .qunit.assertEquals[.qpipe.source.hdb_reference_price.complete_through root;reach;"and the books reach as far"]};
 
+/ The last book on a clock is found by date, newest first: a later day whose books are on another clock is passed over.
+.qt.qetl.source.hdb_read.test_the_last_book_on_a_clock_is_the_same_from_the_files_and_the_hdb_process:{[t]
+    rows:.qt.qetl.source.hdb_read.refmarket[];
+    later:update source_time+1D, clock:`receipt from rows;
+    md:.qt.support.stand_in_market_data rows,later;
+    root:.qt.qetl.source.hdb_read.refhdb md;
+    ask:{[h] .qetl.refprice.hdb[h][`last_on_clock] .' (`BTC`venue;`BTC`receipt;`NONE`venue)};
+    loc:ask root;
+    `market_data set md;
+    rem:ask {value x};
+    delete market_data from `.;
+    .qunit.assertEquals[loc;(exec max source_time from rows where sym=`BTC;exec max source_time from later where sym=`BTC;0Np);"from the files: each clock's last book, null for an instrument with none"];
+    .qunit.assertEquals[rem;loc;"and the HDB process gives the same"]};
+
 .qt.qetl.source.hdb_read.test_a_call_from_the_files_holds_a_read_claim_on_its_tables:{[t]
     root:.qt.qetl.source.hdb_read.root;
     held:.qetl.source.hdb_call[root;`market_data;{[r] (key .qetl.mapped.store;.qetl.io.claim_mode each .qetl.io.claim_entries .qetl.io.hdb_claims r)};enlist root];

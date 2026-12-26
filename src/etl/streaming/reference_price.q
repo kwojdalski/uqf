@@ -65,14 +65,28 @@
             .qpipe.job.reference_price.live[name]:enlist st]}[x] each key .qetl.refprice.defs;
     }
 
+/ The definitions that refused on their last tick, name -> the refusal: said once until it changes, so a definition that stays refused
+/ (a restart before the first book on its clock) is one line, not four a second.
+.qpipe.job.reference_price.refused:(`symbol$())!()
+
 / Produce what is final: each definition's instants up to `lateness` ago. The state moves on BEFORE publishing, as the other jobs'
-/ do - the books will not be redelivered, so a failed publish must not also lose them.
+/ do - the books will not be redelivered, so a failed publish must not also lose them. One definition's refusal is its own: the others
+/ are produced this tick, and every refusal is logged, each when it first happens or changes.
 .qpipe.job.reference_price.on_timer:{[]
     upto:.qpipe.job.reference_price.now[]-.qpipe.job.reference_price.lateness;
-    {[upto;name]
-        r:.qetl.refprice.live.step[first .qpipe.job.reference_price.live name;upto];
-        .qpipe.job.reference_price.live[name]:enlist r`state;
-        if[count r`rows; .qpipe.job.reference_price.publish[`reference_price;r`rows]]}[upto] each key .qpipe.job.reference_price.live;
+    names:key .qpipe.job.reference_price.live;
+    errs:names!{[upto;name]
+        .[{[upto;name]
+            r:.qetl.refprice.live.step[first .qpipe.job.reference_price.live name;upto];
+            .qpipe.job.reference_price.live[name]:enlist r`state;
+            if[count r`rows; .qpipe.job.reference_price.publish[`reference_price;r`rows]];
+            ""};(upto;name);{[e] e}]}[upto] each names;
+    bad:where 0<count each errs;
+    fresh:bad where not {[e;n] (.qpipe.job.reference_price.refused n)~e n}[errs] each bad;
+    {[errs;n] .qetl.log.ch.err[`lifecycle;"a definition refused";`job`definition`error!(`reference_price;n;errs n)]}[errs] each fresh;
+    .qpipe.job.reference_price.refused:bad!errs bad;
+    / every tick, though logged once: nothing is thrown, so the runner would count a job that publishes nothing as healthy
+    if[count bad; .[.qetl.stream_health.record;(`reference_price;0b;"; " sv {[errs;n] string[n],": ",errs n}[errs] each bad);::]];
     }
 
 \d .

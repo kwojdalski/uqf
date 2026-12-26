@@ -20,8 +20,9 @@ a layout from column names. This module takes that declaration to the stack:
           rows live. A file written but not live is NOT configured: apply fails
           and the publisher stays stopped.
   DETACH  Remove only rows this attachment added, only while they are exactly as
-          written, only when no other attachment relies on them; reload; and
-          verify the live rules before calling it reverted.
+          written; rows another attachment relies on pass to it instead
+          (sort_handover.py); reload; and verify the live rules before calling
+          it reverted.
 
 TorQ's loader reads sort.csv with `("SSSB";enlist",")0:` - no comment lines, so
 no marked block can live in the file. Ownership is therefore kept OUTSIDE it, in
@@ -64,6 +65,7 @@ from uqs.attach.sort_file import (
     remove,
     sha,
 )
+from uqs.attach.sort_handover import hand_over, heirs
 from uqs.attach.sort_pending import (
     SORT_OPS,
     UNKNOWN,
@@ -303,6 +305,8 @@ def blockers(
                 for p in removal_problems(op.post, op.table)
             ]
             users, unread = _needed_elsewhere(att.name, op.process, op.table, state_dir)
+            if given := heirs(att.name, op.process, op.table, state_dir):
+                users = [u for u in users if u not in given]  # revert hands the rows to one of them
             for user in users:
                 out.append(
                     (
@@ -347,11 +351,16 @@ def blockers(
 
 def revert(
     att: Attachment, obs: Observation, ipc: Ipc, m: Manifest, op: Op, backup_dir: Path,
-    host: Host | None = None,
+    host: Host | None = None, state_dir: Path | None = None,
 ) -> list[tuple[str, str, str, str, str]]:  # fmt: skip
     """Remove `op`'s rows, reload every process reading the file, and confirm the
-    live rules match the file - only then is `op` reverted."""
+    live rules match the file - only then is `op` reverted. Rows another attachment uses
+    are not removed: they pass to it, and it removes them when it is the last."""
     steps: list[tuple[str, str, str, str, str]] = []
+    taken = None if op.post.get("removed") else hand_over(m.attachment, op, state_dir)
+    if taken:
+        m.finish(op, RETAINED, note=f"rows kept: attachment {taken} uses them and owns them now")
+        return [("sort_rows", op.process, op.table, "handed over", taken)]
     if not op.post.get("removed"):
         # journaled first: a retry after a kill between the file and the record finds
         # its own work (sort_file.remove), not rows an operator took out
