@@ -140,9 +140,8 @@
 
 \d .
 
-/ The worker: window = one aligned hour, and a `replace: an order moved to another book leaves no row of the old one's behind. spare_unread
-/ `window: an hour with no order runs no transform, and one whose look-back day was not read cannot make every book again, so neither clears
-/ what the live job published.
+/ The worker: window = one aligned hour, and a `replace: orders moved to another book leave no row of the old one's behind. spare_unread `book: the
+/ rows of a book it read no order of, and of an hour with none, stay, with a warning.
 .qetl.transform.define[`hdb_order_quality;`inputs`output`fn`examples!(
     `orders`orders_before!(2#enlist .qetl.plant.columns[`orders;.qpipe.source.hdb_orders.columns]);
     .qetl.plant.shape `order_quality;
@@ -157,4 +156,4 @@
      .qpipe.job.hdb_order_quality_backfill.quality_check;.qpipe.job.hdb_order_quality_backfill.facts;
      `hdb_order_quality_backfill1;
      "bounded: recomputes the rolling order-quality series from the HDB's orders with the adapter and statistic order_quality1 applies live";
-     `book`window`as_of;`as_of;.qpipe.job.hdb_order_quality_backfill.width;`replace;`window;`order_quality)];
+     `book`window`as_of;`as_of;.qpipe.job.hdb_order_quality_backfill.width;`replace;`book;`order_quality)];

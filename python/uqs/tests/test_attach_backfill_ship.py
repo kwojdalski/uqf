@@ -41,7 +41,7 @@ from uqs.attach import (
     ship_state,
     ship_writer,
 )
-from uqs.attach.backfill import state_dir_of
+from uqs.attach.backfill import Destination, state_dir_of
 from uqs.cli.job import backfill_attached, backfill_receive, backfill_shipped, backfill_ssh
 from uqs.deploy import targets
 from uqs.interpreter import q_interpreter
@@ -326,6 +326,19 @@ def test_cover_files_a_chunked_batch_once_from_chunks_that_each_carry_the_window
     )  # fmt: skip
     got = json.loads(next(ln for ln in out.stdout.splitlines() if ln.startswith("LEDGER "))[7:])
     assert got == {"n": 1, "rows": 50005}, out.stdout
+
+
+def test_the_extractor_gets_the_destinations_fits_with_its_coverage(tmp_path):
+    """A rebuild runs the fitted models the snapshot store holds; without them it made none."""
+    dest = tmp_path / "dest"
+    dest.mkdir()
+    names = ("etl_coverage", "etl_config_snapshots", "etl_config_snapshots.tail")
+    for name in names:
+        (dest / name).write_text(name)
+    (dest / "etl_runs").write_text("not the extractor's")
+    where = Destination("pb-uat", 6000, "localhost", tmp_path, "vol_measure", "0" * 12, dest)
+    mine = ship_state.scratch(where, tmp_path / "ship" / "r1" / "spool")
+    assert {p.name: p.read_text() for p in mine.iterdir()} == {n: n for n in names}
 
 
 def test_the_rsync_remote_path_is_quoted_for_the_remote_shell(tmp_path):

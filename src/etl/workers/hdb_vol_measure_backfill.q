@@ -79,9 +79,9 @@
 
 \d .
 
-/ The worker: window = one aligned hour, and a `replace of the feed's rows in it: a book filed under a corrected venue or sym leaves none of the
-/ old one's. spare_unread `window: a quiet hour runs no transform, and an hour whose look-back day was not read cannot make every key again, so
-/ neither clears what the live job published.
+/ The worker: window = one aligned hour, and a `replace of the feed's rows in it: a book feed refiled under a corrected venue or sym leaves none of
+/ the old one's rows. spare_unread: a row it cannot make again - of a venue it read no book of, of a measure it has no fit for, in an hour whose
+/ look-back is gone - stays, with a warning.
 .qetl.transform.define[`hdb_vol_measure;`inputs`output`fn`examples!(
     `market_data`books_before!(2#enlist .qetl.plant.columns[`market_data;.qpipe.source.hdb_vol_book.columns]);
     .qetl.plant.shape `vol_measure;
@@ -96,4 +96,4 @@
      .qpipe.job.hdb_vol_measure_backfill.quality_check;.qpipe.job.hdb_vol_measure_backfill.facts;
      `hdb_vol_measure_backfill1;
      "bounded: re-derives the volatility measures of the books from the HDB's market_data with the statistic vol_measure1 applies live";
-     `sym`venue`window`as_of`measure;`as_of;.qpipe.job.hdb_vol_measure_backfill.width;`replace;`window;`vol_measure;`book;`feed)];
+     `sym`venue`window`as_of`measure;`as_of;.qpipe.job.hdb_vol_measure_backfill.width;`replace;`sym`venue`measure;`vol_measure;`book;`feed)];

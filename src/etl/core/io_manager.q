@@ -212,7 +212,8 @@
 /   workers fill the dataset, partition_column and partition: the column that
 /   holds a worker's partition and its value, which confine the clear to that
 /   worker's rows (#1476) - and life_columns with read_spans, which spare the
-/   rows the writer could not have made again (window_rows)
+/   rows the writer could not have made again (window_rows) - or subject,
+/   names and withdrawn, which do so by what it made (remade)
 / @return the table the target should hold afterwards
 / @throws error when the columns differ, or under `fail when a key clashes
 / @eg .qetl.io.resolve[`upsert;([] id:1 2; v:10 20);([] id:2 3; v:21 30);`row_key`target!(`id;`t)]  ->  ([] id:1 2 3; v:10 21 30)
@@ -272,7 +273,67 @@
     / A key match outside the window is another window's row, kept: by key
     / alone a key without time took the earlier windows' rows with it (#2595).
     hit:hit and own 1;
+    / a row the batch makes nothing in place of goes only when the run could have made it (remade)
+    if[`subject in key opts;
+        if[count i:where inside and not hit;
+            inside[i]:.qetl.io.remade[existing i;fresh;opts,enlist[`names_held]!enlist distinct (opts`names)#existing where own 0]]];
     (existing where not hit or inside),fresh}
+
+/ Private: which stored rows of a `replace window may be cleared though nothing in the batch says they are wrong: `spare_unread`'s rule
+/ (bounded_conflict.q).
+/ .
+/ A rebuild that read less than the live job did cannot make every row the job made, and nothing in its batch says so. So a stored row
+/ goes when the batch holds its key, and otherwise only
+/ .  when it was made again under another name: one of `names` differs, the old names have no row in the batch, the new ones none in
+/    the store, and every row the two have a key in common for is the same row (floats to 1e-9: the live job sums in another order). That
+/    is a feed refiled under a corrected venue; a venue whose input is gone while another arrived is not the same rows;
+/ .  or, with `withdrawn` (an import, which reads nothing but the window's own rows), when the batch has a row of the same `subject`.
+/ Everything else stays, and is logged (log_spared).
+/ @param held the stored rows in question, all of the window
+/ @param fresh the batch, one row per key
+/ @param opts as resolve takes them, with subject, names and withdrawn; names_held (the names the store holds in the window) to look for
+/   rows made again under another name
+/ @return a boolean per held row
+/ @private
+.qetl.io.remade:{[held;fresh;opts]
+    plain:{[t] flip {$[20<=abs type x; value x; x]} each flip t};
+    held:plain held; fresh:plain fresh;
+    kc:(),opts`row_key; sj:opts`subject; nm:opts`names;
+    ok:(kc#held) in kc#fresh;
+    if[opts`withdrawn; ok:ok or (sj#held) in sj#fresh];
+    if[(0=count fresh) or not `names_held in key opts; :ok];
+    new:fresh where not (nm#fresh) in plain opts`names_held;
+    gone:where not (nm#held) in nm#fresh;
+    / one new name at a time: a sym's venues all have a row under the rest of the key
+    one:{[h;new;kc;nm;c] {[h;new;kc;nm;c;v] .qetl.io.renamed[h;new where v=new c;kc except c;nm]}[h;new;kc;nm;c] each distinct new c}[held gone;new;kc;nm];
+    @[ok;gone;or;(|/) (enlist count[gone]#0b),raze one each nm inter kc]}
+
+/ Private: which rows were made again as `new` under one other name: those with a row of the rest of the key there, of a name none of
+/ whose rows differs from its own.
+/ @private
+.qetl.io.renamed:{[held;new;rest;nm]
+    j:(rest#new)?rest#held;
+    at:where j<count new;
+    if[0=count at; :count[held]#0b];
+    alike:{[a;b] $[9h=type a; (a=b) or ((null a) and null b) or 1e-9>=abs (a-b)%1e-300|abs a; a~'b]};
+    cs:(cols held) except `time,nm;
+    same:(&/) alike'[(held at) cs;(new j at) cs];
+    t:nm#held at;
+    @[count[held]#0b;at;:;not t in t where not same]}
+
+/ Private: WARN, on the storage channel, of the window's rows a sparing `replace left: how many, of what, and how to clear them.
+/ @private
+.qetl.io.log_spared:{[target;held;batch;opts]
+    if[not any `subject`life_columns in key opts; :()];
+    inside:first .qetl.io.window_rows[held;`life_columns _ opts];
+    if[(`partition_column in key opts) and not null opts`partition_column; inside:inside and (held opts`partition_column)=opts`partition];
+    kc:(),opts`row_key;
+    left:held where inside;
+    left:left where not (kc#left) in kc#batch;
+    if[0=count left; :()];
+    by_what:$[`subject in key opts; {[n;t] desc count each group `$"|" sv/: flip string t n}[opts`subject;left]; ()!()];
+    .[{.qetl.log.ch.warn[`storage;"replace: rows of the window were left as they were - this run read nothing it could make them again from (a missing input, a missing fit, a name no longer there), so they may be right or stale; to remove them on purpose, run the window again with --on-conflict replace";x]};
+      enlist `target`range_from`range_to`rows`of!(target;opts`range_from;opts`range_to;count left;5 sublist by_what);::];}
 
 / Which stored rows a `replace of a window may clear: those it owns, and those it clears only when the batch holds their key.
 / .
@@ -480,6 +541,7 @@
     batch:.qetl.io.without_superseded[existing;batch;opts];
     target set r:.qetl.io.resolve[opts`on_conflict;existing;batch;opts,enlist[`target]!enlist target];
     if[`fill=opts`on_conflict; .qetl.io.log_fill[target;existing;batch;opts]];
+    if[`replace=opts`on_conflict; .qetl.io.log_spared[target;r;batch;opts]];
     .qetl.io.written[opts`on_conflict;existing;batch;r;opts]}
 
 / The default: an in-process table, which is exactly what every worker did

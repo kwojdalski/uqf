@@ -80,10 +80,9 @@
 
 \d .
 
-/ The worker: window = one aligned hour, and a `replace, so a row the re-derivation no longer makes is cleared by a rerun. spare_unread `window:
-/ an hour with no book of its own runs no transform (the live job's 1h windows keep running after the last book), and one whose look-back day was
-/ not read cannot make every key again, so neither clears what the live job published; `uqs job backfill --on-conflict replace` clears a quiet hour
-/ too, when that is wanted.
+/ The worker: window = one aligned hour, and a `replace, so a row the re-derivation no longer makes is cleared by a rerun. spare_unread: the rows of
+/ a source or measure it made nothing of, of an hour whose look-back is gone and of one with no book of its own (the live job's 1h windows keep
+/ running after the last book) stay, with a warning; `uqs job backfill --on-conflict replace` clears them too, when that is wanted.
 .qetl.transform.define[`hdb_lob_measure;`inputs`output`fn`examples!(
     `market_data`books_before!(2#enlist .qetl.plant.columns[`market_data;.qpipe.source.hdb_lob_book.columns]);
     .qetl.plant.shape `lob_measure;
@@ -98,4 +97,4 @@
      .qpipe.job.hdb_lob_measure_backfill.quality_check;.qpipe.job.hdb_lob_measure_backfill.facts;
      `hdb_lob_measure_backfill1;
      "bounded: re-derives the order-book features of the books from the HDB's market_data with the statistic lob_measure1 applies live";
-     `sym`venue`window`as_of`measure`variant`agg;`as_of;.qpipe.job.hdb_lob_measure_backfill.width;`replace;`window;`lob_measure)];
+     `sym`venue`window`as_of`measure`variant`agg;`as_of;.qpipe.job.hdb_lob_measure_backfill.width;`replace;`sym`venue`measure`variant`agg;`lob_measure)];

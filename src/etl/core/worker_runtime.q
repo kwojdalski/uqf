@@ -704,7 +704,7 @@
 / @return the strategy, a symbol
 .qetl.job.bounded.runtime.write_strategy:{[worker;w]
     oc:.qetl.job.bounded.on_conflict worker;
-    if[not .qetl.job.bounded.runtime.fixture_claimed[worker;w]; :.qetl.job.bounded.runtime.unread_strategy[worker;w;oc]];
+    if[not .qetl.job.bounded.runtime.fixture_claimed[worker;w]; :.qetl.job.bounded.runtime.unread_strategy[worker;oc]];
     if[not null (.qetl.job.bounded.def worker)`window_column;
         / Switched to by the framework, not asked for, so it must not do what a
         / declared replace is refused for: delete a sibling's rows (#1476).

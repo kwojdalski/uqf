@@ -34,5 +34,13 @@
     .qunit.assertEquals[exec check from .qpipe.job.upstream_trades_backfill.quality_check r;enlist `positive_price_and_size;"the negative size fails the batch"]};
 
 / The key holds the price and size, so under an upsert a trade the upstream corrected stood beside its correction.
-.qt.qpipe.job.upstream_trades_backfill.test_the_window_is_replaced_and_an_empty_one_spared:{[t]
-    .qunit.assertEquals[(.qetl.job.bounded.def `upstream_trades_backfill)`on_conflict`spare_unread;(`replace;enlist `window);"as declared"]};
+.qt.qpipe.job.upstream_trades_backfill.test_the_window_is_replaced_and_a_missing_sym_spared:{[t]
+    .qunit.assertEquals[(.qetl.job.bounded.def `upstream_trades_backfill)`on_conflict`spare_unread;(`replace;`sym`venue);"as declared"]};
+
+/ The write itself: a corrected price goes with its trade, a sym the upstream no longer serves stays.
+.qt.qpipe.job.upstream_trades_backfill.test_a_corrected_price_goes_and_a_missing_sym_stays:{[t]
+    d:2026.10.09D10:00:00;
+    r:{[d;s;p] ([] time:enlist d; sym:enlist s; venue:enlist `N; price:enlist p; size:enlist 1; side:enlist 1)}[d];
+    o:`on_conflict`row_key`time_column`range_from`range_to`subject`names`withdrawn!(`replace;`time`sym`venue`price`size`side;`time;d;d+0D01;`sym`venue;enlist `sym;1b);
+    got:.qetl.io.resolve[`replace;r[`AAPL;10f],r[`MSFT;20f];r[`AAPL;11f];o,enlist[`target]!enlist `t];
+    .qunit.assertEquals[flip got`sym`price;((`MSFT;20f);(`AAPL;11f));"the wrong price is gone, the missing sym is not"]};

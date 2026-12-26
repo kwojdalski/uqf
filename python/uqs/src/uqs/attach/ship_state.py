@@ -23,15 +23,19 @@ from uqs.paths import UqsError
 
 #: The coverage ledger's file in a state directory (.qetl.coverage.ledger_path).
 LEDGER = "etl_coverage"
+#: The snapshot store's files (src/etl/core/config_snapshot.q): the fits a rebuild runs.
+#: The tail first, as a q reader takes them: a fold writes the base before it empties the tail.
+SNAPSHOTS = ("etl_config_snapshots.tail", "etl_config_snapshots")
 
 
 def scratch(dest: Destination, spool: Path) -> Path:
     """The extractor's state directory beside `spool`: named as the destination's, which the
-    runner checks, and holding its coverage as it stands."""
+    runner checks, and holding its coverage and its configuration snapshots as they stand."""
     mine = spool.parent / "state" / dest.state_dir.name
     mine.mkdir(parents=True, exist_ok=True)
-    if (dest.state_dir / LEDGER).is_file():
-        shutil.copy2(dest.state_dir / LEDGER, mine / LEDGER)
+    for name in (LEDGER, *SNAPSHOTS):
+        if (dest.state_dir / name).is_file():
+            shutil.copy2(dest.state_dir / name, mine / name)
     return mine
 
 

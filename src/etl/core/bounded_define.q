@@ -69,9 +69,9 @@
 / @private
 .qetl.job.bounded.no_progress:`windows_planned`windows_completed`windows_failed`rows_published`rows_fetched`cursor`reactions_owed!(0;0;0;0;0;0Np;0)
 
-/ Private: what a window's fetch read, before one has: the primary's rows and the spans of the plant days it held rows of (bounded_window.q).
+/ Private: what a window's fetch read, before one has: the primary's rows and the options a sparing replace takes for it (bounded_window.q).
 / @private
-.qetl.job.bounded.nothing_read:`rows`spans!(0N;([] range_from:`timestamp$(); range_to:`timestamp$()))
+.qetl.job.bounded.nothing_read:`rows`opts!(0N;()!())
 
 / The globals every worker starts with. The first three are the contract's
 / contract; `handle` is the live connection or 0Ni on the fixture; `progress`

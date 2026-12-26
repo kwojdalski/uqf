@@ -114,4 +114,4 @@
      "bounded: reads an upstream q process over IPC";
      / The source's row_key, with ex under the name the transform gives it. It holds the price and size, so an upsert kept a trade
      / the upstream corrected beside its correction: the window is replaced, unless the upstream had no row in it.
-     `time`sym`venue`price`size`side;`replace;`window)];
+     `time`sym`venue`price`size`side;`replace;`sym`venue)];

@@ -131,6 +131,14 @@
     got:.qetl.mapped.asof_in[order;tob;p;`symbol$();m;::;`venue];
     .qunit.assertEquals[got`quoted;.qt.qetl.mapped.match.brute[tob;order;p;keep];"the latest two-sided book on the clock inside the window"];
     .qunit.assertTrue[any (null got`quoted) and not null (.qetl.mapped.asof_where[order;tob;p;`symbol$();m])`quoted;"some probes have none within it"];
+    / a source that never stamps for long stretches: read as blocks, the same answer
+    long:update clock:?[0=(i mod 97);`venue;`receipt] from tob;
+    wide:update oldest:source_time-0D00:05 from p;
+    was:.qetl.mapped.win.block;
+    `.qetl.mapped.win.block set 64;
+    got:.qetl.mapped.asof_in[order;long;wide;`symbol$();m;::;`venue];
+    `.qetl.mapped.win.block set was;
+    .qunit.assertEquals[got`quoted;.qt.qetl.mapped.match.brute[long;order;wide;(not null long`bid) & (not null long`ask) & `venue=long`clock];"past the eighth step"];
     none:.qetl.mapped.asof_in[order;update clock:`receipt from tob;p;`symbol$();m;::;`venue];
     .qunit.assertTrue[all null none`quoted;"a source wholly on another clock has no book"]}
 

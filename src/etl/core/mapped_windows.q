@@ -172,6 +172,31 @@
     if[not `all~venues; p:p where (p ks 1) in venues];
     p}
 
+/ How many rows `last_on` reads at a time.
+.qetl.mapped.win.block:65536
+
+/ The latest row on a clock that passes a condition, for each of some ranges of rows of one table: the ranges of a block are read as one
+/ slice of the clock and the condition's pointer, so ranges that overlap - probes of one busy source - read a row once between them, and
+/ the heap holds a block and the longest range, whatever the table's size.
+/ @param tob an arranged table with a clock
+/ @param ck the clock
+/ @param pc the condition's pointer column
+/ @param at each range's last row
+/ @param from each range's first row, inside the same run
+/ @return a row per range, null when none is on the clock and passes
+/ @eg .qetl.mapped.last_on[([] clock:`venue`receipt`receipt; two_sided_rid:0 1 2);`venue;`two_sided_rid;2 2;0 1]  ->  0 0N
+.qetl.mapped.last_on:{[tob;ck;pc;at;from]
+    out:count[at]#0N;
+    one:{[tob;ck;pc;at;from;i]
+        s:min from i;
+        r:s+til 1+(max at i)-s;
+        good:(ck=.qetl.mapped.plain (tob`clock) r) & r=(tob pc) r;
+        last_good:(maxs ?[good;r;-1]) (at i)-s;
+        ?[last_good>=from i;last_good;0N]}[tob;ck;pc;at;from];
+    todo:where from<=at;
+    g:value group (at todo) div .qetl.mapped.win.block;
+    {[out;one;i] @[out;i;:;one i]}/[out;count[g]#enlist one;todo g]}
+
 / Private: the clock an argument dictionary asks for, the null symbol (any clock) when it names none.
 / @private
 .qetl.mapped.win.clock_of:{[arg] $[`clock in key arg; arg`clock; `]}

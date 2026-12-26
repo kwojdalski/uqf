@@ -220,8 +220,8 @@
         $[v<.qetl.mapped.plain col mid; hi:mid; lo:mid+1]];
     lo}
 
-/ The rows [lo;hi) of every run below one prefix of equality keys: the next key's runs inside it, found by galloping, and
-/ so on down to the last equality key.
+/ The rows [lo;hi) of every run below one prefix of equality keys: the next key's runs inside it, found by galloping, and so on down to the
+/ last equality key.
 / @param tob an arranged table
 / @param rest the equality keys still to split by
 / @param prefix the key values fixed so far
@@ -461,15 +461,16 @@
         ok[at]:fine;
         at:where ok;
         idx:@[idx;at;:;ptr at];
-        off:$[null ck; 0#at; at where not ck=.qetl.mapped.plain (tob`clock) idx at];
+        off:$[null ck; 0#at; at where not ck=.qetl.mapped.plain (tob`clock) idx at]; tries:0;
         while[count off;
-            / the row before, then the latest at or before THAT which passes; off the run's start or past oldest there is none
+            / a long stretch on another clock (a source that never stamps) is read as blocks of rows after 8 steps, not a row a step
+            if[8=tries+:1; idx[off]:.qetl.mapped.last_on[tob;ck;first pcs;idx off;.qetl.mapped.after[col;lo off;1+idx off;((probes`oldest) off)-1]];
+                ok[off]:not null idx off; off:0#off];
+            / the row before, then the latest at or before THAT which passes, if any
             p:(tob first pcs) idx[off]-1;
             found:(idx[off]>lo off) & (p>=lo off) & (col p)>=(probes`oldest) off;
-            ok[off where not found]:0b;
-            idx[off where found]:p where found;
-            off@:where found;
-            off@:where not ck=.qetl.mapped.plain (tob`clock) idx off]];
+            ok[off where not found]:0b; idx[off where found]:p where found;
+            off@:where found; off@:where not ck=.qetl.mapped.plain (tob`clock) idx off]];
     at:where ok;
     plain:{[x] $[(abs type x) within 20 76h; value x; x]};
     got:{[tob;n;at;idx;c] @[n#first 0#tob c;at;:;(tob c) idx at]}[tob;n;at;idx];
@@ -646,13 +647,12 @@
                 got:0!select last market, last source_time, last bid, last ask, last clock, last time, max fd by sym, venue from `source_time xasc new,got]]];
     (o 0;o 1;`market;o 2;`bid;`ask;`clock;`time) xcol delete fd from got}
 
-/ The newest source_time among the books of one market in the newest partition of the global `market_data` that holds
-/ any, read from the END of each (sym; venue) run - the run is ascending, so its last row is its newest - and the
-/ market from the run's first. No where clause, no scan of a column: a few elements per run.
+/ The newest source_time among the books of one market in the newest partition of the global `market_data` that holds any, read from the END
+/ of each (sym; venue) run - the run is ascending, so its last row is its newest - and the market from the run's first. No where clause, no
+/ scan of a column: a few elements per run.
 / .
 / Partitions are walked newest first and the walk stops at the first holding the market: the newest day can hold only
 / another market's books (a Saturday holds crypto alone), and reading it alone answered -0Wp for FX (#2571).
-/ .
 / Run in the process that maps market_data, like tob_at.
 / .
 / CAPPED BY THE RECEIPT DATE (#3342 TIME3-4). What the hooks ask is how far the books are COMPLETE, and partitions are by receipt date: a
@@ -675,19 +675,19 @@
 / readers read this many days either side of a window's dates (.qetl.reference.skew, a source's date_skew).
 .qetl.mapped.receipt_skew:1
 
-/ The instant before which a date-partitioned table is complete, given the newest date partition that holds a row
-/ (#3342 TIME3-4). A row not yet held is in a later partition, so it was received on day+1 or after, and its source
-/ stamp is on day+1-receipt_skew or after: everything stamped before that midnight is held. The newest stamp held is
-/ NOT such a bound: with venues' receipt latencies different, a row stamped before it can still be in the RDB.
+/ The instant before which a date-partitioned table is complete, given the newest date partition that holds a row (#3342 TIME3-4). A row not
+/ yet held is in a later partition, so it was received on day+1 or after, and its source stamp is on day+1-receipt_skew or after: everything
+/ stamped before that midnight is held. The newest stamp held is NOT such a bound: with venues' receipt latencies different, a row stamped
+/ before it can still be in the RDB.
 / @param day the newest date partition holding a row of the table
 / @return the exclusive instant through which every row is held
 / @eg .qetl.mapped.held_cap 2026.12.05  ->  2026.12.05D00:00:00.000000000
 .qetl.mapped.held_cap:{[day] `timestamp$day+1-.qetl.mapped.receipt_skew}
 
-/ The newest value of a time column in a date-partitioned table, walking the partitions newest first and stopping at the
-/ first that holds a row: the newest partition can be empty (a day's directory made, nothing landed), and answering
-/ -0Wp from it alone would say nothing is complete (#2571). Reads with a functional select, one partition at a time -
-/ KDB-X refuses `exec` on a partitioned table with 'nyi, and a select over the whole table would scan every partition.
+/ The newest value of a time column in a date-partitioned table, walking the partitions newest first and stopping at the first that holds a
+/ row: the newest partition can be empty (a day's directory made, nothing landed), and answering -0Wp from it alone would say nothing is
+/ complete (#2571). Reads with a functional select, one partition at a time - KDB-X refuses `exec` on a partitioned table with 'nyi, and a
+/ select over the whole table would scan every partition.
 / .
 / For a table with no declared book order (executions, trades) - market_data's own newest is `.qetl.mapped.newest`.
 / Run in the process that maps the table. Capped like `.qetl.mapped.newest`: what is asked is how far the table is

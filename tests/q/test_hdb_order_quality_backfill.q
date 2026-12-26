@@ -136,16 +136,22 @@
     .qunit.assertEquals[count get `order_quality;n;"same count after a second run"];
     .qunit.assertEquals[count distinct `book`window`as_of#get `order_quality;n;"and the key is unique"]};
 
-/ With the worker's own strategy: a book the hour's orders no longer name leaves no row.
-.qt.qpipe.job.hdb_order_quality_backfill.test_a_corrected_book_leaves_no_rows_behind:{[t]
+/ With the worker's own strategy: a book the hour's orders no longer name goes when its rows were made again under another name, and stays,
+/ with a warning, when they were not - its orders may be missing.
+.qt.qpipe.job.hdb_order_quality_backfill.test_a_corrected_book_goes_and_a_missing_one_stays:{[t]
     .qetl.cfg.set_layers[()!();()!();()!()];
     f:.qt.qpipe.job.hdb_order_quality_backfill.t0;
     .qt.qpipe.job.hdb_order_quality_backfill.twin[f;f+0D01];
-    n:count get `order_quality;
-    `order_quality set (get `order_quality),update book:`wrong_book from 1#0!get `order_quality;
+    n:count q:get `order_quality;
+    b:first exec distinct book from q;
+    `order_quality set update book:`wrong_book from q where book=b;
     .qt.support.reset_coverage_ledger[];
     .qt.qpipe.job.hdb_order_quality_backfill.twin[f;f+0D01];
-    .qunit.assertEquals[(count get `order_quality;`wrong_book in (get `order_quality)`book);(n;0b);"the hour holds what the rebuild computed"]};
+    .qunit.assertEquals[(count get `order_quality;`wrong_book in (get `order_quality)`book);(n;0b);"the hour holds what the rebuild computed"];
+    `order_quality set q,update book:`lost_book, n_orders:n_orders+1 from q where book=b;
+    .qt.support.reset_coverage_ledger[];
+    .qt.qpipe.job.hdb_order_quality_backfill.twin[f;f+0D01];
+    .qunit.assertEquals[count get `order_quality;n+sum b=q`book;"a book with rows of its own is not taken for a rename"]};
 
 / --------------------------------------------------------- WHERE IT DIFFERS
 

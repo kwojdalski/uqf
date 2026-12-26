@@ -472,6 +472,7 @@
         rows:.qetl.io.without_superseded[existing;rows;o];
         r:.qetl.io.resolve[strategy;existing;rows;o];
         if[`fill=strategy; .qetl.io.log_fill[target;existing;rows;o]];
+        if[`replace=strategy; .qetl.io.log_spared[target;r;rows;o]];
         (part;d;.qetl.io.plain r;.qetl.io.written[strategy;existing;rows;r;o])
         }[root;target;data;days;strategy;o];
     steps:plan each dates;
@@ -548,10 +549,9 @@
 / worker's twins are its own partition's only (#3260 COREB-1): a sibling's
 / row sharing a key that omits the partition column is not this window's.
 / .
-/ Under a `replace cut on another column than `time, also every row of the
-/ window filed there, whatever its key: a bar stamped with its end, a markout
-/ with its horizon, that the batch no longer makes. A batch holding any row of
-/ that day clears them as it plans the day; one holding none left them.
+/ Under a `replace cut on another column than `time, also every row of the window filed there, whatever its key: a bar
+/ stamped with its end, a markout with its horizon, that the batch no longer makes. A batch holding any row of that day
+/ clears them as it plans the day; one holding none left them.
 / .
 / Empty when there is nothing to do: the window ends at midnight on a day
 / already planned, on today or later, on a day with no such partition, or
@@ -590,6 +590,11 @@
     hit:$[count kc; own[1] and (kc#sel) in kc#data; count[sel]#0b] or $[whole; own 0; count[sel]#0b];
     if[not any hit; :()];
     existing:flip {x til count x} each flip select from tbl;
+    / a worker that spares by subject clears here what the batch holds or could have made; a name corrected away is left (remade)
+    if[`subject in key opts;
+        hit[i]:.qetl.io.remade[existing i:where hit;data;opts];
+        .qetl.io.log_spared[target;existing where not hit;data;opts];
+        if[not any hit; :()]];
     enlist (part;d;.qetl.io.plain existing where not hit)}
 
 / Private: refuse, by name, a writer step whose module this process never loaded (#3157 ARCH-6).
