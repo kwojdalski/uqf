@@ -17,10 +17,13 @@ from collections.abc import Sequence
 from rich.markup import escape
 
 from uqs import remedy
+from uqs.logger import get_logger
 from uqs.model import profiles
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import deployment, left_over, monitor_gaps, plant_consumers
 from uqs.stack import procs as stack_procs
+
+log = get_logger()
 
 #: What each probe outcome that is not `ok` says (stack/probe.py), in the order printed.
 _SILENT = {
@@ -93,10 +96,14 @@ def not_delivering(paths: UqsPaths, rows: Sequence[dict[str, str]]) -> list[str]
 
 
 def days_not_in_hdb(paths: UqsPaths, rows: Sequence[dict[str, str]]) -> list[left_over.Day]:
-    """The days no end of day wrote (stack/left_over.py), as the WDB of `rows` is up or not."""
-    return left_over.days(
-        paths, wdb_up=any(r["Process"] == "wdb1" and r["Status"] == "up" for r in rows)
-    )
+    """The days no end of day wrote (stack/left_over.py), as the WDB of `rows` is up or not.
+    Advisory: none when they cannot be told."""
+    wdb_up = any(r["Process"] == "wdb1" and r["Status"] == "up" for r in rows)
+    try:
+        return left_over.days(paths, wdb_up=wdb_up)
+    except Exception as exc:  # noqa: BLE001 - advisory: the table is what was asked for
+        log.debug("could not tell which days the HDB lacks: {}", exc)
+        return []
 
 
 def monitor_started(paths: UqsPaths) -> bool:

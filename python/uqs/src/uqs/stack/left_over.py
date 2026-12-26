@@ -211,7 +211,7 @@ def set_aside(paths: UqsPaths, day: str, hdb_dir: Path) -> None:
     n = 1
     while kept.exists():
         n, kept = n + 1, kept.with_name(f"{day}.{n}")
-    copy.rename(kept)
+    shutil.move(copy, kept)
     raise UqsError(
         f"{day} is written to the HDB from the plant's log, but wdb1 had saved more rows than "
         f"the log holds of: {', '.join(more)}. Its files are kept in {kept}: they hold rows "
