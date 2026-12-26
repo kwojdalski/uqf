@@ -68,7 +68,7 @@
     .qt.qetl.io.remote.reset[];
     .qt.qetl.io.remote.grant[.qetl.io.memory;`symbol$()];
     `rdeals set ([] time:2026.01.02D11:00:00 2026.01.02D12:00:00; sym:`STALE`OLD; notional:1 2f);
-    o:.qt.qetl.io.remote.opts[`replace],`life_columns`read_spans!(`time`time;([] range_from:enlist 2026.01.02D; range_to:enlist 2026.01.02D12:00:00));
+    o:.qt.qetl.io.remote.opts[`replace],`life_columns`read_spans`settled!(`time`time;([] range_from:enlist 2026.01.02D; range_to:enlist 2026.01.02D12:00:00);([] sym:`STALE`OLD));
     .qetl.io.write_keyed[.qt.qetl.io.remote.client[];`rdeals;.qt.qetl.io.remote.batch[];o];
     .qunit.assertEquals[asc exec sym from rdeals;asc `EURUSD`GBPUSD`OLD;"the row inside what was read is cleared, the one outside it kept"]};
 

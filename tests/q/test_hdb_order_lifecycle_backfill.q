@@ -250,6 +250,7 @@
 .qt.qpipe.job.hdb_order_lifecycle_backfill.input:()
 .qt.qpipe.job.hdb_order_lifecycle_backfill.run_day:{[version;d;ev]
     .qetl.cfg.set_layers[()!();()!();()!()];
+    .qt.support.reset_coverage_ledger[];
     `.qt.qpipe.job.hdb_order_lifecycle_backfill.input set (select from ev where time>=`timestamp$d, time<`timestamp$d+1;select from ev where time<`timestamp$d);
     was:(.qetl.source.def `hdb_order_events)`fixture;
     .qt.support.set_field[`.qetl.source.sources;`hdb_order_events;`fixture;{[] `order_events`order_events_before!.qt.qpipe.job.hdb_order_lifecycle_backfill.input}];
@@ -285,7 +286,7 @@
     .qunit.assertEquals[flip held`cl_ord_id`final_status;(("C2";`open);("C2";`filled));"C1 ended on D, so D+1 has no row of it"]};
 
 / What a rebuild could not have made again stays: an order from before the days it read, and the row of an order that ended on D
-/ which the live job stamped a moment into D+1. A row of an order it did follow goes.
+/ which the live job stamped a moment into D+1, and an order of which it read no report.
 .qt.qpipe.job.hdb_order_lifecycle_backfill.test_a_rebuild_leaves_the_rows_it_cannot_make_again:{[t]
     d:2026.10.09; t0:(`timestamp$d)+0D10:00:00.000;
     ev:.qt.qpipe.job.hdb_order_lifecycle_backfill.course["C2";t0;t0+1D;`filled];
@@ -297,9 +298,32 @@
         row,`time`cl_ord_id`final_status`created_time`done_time!((1D+`timestamp$d)+0D00:00:00.005;"GONE";`open;t0;0Np));
     `order_lifecycle set (0#order_lifecycle) upsert held;
     got:.qt.qpipe.job.hdb_order_lifecycle_backfill.run_day[`v1;d+1;ev];
-    .qunit.assertEquals[asc `$got`cl_ord_id;asc `OLD`GAP`LATE`C2`C2;
-        "kept: created before the reach, created on a day no report of which was read, ended the day before; gone: an open order nothing reports"]};
+    .qunit.assertEquals[asc `$got`cl_ord_id;asc `OLD`GAP`LATE`GONE`C2`C2;
+        "kept: created before the reach, created on a day no report of which was read, ended the day before, and an open order nothing reports"]};
 .qt.qpipe.job.hdb_order_lifecycle_backfill.rows_of:{[ev] .qpipe.job.hdb_order_lifecycle_backfill.rebuild[ev;0#ev]}
+
+/ Reports missing on a day that has others look like corrected ones: whatever part of an order is gone, its row stays, and the run says so.
+.qt.qpipe.job.hdb_order_lifecycle_backfill.test_an_order_with_a_report_missing_keeps_its_row:{[t]
+    d:2026.10.09; t0:(`timestamp$d)+0D10:00:00.000;
+    c:.qt.qpipe.job.hdb_order_lifecycle_backfill.course;
+    ev:c["C1";t0;t0+0D00:01;`filled],c["C2";t0+0D01;t0+0D02;`canceled],c["C3";t0+0D03;t0+0D04;`filled];
+    was:.qt.qpipe.job.hdb_order_lifecycle_backfill.run_day[`v1;d;ev];
+    lost:(select from ev where not cl_ord_id~\:"C2";             / the whole order
+        select from ev where not exec_id~\:"C21";                 / its creation
+        select from ev where not exec_id~\:"C22");                / its end: the run has it working
+    got:{[d;was;lost;i] `order_lifecycle set 0#order_lifecycle; .qt.qpipe.job.hdb_order_lifecycle_backfill.run_day[`v1;d;was]; .qt.qpipe.job.hdb_order_lifecycle_backfill.run_day[`v2;d;lost i]}[d;ev;lost] each til 3;
+    .qunit.assertEquals[got;3#enlist was;"all three rows are there, however much of C2 was lost"];
+    / the creating report is the corrected one: no report bears the old id, so its row stays beside the right one
+    renamed:update cl_ord_id:count[i]#enlist "C9" from ev where cl_ord_id~\:"C2";
+    .qunit.assertEquals[asc (.qt.qpipe.job.hdb_order_lifecycle_backfill.run_day[`v3;d;renamed])`cl_ord_id;("C1";"C2";"C3";"C9");"kept, and said"]};
+
+/ An order whose reports do not fit together may lack one: fills short of CumQty, here, and an end that differs from the stored one.
+.qt.qpipe.job.hdb_order_lifecycle_backfill.test_an_end_among_reports_that_do_not_fit_clears_nothing:{[t]
+    d:2026.10.09; t0:(`timestamp$d)+0D10:00:00.000;
+    c:.qt.qpipe.job.hdb_order_lifecycle_backfill.course["C1";t0;t0+0D00:01];
+    .qt.qpipe.job.hdb_order_lifecycle_backfill.run_day[`v1;d;c `filled];
+    got:.qt.qpipe.job.hdb_order_lifecycle_backfill.run_day[`v2;d;update cum_qty:1f from (c `canceled) where exec_type=`canceled];
+    .qunit.assertEquals[asc got`final_status;`canceled`filled;"CumQty names a fill the run never read, so the filled row stays"]};
 
 / A day with no report runs no transform, so it clears nothing: the open rows the live job published stay.
 .qt.qpipe.job.hdb_order_lifecycle_backfill.test_a_day_with_no_report_keeps_the_live_open_rows:{[t]

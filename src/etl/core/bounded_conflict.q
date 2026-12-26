@@ -115,9 +115,11 @@
 /   a subject       one or more symbol output columns naming what a row is about (`sym`venue`measure). A stored row the batch has no
 /                   key of goes only when the batch holds the same row under a corrected name - a subject column the source has too -
 /                   or, for a worker whose source has no supporting input, so that a window's rows are its own input's and no statistic of
-/                   it, when the batch has a row of the subject: that one row was withdrawn (.qetl.io.remade)
-/   (began;ended)   two timestamp output columns saying when the row's subject began and ended (.qetl.io.window_rows), for a
-/                   look-back of many days
+/                   it, when the batch has a row of the same instant and subject: a corrected price (.qetl.io.remade)
+/   (began;ended)   two timestamp output columns saying when the row's subject began and ended, for a look-back of many days. A
+/                   stored row the batch has no key of goes only when `settled` names its subject - a niladic function giving the
+/                   subjects the transform just run saw both begin and end, by columns of the output - it began on a day the run read
+/                   rows of, and it did not end before the window (.qetl.io.window_rows)
 / .
 / What was left is logged as a warning. An operator's own --on-conflict replace is obeyed as asked and spares nothing.
 / What a window read is noted, and the strategy chosen by it, in bounded_window.q.
@@ -140,3 +142,14 @@
 / Private: does a worker spare by its rows' life (two timestamp columns), rather than by subject?
 / @private
 .qetl.job.bounded.runtime.spares_by_life:{[cfg] all "p"=(exec c!t from meta (.qetl.transform.def cfg`transform)`output) cfg`spare_unread}
+
+/ Private: a worker's `settled`, checked: a niladic function for a worker that spares by its rows' life, (::) for any other.
+/ @private
+.qetl.job.bounded.runtime.require_settled:{[worker;decl]
+    f:$[`settled in key decl; decl`settled; (::)];
+    c:decl`spare_unread;
+    life:$[count c; .qetl.job.bounded.runtime.spares_by_life decl; 0b];
+    who:"define: ",string[worker],"'s settled ";
+    if[life and not .qetl.declared.lambda f; 'who,"must be a niladic function returning the subjects its transform saw begin and end - spare_unread by two timestamp columns judges by it"];
+    if[(not life) and not (::)~f; 'who,"is for a worker whose spare_unread is two timestamp columns"];
+    f}

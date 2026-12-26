@@ -64,6 +64,14 @@
     .qunit.assertThrows[f;`on_conflict`spare_unread!(`replace;`deal_time`sym);"define: w's spare_unread must be the symbol columns*not deal_time, sym";"one of each"];
     .qunit.assertThrows[f;`on_conflict`spare_unread!(`replace;5);"define: w's spare_unread must name output columns, as symbols";"not a symbol"]};
 
+.qt.qetl.job.bounded.conflict.test_settled_goes_with_two_timestamp_columns_and_only_with_them:{[t]
+    f:{[life;extra] .qetl.job.bounded.runtime.require_settled[`w;.qt.qetl.job.bounded.conflict.decl (enlist[`spare_unread]!enlist $[life; `deal_time`deal_time; `symbol$()]),extra]};
+    g:{[] ([] deal_time:`timestamp$())};
+    .qunit.assertEquals[f[0b;()!()];(::);"none needed"];
+    .qunit.assertEquals[f[1b;enlist[`settled]!enlist g];g;"the function itself"];
+    .qunit.assertThrows[f[1b;];()!();"define: w's settled must be a niladic function*";"nothing to judge a row by"];
+    .qunit.assertThrows[f[0b;];enlist[`settled]!enlist g;"define: w's settled is for a worker whose spare_unread is two timestamp columns";"nothing would read it"]};
+
 / --- the declaration ------------------------------------------------------------
 
 .qt.qetl.job.bounded.conflict.test_an_undeclared_policy_is_every_column_and_any:{[t]

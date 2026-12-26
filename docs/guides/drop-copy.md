@@ -96,18 +96,20 @@ row by `(topic, partition, offset, broker_time)`, as the decoder drops
 redeliveries, so a producer that restarted its offsets keeps both runs. The
 lifecycle twin is cut to whole days of the plant's `time`, the clock the live
 job's day ends on, and replaces the day's rows: an order whose reports were
-corrected keeps no row of how it ended before. It leaves the rows it could not
-make again - an order created before its reach or on a day whose reports are
-gone, and one that ended the day before - and clears nothing on a day with no
-report. After correcting a day of `order_events`, rebuild that day and the next
-under a new `--source-version`, then `order_latency` with
-`hdb_order_latency_orders_backfill`. Its open rows land where the live job's do:
-the live job publishes a day's open rows after the plant's roll, into the next
-day's partition, so the twin's window for a day publishes the open rows of the
-day before's end, stamped the window's first nanosecond, and replaces them
-there. It is told its window by its reports, so a day with no report gets no
-open snapshot from it, where the live job would publish one; an order working
-for longer than seven days before the window is not known to it.
+corrected keeps no row of how it ended before. It deletes nothing on a doubt: a
+row goes only when the run read the order's creation and another end of it. The
+row of an order with a missing report stays, and the run logs a warning with the
+venues and statuses. When such rows are wrong rather than incomplete, run the
+day again with `--on-conflict replace`. After correcting a day of
+`order_events`, rebuild that day and the next under a new `--source-version`,
+then `order_latency` with `hdb_order_latency_orders_backfill`. Its open rows
+land where the live job's do: the live job publishes a day's open rows after the
+plant's roll, into the next day's partition, so the twin's window for a day
+publishes the open rows of the day before's end, stamped the window's first
+nanosecond, and replaces them there. It is told its window by its reports, so a
+day with no report gets no open snapshot from it, where the live job would
+publish one; an order working for longer than seven days before the window is
+not known to it.
 
 ## Order latency
 

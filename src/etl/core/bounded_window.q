@@ -155,7 +155,7 @@
     filed:{[tc;t] $[`time in cols t; t`time; tc in cols t; t tc; `timestamp$()]}[src`time_column];
     opts:$[.qetl.job.bounded.runtime.spares_by_life cfg;
         `life_columns`read_spans!(c;.qetl.job.bounded.runtime.spans_of[raze filed each $[98h=type fetched; enlist fetched; value fetched];w[`range_from]-.qetl.source.read_margin cfg`source]);
-        `subject`names`withdrawn!(c;c inter src`columns;0=count src`supporting)];
+        `subject`names`in_place!(c;c inter src`columns;0=count src`supporting)];
     .qetl.job.bounded.write_state[worker;`source_read;`rows`opts!(count .qetl.source.primary[cfg`source;fetched];opts)];}
 
 / Private: the spans of the plant days some instants fall on, from where the read began.
@@ -181,7 +181,9 @@
 .qetl.job.bounded.runtime.unread_opts:{[worker;strategy;w]
     if[(not `replace=strategy) or not .qetl.job.bounded.runtime.sparing worker; :()!()];
     if[.qetl.job.bounded.runtime.fixture_claimed[worker;w]; :()!()];
-    (.qetl.job.bounded.read_state[worker;`source_read])`opts}
+    / the subjects the transform saw end are known only now, and are read once it has run
+    done:(.qetl.job.bounded.def worker)`settled;
+    ((.qetl.job.bounded.read_state[worker;`source_read])`opts),$[(::)~done; ()!(); enlist[`settled]!enlist done[]]}
 
 / Private: FETCH the window from the source, through the worker's own fetch so
 / an override still applies. A fetch that gave up carries its classified kind

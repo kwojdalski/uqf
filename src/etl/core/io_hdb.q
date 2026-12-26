@@ -456,7 +456,7 @@
         fold:.qetl.io.window_append[root;target;data;days;dates;o];
         / a key without time may also owe the next day's late-filed twins: that is the full path's
         spills:$[0b~fold; 0b; count .qetl.io.spill_steps[root;target;data;opts;dates;strategy]];
-        if[(not 0b~fold) and not spills; .qetl.io.write_hdb[root;partition_column;target;fold]; :count fold]];
+        if[(not 0b~fold) and not spills; .qetl.io.write_hdb[root;partition_column;target;fold]; .qetl.io.log_next_day[root;target;data;opts;dates]; :count fold]];
     was:.qetl.io.stands[root;;target] each dates; / before any is read
     plan:{[root;target;data;days;strategy;o;d]
         part:hsym `$(string .Q.par[root;d;target]),"/";
@@ -472,7 +472,7 @@
         rows:.qetl.io.without_superseded[existing;rows;o];
         r:.qetl.io.resolve[strategy;existing;rows;o];
         if[`fill=strategy; .qetl.io.log_fill[target;existing;rows;o]];
-        if[`replace=strategy; .qetl.io.log_spared[target;r;rows;o]];
+        if[`replace=strategy; .qetl.io.log_spared[target;r;rows;o;d]];
         (part;d;.qetl.io.plain r;.qetl.io.written[strategy;existing;rows;r;o])
         }[root;target;data;days;strategy;o];
     steps:plan each dates;
@@ -495,6 +495,7 @@
             sp:.qetl.io.spill_steps[root;t;data;opts;dates;strategy];
             $[count sp; [.qetl.io.stage[root;d;t;(first sp) 2]; 1b]; 0b]}[data;opts;dates;strategy]];
         `.qetl.io.touched upsert (root;d;target)];
+    if[`replace=strategy; .qetl.io.log_next_day[root;target;data;opts;dates]];
     / the rows written, not the batch: a repeated key folds (#2870)
     sum "j"$n}
 
@@ -593,7 +594,6 @@
     / a worker that spares by subject clears here what the batch holds or could have made; a name corrected away is left (remade)
     if[`subject in key opts;
         hit[i]:.qetl.io.remade[existing i:where hit;data;opts];
-        .qetl.io.log_spared[target;existing where not hit;data;opts];
         if[not any hit; :()]];
     enlist (part;d;.qetl.io.plain existing where not hit)}
 
