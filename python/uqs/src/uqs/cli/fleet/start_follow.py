@@ -22,7 +22,7 @@ from collections.abc import Callable
 
 import typer
 
-from uqs import remedy
+from uqs import reader, remedy
 from uqs.cli.common.shared import _paths, console, log
 from uqs.paths import UqsError
 from uqs.stack import listing, log_follow, runtime
@@ -78,6 +78,8 @@ def follow(
         exit_code = 1
     except typer.Exit as exc:
         exit_code = exc.exit_code
+    except reader.ReaderGone:  # `| grep -m1 ready` has what it wanted: as a Ctrl-C
+        pass
     started = [p for p in wanted if already is None or p not in already]
     if not stop:
         if started:

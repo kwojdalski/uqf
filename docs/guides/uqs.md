@@ -500,12 +500,13 @@ directory, with each entry's log (`<entry>.log`) and one outcome record per run
 reaches `UQS_CRON_LOG_MAX_BYTES` (10 MiB unless set), so one earlier generation
 is kept and neither grows without limit. The crontab calls `uqs cron run ENTRY`,
 which adds `--wait` to a backfill, logs the command's output and exits with its
-code. The environment comes from `.env` and `.envrc`, which uqs loads itself. An
-entry records the runtime `add` checked it on (`uqs --runtime fx cron add ...`),
-and its command runs on that runtime. One run of an entry happens at a time: a
-firing while the last run is still going logs that it was skipped and exits 0.
-`status` reads a last exit of 6 (`--once` had nothing to do) as `no work` and 4
-(a run stopped on request) as `stopped`, not `failing`.
+code. The environment comes from `.env` and `.envrc`, which uqs loads itself
+(`.envrc` only where cron finds `direnv`, see below). An entry records the
+runtime `add` checked it on (`uqs --runtime fx cron add ...`), and its command
+runs on that runtime. One run of an entry happens at a time: a firing while the
+last run is still going logs that it was skipped and exits 0. `status` reads a
+last exit of 6 (`--once` had nothing to do) as `no work` and 4 (a run stopped on
+request) as `stopped`, not `failing`.
 
 `install` writes one managed block and leaves every other line as it was. A
 schedule line looks like:
@@ -521,9 +522,13 @@ schedule line looks like:
 - cron runs a line with a bare environment, so the line carries what located the
   entry and the stack as `install` saw them: `UQS_DATA_ROOT`, `UQS_ATTACH_DIR`,
   `TORQHOME`, `TORQAPPHOME`, `QCMD` and `QHOME`, each only when set, and not
-  from `.env` or `.envrc`, which the run loads again. `status` reports a line
-  whose carried value has changed as stale. Run `install` again after changing
-  one.
+  from `.env`, which the run loads again. `status` reports a line whose carried
+  value differs from this shell's. Run `install` again after changing one.
+- `.envrc` is loaded through `direnv`, and cron's `PATH` is `/usr/bin:/bin`,
+  which has no Homebrew `direnv`. There the line carries those variables from
+  `.envrc` too, and `install` and `status` warn that the rest of the file, such
+  as a credential, does not reach the run: put it in `.env`, or add a `PATH`
+  line with `direnv`'s folder above the block (`crontab -e`).
 - If the block was edited by hand, `install` refuses and shows it. Make the
   change with `uqs cron`, or delete the block with `crontab -e` and install
   again.

@@ -102,6 +102,7 @@ from uqs.cli.cron import cron_remove  # noqa: F401
 from uqs.cli.preset import preset  # noqa: F401
 
 # isort: on
+import errno
 import os
 import signal
 import sys
@@ -129,6 +130,31 @@ log = get_logger()
 
 def main() -> None:
     """Entry point for the `uqs` script."""
+    try:
+        _main()
+    except OSError as exc:  # a full disk, a data root this user cannot write
+        said = _os_refusal(exc)
+        if said is None:
+            raise
+        log.opt(exception=exc).debug("{}", said)  # --debug: where it came from
+        _refuse(said, EXIT_REFUSED)
+
+
+#: What a write that has no path of its own can fail with, and no code is to blame for.
+_DISK_ERRORS = {errno.ENOSPC, errno.EDQUOT, errno.EROFS, errno.EIO}
+
+
+def _os_refusal(exc: OSError) -> str | None:
+    """What the operating system refused, and on which path; None for an error that names
+    none and is not the disk's, which is left to its traceback."""
+    if exc.filename is None and exc.errno not in _DISK_ERRORS:
+        return None
+    paths = [os.fsdecode(p) for p in (exc.filename, exc.filename2) if isinstance(p, str | bytes)]
+    why = exc.strerror or str(exc)
+    return f"{' -> '.join(paths)}: {why}" if paths else why
+
+
+def _main() -> None:
     # SIGTERM is how the MCP server cancels a call (mcp_server._stop). By default it
     # kills the process on the spot - no rollback, a held lock, an ssh child left
     # running; as Ctrl-C it unwinds through every `finally` (#3612).

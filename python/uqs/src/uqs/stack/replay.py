@@ -79,11 +79,11 @@ HDB_PROCTYPE = "hdb"
 def _switch(command: str, name: str) -> str | None:
     """The value of `-name` on a command line, or None when it is not there.
 
-    Split on whitespace rather than regex-matched, so a value is only ever the
+    Split on spaces rather than regex-matched, so a value is only ever the
     single word that follows the switch - which is what q's own `.Q.opt` would
     take from the same line.
     """
-    words = command.split()
+    words = alive.words_of(command)
     try:
         index = words.index(f"-{name}")
     except ValueError:

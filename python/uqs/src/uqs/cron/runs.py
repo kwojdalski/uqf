@@ -82,7 +82,7 @@ def _run_locked(e: Entry, args: list[str], repo: Path, log: Path, root: Path | N
     """`run`, under the entry's lock."""
     started = datetime.now(UTC)
     env = {**os.environ, ENTRY_ENV: e.name, RUNTIME_ENV: e.runtime}
-    with log.open("a") as out:
+    with state.naming(log), log.open("a") as out:
         out.write(f"--- {started.isoformat()} uqs cron run {e.name}: uqs {' '.join(args)}\n")
         out.flush()
         try:

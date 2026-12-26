@@ -35,6 +35,7 @@ import threading
 from collections.abc import Callable, Iterable
 from typing import Any
 
+from uqs import reader
 from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import alive
@@ -203,11 +204,13 @@ def _print(
         try:
             kind, procname, payload = out.get(timeout=_POLL_SECONDS)
         except queue.Empty:
+            reader.check()
             continue
         if kind == "msg":
             for rec in records(payload):
                 if wanted(rec, chosen):
                     stack_logs.emit(sink, rec, min_level)
+                    reader.check()
             continue
         # Report a change of state once, not every retry of a process that is down.
         if state.get(procname) == kind:

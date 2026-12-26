@@ -19,6 +19,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
+from uqs import reader
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import logs
 
@@ -205,13 +206,18 @@ def follow_files(
     try:
         for rec in history() if history is not None else []:
             logs.emit(log, rec, min_level)  # `history` chose the channels
+            reader.check()
         if before is not None:
             before()
         if awaited:
             threading.Thread(target=await_new, args=(list(awaited),), daemon=True).start()
         on = dict(shown)
         while True:
-            stem, line = line_queue.get()
+            try:
+                stem, line = line_queue.get(timeout=1.0)
+            except queue.Empty:  # a quiet process: `| head -1` may still have gone
+                reader.check()
+                continue
             rec = parse(line)
             if rec is not None and rec.get("unleveled") and rec["procname"] == "-":
                 # the process the file is of: q's error and its caret carry none
@@ -222,6 +228,7 @@ def follow_files(
                 on[stem] = logs._on_channels(rec, channels)
             if on.get(stem, True):
                 logs.emit(log, rec, min_level)
+                reader.check()
     except KeyboardInterrupt:
         pass
     finally:

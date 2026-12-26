@@ -20,6 +20,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
+from uqs import reader
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import follow as follower
 from uqs.stack import log_follow, logs, runs
@@ -181,6 +182,7 @@ def show(
     sink = logs.log_sink()
     for rec in _history(chosen, lines):
         logs.emit(sink, rec, min_level)
+        reader.check()
 
 
 def stream(
