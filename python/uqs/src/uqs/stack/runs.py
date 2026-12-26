@@ -138,6 +138,7 @@ def query(
     loads: tuple[str, ...] = _LOADS,
     lines: tuple[str, ...] = (),
     what: str = "the run ledger",
+    timeout: int = 60,
 ) -> list[dict]:
     """The rows q expression `expr` returns, evaluated against the ledger.
     `what` names what is read in a failure: the uptime record and the snapshot
@@ -165,7 +166,7 @@ def query(
         # never covered. q reads an empty directory, and whatever it creates
         # there goes with it.
         found = where if where.is_dir() else Path(empty)
-        return _query(paths, expr, found, attach, loads, q, env, lines, what)
+        return _query(paths, expr, found, attach, loads, q, env, lines, what, timeout)
 
 
 def _query(
@@ -178,6 +179,7 @@ def _query(
     env: dict[str, str],
     extra: tuple[str, ...] = (),
     what: str = "the run ledger",
+    timeout: int = 60,
 ) -> list[dict]:
     # `attach` validates the ledger's shape, which is exactly what `migrate`
     # must not do first - it exists to fix a shape attach refuses.
@@ -208,13 +210,13 @@ def _query(
                 capture_output=True,
                 text=True,
                 errors="replace",  # q may print bytes that are not UTF-8
-                timeout=60,
+                timeout=timeout,
                 check=False,
             )
         except subprocess.TimeoutExpired:
             # a slow q is a refusal by name, not a traceback (STACKB-19)
             raise UqsError(
-                f"reading {what} in {where} did not finish within 60s - "
+                f"reading {what} in {where} did not finish within {timeout}s - "
                 "run it again once the machine is less busy"
             ) from None
     # "\n" only: .j.j leaves U+2028 and NEL raw inside a string, and splitlines breaks there

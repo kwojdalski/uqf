@@ -66,6 +66,7 @@ from uqs.model.pipeline_edges import LICENCE_CONNECTION_LIMIT
 from uqs.paths import UqsError, UqsPaths, UqsUsageError
 from uqs.stack import (
     alive,
+    coverage_loss,
     deployment,
     listing,
     log_follow,
@@ -1659,7 +1660,7 @@ def test_remove_output_delegates(monkeypatch):
     _patch(monkeypatch, stack_clean, "refuse_while_running", result=None)
     rec = _patch(monkeypatch, stack_clean, "clean", result=[])
     assert runner.invoke(cli.app, ["clean", "--yes"]).exit_code == 0
-    assert len(rec.calls) == 1
+    assert [kw["dry_run"] for _args, kw in rec.calls] == [True, False], "the plan, then the clean"
 
 
 @pytest.mark.parametrize(
@@ -1677,7 +1678,7 @@ def test_remove_output_passes_its_flags_through(monkeypatch, argv, expected):
     _patch(monkeypatch, stack_clean, "refuse_while_running", result=None)
     rec = _patch(monkeypatch, stack_clean, "clean", result=[])
     assert runner.invoke(cli.app, ["clean", *argv]).exit_code == 0
-    assert rec.calls[-1][1] == expected
+    assert rec.calls[-1][1] == {**expected, "lost": []}
 
 
 @pytest.fixture
@@ -1774,6 +1775,7 @@ def test_clean_json_is_what_went(data_dir):
 def test_remove_output_reports_what_it_removed(monkeypatch):
     rec_result = [(Path("/data/logs"), 800), (Path("/data/tplogs"), 200)]
     _patch(monkeypatch, stack_clean, "clean", result=rec_result)
+    monkeypatch.setattr(coverage_loss, "of_removed", lambda *_a, **_k: [])
     result = runner.invoke(cli.app, ["clean", "--dry-run"])
     assert result.exit_code == 0
     assert "would remove 2 entries" in result.output

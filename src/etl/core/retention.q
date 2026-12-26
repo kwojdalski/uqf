@@ -401,7 +401,7 @@
 / No calendar is asked for. The reader may not have the one the rows were filed by - an attached stack's roll, or this one's on a day
 / its clock changed - and `touched` is the answer that calendar gave when they were written.
 / @param ds the datasets, which are the tables' names
-/ @param d the partition date
+/ @param d the partition date, or several that go together
 / @return table dataset, partition, source_version, range_from, range_to, run_id, touched (empty: the publish reported no dates)
 / @eg count .qetl.retention.claims_on[enlist `no_such_dataset;2026.09.12]  ->  0
 .qetl.retention.claims_on:{[ds;d]
@@ -412,8 +412,8 @@
     / a window that published nothing lost nothing: known only of a claim no cut has made (reconcile's rule for a remainder)
     empty:(0=c`rows_published) and not (`recorded_at`run_id#c) in gone;
     told:empty or 0<count each c`touched;
-    wrote:{[d;w] any d=`date$w}[d] each c`touched;
-    near:(c[`range_from]<`timestamp$d+2) and c[`range_to]>`timestamp$d-1;
+    wrote:{[d;w] any (`date$w) in d}[(),d] each c`touched;
+    near:any {[c;d] (c[`range_from]<`timestamp$d+2) and c[`range_to]>`timestamp$d-1}[c] each (),d;
     / grown until no claim left overlaps one taken
     grow:{[c;hit]
         h:select dataset,partition,source_version,range_from,range_to from c where hit;
@@ -424,7 +424,7 @@
 / Withdraw claims_on's claims for one dataset, each whole: which of its rows were in the partition is not known, and one withdrawn
 / too much only costs a repeated refill.
 / @param ds the dataset, which is the table's name
-/ @param d the partition date
+/ @param d the partition date, or several
 / @return the number of claims withdrawn
 / @eg .qetl.retention.withdraw_on[`no_such_dataset;2026.09.12]  ->  0
 .qetl.retention.withdraw_on:{[ds;d]

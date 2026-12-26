@@ -406,7 +406,7 @@
 / them there. Its refill is an upsert, which is another batch.
 / @param path the journal, a path string
 / @param cl the claims withdrawn for the day (.qetl.retention.claims_on)
-/ @param d the day
+/ @param d the day, or several that go together
 / @param mark 1b to mark them superseded, so that a re-send is written again; no receiver may be running on the journal
 / @return table batch_id, target of those batches: what put_back takes when the day was not replaced after all
 / @eg count .qetl.io.remote.replaced["/no/such/journal";();2026.09.12;0b]  ->  0
@@ -416,7 +416,7 @@
     hit:{[cl;d;r]
         c:select from cl where dataset=r`target, range_from<r`range_to, range_to>r`range_from;
         $[r[`strategy] in .qetl.io.remote.idempotent; 0<count c;
-          any (c[`range_from]=r`range_from) and (c[`range_to]=r`range_to) and c[`touched]~\:enlist d]}[cl;d] each j:.qetl.io.remote.journal;
+          any (c[`range_from]=r`range_from) and (c[`range_to]=r`range_to) and {[d;w] (0<count w) and all w in d}[(),d] each c`touched]}[cl;d] each j:.qetl.io.remote.journal;
     hit:(j[`state]=`committed) and hit;
     if[mark and any hit;
         `.qetl.io.remote.journal set update state:`superseded from j where hit;

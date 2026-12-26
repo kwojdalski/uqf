@@ -9,6 +9,7 @@ from typing import Annotated
 import typer
 
 from uqs import remedy, timerange
+from uqs.attach import backfill_remote
 from uqs.cli.common import completion, safety
 from uqs.cli.common.choices import ChoiceOpt
 from uqs.cli.common.json_out import emit, json_opt
@@ -56,13 +57,17 @@ def _copy(target, source, wanted, first, last_day, replace, dest) -> str:
         # this one cannot rewrite process.csv or database.q mid-start (RACES-15)
         with generated.lifecycle_lock(target, wait=0):
             runtime.bootstrap(target)
-        return hdb_seed.seed(target, source, wanted, first, last_day, replace, False)
+        return hdb_seed.seed(
+            target, source, wanted, first, last_day, replace, False,
+            writer_of=backfill_remote.writer_of,
+        )  # fmt: skip
     with tempfile.TemporaryDirectory() as tmp:
         schema = Path(tmp) / "database.q"
         schema.write_text(hdb_types.declared_schema(target))
         return hdb_seed.seed(
-            target, source, wanted, first, last_day, replace, False, hdb=dest, schema=schema
-        )
+            target, source, wanted, first, last_day, replace, False, hdb=dest, schema=schema,
+            writer_of=backfill_remote.writer_of,
+        )  # fmt: skip
 
 
 @data_app.command("seed", cls=ConfirmsOnServer)
@@ -102,7 +107,9 @@ def seed(
     this runtime's (`--runtime`) HDB, or --hdb DIR, re-enumerating every symbol against this
     runtime's sym file. The source is only read. A table this runtime does
     not declare, or a column whose type differs, is refused with nothing
-    written; a partition already here is skipped unless --on-conflict replace.
+    written; a partition already here is skipped unless --on-conflict replace,
+    which withdraws the coverage of the backfilled rows it replaces and says how to
+    refill them.
 
     The partitions copied are the whole days of the time range - every one
     when no range is given; either bound may be left off. A bound that is not
@@ -136,7 +143,10 @@ def seed(
         replace = on_conflict == "replace"
         into = f"{dest}" if dest is not None else f"{target.runtime}'s HDB"
         if not apply or not yes:  # the plan: shown, and asked about before --apply writes
-            report = hdb_seed.seed(target, source, wanted, first, last_day, replace, True, hdb=dest)
+            report = hdb_seed.seed(
+                target, source, wanted, first, last_day, replace, True, hdb=dest,
+                writer_of=backfill_remote.writer_of,
+            )  # fmt: skip
         if apply:
             safety.json_needs_yes(as_json, yes, "seed")
             if not yes:

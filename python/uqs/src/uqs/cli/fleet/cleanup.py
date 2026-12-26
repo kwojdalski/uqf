@@ -16,6 +16,7 @@ from typing import Annotated
 
 import typer
 
+from uqs.attach import backfill_remote
 from uqs.cli.common import completion, safety
 from uqs.cli.common.json_out import emit, json_opt
 from uqs.cli.common.pipelines import needs_pipelines
@@ -32,6 +33,7 @@ from uqs.paths import DATA_ROOT_ENV, UqsError
 from uqs.runtimes import RUNTIMES
 from uqs.stack import backfill as stack_backfill
 from uqs.stack import clean as stack_clean
+from uqs.stack import coverage_loss
 
 checkpoint_app = typer.Typer(
     no_args_is_help=True,
@@ -89,6 +91,11 @@ def _list(targets: list[stack_clean.CleanTarget], verb: str) -> None:
     )
 
 
+def _say(coverage: list[str]) -> None:
+    for line in coverage:
+        console.print(line, markup=False, highlight=False)
+
+
 def _question(
     targets: list[stack_clean.CleanTarget], everything: bool = False, hdb: bool = False
 ) -> str:
@@ -102,7 +109,10 @@ def _question(
 
 
 #: `clean --json`: what went, or with --dry-run would go (#2988).
-CleanJson = json_opt('{"dry_run", "entries": [{"path", "bytes"}], "bytes"}')
+CleanJson = json_opt(
+    '{"dry_run", "entries": [{"path", "bytes"}], "bytes", '
+    '"coverage": [the claims withdrawn, and what refills their rows]}'
+)
 
 
 @app.command("clean", cls=ChangesState)
@@ -125,6 +135,9 @@ def clean(
 
     Refused while the stack is running or a start, stop or restart is under
     way: `uqs stop` first. `--match` reaches tplogs/ only by naming it.
+    Rows a backfill published lose their coverage claims with them, when the ledger
+    itself stays: the list says which, and the command that refills them.
+
     `--json` prints what went (or would go) as one document, and so cannot
     ask: it needs --yes unless it is a dry run.
     """
@@ -132,25 +145,32 @@ def clean(
         if not dry_run:
             safety.json_needs_yes(as_json, yes, "remove what it lists")
             stack_clean.refuse_while_running(_paths())  # before asking, not after a yes
+        planned = stack_clean.clean(_paths(), match=match, dry_run=True)
+        lost = coverage_loss.of_removed(
+            _paths(), [entry for entry, _size in planned], writer_of=backfill_remote.writer_of
+        )
+        coverage = [line for plan in lost for line in plan.said()]
         if not dry_run and not yes:
-            planned = stack_clean.clean(_paths(), match=match, dry_run=True)
             if planned:
                 _list(planned, "would remove")
+                _say(coverage)
                 everything = stack_clean.takes_everything(_paths(), planned)
                 hdb = stack_clean.includes_hdb(_paths(), planned)
                 safety.confirm(_question(planned, everything, hdb), yes=False)
-        targets = stack_clean.clean(_paths(), match=match, dry_run=dry_run)
+        targets = stack_clean.clean(_paths(), match=match, dry_run=dry_run, lost=lost)
     except UqsError as exc:
         _die(exc)
     if as_json:
         entries = [{"path": str(entry), "bytes": size} for entry, size in targets]
-        emit({"dry_run": dry_run, "entries": entries, "bytes": sum(s for _e, s in targets)})
+        emit({"dry_run": dry_run, "entries": entries, "bytes": sum(s for _e, s in targets),
+              "coverage": coverage})  # fmt: skip
         return
     if not targets:
         console.print("[dim]nothing to remove[/]")
     else:
         _list(targets, "would remove" if dry_run else "removed")
     if dry_run:
+        _say(coverage)
         console.print(dry_run_note() if targets else nothing_to_do_note())
 
 

@@ -656,6 +656,8 @@
     c:.qetl.retention.claims_on[enlist `rtdeals_ds;day];
     .qunit.assertEquals[asc c`source_version;`v1`v2`v5`v6`v6;"every claim that may hold a row of the day"];
     .qunit.assertEquals[count .qetl.retention.claims_on[`rtdeals_ds`other_ds;day];6;"for each dataset asked"];
+    two:.qetl.retention.claims_on[enlist `rtdeals_ds;(day-1),day];
+    .qunit.assertEquals[asc two`source_version;`v1`v2`v3`v5`v6`v6;"of either day, when two go together"];
     .qunit.assertEquals[.qetl.retention.withdraw_on[`rtdeals_ds;day];5;"all are withdrawn, and no other"];
     left:exec source_version from .qetl.coverage.read_disk[] where superseded_at=.qetl.coverage.still_current, dataset=`rtdeals_ds;
     .qunit.assertEquals[asc left;`v3`v4`v7;"whole: nothing is left of one that reached further"];

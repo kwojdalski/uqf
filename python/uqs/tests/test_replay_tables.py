@@ -558,7 +558,7 @@ def test_an_attached_claims_refill_names_its_attachment(attached, monkeypatch):
     claim = {**run, "table": "demo_deals", "partition": "", "run_id": "1",
              "ledger": str(attached.state), "touched": ["2026-12-02"]}  # fmt: skip
     writer_of = lambda ledger, r: {"writer": "wr1"}  # noqa: E731
-    _, (said,) = replay_refills.refills(attached.paths, [claim], DAY, writer_of)
+    _, (said,) = replay_refills.refills(attached.paths, [claim], [DAY], writer_of)
     command = said.split("here run: ")[1]
     assert command.startswith("uqs job backfill demo_deals_backfill") and "--writer wr1" in command
     # and that, as it is printed, on the receiver's machine
@@ -575,13 +575,13 @@ def test_an_attached_claims_refill_names_its_attachment(attached, monkeypatch):
     _q(script)
     assert _batches(SimpleNamespace(paths=attached.paths, state=state)) == {"next_day": "committed"}
     forced = lambda ledger, r: {"writer": "wr1", "forced": True}  # noqa: E731
-    (said,), _ = replay_refills.refills(attached.paths, [claim], DAY, forced)
+    (said,), _ = replay_refills.refills(attached.paths, [claim], [DAY], forced)
     attached.state.mkdir(parents=True)
     (attached.state / "remote_journal").touch()  # withdrawn from it by the replay itself
-    (said,), _ = replay_refills.refills(attached.paths, [claim], DAY, writer_of)
+    (said,), _ = replay_refills.refills(attached.paths, [claim], [DAY], writer_of)
     assert "--attachment desk" in said and "--writer wr1" in said
     own = {**claim, "ledger": str(attached.tmp / "data" / "status")}
-    (said,), _ = replay_refills.refills(attached.paths, [own], DAY, writer_of)
+    (said,), _ = replay_refills.refills(attached.paths, [own], [DAY], writer_of)
     assert "--attachment" not in said and "--writer" not in said
 
 
@@ -784,7 +784,7 @@ def test_coverage_another_run_withdrew_meanwhile_stays_withdrawn(started, window
                     ("2026.12.05", "v1" if window == DAY else "v2")}  # fmt: skip
     # nothing was deleted, so no refill is given: one that appends would store the rows twice
     assert "was withdrawn - " not in log_text()
-    assert ("the replay deleted no row of quote" in log_text()) == (window == DAY)
+    assert ("no row of quote for" in log_text()) == (window == DAY)
 
 
 def test_a_receiver_started_during_the_replay_keeps_its_journal(started, attached, log_text):

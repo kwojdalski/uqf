@@ -20,13 +20,14 @@ replay starts, so that `uqs job backfill` plans them again.
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 import tempfile
 from collections.abc import Iterable
 from dataclasses import replace
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from uqs.interpreter import q_interpreter
 from uqs.logger import get_logger
@@ -39,7 +40,15 @@ from uqs.stack.env import with_interpreter
 from uqs.stack.replay_plan import ReplayPlan
 from uqs.stack.replay_refills import WriterOf, attachment_of, refills
 
+if TYPE_CHECKING:
+    from uqs.stack.coverage_loss import Emptied
+
 log = get_logger()
+
+#: Seconds for one ledger: a withdrawal writes it once a claim, and a whole HDB may have thousands.
+LEDGER_TIMEOUT = 3600
+#: What reaches q as a table name.
+TABLE_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_.]*")
 
 #: Reads a day's logs as tickerlogreplay.q would: the files stpmeta names, by the last part
 #: of each name (a copied directory replays too), dated by the name. One file is read no
@@ -268,7 +277,7 @@ def settle(
             "withdraws the claims and says how to refill them; --table replays the others"
         )
     told = {
-        t: refills(paths, [c for c in claims if c["table"] == t], day, writer_of)
+        t: refills(paths, [c for c in claims if c["table"] == t], [day], writer_of)
         for t in dict.fromkeys(c["table"] for c in claims)
     }
     return replace(
@@ -322,25 +331,27 @@ def _ledgers(paths: UqsPaths, hdb_dir: Path) -> tuple[list[Path], list[Path]]:
     return kept(ours), kept(unknown)
 
 
-def _ledger_q(paths: UqsPaths, plan: ReplayPlan, ledger: Path, expr: str) -> list[dict]:
-    """`expr` over `ledger`, given (tables; day). The names reach q as symbols: replay_flags
-    holds them to TorQ's own safe characters.
+def _ledger_q(paths: UqsPaths, plan: ReplayPlan | Emptied, ledger: Path, expr: str) -> list[dict]:
+    """`expr` over `ledger`, given (tables; days). The names reach q as symbols.
 
     @raise UqsError naming the ledger's file when it cannot be read"""
+    if odd := [t for t in plan.tables if not TABLE_NAME.fullmatch(t)]:
+        raise UqsError(f"no table can be called {_listed(odd)} - {plan.undone}")
     names = "".join(f"`{t}" for t in plan.tables)
-    plan.flags()  # refuses a character that would not be a symbol below
     return runs.query(
-        paths, f"{expr}[(),{names};{plan.day}]", directory=ledger, attach=False, loads=(),
+        paths, f"{expr}[(),{names};(),{' '.join(plan.days)}]",
+        directory=ledger, attach=False, loads=(),
         lines=load_plan_q.selected_tree(()), what=f"the coverage ledger {ledger / 'etl_coverage'}",
+        timeout=LEDGER_TIMEOUT,
     )  # fmt: skip
 
 
-def _claims(paths: UqsPaths, plan: ReplayPlan) -> list[dict[str, Any]]:
-    """The coverage claims over the rows this replay deletes; none on a day the HDB lacks."""
+def _claims(paths: UqsPaths, plan: ReplayPlan | Emptied) -> list[dict[str, Any]]:
+    """The coverage claims over the rows that go; none on a day the HDB lacks."""
     if not plan.day_in_hdb:
         return []
     ours, unknown = _ledgers(paths, plan.hdb_dir)
-    for ledger in unknown:
+    for ledger in (u for u in unknown if u not in plan.leaving):
         try:
             says = _ledger_q(paths, plan, ledger, ".qetl.retention.claims_on") and "claims rows"
         except UqsError as exc:  # no one may ever repair it, and it may be of another HDB
@@ -349,10 +360,11 @@ def _claims(paths: UqsPaths, plan: ReplayPlan) -> list[dict[str, Any]]:
             log.warning(
                 "{} {} of these tables for {}, and the attachment it belongs to is gone, so "
                 "whether they are in {} cannot be told: any that are will be deleted",
-                ledger / "etl_coverage", says, plan.day, plan.hdb_dir,
+                ledger / "etl_coverage", says, ", ".join(plan.days), plan.hdb_dir,
             )  # fmt: skip
     return [
         {"table": c.pop("dataset"), **c, "ledger": str(ledger)}
         for ledger in ours
+        if ledger not in plan.leaving
         for c in _ledger_q(paths, plan, ledger, ".qetl.retention.claims_on")
     ]
