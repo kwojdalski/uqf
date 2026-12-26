@@ -338,13 +338,14 @@ def readers(handle: Handle) -> list[dict[str, Any]]:
 
 def finish(
     handle: Handle, plan: dict[str, Any], result: dict[str, Any] | None, as_json: bool,
-    *, apply: bool = False,
+    *, apply: bool = False, problem: str = "",
 ) -> None:  # fmt: skip
     """Print the outcome, and exit 1 unless it is a valid plan or a clean write.
     `apply`: --apply was given - `dry_run` is its absence, whether or not there
-    was anything to write (#3246); `nothing_to_do` says there was not."""
+    was anything to write (#3246); `nothing_to_do` says there was not. `problem`: what a
+    check found, which makes a valid plan no success."""
     final = result or plan
-    ok = final.get("status") in ("planned", "applied")
+    ok = final.get("status") in ("planned", "applied") and not problem
     if as_json:
         doc = {"ok": ok, "hdb": handle.hdb, "resolved_from": handle.source, "ssh": handle.ssh,
                "warnings": handle.warnings, "plan": plan, "result": result,
@@ -352,14 +353,17 @@ def finish(
                "nothing_to_do": plan.get("status") == "planned" and not plan.get("steps"),
                **hdb_waivers.json_fields(handle)}  # fmt: skip
         if not ok:
-            doc["error"] = final.get("refused") or final.get("failed")
+            doc["error"] = final.get("refused") or final.get("failed") or problem
         emit(doc)
         if not ok:
             raise typer.Exit(code=1)
         return
     for line in hdb_waivers.lines(handle):
         console.print(line, markup=False, highlight=False)
-    if not ok:
+    if problem:
+        console.print(f"[yellow]{escape(problem)}[/]")
+        console.print(dry_run_note("with --apply, which asks first, to write it"))
+    elif not ok:
         console.print(f"[red]{'refused' if final.get('refused') else 'FAILED'}:[/] "
                       f"{escape(str(final.get('refused') or final.get('failed')))}")  # fmt: skip
     elif result is None and not plan.get("steps"):
@@ -385,14 +389,18 @@ def print_readers(rows: list[dict[str, Any]]) -> None:
 
 
 def run_scoped(
-    handle: Handle, req: Request, *, apply: bool, yes: bool, as_json: bool, what: str
-) -> None:
-    """Plan, show, and - with --apply - write: one table, any HDB."""
+    handle: Handle, req: Request, *, apply: bool, yes: bool, as_json: bool, what: str,
+    check: bool = False,
+) -> None:  # fmt: skip
+    """Plan, show, and - with --apply - write: one table, any HDB. `check`: without --apply, a
+    plan with something to write is a problem found, exit 1, as the whole runtime's check has it."""
     plan = handle.run(req, apply=False)
     if not as_json:
         show_plan(handle, plan)
     if not apply or plan.get("status") != "planned" or not plan.get("steps"):
-        finish(handle, plan, None, as_json, apply=apply)
+        steps = [s["partition"] for s in plan.get("steps") or []] if check and not apply else []
+        problem = f"{req.table} is incomplete in {len(steps)} partition(s): {', '.join(steps)}"
+        finish(handle, plan, None, as_json, apply=apply, problem=problem if steps else "")
         return
     # the journal the plan named is the one written, not another timestamp's
     req = replace(req, journal=plan.get("journal") or None)
