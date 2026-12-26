@@ -42,6 +42,7 @@ alone, and test_target_config_push.py holds them equal to services.ts.
 from __future__ import annotations
 
 import json
+import os
 import signal
 import threading
 import uuid
@@ -81,13 +82,16 @@ class Item:
     #: queued -> succeeded | failed | refused | unknown | cancelled; or invalid
     outcome: str = "queued"
     message: str = ""
+    #: What the file is a link to, as it is spelled; "" for a file that is none.
+    link: str = ""
     http_status: int | None = None
     error: str | None = None
     answer: dict[str, Any] = field(default_factory=dict)
 
     def doc(self) -> dict[str, Any]:
         return {
-            "path": self.path, "local": str(self.local), "size": self.size,
+            "path": self.path, "local": str(self.local), "link": self.link or None,
+            "size": self.size,
             "outcome": self.outcome, "message": self.message or None,
             "http_status": self.http_status, "error": self.error,
             "sha256": self.answer.get("sha256"), "replaced": self.answer.get("replaced"),
@@ -110,17 +114,14 @@ def expand(paths: Iterable[Path]) -> list[tuple[Path, str, str]]:
     """(file, path below the destination, why it cannot be sent or "") for every file
     named and every file under every folder named, a folder's files under the name it was
     given by - as the browser's folder upload and drop keep them. Sorted within a folder.
-    A link named is followed; one found inside a folder only to a file of that folder,
-    and any other is listed with the reason, never left out or sent in silence."""
+    A link to a file is followed wherever it points (the plan shows where, Item.link), one to
+    a folder only inside the folder pushed; any other is listed with the reason, never left
+    out in silence."""
     picked: list[tuple[Path, str, str]] = []
     for given in paths:
         if given.is_dir():
             name = given.name if given.name not in ("", "..") else given.resolve().name
-            picked += [
-                (p, f"{name}/{p.relative_to(given).as_posix()}", _link_problem(p, given))
-                for p in sorted(given.rglob("*"))
-                if p.is_symlink() or p.is_file()
-            ]
+            picked += _files(given, name, given.resolve(), (given.resolve(),))
         elif given.is_file():
             picked.append((given, given.name, ""))
         else:
@@ -128,16 +129,33 @@ def expand(paths: Iterable[Path]) -> list[tuple[Path, str, str]]:
     return picked
 
 
-def _link_problem(path: Path, folder: Path) -> str:
-    """Why `path`, found in `folder`, is a link that is not followed; "" for any other file."""
+def _files(
+    folder: Path, below: str, top: Path, within: tuple[Path, ...]
+) -> Iterator[tuple[Path, str, str]]:
+    """`expand`'s entries of one folder of the push `top`, met inside the folders `within`."""
+    for path in sorted(folder.iterdir()):
+        relative = f"{below}/{path.name}"
+        to = path.resolve()
+        if path.is_file():
+            yield path, relative, ""
+        elif path.is_dir() and not (problem := _link_problem(path, to, top, within)):
+            yield from _files(path, relative, top, (*within, to))
+        elif path.is_dir():
+            yield path, relative, problem
+        elif path.is_symlink():
+            yield path, relative, f"a link to {os.readlink(path)}, which does not exist"
+
+
+def _link_problem(path: Path, to: Path, top: Path, within: tuple[Path, ...]) -> str:
+    """Why the folder at `path` is a link that is not followed to `to`; "" for one that is, and
+    for a folder. Folders are told apart as the file system does, whatever case spells them."""
     if not path.is_symlink():
         return ""
-    to = path.resolve()
-    if not to.exists():
-        return f"a link to {to}, which does not exist"
-    if not to.is_relative_to(folder.resolve()):
-        return f"a link out of the folder, to {to}: name that file or folder to push it"
-    return "" if to.is_file() else f"a link to the folder {to}, which links are not followed into"
+    if not any(up.samefile(top) for up in (to, *to.parents)):
+        return f"a link to a folder outside this one, {to}: name that folder to push it"
+    if any(to.samefile(up) for up in within):
+        return f"a link to {to}, a folder it is in"
+    return ""
 
 
 def queue(picked: list[tuple[Path, str, str]], base: str) -> list[Item]:
@@ -148,8 +166,14 @@ def queue(picked: list[tuple[Path, str, str]], base: str) -> list[Item]:
     from uqf_frontend import remote_helper
 
     items = [
-        Item(local, relative, 0 if link else local.stat().st_size, message=link)
-        for local, relative, link in picked
+        Item(
+            local,
+            relative,
+            0 if problem else local.stat().st_size,
+            message=problem,
+            link=os.readlink(local) if local.is_symlink() else "",
+        )
+        for local, relative, problem in picked
     ]
     if not items:
         raise UqsError("no files to push - nothing was sent")
@@ -164,7 +188,7 @@ def queue(picked: list[tuple[Path, str, str]], base: str) -> list[Item]:
     for item in items:
         item.path = f"{base}/{item.relative}"
         problem = None
-        if item.message:  # a link expand does not follow
+        if item.message:  # expand's: a link that is not followed
             problem = item.message
         elif item.size > remote_helper.MAX_UPLOAD:
             problem = f"larger than the {remote_helper.MAX_UPLOAD}-byte limit"

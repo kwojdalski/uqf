@@ -115,29 +115,44 @@ def test_a_path_queued_twice_is_invalid_the_second_time(tmp_path):
     ]
 
 
-def test_a_link_in_a_folder_is_sent_from_inside_it_and_named_otherwise(tmp_path):
-    """Links were left out in silence, one to a file elsewhere was sent under its own name, and
-    a folder named by a link was pushed under another name."""
+def test_links_in_a_folder_are_sent_with_their_target_shown_or_refused_by_name(tmp_path):
+    """Links to folders were left out in silence, one to a file elsewhere was sent as if it were
+    the folder's own, and a folder named by a link was pushed under another name."""
     folder, outside = tmp_path / "v12", tmp_path / "shared"
-    folder.mkdir()
+    (folder / "sub").mkdir(parents=True)
     outside.mkdir()
-    (folder / "process.csv").write_bytes(b"x")
-    (outside / "limits.csv").write_bytes(b"secret")
+    (folder / "sub" / "a.csv").write_bytes(b"x")
+    (outside / "limits.csv").write_bytes(b"yy")
     for link, to in {
-        "alias.csv": "process.csv", "common": outside, "gone.csv": "nowhere.csv",
-        "leak.csv": outside / "limits.csv", "loop": folder,
+        "alias.csv": "sub/a.csv", "limits.csv": "../shared/limits.csv", "again": "sub",
+        "gone.csv": "nowhere.csv", "common": outside, "loop": ".", "self": "self",
     }.items():  # fmt: skip
         (folder / link).symlink_to(to)
+    (folder / "sub" / "up").symlink_to(folder)
     (tmp_path / "live").symlink_to(folder)
     items = portal_push.queue(portal_push.expand([tmp_path / "live"]), "shared/config")
-    said = {i.path.removeprefix("shared/config/"): (i.outcome, i.message) for i in items}
-    assert said.pop("live/process.csv") == said.pop("live/alias.csv") == ("queued", "")
-    assert {k: v[0] for k, v in said.items()} == dict.fromkeys(
-        ("live/common", "live/gone.csv", "live/leak.csv", "live/loop"), "invalid"
-    )
-    assert "a link out of the folder" in said["live/leak.csv"][1]
-    assert "does not exist" in said["live/gone.csv"][1]
-    assert "not followed into" in said["live/loop"][1]
+    said = {i.path.removeprefix("shared/config/live/"): i for i in items}
+    assert {k: (i.link, i.size) for k, i in said.items() if i.outcome == "queued"} == {
+        "alias.csv": ("sub/a.csv", 1), "limits.csv": ("../shared/limits.csv", 2),
+        "again/a.csv": ("", 1), "sub/a.csv": ("", 1),
+    }  # fmt: skip
+    refused = {k: i.message for k, i in said.items() if i.outcome == "invalid"}
+    assert sorted(refused) == ["again/up", "common", "gone.csv", "loop", "self", "sub/up"]
+    assert "outside this one" in refused["common"] and "does not exist" in refused["gone.csv"]
+    assert "a folder it is in" in refused["loop"] and "a folder it is in" in refused["sub/up"]
+
+
+def test_a_link_is_inside_the_folder_however_its_case_is_spelled(tmp_path):
+    folder = tmp_path / "Configs"
+    (folder / "sub").mkdir(parents=True)
+    (folder / "sub" / "a.csv").write_bytes(b"x")
+    if not (tmp_path / "CONFIGS").exists():
+        pytest.skip("a file system that tells cases apart")
+    (folder / "again").symlink_to(tmp_path / "CONFIGS" / "SUB")
+    items = portal_push.queue(portal_push.expand([folder]), "shared/config")
+    assert [(i.outcome, i.relative) for i in items] == [
+        ("queued", "Configs/again/a.csv"), ("queued", "Configs/sub/a.csv"),
+    ]  # fmt: skip
 
 
 def test_into_may_not_leave_shared_config(tmp_path):
