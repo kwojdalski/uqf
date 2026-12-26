@@ -99,7 +99,7 @@ ROW_IDS_LOAD += ("${UQF_SCRIPTS}/processes/uqs_row_ids.q",)
 # the log first: lock_wait reports a wait through it, and says nothing where it is not loaded
 FENCE_LOAD = ("${UQF_ROOT}/src/etl/core/log.q", *(f"${{UQF_ROOT}}/{m}" for m in LOCK_MODULES))
 FENCE_LOAD += ("${UQF_SCRIPTS}/processes/uqs_hdb_fence.q",)
-_STP_LOGS = ("fresh", "old", "whole")
+_STP_LOGS = (*(f"${{UQF_SCRIPTS}}/processes/uqs_{f}_log.q" for f in ("fresh", "old", "whole")),)
 _ROAD = ("log", "declared", "qsql_text", "query_log")  # what the mapped readers log through
 VENDORED_LOAD_OVERLAY: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "gateway1": (
@@ -129,7 +129,7 @@ VENDORED_LOAD_OVERLAY: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         ("${UQF_ROOT}/src/metadata/metatables.q", "${UQF_SCRIPTS}/processes/torq_metatables.q"),
     ),
     "reporter1": (("${UQF_SCRIPTS}/processes/uqs_reporter_config.q",), ()),
-    "stp1": (tuple(f"${{UQF_SCRIPTS}}/processes/uqs_{f}_log.q" for f in _STP_LOGS), ()),
+    "stp1": (("${UQF_ROOT}/src/etl/core/log_tail.q", *_STP_LOGS), ()),
     "monitor1": (("${UQF_SCRIPTS}/processes/uqs_monitor_config.q",), ()),
     **{p: ((), ROW_IDS_LOAD + FENCE_LOAD) for p in ("wdb1", "sort1")},
     **{p: ((), ROW_IDS_LOAD) for p in ("sortworker1", "sortworker2")},

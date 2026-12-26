@@ -203,13 +203,22 @@
 / @private
 .qetl.job.stream.latest_time:{[job] p:(.qetl.job.stream.def job)`poll; .z.p+$[`max_ahead in key p; p`max_ahead; .qetl.job.stream.max_ahead]}
 
-/ Private: refuse a saved cursor that is itself in the future.
+/ The furthest a source's clock is ahead of UTC only because it stamps its own zone's time.
+.qetl.job.stream.zone_reach:0D14
+
+/ Private: refuse a saved cursor that is itself in the future. One within a zone's reach is most likely a source that stamps
+/ local time, whose rows are all published up to it: rewinding it would publish them again. Further on, one row moved it.
+/ The command in single quotes: a shell runs what backticks hold inside double ones.
 / @private
 .qetl.job.stream.require_cursor_now:{[job;current]
-    if[.qetl.job.stream.cursor_time[current]>.qetl.job.stream.latest_time job;
-        / the command first: KDB-X cuts an error at 254 characters
-        '"poll: ",string[job],"'s saved cursor is in the future and passes over every row before it. Put it back: uqs query ",string[(.qetl.job.stream.def job)`procname],
-         " \".qetl.job.stream.rewind[`",string[job],";",string[.z.d-1],"D00:00]\" - rows after that are published again. It is ",-3!current]}
+    ahead:.qetl.job.stream.cursor_time[current]-.z.p;
+    if[not ahead>.qetl.job.stream.latest_time[job]-.z.p; :(::)];
+    / KDB-X cuts an error at 254 characters: what to do comes first
+    if[ahead<=.qetl.job.stream.zone_reach;
+        '"poll: ",string[job],"'s saved cursor is in the future. If its source stamps ahead of UTC, declare max_ahead in its poll, at least 0D",
+            (string `minute$0D00:15*ceiling ahead%0D00:15),". If one row was stamped wrong: see the feed scaffolding guide. It is ",-3!current];
+    '"poll: ",string[job],"'s saved cursor is in the future and passes over every row before it. Put it back: uqs query ",string[(.qetl.job.stream.def job)`procname],
+        " '.qetl.job.stream.rewind[`",string[job],";",string[.z.d-1],"D00:00]' - rows after that are published again. It is ",-3!current}
 
 / Private: which rows of a page are stamped further ahead than latest_time.
 / The page's own cursor is its last row's, so a page without one costs one look.
@@ -231,7 +240,7 @@
 
 / Private: what is said of the rows held back.
 / @private
-.qetl.job.stream.ahead_said:{[page;ahead] string[sum ahead]," row(s) stamped in the future are held back - correct them at the source: the first is ",-3!first page where ahead}
+.qetl.job.stream.ahead_said:{[page;ahead] string[sum ahead]," row(s) stamped in the future are held back - correct them at the source, or declare max_ahead in the poll when it stamps ahead of UTC: the first is ",-3!first page where ahead}
 
 / Put a polling job's saved cursor just before an instant: its next poll
 / publishes the rows at or after it again, or for the first time.

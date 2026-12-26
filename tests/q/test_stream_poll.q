@@ -508,6 +508,35 @@
     .qunit.assertEquals[.qt.qetl.job.stream.poll.ids;enlist 2;"the rows from there on"];
     .qunit.assertThrows[.qetl.job.stream.rewind[`spt_compound;];.z.p+1D;"rewind: the instant must be*";"never forward past now"]};
 
+/ The command was printed in double quotes: a shell ran what its backticks hold, and q was sent a call of nothing.
+.qt.qetl.job.stream.poll.test_the_rewind_command_survives_a_shell:{[t]
+    .qt.qetl.job.stream.poll.future ([] time:enlist .z.p; id:enlist 1);
+    .qetl.job.continuous.save_cursor_value[`spt_compound;`time`id!(2099.01.01D00:00;3)];
+    e:@[.qetl.job.stream.tick;`spt_compound;{[e] e}];
+    cmd:first " - rows after" vs last "Put it back: uqs query " vs e;
+    .qunit.assertEquals[system "printf '%s\\n' ",cmd;("spt_compound1";".qetl.job.stream.rewind[`spt_compound;",string[.z.d-1],"D00:00]");"two words, as q must read them"]};
+
+/ After the upgrade a source that stamps local time was told to rewind, and every deal of the day was published again.
+.qt.qetl.job.stream.poll.test_a_cursor_a_zone_ahead_is_told_of_max_ahead_and_not_to_rewind:{[t]
+    .qt.qetl.job.stream.poll.future ([] time:enlist .z.p; id:enlist 1);
+    .qetl.job.continuous.save_cursor_value[`spt_compound;`time`id!(.z.p+0D01:50;3)];
+    e:@[.qetl.job.stream.tick;`spt_compound;{[e] e}];
+    .qunit.assertTrue[e like "*declare max_ahead in its poll, at least 0D02:00.*";"the offset its cursor shows"];
+    .qunit.assertEquals[count e ss "rewind";0;"and nothing that publishes again"]};
+
+/ A line per poll while a source two hours ahead goes on trading.
+.qt.qetl.job.stream.poll.test_rows_held_back_are_said_once_and_then_by_the_hour:{[t]
+    `.qt.qetl.job.stream.poll.lines set 0; real:.qetl.log.ch.warn;
+    `.qetl.log.ch.warn set {[a;b;c] `.qt.qetl.job.stream.poll.lines set 1+.qt.qetl.job.stream.poll.lines;};
+    {.qetl.stream_health.stand[`spt_loud;x;string[x]," rows"]} each 1+til 20; once:.qt.qetl.job.stream.poll.lines;
+    n:first first .qetl.stream_health.standing `spt_loud;
+    .[`.qetl.stream_health.standing;(`spt_loud;0;3);-;0D01];
+    .qetl.stream_health.stand[`spt_loud;20;"20 rows"]; same:.qt.qetl.job.stream.poll.lines;
+    .qetl.stream_health.stand[`spt_loud;21;"21 rows"]; later:.qt.qetl.job.stream.poll.lines;
+    .qetl.stream_health.clear `spt_loud; .qetl.stream_health.stand[`spt_loud;1;"again"]; again:.qt.qetl.job.stream.poll.lines;
+    `.qetl.log.ch.warn set real; .qetl.stream_health.clear `spt_loud;
+    .qunit.assertEquals[(once;same;later;again;n);1 1 2 3 20;"once, unchanged says nothing, an hour later the change does, and a new one at once; the count is always the latest"]};
+
 / A timestamp cursor, and how far ahead a source may be said to run.
 .qt.qetl.job.stream.poll.test_max_ahead_admits_a_source_in_another_zones_time:{[t]
     was:.qt.qetl.job.stream.poll.upstream;

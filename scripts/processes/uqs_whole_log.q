@@ -3,48 +3,110 @@
 / TorQ appends each batch to its table's log and goes on after an append that failed. A full disk leaves the first part of
 / that batch in the file; once there is space again every later batch lands after it, is accepted, and is read by no replay:
 / an rdb1, wdb1 or job restarted later in the day comes back without them. So an append that fails has its log cut back to
-/ where it ended before, and the error goes to the publisher as it did.
+/ its whole messages, and the error goes to the publisher as it did. A log that cannot be cut takes no batch until it can.
 / .
-/ stp1 loads this after TorQ's own segmented tickerplant code and BEFORE segmentedtickerplant.q, which reads .stplg.upd as
-/ it starts (VENDORED_LOAD_OVERLAY in python/uqs/src/uqs/stack/procs.py).
-/ shortcut: `memorybatch (not the default) logs from the timer, which is not wrapped; wrap .stplg.zts when a plant uses it.
+/ A plant that batches (`defaultbatch) puts the rows in the table before it logs them, so rows it then could not log were
+/ still published, and a publisher told of the refusal published them twice when it sent them again. They are taken back out.
+/ .
+/ stp1 loads this, and src/etl/core/log_tail.q before it, after TorQ's own segmented tickerplant code and BEFORE
+/ segmentedtickerplant.q, which reads .stplg.upd as it starts (VENDORED_LOAD_OVERLAY in python/uqs/src/uqs/stack/procs.py).
 
-/ Shorten a log in place to `n` bytes and open it again there, for every table it holds. The dd copies nothing and ends the
-/ file where it seeks to: no space is needed, which a full disk has not got.
-/ @param lname the log, a file symbol
-/ @param n its new size in bytes
-/ @throws error when it cannot be cut
+/ log -> where its whole messages end, from an append that failed until the next that did not. While it is empty, as it is on
+/ any day without a failure, a batch costs the look at it.
+.qtorq.wholelog.ends:(`symbol$())!`long$()
+
+/ The errors of a batch's own values: no log was written to.
+.qtorq.wholelog.of_values:("type";"length";"rank";"domain";"cast";"mismatch")
+
+/ The log a table, or the error log's name, is written to now; null for none.
 / @private
-.qtorq.wholelog.cut:{[lname;n]
-    system "dd if=/dev/null of='",(ssr[1_string lname;"'";"'\\''"]),"' bs=1 seek=",(string n)," 2>/dev/null";
-    if[not n=hcount lname; '"it is ",(string hcount lname)," bytes, not ",string n];
-    was:exec distinct handle from `..currlog where logname=lname,not null handle;
+.qtorq.wholelog.log_of:{[nm] (`..currlog nm)`logname}
+
+/ Cut the log of `nm` back to where its whole messages end, when a failed append left more there, and open it again.
+/ @param nm the log's name in currlog
+/ @return nothing
+/ @throws error when it cannot be cut: a batch accepted after the half message would be in the log and in no replay
+/ @private
+.qtorq.wholelog.mend:{[nm]
+    lname:.qtorq.wholelog.log_of nm;
+    if[not lname in key .qtorq.wholelog.ends; :(::)];
+    n:.qtorq.wholelog.ends lname;
+    if[n=@[hcount;lname;n]; :(::)];
+    .[.qetl.logtail.cut;(lname;n);{[lname;e] '"no batch is accepted: the log ends in half a message and cannot be cut back (",(100 sublist e),") - make it writable, or restart stp1. ",1_string lname}[lname]];
+    / the old handle's place is past the new end (KDB-X writes there; PeachQ appends)
+    was:exec distinct handle from `..currlog where logname=lname, not null handle;
     h:hopen lname;
-    / `currlog, not `..currlog: PeachQ does not refresh the loghandles view for the second spelling
-    update handle:h from `currlog where logname=lname,not null handle;
+    update handle:h from `..currlog where logname=lname, not null handle;
+    `..restoreloghandles[];
     {[h] @[hclose;h;::]} each was;}
 
-/ Run one of TorQ's functions that append to the log of `nm`, and leave no half message when it fails.
-/ @param nm the log's name in currlog: a table, or the error log
-/ @param f the function
-/ @param args its arguments, a list
-/ @return nothing
-/ @throws what f throws
+/ An append to the log of `nm` failed: find where the log's whole messages end, once per failure and not per batch refused
+/ after it, and cut it back.
+/ @param nm the log's name in currlog
+/ @param msg what was being appended
+/ @param err the error
+/ @throws err
 / @private
-.qtorq.wholelog.guarded:{[nm;f;args]
-    lname:(`..currlog nm)`logname;
-    n:$[null lname; 0N; @[hcount;lname;0N]];
-    r:.[{[f;args] f . args; (1b;"")};(f;args);{[e] (0b;e)}];
-    if[r 0; :(::)];
-    if[not null n;
-        if[n<@[hcount;lname;0N];
-            .[{[lname;n] .qtorq.wholelog.cut[lname;n]; .lg.e[`uqs_whole_log;"a batch could not be logged and was refused; ",(string lname)," is cut back to its whole messages, ",(string n)," bytes"]};(lname;n);
-                {[lname;n;e] .lg.e[`uqs_whole_log;(string lname)," ends in half a message at byte ",(string n)," and could not be cut back: ",e,". No replay reads what is logged after it: restart stp1, which opens a new log"]}[lname;n]]]];
-    'r 1}
+.qtorq.wholelog.failed:{[nm;msg;err]
+    lname:.qtorq.wholelog.log_of nm;
+    if[not (null lname) or lname in key .qtorq.wholelog.ends;
+        n:.[.qetl.logtail.ended;(lname;msg);{[e] 0N}];
+        if[not null n;
+            .qtorq.wholelog.ends[lname]:n;
+            .lg.e[`uqs_whole_log;"a batch could not be logged and was refused (",err,"). Every batch is, until one can be: ",(string lname)," is kept at its whole messages, ",(string n)," bytes"]]];
+    @[.qtorq.wholelog.mend;nm;{[e] .lg.e[`uqs_whole_log;e]}];
+    'err}
+
+/ An append to these logs went through: nothing is known of them any more.
+/ @private
+.qtorq.wholelog.passed:{[nms] .qtorq.wholelog.ends:(distinct .qtorq.wholelog.log_of each (),nms) _ .qtorq.wholelog.ends;}
+
+/ A batch update that threw: its rows leave the table again, and its log is cut when it was the append that failed.
+/ @param batches whether the mode puts the rows in the table before it logs them
+/ @param n the rows the table held before
+/ @throws err
+/ @private
+.qtorq.wholelog.refused:{[batches;t;n;x;now;err]
+    held:n<count value t;
+    if[held; t set n#value t];
+    if[not $[batches; held; not err in .qtorq.wholelog.of_values]; 'err];
+    .qtorq.wholelog.failed[t;(`upd;t;.stplg.updtab[t] . (x;now));err]}
+
+/ Every batch goes through this: about half a microsecond, of the five or more one row costs the plant.
+/ @private
+.qtorq.wholelog.upd:{[batches;f;t;x;now]
+    if[count .qtorq.wholelog.ends; :.qtorq.wholelog.retry[batches;f;t;x;now]];
+    .[f;(t;x;now);.qtorq.wholelog.refused[batches;t;count value t;x;now]];}
+
+/ The same after an append that failed.
+/ @private
+.qtorq.wholelog.retry:{[batches;f;t;x;now]
+    .qtorq.wholelog.mend t;
+    .[f;(t;x;now);.qtorq.wholelog.refused[batches;t;count value t;x;now]];
+    .qtorq.wholelog.passed t;}
+
+/ `memorybatch logs from its timer, a table at a time, and clears each once it is logged: the first that still holds rows is the
+/ one that failed. Its rows stay for the next tick.
+/ @private
+.qtorq.wholelog.timer:{[f;now]
+    if[count .qtorq.wholelog.ends; .qtorq.wholelog.mend each .stpps.t];
+    @[f;now;{[err] t:first .stpps.t where 0<{count value x} each .stpps.t; .qtorq.wholelog.failed[t;(`upd;t;value flip value t);err]}];
+    if[count .qtorq.wholelog.ends; .qtorq.wholelog.passed .stpps.t];}
+
+/ @private
+.qtorq.wholelog.badmsg:{[f;e;t;x]
+    if[count .qtorq.wholelog.ends; .qtorq.wholelog.mend .stplg.errorlogname];
+    .[f;(e;t;x);.qtorq.wholelog.failed[.stplg.errorlogname;(`upderr;t;x)]];
+    if[count .qtorq.wholelog.ends; .qtorq.wholelog.passed .stplg.errorlogname];}
 
 / @private
 .qtorq.wholelog.install:{[]
-    {[b] .stplg.upd[b]:{[f;t;x;now] .qtorq.wholelog.guarded[t;f;(t;x;now)]}[.stplg.upd b]} each `defaultbatch`immediate;
-    .stplg.badmsg:{[f;e;t;x] .qtorq.wholelog.guarded[.stplg.errorlogname;f;(e;t;x)]}[.stplg.badmsg];}
+    .stplg.upd[`defaultbatch]:.qtorq.wholelog.upd[1b;.stplg.upd`defaultbatch];
+    .stplg.upd[`immediate]:.qtorq.wholelog.upd[0b;.stplg.upd`immediate];
+    .stplg.zts[`memorybatch]:.qtorq.wholelog.timer[.stplg.zts`memorybatch];
+    .stplg.badmsg:.qtorq.wholelog.badmsg[.stplg.badmsg];
+    / PeachQ does not refresh the loghandles view for an update of `..currlog. TorQ's rolls work there because the new logs get
+    / the numbers of the handles just closed, which ends with the first log opened again: so the view is made anew with each.
+    .stplg.openlog:{[f;multilog;dir;tab;p] f[multilog;dir;tab;p]; `..restoreloghandles[];}[.stplg.openlog];}
 
 if[`badmsg in key `.stplg; if[not 104h=type .stplg.badmsg; .qtorq.wholelog.install[]]];

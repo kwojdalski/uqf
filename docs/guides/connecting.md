@@ -8,7 +8,7 @@ expression it opens an interactive session.
 
 ```bash
 uqs query rdb1 "select from trade"             # rdb1 directly, as typed
-uqs query "select from trade where sym=`EURUSD" # .gw.syncexecj[...;`rdb`hdb;join]
+uqs query 'select from trade where sym=`EURUSD' # .gw.syncexecj[...;`rdb`hdb;join]
 uqs query "select from trade" --servers hdb    # history only
 uqs query "tables[]" --no-gateway              # the gateway's own tables[]
 uqs query                          # a session on gateway1, every line routed

@@ -54,20 +54,22 @@
     .qetl.stream_health.gapped[job]:enlist reason;
     .qetl.stream_health.record[job;0b;reason]}
 
-/ job -> (how many; why; since when), enlisted (#1030), of what stands undelivered or unread though no batch is failing now: alerts given up on, rows
+/ job -> (how many; why; since when; last logged), enlisted (#1030), of what stands undelivered or unread though no batch is failing now: alerts given up on, rows
 / stamped in the future, a source file that is gone. Its file says failing, with this reason, until `clear`.
 .qetl.stream_health.standing:(`symbol$())!()
 
-/ Say that something of `job`'s stands in the way of its data, until `clear`. Logged when it is new or has changed.
+/ Say that something of `job`'s stands in the way of its data, until `clear`. Logged when it is new, and
+/ after that when it has changed, once an hour: the count of rows held back can change at every poll.
 / @param job the streaming job's name
 / @param n how many alerts, rows or files it is
 / @param reason why, a string
 / @return the reason
 / @eg .qetl.stream_health.stand[`eg_stand_job;2;"2 alerts not delivered"]  ->  "2 alerts not delivered"
 .qetl.stream_health.stand:{[job;n;reason]
-    was:$[job in key .qetl.stream_health.standing; first .qetl.stream_health.standing job; (0;"";.z.p)];
-    if[not (n;reason)~2#was; .qetl.log.ch.warn[`lifecycle;"the job reads failing until this is over";`job`count`reason!(job;n;reason)]];
-    .qetl.stream_health.standing[job]:enlist (n;reason;was 2);
+    was:$[job in key .qetl.stream_health.standing; first .qetl.stream_health.standing job; (0;"";.z.p;0Np)];
+    said:(not (n;reason)~2#was) and (null was 3) or .z.p>=was[3]+0D01;
+    if[said; .qetl.log.ch.warn[`lifecycle;"the job reads failing until this is over";`job`count`reason!(job;n;reason)]];
+    .qetl.stream_health.standing[job]:enlist (n;reason;was 2;$[said; .z.p; was 3]);
     reason}
 
 / What stood in the way of `job`'s data is over.
@@ -133,7 +135,7 @@
     g:job in key .qetl.stream_health.gapped;
     if[g; h[`failed]:1|h`failed; h[`last_error]:first .qetl.stream_health.gapped job];
     s:(not g) and job in key .qetl.stream_health.standing;
-    if[s; h[`failed`last_error`last_failure_at]:@[first .qetl.stream_health.standing job;0;+;h`failed]];
+    if[s; h[`failed`last_error`last_failure_at]:@[3#first .qetl.stream_health.standing job;0;+;h`failed]];
     failing:failing or g or s;
     dup:.qetl.stream_health.doubts_of[job];
     dir:.qetl.status.status_dir[];

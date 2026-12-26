@@ -728,6 +728,7 @@ qetl.job.stream,with_defaults,function,1,decl
 qetl.job.stream,withheld_marks,dict,,
 qetl.job.stream,withheld_since,function,2,jb w0
 qetl.job.stream,withheld_whole,function,2,job w0
+qetl.job.stream,zone_reach,value,,
 qetl.job.stream.bars,assign,function,3,width tc x
 qetl.job.stream.bars,close_ready,function,2,name now
 qetl.job.stream.bars,def,function,1,name
@@ -946,6 +947,8 @@ qetl.log.ch,err,function,3,channel text fields
 qetl.log.ch,info,function,3,channel text fields
 qetl.log.ch,trc,function,3,channel text fields
 qetl.log.ch,warn,function,3,channel text fields
+qetl.logtail,cut,function,2,path n
+qetl.logtail,ended,function,2,path msg
 qetl.mapped,arrange,function,2,order tob
 qetl.mapped,arranged,function,2,order tob
 qetl.mapped,asof,function,3,order tob probes
@@ -1748,9 +1751,9 @@ qetl.tick,schema,function,2,table_name empty
 qetl.tick,schemas,dict,,
 qetl.tick,subscribe,function,2,want sink
 qetl.tick,subscribers,table,,
-qetl.tick,torn_at,value,,
 qetl.tick,unsubscribe,function,1,sink
 qetl.tick,wanted,function,1,want
+qetl.tick,whole_to,value,,
 qetl.transform,apply,function,2,name given
 qetl.transform,apply_as_of,function,3,name given as_of
 qetl.transform,def,function,1,name

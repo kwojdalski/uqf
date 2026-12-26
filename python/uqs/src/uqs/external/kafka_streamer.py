@@ -212,9 +212,8 @@ def rows_from_messages(messages: list[Any], fields: list[str]) -> dict[str, list
 #: writes it and answers 1b, or the error text.
 ACCEPT_Q = (
     "{[t;x] if[not `upd in key `.stp; .u.upd[t;x]; :1b];"
-    " n:@[{count value x};t;0W];"
     ' r:.[{[t;x] .stp.upd[t;x]; 1b};(t;x);{[e] $[10h=type e; e; "refused"]}];'
-    " if[10h=type r; if[n<@[{count value x};t;0]; t set n#value t]; .stplg.badmsg[r;t;x]]; r}"
+    " if[10h=type r; .stplg.badmsg[r;t;x]]; r}"
 )
 
 
