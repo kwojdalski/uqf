@@ -256,7 +256,7 @@ qetl.io,default_strategy,value,,
 qetl.io,defers_ready,function,1,mgr
 qetl.io,desym,function,1,t
 qetl.io,discard,dict,,
-qetl.io,domain_also,dict,,
+qetl.io,domain_also,function,1,
 qetl.io,domain_budget,value,,
 qetl.io,due,function,4,state status now interval
 qetl.io,eod_waiting,function,2,root dates

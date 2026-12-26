@@ -3235,3 +3235,4 @@ src/etl/core/io_hdb_whole.q	.qetl.io.require_positions	test_local_source.q,test_
 src/etl/core/io_hdb_claims.q	.qetl.io.require_domain	test_io_hdb_claims.q,test_docstring_examples.q
 src/etl/core/io_hdb_claims.q	.qetl.io.is_partition	test_io_hdb_claims.q,test_docstring_examples.q
 src/etl/core/io_hdb_claims.q	.qetl.io.record_domain	test_io_hdb_claims.q,test_uqs_sym_check.q,test_docstring_examples.q
+src/etl/core/io_hdb_claims.q	.qetl.io.domain_also	test_io_hdb_claims.q,test_uqs_hdb_fence.q

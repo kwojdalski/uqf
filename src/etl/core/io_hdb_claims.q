@@ -561,9 +561,9 @@
 / How long one process scans a root that has no complete record.
 .qetl.io.domain_budget:0D00:01
 
-/ Directories outside the root whose partitions are enumerated against its sym file, a WDB's own say: directory -> the
-/ partitions of it not to judge. Set by the process they belong to.
-.qetl.io.domain_also:(`symbol$())!()
+/ The partition directories outside the root that are enumerated against its sym file and still written to: a WDB's day. A function,
+/ since the day changes; the process it belongs to replaces it.
+.qetl.io.domain_also:{[] `symbol$()}
 
 / Private: record file -> what this process found, enlisted: (the sym file's size; the partition its scan stopped at; the size recorded then).
 / @private
@@ -624,6 +624,7 @@
 
 / Record the size of a root's sym file, and where its scan stopped, when that is not what is recorded. Through a rename, so a reader
 / finds the old record or the new one. One that cannot be written is not an error: this process keeps its own (domain_judged).
+/ Another process may have got further since this one judged, so what it recorded of this file stands. Called holding the sym mutex.
 / @param root the HDB root, a file symbol
 / @param stopped what require_domain returned; "" after a whole check
 / @return ()
@@ -631,8 +632,9 @@
 .qetl.io.record_domain:{[root;stopped]
     size:.qetl.io.domain_size root;
     rec:.qetl.io.domain_record root;
-    if[(size;stopped)~.qetl.io.domain_known rec; :()];
-    if[()~key root; :()];
+    known:.qetl.io.domain_known rec;
+    if[$[null known 0; 0b; size>=known 0]; stopped:$[any 0=count each (stopped;known 1); ""; first asc (stopped;known 1)]];
+    if[((size;stopped)~known) or ()~key root; :()];
     if[not 11h=type key rec; .qetl.io.write_record[rec;string[size],$[count stopped; " ",stopped; ""]]];
     .qetl.io.domain_judged[rec]:enlist (size;stopped;first .qetl.io.domain_known rec);
     ()}
@@ -640,7 +642,8 @@
 / Private: write a record's line through a rename.
 / @private
 .qetl.io.write_record:{[rec;ln]
-    tmp:(1_string rec),".",string .z.i;
+    / one name for every process, so what a killed one left is written over
+    tmp:(1_string rec),".tmp";
     .[{[ln;tmp;to]
         (hsym `$tmp) 0: enlist ln;
         system "mv -f "," " sv .qetl.job.bounded.state.shell_word each (tmp;to)};
@@ -661,7 +664,7 @@
     $[11h=type k; k; `symbol$()]}
 
 / Private: what to judge, newest first, as (partition name; directory): the splayed tables at the root, named `~`, above every
-/ partition, then the partitions of the root, or of the segments par.txt names, and of domain_also's directories.
+/ partition, then the partitions of the root, or of the segments par.txt names, and domain_also's.
 / @private
 .qetl.io.domain_parts:{[root]
     if[()~key root; :()];
@@ -669,8 +672,8 @@
     tops:ks where {[root;n] not (.qetl.io.is_partition n) or ()~@[key;` sv root,n,`.d;()]}[root] each ks;
     segs:$[not `par.txt in ks; enlist root;
         {[root;l] l:$["/"=last l; -1_l; l]; hsym `$$["/"=first l; l; (1_string root),"/",l]}[root] each l where 0<count each l:trim each read0 ` sv root,`par.txt];
-    of:{[s;except_] ps:.qetl.io.domain_list[s] except except_; ps:ps where .qetl.io.is_partition each ps; ps,'` sv/:s,/:ps};
-    parts:(raze of[;`symbol$()] each segs),raze of'[key .qetl.io.domain_also;value .qetl.io.domain_also];
+    parts:raze {[s] ps:.qetl.io.domain_list s; ps:ps where .qetl.io.is_partition each ps; ps,'` sv/:s,/:ps} each segs;
+    parts,:{[d] (last ` vs d;d)} each also where not ()~/:key each also:.qetl.io.domain_also[];
     ((`$"~"),/:` sv/:root,/:tops),parts idesc parts[;0]}
 
 / Private: judge the root's stored positions, from the partition named `from` on ("" for all), until `until`; every partition of one

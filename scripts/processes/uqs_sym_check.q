@@ -7,8 +7,9 @@
 / process does not start on such an HDB: nothing is deleted, nothing written.
 / .
 / THE REMEDY IS TO START IT AGAIN. A WDB start deletes what the WDB saved of its day and makes it again from the log, so once the
-/ HDB's own sym file is back - any copy that holds what the partitions need - the day is enumerated against that copy. The day's
-/ own directory is therefore not judged here; one the WDB saved for an earlier day, not yet moved, is.
+/ HDB's own sym file is back - any copy that holds what the partitions need - the day is enumerated against that copy. So the HDB
+/ alone is judged. An earlier day left in the WDB's directory (the stack stopped before its end of day, and the HDB was replaced since)
+/ that needs more than the file holds cannot be read with it whatever is done here: it is named at WARN, and the process starts.
 
 if[not `require_domain in key `.qetl.io; '"uqs_sym_check: load src/etl/core/backfill_state.q, lock_wait.q, io_hdb.q and io_hdb_claims.q before this file"];
 
@@ -16,27 +17,29 @@ if[not `require_domain in key `.qetl.io; '"uqs_sym_check: load src/etl/core/back
 .qtorq.sym_check.root:()
 .qtorq.sym_check.stopped:""
 
-/ Judge a root's sym file, against the root and a WDB's own directory.
+/ Judge a root's sym file.
 / @param root the HDB root, a file symbol
-/ @param savedir the WDB's directory, a file symbol; ` for none
-/ @param today the day the process makes again, whose directory is not judged
 / @return why the process must not start, "" when it may
-.qtorq.sym_check.run:{[root;savedir;today]
-    if[not null savedir; .qetl.io.domain_also[savedir]:.qtorq.sym_check.not_judged[savedir;today]];
+.qtorq.sym_check.run:{[root]
     r:@[{[root] (1b;.qetl.io.require_domain root)};root;{[e] (0b;e)}];
-    .qetl.io.domain_also:(`symbol$())!();
     if[not first r; :last r];
     .qtorq.sym_check.root:root;
     .qtorq.sym_check.stopped:last r;
     ""}
 
-/ The partitions of a WDB's directory the start makes again: today's and any later.
-/ @param savedir the directory
-/ @param today the date
+/ The earlier days left in a WDB's directory whose rows the sym file does not cover.
+/ @param root the HDB root, a file symbol
+/ @param savedir the WDB's directory, a file symbol
+/ @param today the day the process makes again
 / @return their names
-.qtorq.sym_check.not_judged:{[savedir;today] k:@[key;savedir;()]; $[11h=type k; k where today<="D"$string k; `symbol$()]}
+.qtorq.sym_check.left_over:{[root;savedir;today]
+    k:@[key;savedir;()];
+    ds:$[11h=type k; k where .qetl.io.is_partition each k; `symbol$()];
+    ds:ds where today>"D"$string ds;
+    n:.qetl.io.domain_count root;
+    ds where {[root;n;savedir;d] 0<count .qetl.io.domain_past[root;n;(d;` sv savedir,d)]}[root;n;savedir] each ds}
 
-/ Record the sym file's size after the load, which enumerated outside the coordinator.
+/ Record the sym file's size after a replay, which enumerated outside the coordinator: `uqs data replay` holds the root for the whole run.
 .qtorq.sym_check.record:{[] if[not ()~.qtorq.sym_check.root; .qetl.io.record_domain[.qtorq.sym_check.root;.qtorq.sym_check.stopped]];}
 
 / A value a process's settings gave, ` when they gave none.
@@ -46,7 +49,12 @@ if[not `require_domain in key `.qetl.io; '"uqs_sym_check: load src/etl/core/back
     replay:`hdbdir in key `.replay;
     root:.qtorq.sym_check.setting $[replay; `.replay.hdbdir; `.wdb.hdbdir];
     if[null root; :()];
-    why:.qtorq.sym_check.run[root;$[replay; `; .qtorq.sym_check.setting `.wdb.savedir];@[{.proc.cd[]};::;{[e] .z.d}]];
-    if[0=count why; :()];
-    .lg.e[`init;"not started - nothing was deleted or written; start it again once this is put right: ",why];
-    exit 1}[];
+    why:.qtorq.sym_check.run root;
+    if[count why;
+        .lg.e[`init;"not started - nothing was deleted or written; start it again once this is put right: ",why];
+        exit 1];
+    savedir:$[replay; `; .qtorq.sym_check.setting `.wdb.savedir];
+    if[null savedir; :()];
+    if[count left:.qtorq.sym_check.left_over[root;savedir;@[{.proc.cd[]};::;{[e] .z.d}]];
+        .lg.w[`init;"the WDB's directory ",(1_string savedir)," still holds ",(", " sv string left),
+            ", whose rows cannot be read back with the HDB's present sym file (",(1_string root),"/sym), which is not the one they were saved with: move that day out of the directory. It stops nothing, today is saved as usual"]]}[];

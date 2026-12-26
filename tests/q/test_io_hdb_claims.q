@@ -579,3 +579,23 @@
     e:@[.qetl.io.require_domain;r;{[e] e}];
     .qetl.io.domain_budget:was;
     .qunit.assertTrue[e like "hdb: the sym file holds 2 entries*";"refused"]};
+
+/ A process that lives on wrote the partition its own scan stopped at back over what the others had judged since, a finished scan too.
+.qt.qetl.io.claims.test_a_record_never_goes_back:{[t]
+    r:.qt.qetl.io.claims.sym_root[]; rec:.qetl.io.domain_record r; n:string .qetl.io.domain_size r;
+    after:{[r;rec;was;stopped] rec 0: enlist was; .qetl.io.record_domain[r;stopped]; last .qetl.io.domain_known rec}[r;rec];
+    .qunit.assertEquals[after[n," 2026.01.02";"2026.01.04"];"2026.01.02";"another got further"];
+    .qunit.assertEquals[after[n," 2026.01.04";"2026.01.02"];"2026.01.02";"this one did"];
+    .qunit.assertEquals[after[n;"2026.01.02"];"";"a finished scan stays finished"];
+    .qunit.assertEquals[after[enlist "1";"2026.01.02"];"";"and of a file that has grown since"];
+    .qunit.assertEquals[after["100000";"2026.01.02"];"2026.01.02";"a larger file's record is not this one's"];
+    / the whole way: a WDB that judged a part, a process that finished, the WDB's next savedown
+    (` sv r,`2026.01.03`trade`) set select from get ` sv r,`2026.01.02`trade`;
+    hdel rec; .qetl.io.domain_judged:(`symbol$())!();
+    was:.qetl.io.domain_budget; .qetl.io.domain_budget:neg 0D00:00:01;
+    .qt.qetl.io.claims.write[r;`A]; wdb:.qetl.io.domain_judged;
+    .qetl.io.domain_budget:was;
+    part:last .qetl.io.domain_known rec;
+    .qetl.io.domain_judged:(`symbol$())!(); .qt.qetl.io.claims.write[r;`A];
+    .qetl.io.domain_judged:wdb; .qt.qetl.io.claims.write[r;`A];
+    .qunit.assertEquals[(part;last .qetl.io.domain_known rec);("2026.01.02";"");"finished, and still so"]};
