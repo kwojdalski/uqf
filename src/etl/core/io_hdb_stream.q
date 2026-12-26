@@ -208,7 +208,7 @@
         t:get part;
         if[not col in cols t;
             if[0=count t; :`symbol$()];
-            '"stream: ",string[s`day]," of ",string[s`target]," has no column ",string[col],", so whose rows it holds cannot be told - rename the column it was stored under with `uqs data alter --rename`, or add it with `uqs data check --apply`, then run again"];
+            '"stream: ",string[s`day]," of ",string[s`target]," has no column ",string[col],", so whose rows it holds cannot be told - rename the column it was stored under with `uqs data alter --table TABLE --rename OLD:NEW`, or add it with `uqs data check --apply`, then run again"];
         {[v] $[20<=abs type v; value v; v]} distinct t col}[s;col];enlist part]}
 
 / The syms of a date the table already holds in the partitions `spare` names.
