@@ -1,17 +1,20 @@
-"""The one pool of idle IPC handles, shared by the gateway client and the fleet's.
+"""The pool of idle IPC handles the gateway client and the fleet's keep, and the budget
+of open ones they share per process.
 
 A handle goes back here only after a query that succeeded (the caller closes any
 that failed), waits at most :data:`IDLE_TTL` seconds, and is closed explicitly -
 on expiry, when the pool is full, or at shutdown - never left to the garbage
 collector (O01: a per-call client's socket lived until a generation-2 collection,
-and a process caps its handles at 16). A handle is keyed by where it goes and who
-it logged in as, so it is never reused across addresses or credentials.
+and a process caps its handles at 16). A handle is keyed by (process, login) - where
+it goes and who it logged in as - so it is never reused across addresses or credentials.
 """
 
 from __future__ import annotations
 
+import socket
 import threading
 import time
+import weakref
 from collections import defaultdict
 from collections.abc import Callable, Hashable
 from typing import Any
@@ -25,6 +28,60 @@ def close_handle(q: Any) -> None:
         q.disconnect()
     except Exception:  # pragma: no cover - disconnect failure is not actionable
         pass
+
+
+def process_of(address: tuple[str, int]) -> tuple[str, int]:
+    """The process at `address`, one name for every way this machine is spelled: the
+    gateway's own setting and process.csv need not spell it alike."""
+    host = address[0].strip().lower().rstrip(".")
+    here = {"", "localhost", "127.0.0.1", "::1", socket.gethostname().lower()}
+    return ("localhost" if host in here else host), address[1]
+
+
+class Budget:
+    """How many handles this server may have in use on one process at once."""
+
+    def __init__(self, limit: int) -> None:
+        self.limit = limit
+        self.held = 0
+        self._free = threading.Condition()
+
+    def acquire(self, timeout: float) -> bool:
+        with self._free:
+            if not self._free.wait_for(lambda: self.held < self.limit, timeout):
+                return False
+            self.held += 1
+            return True
+
+    def release(self) -> None:
+        with self._free:
+            self.held -= 1
+            self._free.notify()
+
+
+#: Every process's budget while some call holds or waits for it, whichever client the
+#: call is of (#3613): weak, so an address nothing asks any more leaves nothing behind.
+_budgets: weakref.WeakValueDictionary[tuple[str, int], Budget] = weakref.WeakValueDictionary()
+_pools: weakref.WeakSet[HandlePool] = weakref.WeakSet()
+_registry = threading.Lock()
+
+
+def budget_of(process: tuple[str, int], limit: int) -> Budget:
+    """The one budget of `process`. The caller keeps the reference while it uses it."""
+    with _registry:
+        budget = _budgets.get(process)
+        if budget is None:
+            budget = _budgets[process] = Budget(limit)
+        return budget
+
+
+def make_room(process: tuple[str, int], idle: int) -> None:
+    """Close idle handles to `process`, any client's and login's, until at most `idle` wait:
+    one held for another login would count beside the handle about to be opened."""
+    with _registry:
+        pools = list(_pools)
+    for pool in pools:
+        idle -= pool.trim(process, idle)
 
 
 class HandlePool:
@@ -43,6 +100,8 @@ class HandlePool:
         self._idle: dict[Hashable, list[tuple[float, Any]]] = defaultdict(list)
         self._lock = threading.Lock()
         self._timer: threading.Timer | None = None
+        with _registry:
+            _pools.add(self)
 
     def __len__(self) -> int:
         with self._lock:
@@ -72,6 +131,20 @@ class HandlePool:
             self._close(e)
         if full:
             self._close(q)
+
+    def trim(self, process: tuple[str, int], keep: int) -> int:
+        """Close the idle handles to `process` past the first `keep`; how many stay."""
+        kept, gone = 0, []
+        with self._lock:
+            for key, held in self._idle.items():
+                if isinstance(key, tuple) and key[0] == process:
+                    here = held[-(keep - kept) :] if keep > kept else []  # the newest stay
+                    gone += [q for _, q in held[: len(held) - len(here)]]
+                    self._idle[key] = here
+                    kept += len(here)
+        for q in gone:
+            self._close(q)
+        return kept
 
     def reap(self) -> None:
         """Close every handle idle past the TTL."""

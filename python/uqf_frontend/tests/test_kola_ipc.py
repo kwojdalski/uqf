@@ -144,7 +144,8 @@ def test_a_connection_the_gateway_drops_is_reopened_by_the_next_request(q_port):
     browser keeps polling - and the next one reconnects."""
     gw = KolaGateway(Settings(port=q_port))
     gw.call("{x}", 1)
-    KolaGateway(Settings(port=q_port)).call("{drop_others x}", 0)
+    # a bare handle: a client's own is inside the budget, and may close gw's idle one for room
+    KolaGateway(Settings(port=q_port))._kola_connect().sync("{drop_others x}", 0)
     with pytest.raises(GatewayUnavailable):
         gw.call("{x}", 2)
     assert gw.call("{x}", 3) == 3
