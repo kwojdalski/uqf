@@ -139,11 +139,11 @@ def hdb_check(
                 "--table, --template, --attachment or --hdb, nor without --apply"
             )
         )
-    if base_port is not None and not scoped:
+    if base_port is not None and not (scoped or apply):
         _die(
             UqsUsageError(
-                "--base-port is for --table, --attachment or --hdb: the whole "
-                "runtime's check reads its HDB's files and uses no port"
+                "--base-port is for --apply or --table: it is where the HDB processes are asked to "
+                "reload, and the whole runtime's check reads its HDB's files and uses no port"
             )
         )
     try:
@@ -180,7 +180,7 @@ def hdb_check(
             resolve(None, None, writes=apply, command="data check", waived=waived)
         except UqsError as exc:
             _die(exc)
-    _whole_runtime(apply=apply, yes=yes, as_json=as_json, additive=additive)
+    _whole_runtime(apply=apply, yes=yes, as_json=as_json, additive=additive, base_port=base_port)
 
 
 def _one(handle, schema, declared, name, day, apply, yes, as_json) -> bool:
@@ -212,9 +212,12 @@ ADDITIVE = ("Write every missing declared table (empty) and column (its type's n
             "no partition is folded or rewritten")  # fmt: skip
 
 
-def _whole_runtime(*, apply: bool, yes: bool, as_json: bool, additive: bool = False) -> None:
+def _whole_runtime(
+    *, apply: bool, yes: bool, as_json: bool, additive: bool = False, base_port: int | None = None
+) -> None:
     """Every declared table, in this runtime's own HDB. `additive` (#3179): --apply
-    writes only what is missing - never the migration, which needs the stack stopped."""
+    writes only what is missing - never the migration, which needs the stack stopped.
+    `base_port` is where the running stack's HDB processes are asked to reload."""
     paths = _paths()
     hdb_root = paths.hdb_dir
     if not hdb_root.is_dir():
@@ -250,7 +253,7 @@ def _whole_runtime(*, apply: bool, yes: bool, as_json: bool, additive: bool = Fa
         # a running hdb keeps what it loaded: ask it to reload what was just written, as
         # every other in-place HDB writer does (#3509, X03)
         try:
-            reloaded = hdb_alter.reload_own_readers(paths)
+            reloaded = hdb_alter.reload_own_readers(paths, base_port)
         except Exception as exc:  # noqa: BLE001 - the fill is done: say the reload failed, not crash
             reloaded = [hdb_alter.reader_row("-", "failed", f"could not list the processes: {exc}")]
         if not as_json:

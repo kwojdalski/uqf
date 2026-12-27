@@ -27,6 +27,7 @@ from uqs.interpreter import q_command, q_interpreter
 from uqs.paths import UqsError, UqsPaths
 from uqs.qsaid import said as q_said
 from uqs.stack import hdb_migrate
+from uqs.stack import render as stack_render
 from uqs.stack.compress import refused
 from uqs.stack.env import with_interpreter
 from uqs.stack.listing import _list_processes
@@ -173,8 +174,18 @@ def write_lock(paths: UqsPaths, *, wait_s: int | str = 0, op: str = "uqs") -> It
         hdb_migrate._write_lock(paths, q, env, "release")
 
 
-#: What a reader is sent: TorQ's own reload (hdbstandard.q), else `\l .`.
-RELOAD_Q = '@[{[d] $[`reload in key `.; reload d; system "l ."]; "reloaded"}; .z.d; {[e] e}]'
+#: How a reader that serves another directory answers `reload_q`, with that directory after it.
+SERVES = "serves "
+
+
+def reload_q(hdb: Path) -> str:
+    """What a reader is sent: TorQ's own reload (hdbstandard.q), else `\\l .` - by the process that
+    serves `hdb` alone. The ports are a base port's, and the stack there may be another."""
+    here = stack_render.quoted(str(hdb.resolve()))
+    return (
+        f'@[{{[d] w:first system "pwd -P"; if[not w~"{here}"; :"{SERVES}",w]; '
+        '$[`reload in key `.; reload d; system "l ."]; "reloaded"}; .z.d; {[e] e}]'
+    )
 
 
 #: What asking a reader to reload came to: only "reloaded" is `ok` (#2122).
@@ -201,12 +212,16 @@ def reload_own_readers(paths: UqsPaths, base_port: int | None = None) -> list[di
         if row["proctype"] != "hdb":
             continue
         try:
-            said = query(RELOAD_Q, int(row["port"]), timeout=30)
+            said = query(reload_q(paths.hdb_dir), int(row["port"]), timeout=30)
         except Exception as exc:  # noqa: BLE001 - kola raises its own, untyped, errors
             # only nothing listening is "down"; a reset connection answered (STACKA-5)
             out.append(reader_row(row["procname"], "down" if refused(exc) else "failed", str(exc)))
             continue
         text = said.decode(errors="replace") if isinstance(said, bytes) else str(said)
+        if text.startswith(SERVES):
+            why = f"it {text}, not {paths.hdb_dir} - give the stack's own --base-port"
+            out.append(reader_row(row["procname"], "skipped", why))
+            continue
         outcome = "reloaded" if text == "reloaded" else "failed"
         out.append(reader_row(row["procname"], outcome, text))
     return out

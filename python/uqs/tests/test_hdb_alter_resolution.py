@@ -30,6 +30,7 @@ from uqs.cli.common.shared import app
 from uqs.cli.data import hdb_scope, hdb_waivers
 from uqs.cli.target import target
 from uqs.deploy import control
+from uqs.interpreter import q_interpreter
 from uqs.paths import UqsError, paths_for_root
 from uqs.stack import hdb_remote
 from uqs.stack.hdb_alter import Request
@@ -572,6 +573,38 @@ def test_the_readers_reloaded_are_the_running_stack_s_on_its_base_port(monkeypat
     handle = hdb_scope.resolve(None, None, writes=True, base_port=base + 1000)
     hdb_scope.readers(handle)
     assert asked == [p + 1000 for p in default] and default
+
+
+def test_a_reader_of_another_stack_is_not_asked_to_reload(monkeypatch, tmp_path):
+    """The default port's HDB may be another stack's: it reloaded, and read as this one's."""
+    from uqs.stack import hdb_alter
+
+    paths = replace(paths_for_root(UQF_ROOT), torqdata=tmp_path / "it's")
+    other = tmp_path / "other"
+    for root in (paths.hdb_dir, other):
+        root.mkdir(parents=True)
+
+    def served(root):
+        """The answer of a q that stands in `root`, as an HDB process does."""
+
+        def query(text, port, timeout):
+            script = tmp_path / "ask.q"
+            script.write_text(f"n:0i; reload:{{[d] n+:1i}}; r:{text}; -1 r; exit n")
+            done = subprocess.run(
+                [str(q_interpreter()), str(script), "-q"],
+                cwd=root, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60,
+            )  # fmt: skip
+            assert done.returncode == (root == paths.hdb_dir), done.stdout + done.stderr
+            return done.stdout.strip()
+
+        return query
+
+    monkeypatch.setattr(hdb_alter, "query", served(paths.hdb_dir))
+    assert {r["outcome"] for r in hdb_alter.reload_own_readers(paths)} == {"reloaded"}
+    monkeypatch.setattr(hdb_alter, "query", served(other))
+    rows = hdb_alter.reload_own_readers(paths)
+    assert rows and {r["outcome"] for r in rows} == {"skipped"}
+    assert f"it serves {other.resolve()}, not {paths.hdb_dir}" in rows[0]["detail"]
 
 
 def test_base_port_beside_an_hdb_is_refused(monkeypatch, tmp_path):

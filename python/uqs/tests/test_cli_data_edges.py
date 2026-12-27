@@ -34,7 +34,7 @@ def run(*argv: str, env: dict[str, str] | None = None):
         (("--additive",), "--additive is for --apply on the whole runtime"),
         (("--hdb", "h", "--table", "t", "--apply", "--additive"),
          "--additive is for --apply on the whole runtime"),
-        (("--base-port", "7000"), "--base-port is for --table, --attachment or --hdb"),
+        (("--base-port", "7000"), "--base-port is for --apply or --table"),
     ],
 )  # fmt: skip
 def test_data_check_refuses_an_option_its_mode_ignores(argv, said, log_text):
