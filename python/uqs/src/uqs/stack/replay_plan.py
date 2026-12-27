@@ -54,6 +54,8 @@ class ReplayPlan:
 
     #: Status directories in whose ledger nothing is withdrawn: it may be another HDB's too.
     leaving: tuple[Path, ...] = ()
+    #: (table, text) of the claims of those that stay: said again once the table's day is deleted.
+    left: tuple[tuple[str, str], ...] = ()
     #: What a refusal says was not done.
     undone: str = "nothing was replayed"
 

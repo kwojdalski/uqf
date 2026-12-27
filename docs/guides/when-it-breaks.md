@@ -129,9 +129,9 @@ or `idle` if every window was already covered. Rows in the RDB or HDB are where
 [the FAQ](../faq.md#where-do-a-backfills-rows-end-up) says. A run that ends
 `failed` with "is covered but holds no row in the HDB for" names days whose
 table is gone though the ledger covers them, as after putting an older HDB back
-beside a newer `status/`. Nothing is refilled unasked: restore those days, or
-fill them under another `--source-version`. `uqs data check` reports a partition
-missing a table or column.
+beside a newer `status/`. Nothing is refilled unasked: restore those days, fill
+them under another `--source-version`, or leave them out of the run.
+`uqs data check` reports a partition missing a table or column.
 
 ## A streaming job died
 

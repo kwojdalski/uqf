@@ -351,11 +351,20 @@ read_journal:{[]
     old:not `root in key j;
     was:$[old; "/" sv -1_"/" vs last j`live; j`root];
     there:not ()~key hsym `$was;
+    here:.qetl.io.same_dir[was;root_text];
     if[old or there and any "/"=first each j`live;
-        if[not .qetl.io.real_path[was]~.qetl.io.real_path root_text;
+        if[not here;
             refuse journal_path," lists files of the HDB at ",was," by their full paths",$[old; " (an older version wrote it)"; ""],", so finishing it here would rename files there, not in ",root_text,". Nothing was moved. ",
                 $[there; "This HDB is a copy made part way: finish the compaction in ",was," (`uqs data sym compact --apply` there), then copy it again";
                   "The HDB was moved part way: put it back at ",was,", or make that path a link to ",root_text,", and run this again"]]];
+    if[not here;
+        / a par.txt that still names, by full path, segments of the place the journal was written in: the renames would be made here and
+        / checked there. One that is gone (a move) is that too
+        ls:trim $[()~key pt:` sv root,`par.txt; (); read0 pt];
+        segs:ls where "/"=first each ls;
+        bad:segs where {[was;s] (()~key hsym `$s) or (was,"/")~(1+count was) sublist .qetl.io.real_path s}[was] each segs;
+        if[count bad; refuse "this HDB is a copy of the one at ",was,", or was moved from there, and its par.txt names ",first[bad],$[()~key hsym `$first bad; ", which is not there"; ", a segment of that HDB"],
+            ". Nothing was moved. Name this HDB's own segments in ",(1_string pt)," (a path relative to the HDB holds in every copy) and run this again"]];
     $[old; j; @[j;`side`live;{located each x}]]}
 
 / Every file the journal lists, checked: its state, or a refusal - moving nothing - when any is neither pending nor done.
@@ -470,8 +479,8 @@ if[compacting and applying and interrupted;
     n:@[finish_journal;::;{[e] fail "finishing the journal: ",e}];
     / read it all again, as a run that was not stopped does: every compacted domain whole before the journal goes
     a:analyze[];
-    stale:unclean[a 1;`$j`domains];
     if[count a 2; fail "the re-check after the renames found: ",first a 2];
+    stale:unclean[a 1;`$j`domains];
     if[count stale; fail "the re-check after the renames found a domain with entries nobody uses or twice: ",", " sv string stale];
     if[not (count a 0)="j"$j`columns; fail "the re-check after the renames found ",string[count a 0]," enumerated columns, the compaction began with ",string "j"$j`columns];
     hdel journal;

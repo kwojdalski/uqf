@@ -47,7 +47,7 @@ from pathlib import Path
 from uqs.deploy.config import DEFAULT_VERIFY_TIMEOUT
 from uqs.model import infra, profiles
 from uqs.model.registry import PIPELINES
-from uqs.paths import default_paths
+from uqs.paths import default_paths, same_tree
 from uqs.stack import listing, qtree, runtime
 
 OK_MARKER = "DEPLOY_VERIFY_OK"
@@ -120,14 +120,6 @@ def missing_tables(answer: object) -> str:
     """'' when the answer to missing_tables_expr names nothing, else the names."""
     text = str(answer)
     return "" if text in ("`symbol$()", "0#`") else text
-
-
-def same_tree(one: Path, other: Path) -> bool:
-    """Whether two paths name one directory, by whatever link or letter case."""
-    try:
-        return one.samefile(other)
-    except OSError:  # one of them is not there to look at
-        return one.resolve() == other.resolve()
 
 
 def check_process(

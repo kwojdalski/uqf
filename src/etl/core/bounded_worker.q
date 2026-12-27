@@ -646,6 +646,7 @@
     replayed:.qetl.job.bounded.replay_reactions worker;
     cursor:.qetl.job.bounded.state.checkpoint_hint[worker;.qetl.window_order.stamped .qetl.job.bounded.spec worker];
     .qetl.job.bounded.withdraw_future worker;
+    one:worker~.qetl.job.bounded.once.target;
     windows:.qetl.job.bounded.once.limit[worker;.qetl.job.bounded.own[worker;`plan][]]; / --once: the first planned window only (bounded_once.q)
     .qetl.job.bounded.write_state[worker;`progress;@[.qetl.job.bounded.read_state[worker;`progress];`windows_planned;:;count windows]];
     if[0=count windows;
@@ -688,6 +689,8 @@
     owed:.qetl.job.bounded.owed_reactions worker;
     .qetl.job.bounded.write_state[worker;`progress;@[.qetl.job.bounded.read_state[worker;`progress];`reactions_owed;:;count owed]];
     p:.qetl.job.bounded.read_state[worker;`progress]; lost:.qetl.job.bounded.lost.notes worker;
+    / --once was asked for one window: written, it did its job, and a lost day is said without failing it
+    if[(count lost) and one and 0=p`windows_failed; .qetl.log.ch.warn[`lifecycle;first lost;enlist[`worker]!enlist worker]; lost:()];
     result:`state`windows_completed`windows_failed`rows_published`rows_fetched`cursor`reactions_owed!
         ($[stopped;`stopped;late and `fail~(.qetl.job.bounded.def worker)`on_max_duration;`failed;$[(p[`windows_failed]>0) or 0<count[owed]+count lost;`partial;`completed]];
          p`windows_completed;p`windows_failed;p`rows_published;p`rows_fetched;p`cursor;count owed);

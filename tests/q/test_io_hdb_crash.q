@@ -206,7 +206,7 @@
     msg:first (lines where lines[;0]~\:`ERROR)[;2];
     .qunit.assertTrue[msg like "*  mv '",(c`backup),"' '",base,"/px'*";"with the exact mv"];
     tmp:"/" sv -1_"/" vs c`scratch;
-    .qunit.assertTrue[(0<count ss[msg;"uqs data compress --offline --apply --quiesced --hdb "]) and 0<count ss[msg;"--table hcrash --date 2026.01.02 --tmp-dir '",tmp,"'\n"];"and the command that reruns it, with the --tmp-dir it was given"];
+    .qunit.assertTrue[(0<count ss[msg;"uqs data compress --offline --apply --quiesced --yes --hdb "]) and 0<count ss[msg;"--table hcrash --date 2026.01.02 --tmp-dir '",tmp,"'\n"];"and the command that reruns it, with the --tmp-dir it was given"];
     .qunit.assertEquals[last msg;"\n";"the text ends with a newline"];
     .qunit.assertEquals[(not ()~key hsym `$base,"/time";()~key hsym `$(.qetl.io.staging root),"/quarantine");(1b;1b);"the partition stays"];
     / the recovery, followed literally: the mv, the rm of the journal entry
@@ -234,13 +234,39 @@
     lines:.qt.support.captured_log[0b;{[m;u] .[{.qt.qetl.hdb_crash.window x};enlist m;{[e] (::)}]}[m]];
     msg:first (lines where lines[;0]~\:`ERROR)[;2]; cmds:"\n" vs msg;
     .qunit.assertTrue[msg like "*begun at ",top,"/was/hdb, so this HDB is a copy of that one or was moved*";"the refusal says so"];
-    {system 2_x} each cmds where any cmds like/: ("  cp -p *";"  rm -f *");
+    {system 2_x} each cmds where any cmds like/: ("  mv *";"  rm -f *");
     .qt.qetl.hdb_crash.window m;
     .qunit.assertEquals[(count get hsym `$(.qetl.io.part_path[root;2026.01.02;`hcrash]),"/px";()~key hsym `$(.qetl.io.staging root),"/quarantine");(20;1b);"followed, the column is back and writes go on"];
-    / without its scratch directory nothing here can tell what the backup holds: it stands
-    system"rm -rf ",top,"/copy/scratch";
-    .qunit.assertEquals[ask "copy";top,"/was",entry;"refused, naming the entry it was given"];
+    / its entry and backup went with the marker: neither a later compression nor a move back can put the old column over new rows
+    .qunit.assertEquals[(key hsym `$top,"/now/scratch/journal";key hsym `$top,"/now/scratch/backup/2026.01.02/hcrash");(`symbol$();`symbol$());"the entry and the backup are gone"];
+    system"mv ",top,"/now ",top,"/was";
+    .qunit.assertEquals[ask "was";"";"moved back, nothing is unfinished"];
+    system"mv ",top,"/was ",top,"/now";
     system"rm -rf ",top};
+
+/ Without its scratch directory nothing in the copy can tell what the backup holds.
+.qt.qetl.hdb_crash.test_a_copy_without_the_backup_is_given_no_command_to_paste:{[t]
+    top:first system"mktemp -d"; system"mkdir -p ",top,"/copy/hdb"; root:hsym `$top,"/copy/hdb"; entry:top,"/was/scratch/journal/hcrash.2026.01.02.px.json";
+    .qt.qetl.hdb_crash.compression_killed root;
+    (hsym `$.qetl.io.compress_marker[root;2026.01.02;`hcrash]) 0: (entry;top,"/was/hdb";"../scratch/journal/hcrash.2026.01.02.px.json");
+    j:.qetl.io.compress_pending[root;2026.01.02;`hcrash];
+    .qunit.assertEquals[j;entry;"it stands, naming the entry it was given"];
+    say:.qetl.io.compress_recovery[root;2026.01.02;`hcrash;j];
+    .qunit.assertFalse[any ("\n" vs say) like "  *";"no command is there to paste"];
+    .qunit.assertTrue[(0<count say ss "Missing here: px.") and 0<count say ss "Only if a column cannot be recovered";"it says which column, and what deleting the marker costs"];
+    system"rm -rf ",top};
+
+/ A copy beside its original, whose scratch lies elsewhere: the entry and the backup are the original's, copied from and left.
+.qt.qetl.hdb_crash.test_a_copys_recovery_leaves_the_originals_entry_and_backup:{[t]
+    top:.qetl.io.real_path first system"mktemp -d"; system"mkdir -p ",top,"/a/hdb";
+    c:.qt.qetl.hdb_crash.compression_killed hsym `$top,"/a/hdb";
+    (hsym `$.qetl.io.compress_marker[hsym `$top,"/a/hdb";2026.01.02;`hcrash]) 0: (c`journal;top,"/a/hdb";"../nowhere.json");
+    system"cp -Rp ",top,"/a ",top,"/b"; root:hsym `$top,"/b/hdb";
+    cmds:"\n" vs .qetl.io.compress_recovery[root;2026.01.02;`hcrash;.qetl.io.compress_pending[root;2026.01.02;`hcrash]];
+    {system 2_x} each cmds where any cmds like/: ("  cp -p *";"  mv *";"  rm -f *");
+    .qunit.assertEquals[(count get hsym `$(.qetl.io.part_path[root;2026.01.02;`hcrash]),"/px";.qetl.io.compress_pending[root;2026.01.02;`hcrash]);(20;"");"the copy is whole and open to writes"];
+    .qunit.assertEquals[{()~key hsym `$x} each c`journal`backup;00b;"the original keeps its entry and backup"];
+    system"rm -rf ",top," ",c`scratch};
 
 / A marker of an older version is the entry's path alone. Its entry gone: stale over a whole partition, not over one with a column missing.
 .qt.qetl.hdb_crash.test_an_older_marker_without_its_entry_stands_while_a_column_is_missing:{[t]

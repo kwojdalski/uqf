@@ -296,9 +296,11 @@
 .qetl.job.bounded.lost.why:{[root;worker]
     decl:.qetl.job.bounded.def worker; s:.qetl.job.bounded.spec worker;
     d:.qetl.io.lost_dates[root;decl`dataset;(decl`dataset;decl`partition;s`source_version);s`range_from;s`range_to];
+    / a run over named days answers for those alone
+    if[.qetl.job.bounded.days.given worker; d:d inter first .qetl.job.bounded.days.chosen worker];
     if[0=count d; :""];
     string[decl`dataset]," is covered but holds no row in the HDB for ",string[count d]," date(s): ",(", " sv string 5 sublist d),$[5<count d; ", ..."; ""],
-        ". They were removed under their coverage: restore them, fill them again with another --source-version, or start the range after them (--from)"}
+        ". They were removed under their coverage: restore them, fill them again with another --source-version, or leave them out of the run (--from, --to, --date)"}
 
 / Private: `why` for the process's own HDB, as a list of notes: empty for a dry run and for a worker that writes elsewhere.
 / @private

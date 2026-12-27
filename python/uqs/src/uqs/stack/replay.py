@@ -53,7 +53,7 @@ from pathlib import Path
 from uqs import remedy
 from uqs.interpreter import q_interpreter
 from uqs.logger import get_logger
-from uqs.paths import UqsError, UqsPaths, UqsUsageError
+from uqs.paths import UqsError, UqsPaths, UqsUsageError, same_tree
 from uqs.stack import alive, hdb_alter, hdb_settle, replay_claims, replay_hold, runtime
 from uqs.stack.alive import _command_lines
 from uqs.stack.env import with_interpreter
@@ -323,6 +323,8 @@ def start(
         "replaying {} into {} under stackid {}", replay.log_dir, replay.hdb_dir, replay.base_port
     )
     done = replay_claims.Withdrawal()
+    names = tuple(dict.fromkeys(t for t, _ in replay.left if t))
+    were = replay_claims.stamps(replay, names)
 
     def launch() -> subprocess.CompletedProcess[str]:
         hdb_settle.settle_staging(paths, q, env, replay.hdb_dir)
@@ -359,6 +361,10 @@ def start(
         )
     finally:  # however it ended: the claims are gone, so the rows are to be backfilled again
         replay_claims.tell(replay, done)
+        now = replay_claims.stamps(replay, names)
+        for table, text in replay.left:
+            if table and now[table] != were[table]:
+                log.warning("{}", text)
 
 
 def own_readers(paths: UqsPaths, replay: ReplayPlan) -> list[dict]:
@@ -372,6 +378,6 @@ def own_readers(paths: UqsPaths, replay: ReplayPlan) -> list[dict]:
         served = running_hdb_dir(replay.base_port)
     except UqsError:
         return []
-    if served.resolve() != replay.hdb_dir.resolve():
+    if not same_tree(served, replay.hdb_dir):
         return []
     return hdb_alter.reload_own_readers(paths, replay.base_port)

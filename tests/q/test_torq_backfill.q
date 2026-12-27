@@ -370,11 +370,13 @@
     again:ask ""; files:key hsym `$root,"/st"; f:first files where files like "airflow_status_*.txt";
     s:.j.k raze read0 hsym `$root,"/st/",string f;
     others:ask each (" -once";" -mode dry_run"); made:key hsym `$day;
+    / named days answer for themselves, and --once for the window it wrote
+    some:{[run;root;x] last run[root;x]}[run;root] each (" -dates 2026.09.11 2026.09.13";" -dates 2026.09.11 2026.09.12";" -from 2026.09.11 -to 2026.09.15 -once");
     system "rm -rf ",root,"/hdb/2026.09.11 ",root,"/hdb/2026.09.12";
-    ok:s[`error] like "demo_deals is covered but holds no row in the HDB for 1 date(s): 2026.09.12. They were removed under their coverage: restore them, fill them again with another --source-version, *";
-    (wrote;again;s`state;ok;others;made;ask "")}
+    ok:s[`error] like "demo_deals is covered but holds no row in the HDB for 1 date(s): 2026.09.12. They were removed under their coverage: restore them, fill them again with another --source-version, or leave them out of the run (--from, --to, --date)";
+    (wrote;again;s`state;ok;others;some;made;ask "")}
 .qt.qproc.backfill.test_a_covered_day_the_hdb_has_lost_is_named_and_fails_the_run:{[t]
-    want:(0;1;"failed";1b;1 0;();0);
+    want:(0;1;"failed";1b;1 0;0 1 0;();0);
     .qunit.assertEquals[.qt.qproc.backfill.check_lost .qt.qproc.backfill.run_dev_in;want;"run_backfill.q"];
     .qunit.assertEquals[.qt.qproc.backfill.check_lost .qt.qproc.backfill.run_torq;want;"torq_backfill.q"]};
 

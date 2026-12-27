@@ -396,7 +396,7 @@ the data directory or after a move too: the journal's paths are relative to the
 HDB. A journal an older version wrote holds full paths and is finished only at
 the place it names; elsewhere the run is refused and says how to get there. So
 is a copy whose `par.txt` names segments outside the HDB, which it shares with
-the original.
+the original, or by full path inside the original: name its own there first.
 
 A run stopped during the renames leaves the journal, and **every writer of the
 HDB is refused until it is finished**: a claim, an exclusive hold and the sym
@@ -511,9 +511,13 @@ installing the copy. Nothing repairs it for you. `--report`, and the next
 `--apply`, name each file's live and backup paths. For each backup that is
 present, `mv BACKUP LIVE` puts the original back; then delete the journal entry
 and rerun. Until then every write to that table's day is refused, in a copy of
-the HDB or after a move too, and the log names the commands: there they copy the
-backup and delete the marker in `<hdb>.staging/compress`. Nested columns written
-by KX's own tools have not been checked against this layout in production.
+the HDB or after a move too, and the log gives the commands: they put the
+originals back, then remove the marker in `<hdb>.staging/compress` and the
+journal entry. A copy that finds only the original HDB's backup copies from it
+and leaves it. When a column is nowhere to be found no command is given:
+deleting the marker anyway lets writes in, and that table's day is then to be
+refilled. Nested columns written by KX's own tools have not been checked against
+this layout in production.
 
 ## Who waits for whom
 
@@ -665,15 +669,18 @@ rows, withdraws every claim over them whole, and prints the `uqs job backfill`
 command that puts them back; run it after the replay. A ledger kept outside this
 data directory (by `UQF_STATUS_DIR`, or because the directory is a copy whose
 last start used the original's) is left as it is and named, as `uqs clean` does:
-its claims may be another HDB's. A backfill that appended gets one command per
-window. Where such a window wrote other days too, repeating it would store their
-rows twice: the replay then gives a `--on-conflict upsert` command, or, for a
-table without a key or a writer that only appends, says which rows to remove by
-hand. Remove only the rows that backfill wrote, never a whole day: it may hold
-rows of the log or the live stack, which no refill brings back. The refill of an
-attached stack that needs an `--override` also needs a `--reason` from you. Rows
-the ledger does not record, such as those of `data seed`, are lost without a
-warning beyond the question `--apply` asks.
+its claims may be another HDB's. The refill is then given under another
+`--source-version`, for when they are this one's. When such a ledger cannot be
+read, the replay is refused until `--replace-backfilled` names the tables. A
+backfill that appended gets one command per window. Where such a window wrote
+other days too, repeating it would store their rows twice: the replay then gives
+a `--on-conflict upsert` command, or, for a table without a key or a writer that
+only appends, says which rows to remove by hand. Remove only the rows that
+backfill wrote, never a whole day: it may hold rows of the log or the live
+stack, which no refill brings back. The refill of an attached stack that needs
+an `--override` also needs a `--reason` from you. Rows the ledger does not
+record, such as those of `data seed`, are lost without a warning beyond the
+question `--apply` asks.
 
 A replay that is refused or dies before it deletes a table gives that table its
 claims back, and there is then nothing to refill. If the `uqs` that runs it is

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import shlex
 import subprocess
 import tempfile
 from collections.abc import Iterator
@@ -181,9 +182,9 @@ SERVES = "serves "
 def reload_q(hdb: Path) -> str:
     """What a reader is sent: TorQ's own reload (hdbstandard.q), else `\\l .` - by the process that
     serves `hdb` alone. The ports are a base port's, and the stack there may be another."""
-    here = stack_render.quoted(str(hdb.resolve()))
+    test = stack_render.quoted(f"test . -ef {shlex.quote(str(hdb.resolve()))} || pwd -P")
     return (
-        f'@[{{[d] w:first system "pwd -P"; if[not w~"{here}"; :"{SERVES}",w]; '
+        f'@[{{[d] if[count w:system "{test}"; :"{SERVES}",first w]; '
         '$[`reload in key `.; reload d; system "l ."]; "reloaded"}; .z.d; {[e] e}]'
     )
 

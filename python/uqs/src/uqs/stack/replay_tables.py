@@ -33,7 +33,7 @@ from typing import TYPE_CHECKING, Any
 from uqs.interpreter import q_interpreter
 from uqs.logger import get_logger
 from uqs.model import load_plan_q
-from uqs.paths import UqsError, UqsPaths, UqsUsageError
+from uqs.paths import UqsError, UqsPaths, UqsUsageError, same_tree
 from uqs.stack import attach_state, runs
 from uqs.stack.attach_config_check import CONFIG_FILE
 from uqs.stack.backfill_status import STATE_SUBDIR
@@ -278,26 +278,25 @@ def settle(
     )
     _require_one_segment(settled, day, found["seg"])
     claims = _claims(paths, settled)
-    left = [
-        said
-        for state in settled.leaving
-        if settled.day_in_hdb
-        for said in coverage_loss._left_standing(paths, settled, state)  # noqa: SLF001
-    ]
+    left = coverage_loss.elsewhere(paths, settled, writer_of) if settled.day_in_hdb else []
     confirmed = set(replace_backfilled)
     if stray := confirmed - set(settled.tables):
         raise UqsUsageError(
             f"--replace-backfilled {_listed(stray)}: not a table this replay writes "
             f"({_listed(settled.tables)})"
         )
-    if unconfirmed := {*(c["table"] for c in claims), *(t for t, _ in left if t)} - confirmed:
+    unread = any(not t for t, _ in left)  # it may claim rows of any of them
+    told_of = set(settled.tables) if unread else {t for t, _ in left}
+    if unconfirmed := ({c["table"] for c in claims} | told_of) - confirmed:
+        notes = "".join(f". {x}" for _, x in left if "_refill" not in x)
         flags = " ".join(f"--replace-backfilled {t}" for t in sorted(unconfirmed))
         raise UqsError(
-            f"{_listed(unconfirmed)} holds rows for {day} that a backfill published "
-            f"(etl_coverage claims them), and a replay deletes the table's day: rows that are "
-            f"not in the log are lost until they are backfilled again. {flags} accepts that, "
+            f"{_listed(unconfirmed)} {'may hold' if unread else 'holds'} rows for {day} that a "
+            "backfill published (etl_coverage claims them), and a replay deletes the table's day: "
+            f"rows that are not in the log are lost until they are backfilled again. {flags} "
+            "accepts that, "
             f"{'withdraws the claims and says how to refill them; ' if claims else ''}"
-            f"--table replays the others{''.join(f'. {said}' for _, said in left)}"
+            f"{'' if unread else '--table replays the others'}{notes}"
         )
     told = {
         t: refills(paths, [c for c in claims if c["table"] == t], [day], writer_of)
@@ -306,6 +305,7 @@ def settle(
     return replace(
         settled,
         claims=tuple(claims),
+        left=tuple(left),
         refills=tuple(c for commands, _ in told.values() for c in commands),
         by_hand=(*(h for _, hs in told.values() for h in hs), *(said for _, said in left)),
         told=tuple(
@@ -330,16 +330,18 @@ def _pins(state: Path, here: Path) -> bool | None:
         return None
     if not pinned:
         return None
-    return _local(at) and Path(pinned).resolve() == here
+    return _local(at) and same_tree(Path(pinned), here)
 
 
 def _ledgers(paths: UqsPaths, hdb_dir: Path) -> tuple[list[Path], list[Path]]:
     """The status directories whose etl_coverage describes `hdb_dir` - this runtime's for its own
     HDB, else the one beside the database, where a runtime keeps it, and that of each attachment
     pinning it - and the attached ones that cannot be told to be another HDB's."""
-    own = list(dict.fromkeys([runs.status_dir(paths), runs.recorded_status_dir(paths)]))
+    own = [runs.status_dir(paths), runs.recorded_status_dir(paths)]
+    if same_tree(*own):
+        own.pop()
     here = hdb_dir.resolve()
-    ours = own if here == paths.hdb_dir.resolve() else [hdb_dir.parent / "status"]
+    ours = own if same_tree(hdb_dir, paths.hdb_dir) else [hdb_dir.parent / "status"]
     unknown = []
     for state in (s for d in own for s in sorted((d / STATE_SUBDIR).glob("*-*"))):
         pins = _pins(state, here)

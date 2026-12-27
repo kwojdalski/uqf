@@ -487,6 +487,17 @@
     r:.qt.qproc.hdbsym.run "-hdb ",root," -compact -apply";
     .qunit.assertEquals[((first r)`status;.qt.qproc.hdbsym.decoded root);("applied";was);"the way out works: a link at the old place"]};
 
+/ par.txt naming segments inside the root by full path: a copy's still names the original's, where the renames would have been checked.
+.qt.qproc.hdbsym.test_a_stopped_compaction_is_refused_where_par_txt_names_the_place_it_came_from:{[t]
+    root:.qt.qproc.hdbsym.stopped[]; dir:-4_root; copied:.qt.qproc.hdbsym.scratch[],"/copy"; (hsym `$root,"/par.txt") 0: enlist root,"/s0";
+    system "mkdir ",root,"/s0; command cp -Rp ",dir," ",copied;
+    ask:{[copied] .qt.qproc.hdbsym.says[(first .qt.qproc.hdbsym.run "-hdb ",copied,"/hdb -compact -apply")`refused;] each ("its par.txt names ";"a segment of that HDB";"which is not there";"Nothing was moved")};
+    before:.qt.qproc.hdbsym.snapshot copied;
+    .qunit.assertEquals[ask copied;1101b;"a copy names the original's segment"];
+    system "mv ",dir," ",dir,".off";
+    .qunit.assertEquals[ask copied;1011b;"after a move it is not there"];
+    .qunit.assertEquals[.qt.qproc.hdbsym.snapshot copied;before;"nothing moved"]};
+
 / A segment par.txt names outside the root is shared by a copy of the root.
 .qt.qproc.hdbsym.test_a_stopped_compaction_with_segments_elsewhere_is_not_finished_from_a_copy:{[t]
     root:.qt.qproc.hdbsym.stopped[]; copied:.qt.qproc.hdbsym.scratch[],"/copy"; j:root,".sym-compact.json";

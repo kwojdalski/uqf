@@ -509,9 +509,10 @@
     if[3>count ln;
         whole:all 1b,{[t;c] not ()~key hsym `$t,"/",string c}[table] each @[get;hsym `$table,"/.d";`symbol$()];
         :$[open j; j; whole or not ()~key hsym `$j; ""; j]];
-    here:@[{first system x};"(cd '",ssr[root;"'";"'\\''"],"' && pwd -P) 2>/dev/null";root];
-    if[here~ln 1; :$[open j; j; ""]];
-    k:here,"/",ln 2;
+    / the same directory by whatever link or letter case, asked of the shell: this runs where nothing of ours is loaded
+    w:{[p] "'",ssr[p;"'";"'\\''"],"'"};
+    if[count @[system;"(test ",w[ln 1]," -ef ",w[root]," && echo same)";()]; :$[open j; j; ""]];
+    k:root,"/",ln 2;
     $[()~key hsym `$k; j; open k; k; ""]}
 
 / Private: compress_unfinished for a write: a marker whose entry is gone - a person put the backup back and deleted it - or
@@ -536,24 +537,35 @@
     }
 
 / Private: the refusal for an unfinished compression: the exact commands that put the originals back and rerun it.
-/ The journal entry sits in <scratch>/journal, the backup in <scratch>/backup/<date>/<table>, and the scratch directory
-/ in the --tmp-dir the compression was given. In a copy, or after a move, they copy: the backup may be the original HDB's.
+/ The journal entry sits in <scratch>/journal, the backup in <scratch>/backup/<date>/<table>, and the scratch directory in the
+/ --tmp-dir the compression was given. In a copy or after a move (`away`) the entry is this HDB's own when it came along or the old
+/ place is gone; the original's own is copied from and left. An own one is retired with its backup, in the order a kill between two
+/ commands leaves harmless: the originals moved back, so no backup can later cover newer rows; the marker; the entry. With a column
+/ neither here nor in the backup no command is given to paste: without the marker the next write takes the partition for a torn one.
 / @private
 .qetl.io.compress_recovery:{[root;d;t;j]
-    sw:.qetl.job.bounded.state.shell_word;
+    sw:.qetl.job.bounded.state.shell_word; r:1_string root;
     scratch:"/" sv -2_"/" vs j;
     bdir:scratch,"/backup/",string[d],"/",string t;
     live:.qetl.io.part_path[root;d;t];
     fs:$[()~key hsym `$bdir; `symbol$(); key hsym `$bdir];
     ln:@[read0;hsym `$mk:.qetl.io.compress_marker[root;d;t];()];
-    away:$[3>count ln; ()~key hsym `$j; not ln[1]~.qetl.io.real_path 1_string root];
-    mvs:{[cmd;sw;bdir;live;f] cmd,sw[bdir,"/",string f]," ",sw[live,"/",string f]}[$[away; "  cp -p "; "  mv "];sw;bdir;live] each fs;
-    "refused: ",live," has an unfinished offline compression",
-        $[away; ", begun ",$[3>count ln; "elsewhere"; "at ",ln 1],", so this HDB is a copy of that one or was moved - its original columns are in a backup. Copy them here, delete the marker and rerun it:\n";
-          " - its original columns are in a backup. ",$[3>count ln; "(In a copy of the HDB run cp for mv, and delete ",mk," instead of the entry.) "; ""],"Put them back, delete the journal entry and rerun it:\n"],
-        $[count mvs; "\n" sv mvs; away; "  (no backup in ",bdir,": a column file missing here is in the HDB's old place, or in your own backup)"; "  (no file is left in the backup: nothing to move back)"],
-        "\n  rm -f ",sw[$[away; mk; j]],
-        "\n  uqs data compress --offline --apply --quiesced"," --hdb ",sw[1_string root]," --table ",string[t]," --date ",string[d]," --tmp-dir ",sw["/" sv -1_"/" vs scratch],"\n"}
+    away:$[3>count ln; ()~key hsym `$j; not .qetl.io.same_dir[ln 1;r]];
+    own:$[not away; 1b; ()~key hsym `$j; 0b; ()~key hsym `$ln 1; 1b; not .qetl.io.same_dir[scratch;"/" sv -2_"/" vs ln 0]];
+    want:@[{f:(.j.k raze read0 hsym `$x)`files; $[10h=type f; "," vs f; ()]};j;()];
+    lost:$[count want; want; string @[get;hsym `$live,"/.d";`symbol$()]] except string fs,key hsym `$live;
+    mvs:{[cmd;sw;bdir;live;f] cmd,sw[bdir,"/",string f]," ",sw[live,"/",string f]}[$[own; "  mv "; "  cp -p "];sw;bdir;live] each fs;
+    head:"refused: ",live," has an unfinished offline compression",$[away; ", begun ",$[3>count ln; "elsewhere"; "at ",ln 1],", so this HDB is a copy of that one or was moved"; ""];
+    rms:"  rm -f ",/:sw each $[own; (mk;j); enlist mk];
+    if[(count lost) or 0=count[want]+count fs;
+        :head,", and its original columns are not in ",bdir,". ",
+            $[count lost; "Missing here: ",", " sv lost; "Every column of .d has a file here, but whether each is whole (a nested one has a # file too) is not known"],
+            ". Look for backup/",string[d],"/",string[t]," in the --tmp-dir it was compressed with, in the HDB's old place or in your own backup, put the files into ",live,", and then delete ",
+            (" and " sv $[own; (mk;j); enlist mk]),". Only if a column cannot be recovered, delete it without: writes go on, and this day's table is then to be refilled\n"];
+    head," - its original columns are in a backup. ",$[(3>count ln) and own; "(In a copy of the HDB run cp for mv, and leave the last file rm names.) "; ""],
+        $[own; "Put them back, delete the marker and the journal entry and rerun it:\n"; "Copy them here, delete the marker and rerun it:\n"],
+        $[count mvs; "\n" sv mvs; "  (the originals are back: nothing to move)"],"\n",("\n" sv rms),
+        "\n  uqs data compress --offline --apply --quiesced --yes --hdb ",sw[r]," --table ",string[t]," --date ",string[d]," --tmp-dir ",sw["/" sv -1_"/" vs scratch],"\n"}
 
 / Private: the persisted ledger, 0b where there is none to read (no coverage module, or a process with no status directory).
 / @private
@@ -605,15 +617,6 @@
     / the fifth field names the partition it speaks of (part_identity): a rebuilt date is another partition
     id:.qetl.io.part_identity .qetl.io.part_path[root;d;t];
     .qetl.job.bounded.state.durable_lines[m;enlist (" " sv string `long$(pre;n;.z.p))," ",string[g]," ",id]; m}
-
-/ Private: the identity of the partition at `base`: the inode of its directory, and the inode and modification time of its .d. An append
-/ writes the columns in place and touches neither, but a replay or a rebuild that deletes the date and writes it anew
-/ gives both new ones. "-" when they cannot be read - which never equals a recorded identity, so a doubt keeps the rows.
-/ @private
-.qetl.io.part_identity:{[base]
-    w:.qetl.job.bounded.state.shell_word each (base;base,"/.d");
-    r:@[system;"((stat -c %i ",w[0]," && stat -c %i:%.9Y ",w[1],") || (stat -f %i ",w[0]," && stat -f %i:%Fm ",w[1],")) 2>/dev/null";{[e] ()}];
-    $[2=count r; ":" sv r; "-"]}
 
 / Private: the append finished (or its partition was rewritten whole): drop its marker, durably.
 / @private

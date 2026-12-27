@@ -539,9 +539,18 @@ def test_a_ledger_that_may_be_another_hdbs_keeps_its_claims(day, monkeypatch):
     with pytest.raises(UqsError, match=r"left in .*original/status/etl_coverage"):
         _settle(day, "quote")
     plan = _settle(day, "quote", replace_backfilled=["quote"])
-    (said,) = plan.by_hand
+    said, again = plan.by_hand
+    assert "backfill quote for [2026-12-02" in again and again.endswith("version v1_refill")
     assert plan.claims == () and "1 coverage claim(s) of quote" in said
     assert str(other / "etl_coverage") in said and "another --source-version" in said
+
+    whole = (other / "etl_coverage").read_bytes()
+    (other / "etl_coverage").write_bytes(whole[:60])  # what it claims cannot be told: refused
+    with pytest.raises(UqsError, match="quote may hold rows .*--replace-backfilled quote accepts"):
+        _settle(day, "quote")
+    (said,) = _settle(day, "quote", replace_backfilled=["quote"]).by_hand
+    assert "cannot be read" in said
+    (other / "etl_coverage").write_bytes(whole)
 
     _claimed(day, own, THE_DAY)  # its own, beside it, is withdrawn as ever
     plan = _settle(day, "quote", replace_backfilled=["quote"])

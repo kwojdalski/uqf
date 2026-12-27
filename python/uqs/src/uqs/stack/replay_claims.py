@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextlib
 import re
 import secrets
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -70,7 +71,7 @@ def withdraw(paths: UqsPaths, plan: ReplayPlan | Emptied, done: Withdrawal | Non
     # no other withdrawal has it, to the nanosecond
     done.at = f"{datetime.now(UTC):%Y.%m.%dD%H:%M:%S.%f}{secrets.randbelow(1000):03d}"
     done.claims = plan.claims
-    done.before = _stamps(plan)
+    done.before = stamps(plan, (c["table"] for c in plan.claims))
     done.gone = dict.fromkeys(done.before, plan.days)
     ledgers = [Path(p) for p in dict.fromkeys(c["ledger"] for c in plan.claims)]
     for state in (p for p in ledgers if (p / JOURNAL).exists()):
@@ -93,8 +94,10 @@ def withdraw(paths: UqsPaths, plan: ReplayPlan | Emptied, done: Withdrawal | Non
         )  # fmt: skip
 
 
-def _stamps(plan: ReplayPlan | Emptied) -> dict[str, list[tuple[int, int] | None]]:
-    """What each claimed table's directory for each day is, to tell later whether one went."""
+def stamps(
+    plan: ReplayPlan | Emptied, tables: Iterable[str]
+) -> dict[str, list[tuple[int, int] | None]]:
+    """What each of `tables`' directory for each day is, to tell later whether one went."""
     roots = replay_tables._roots(plan.hdb_dir)
 
     def stamp(day: str, table: str) -> tuple[int, int] | None:
@@ -104,10 +107,7 @@ def _stamps(plan: ReplayPlan | Emptied) -> dict[str, list[tuple[int, int] | None
                 return at.st_ino, at.st_mtime_ns
         return None
 
-    return {
-        t: [stamp(day, t) for day in plan.days]
-        for t in dict.fromkeys(c["table"] for c in plan.claims)
-    }
+    return {t: [stamp(day, t) for day in plan.days] for t in dict.fromkeys(tables)}
 
 
 def put_back(paths: UqsPaths, plan: ReplayPlan | Emptied, done: Withdrawal) -> None:
@@ -116,7 +116,7 @@ def put_back(paths: UqsPaths, plan: ReplayPlan | Emptied, done: Withdrawal) -> N
     twice. The receiver's batches first: a run stopped in between leaves rows nothing claims,
     which a receiver still answers as written. `done.claims` keeps those that stay withdrawn,
     `went` in each: for a day that did go, or for a claim another run filed over it since."""
-    now = _stamps(plan)
+    now = stamps(plan, (c["table"] for c in plan.claims))
     done.gone = {
         t: tuple(
             d

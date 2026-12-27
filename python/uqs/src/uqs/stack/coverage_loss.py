@@ -18,7 +18,7 @@ from typing import Any
 
 from uqs.logger import get_logger
 from uqs.model import producers
-from uqs.paths import UqsError, UqsPaths
+from uqs.paths import UqsError, UqsPaths, same_tree
 from uqs.stack import replay_claims, replay_tables, runs
 from uqs.stack.backfill_status import STATE_SUBDIR
 from uqs.stack.replay_plan import ReplayPlan
@@ -30,6 +30,7 @@ log = get_logger()
 TOLD_RUNS = 20
 #: How many days that had no rows a line names.
 _NAMED = 5
+_VERSION = re.compile(r"((?:--source-version |^backfill .* at source version )[\w,.:@+-]+)")
 _DAY = re.compile(r"\d{4}\.\d\d\.\d\d")
 
 
@@ -175,10 +176,14 @@ def _shared(paths: UqsPaths, hdb_dir: Path) -> list[Path]:
     $UQF_STATUS_DIR names one for every runtime of the shell, and no claim says whose HDB it is of.
     An attachment's ledger is of the HDB it pins, wherever it is kept."""
     ours, _unknown = replay_tables._ledgers(paths, hdb_dir)  # noqa: SLF001 - as replay_claims
-    own = {(hdb_dir.parent / "status").resolve()}
-    if hdb_dir.resolve() == paths.hdb_dir.resolve():  # by whichever name: through a link, too
-        own.add((paths.torqdata / "status").resolve())
-    return [s for s in ours if s.parent.name != STATE_SUBDIR and s.resolve() not in own]
+    own = [hdb_dir.parent / "status"]
+    if same_tree(hdb_dir, paths.hdb_dir):  # by whichever name: through a link, too
+        own.append(paths.torqdata / "status")
+    return [
+        s
+        for s in ours
+        if s.parent.name != STATE_SUBDIR and not any(same_tree(s, mine) for mine in own)
+    ]
 
 
 def _left_standing(
@@ -210,6 +215,30 @@ def _left_standing(
         )
         for table, k in sorted(n.items())
     ]
+
+
+def elsewhere(paths: UqsPaths, plan: ReplayPlan, writer_of: WriterOf) -> list[tuple[str, str]]:
+    """`_left_standing` of each ledger a replay leaves as it is, and what refills the day where the
+    claims are of this HDB: they stand, so it takes another source version."""
+    said = []
+    for state in plan.leaving:
+        said += (found := _left_standing(paths, plan, state))
+        if not any(table for table, _ in found):
+            continue
+        claims = [
+            {"table": c.pop("dataset"), **c, "ledger": str(state)}
+            for c in replay_tables._ledger_q(  # noqa: SLF001 - as replay_claims
+                paths, plan, state, ".qetl.retention.claims_on"
+            )
+        ]
+        for table in sorted({c["table"] for c in claims}):
+            commands, by_hand = refills(
+                paths, [c for c in claims if c["table"] == table], plan.days, writer_of
+            )
+            for text in (*(f"refill: {c}" for c in commands), *by_hand):
+                other = _VERSION.sub(r"\1_refill", text)
+                said.append((table, f"if those claims are of {plan.hdb_dir}, {other}"))
+    return said
 
 
 def partitions(hdb_dir: Path) -> list[Path]:
