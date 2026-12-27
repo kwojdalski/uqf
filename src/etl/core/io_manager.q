@@ -211,7 +211,9 @@
 /   range_from and range_to - the window, end exclusive - and, when several
 /   workers fill the dataset, partition_column and partition: the column that
 /   holds a worker's partition and its value, which confine the clear to that
-/   worker's rows (#1476)
+/   worker's rows (#1476) - and life_columns with read_spans, which spare the
+/   rows the writer could not have made again (window_rows) - or subject,
+/   names and in_place, which do so by what it made (remade)
 / @return the table the target should hold afterwards
 / @throws error when the columns differ, or under `fail when a key clashes
 / @eg .qetl.io.resolve[`upsert;([] id:1 2; v:10 20);([] id:2 3; v:21 30);`row_key`target!(`id;`t)]  ->  ([] id:1 2 3; v:10 21 30)
@@ -257,8 +259,8 @@
         '"on_conflict replace: ",string[opts`target]," has no time column to bound the window by (time_column ",
          $[null tcol; "unset"; string tcol]," is not one of ",(" " sv string cols existing),
          ") - replace clears a window, never a key across the table"];
-    t:existing tcol;
-    inside:(t>=opts`range_from) and t<opts`range_to;
+    own:.qetl.io.window_rows[existing;opts];
+    inside:own 0;
     / A partitioned worker clears its own rows only: the window holds its
     / siblings' rows too, and they are not this batch's to withdraw (#1476).
     / Absent for a dataset one worker fills, where the window is all its own.
@@ -266,11 +268,108 @@
     / row sharing a key that omits the partition column was otherwise
     / withdrawn as a key hit (#3196).
     if[(`partition_column in key opts) and not null opts`partition_column;
-        inside:inside and (existing opts`partition_column)=opts`partition];
+        own:own and\: (existing opts`partition_column)=opts`partition;
+        inside:own 0];
     / A key match outside the window is another window's row, kept: by key
     / alone a key without time took the earlier windows' rows with it (#2595).
-    hit:hit and inside;
+    hit:hit and own 1;
+    / a row the batch makes nothing in place of goes only when the run could have made it (remade)
+    if[`subject in key opts;
+        if[count i:where inside and not hit;
+            inside[i]:.qetl.io.remade[existing i;fresh;opts,enlist[`names_held]!enlist distinct (opts`names)#existing where own 0]]];
     (existing where not hit or inside),fresh}
+
+/ Private: which stored rows of a `replace window may be cleared though nothing in the batch says they are wrong: `spare_unread`'s rule
+/ (bounded_conflict.q).
+/ .
+/ A rebuild that read less than the live job did cannot make every row the job made, and nothing in its batch says so. So a stored row
+/ goes when the batch holds its key, and otherwise only
+/ .  when it was made again under another name: one of `names` differs, the old names have no row in the batch, the new ones none in
+/    the store, and every row the two have a key in common for is the same row (floats to 1e-9: the live job sums in another order). That
+/    is a feed refiled under a corrected venue; a venue whose input is gone while another arrived is not the same rows;
+/ .  or, with `in_place` (an import, whose rows are the source's own), when the batch has a row of the same instant and `subject`: a
+/    corrected price. A row that merely vanished may be of an answer cut short.
+/ Everything else stays, and is logged (log_spared).
+/ @param held the stored rows in question, all of the window
+/ @param fresh the batch, one row per key
+/ @param opts as resolve takes them, with subject, names and in_place; names_held (the names the store holds in the window) to look for
+/   rows made again under another name
+/ @return a boolean per held row
+/ @private
+.qetl.io.remade:{[held;fresh;opts]
+    plain:.qetl.io.unenumerated;
+    held:plain held; fresh:plain fresh;
+    kc:(),opts`row_key; sj:opts`subject; nm:opts`names;
+    ok:(kc#held) in kc#fresh;
+    if[opts`in_place; at:distinct (opts`time_column),sj; ok:ok or (at#held) in at#fresh];
+    if[(0=count fresh) or not `names_held in key opts; :ok];
+    new:fresh where not (nm#fresh) in plain opts`names_held;
+    gone:where not (nm#held) in nm#fresh;
+    / one new name at a time: a sym's venues all have a row under the rest of the key
+    one:{[h;new;kc;nm;c] {[h;new;kc;nm;c;v] .qetl.io.renamed[h;new where v=new c;kc except c;nm]}[h;new;kc;nm;c] each distinct new c}[held gone;new;kc;nm];
+    @[ok;gone;or;(|/) (enlist count[gone]#0b),raze one each nm inter kc]}
+
+/ Private: which rows were made again as `new` under one other name: those with a row of the rest of the key there, of a name none of
+/ whose rows differs from its own.
+/ @private
+.qetl.io.renamed:{[held;new;rest;nm]
+    j:(rest#new)?rest#held;
+    at:where j<count new;
+    if[0=count at; :count[held]#0b];
+    alike:{[a;b] $[9h=type a; (a=b) or ((null a) and null b) or 1e-9>=abs (a-b)%1e-300|abs a; a~'b]};
+    cs:(cols held) except `time,nm;
+    same:(&/) alike'[(held at) cs;(new j at) cs];
+    t:nm#held at;
+    @[count[held]#0b;at;:;not t in t where not same]}
+
+/ Private: WARN, on the storage channel, of the window's rows a sparing `replace left: how many, on which date (none for a manager without
+/ partitions), of what, why, and how to clear them.
+/ @private
+.qetl.io.log_spared:{[target;held;batch;opts;dt]
+    if[not any `subject`life_columns in key opts; :()];
+    inside:first .qetl.io.window_rows[held;`life_columns _ opts];
+    if[(`partition_column in key opts) and not null opts`partition_column; inside:inside and (held opts`partition_column)=opts`partition];
+    kc:(),opts`row_key;
+    left:held where inside;
+    left:left where not (kc#left) in kc#batch;
+    early:$[`life_columns in key opts; {[f;e] (not null e) and e<f}[opts`range_from;left last opts`life_columns]; count[left]#0b];
+    by_cols:$[`subject in key opts; opts`subject; kc where 11h=abs type each .qetl.io.unenumerated[0#left] kc];
+    say:{[target;opts;dt;by_cols;left;why]
+        if[0=count left; :()];
+        what:5 sublist desc count each group `$"|" sv/: flip string left by_cols;
+        .[{.qetl.log.ch.warn[`storage;x;y]};(why;(`target`range_from`range_to!(target;opts`range_from;opts`range_to)),($[null dt; ()!(); enlist[`date]!enlist dt]),`rows`of!(count left;what));::];}[target;opts;dt;by_cols];
+    say[left where not early;"replace: rows of the window were left as they were - this run read nothing it could make them again from (missing input, a missing fit, a name no longer there), so they may be right or stale; to remove them on purpose, run the window again with --on-conflict replace"];
+    say[left where early;"replace: rows that ended before the window were left as they were - the window before owns them; if they are stale, rebuild that window too, or run this one again with --on-conflict replace"];}
+
+/ Which stored rows a `replace of a window may clear: those it owns, and those it clears only when the batch holds their key.
+/ .
+/ Both are the rows whose time column lies inside the window - unless the write names `life_columns`, the columns saying when a
+/ row's subject began and ended (an order's created_time and done_time; the end is null while it is open). Then a row in the
+/ window the writer could not have made again is not its own to clear: one whose subject began on an instant outside `read_spans`,
+/ what the writer read (an order older than the source's reach, or created on a day whose partition is gone), one whose
+/ subject ended before the window (the day before's, stamped just after its end), and one whose subject the writer did not see
+/ both begin and end (`settled`): what it did not see may be missing. Such a row goes only when the batch holds its key; so
+/ does a row whose subject ended inside the window, wherever its own stamp fell.
+/ @param existing the stored rows, or a mapped table with these columns
+/ @param opts as resolve takes them; life_columns, read_spans (table range_from, range_to, ascending) and settled (a table naming subjects) together, or none
+/ @return two booleans per row, as two vectors: owned; clearable by key
+/ @eg .qetl.io.window_rows[([] t:2026.01.02D09:00 2026.01.02D00:00:01; born:2#2026.01.01D10:00; done:0Np,2026.01.01D23:59);`time_column`range_from`range_to`life_columns`read_spans`settled!(`t;2026.01.02D00:00;2026.01.03D00:00;`born`done;([] range_from:enlist 2026.01.01D00:00; range_to:enlist 2026.01.03D00:00);([] born:enlist 2026.01.01D10:00))]  ->  (10b;11b)
+.qetl.io.window_rows:{[existing;opts]
+    in_window:{[o;x] (x>=o`range_from) and x<o`range_to}[opts];
+    inside:in_window existing opts`time_column;
+    if[not `life_columns in key opts; :(inside;inside)];
+    born:existing first opts`life_columns;
+    ended:existing last opts`life_columns;
+    s:opts`read_spans;
+    i:(s`range_from) bin born;
+    read:(i>=0) and born<(s`range_to) i;
+    own:inside and read and (null ended) or ended>=opts`range_from;
+    if[count i:where own; st:opts`settled; own[i]:.qetl.io.unenumerated[((cols st)#existing) i] in st];
+    (own;inside or in_window ended)}
+
+/ Private: a table's rows with the symbols its enumerations stand for.
+/ @private
+.qetl.io.unenumerated:{[t] flip {$[20<=abs type x; value x; x]} each flip t}
 
 / The batch without the rows a LATER one already holds the key of, for a run that goes newest first (#3456).
 / .
@@ -455,6 +554,7 @@
     batch:.qetl.io.without_superseded[existing;batch;opts];
     target set r:.qetl.io.resolve[opts`on_conflict;existing;batch;opts,enlist[`target]!enlist target];
     if[`fill=opts`on_conflict; .qetl.io.log_fill[target;existing;batch;opts]];
+    if[`replace=opts`on_conflict; .qetl.io.log_spared[target;r;batch;opts;0Nd]];
     .qetl.io.written[opts`on_conflict;existing;batch;r;opts]}
 
 / The default: an in-process table, which is exactly what every worker did

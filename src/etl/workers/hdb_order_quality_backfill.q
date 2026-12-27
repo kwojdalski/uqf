@@ -9,8 +9,8 @@
 / .  the rolling kind's own cut (.qetl.job.stream.rolling.series) with the live
 /    job's one statistic (src/etl/transforms/order_quality.q),
 / at every grid point of the window, and the rows land in the SAME `order_quality`
-/ table. The target key is (book; window; as_of), so writing a window the live job
-/ also published replaces those rows rather than counting them twice.
+/ table. A window is written as a `replace, so one the live job also published
+/ holds this run's rows and not both.
 / .
 / WHAT IT SHARES, AND SO CANNOT DRIFT FROM. The adapter, the statistic, the window
 / lengths, the lateness (not needed: an HDB order has no receipt time distinct from its
@@ -140,8 +140,8 @@
 
 \d .
 
-/ The worker: window = one aligned hour; the key upserts over what the live job published. Not `replace: an hour with no order runs no
-/ transform, and a replace clears the window even for an empty result - the live job's rows for a quiet hour would go and none be written.
+/ The worker: window = one aligned hour, and a `replace: orders moved to another book leave no row of the old one's behind. spare_unread `book: the
+/ rows of a book it read no order of, and of an hour with none, stay, with a warning.
 .qetl.transform.define[`hdb_order_quality;`inputs`output`fn`examples!(
     `orders`orders_before!(2#enlist .qetl.plant.columns[`orders;.qpipe.source.hdb_orders.columns]);
     .qetl.plant.shape `order_quality;
@@ -151,9 +151,9 @@
         .qpipe.job.hdb_order_quality_backfill.expected_rows[]))];
 
 .qetl.job.bounded.define[`hdb_order_quality_backfill;
-    `source`outputs`width`transform`check`facts`procname`note`target_key`window_column`align`on_conflict`twin_of!
+    `source`outputs`width`transform`check`facts`procname`note`target_key`window_column`align`on_conflict`spare_unread`twin_of!
     (`hdb_orders;enlist `order_quality;.qpipe.job.hdb_order_quality_backfill.width;`hdb_order_quality;
      .qpipe.job.hdb_order_quality_backfill.quality_check;.qpipe.job.hdb_order_quality_backfill.facts;
      `hdb_order_quality_backfill1;
      "bounded: recomputes the rolling order-quality series from the HDB's orders with the adapter and statistic order_quality1 applies live";
-     `book`window`as_of;`as_of;.qpipe.job.hdb_order_quality_backfill.width;`upsert;`order_quality)];
+     `book`window`as_of;`as_of;.qpipe.job.hdb_order_quality_backfill.width;`replace;`book;`order_quality)];

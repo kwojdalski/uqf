@@ -250,3 +250,13 @@
     lo:range_from|`timestamp$day-2;
     hi:(range_to+reach)&`timestamp$day+2;
     range_to&(.qetl.io.first_instant_of[f;lo;hi;day])-reach}
+
+/ Private: warn of the window's rows a worker sparing by subject left on the day the window ends on (spill), once the write is done.
+/ @private
+.qetl.io.log_next_day:{[root;target;data;opts;dates]
+    if[not `subject in key opts; :()];
+    d:.qetl.io.days_of[root;opts`range_to];
+    part:hsym `$(string .Q.par[root;d;target]),"/";
+    if[(d in dates) or (d>=.qetl.io.plant_today root) or ()~key part; :()];
+    tbl:get part;
+    if[count i:where first .qetl.io.window_rows[tbl;opts]; .qetl.io.log_spared[target;tbl i;data;opts;d]];}

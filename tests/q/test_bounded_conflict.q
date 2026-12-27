@@ -53,6 +53,25 @@
     .qetl.cfg.reset[];
     }
 
+/ --- what a replace leaves (spare_unread) ------------------------------------------
+
+.qt.qetl.job.bounded.conflict.test_spare_unread_is_a_subject_or_two_timestamp_columns_of_a_replace:{[t]
+    f:{[extra] .qetl.job.bounded.runtime.require_spare_unread[`w;.qt.qetl.job.bounded.conflict.decl extra]};
+    .qunit.assertEquals[f ()!();`symbol$();"none declared"];
+    .qunit.assertEquals[f `on_conflict`spare_unread!(`replace;`sym);enlist `sym;"what a row is about"];
+    .qunit.assertEquals[f `on_conflict`spare_unread!(`replace;`deal_time`deal_time);`deal_time`deal_time;"two timestamp columns"];
+    .qunit.assertThrows[f;enlist[`spare_unread]!enlist `sym;"define: w's spare_unread is a replace scope: declare on_conflict `replace";"an upsert clears nothing to spare"];
+    .qunit.assertThrows[f;`on_conflict`spare_unread!(`replace;`deal_time`sym);"define: w's spare_unread must be the symbol columns*not deal_time, sym";"one of each"];
+    .qunit.assertThrows[f;`on_conflict`spare_unread!(`replace;5);"define: w's spare_unread must name output columns, as symbols";"not a symbol"]};
+
+.qt.qetl.job.bounded.conflict.test_settled_goes_with_two_timestamp_columns_and_only_with_them:{[t]
+    f:{[life;extra] .qetl.job.bounded.runtime.require_settled[`w;.qt.qetl.job.bounded.conflict.decl (enlist[`spare_unread]!enlist $[life; `deal_time`deal_time; `symbol$()]),extra]};
+    g:{[] ([] deal_time:`timestamp$())};
+    .qunit.assertEquals[f[0b;()!()];(::);"none needed"];
+    .qunit.assertEquals[f[1b;enlist[`settled]!enlist g];g;"the function itself"];
+    .qunit.assertThrows[f[1b;];()!();"define: w's settled must be a niladic function*";"nothing to judge a row by"];
+    .qunit.assertThrows[f[0b;];enlist[`settled]!enlist g;"define: w's settled is for a worker whose spare_unread is two timestamp columns";"nothing would read it"]};
+
 / --- the declaration ------------------------------------------------------------
 
 .qt.qetl.job.bounded.conflict.test_an_undeclared_policy_is_every_column_and_any:{[t]

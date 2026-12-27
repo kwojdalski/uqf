@@ -295,7 +295,7 @@
         back:(f ac)-limit;
         f:f,'([] oldest:?[back>f ac; -0Wp; back]);
         books:.qetl.mapped.with_pointers[o;tob;(key def`match) except ks]];
-    j:.qetl.mapped.asof_in[o;books;f;(def`needs) except .qetl.mapped.nested;def`match;rn];
+    j:.qetl.mapped.asof_in[o;books;f;(def`needs) except .qetl.mapped.nested;def`match;rn;`];
     j where (not null j`quoted) & limit>=(j ac)-j`quoted}
 
 / A variant's combine over the books it matched: returned twice, `same`, from books on the target's OWN clock, and

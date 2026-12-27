@@ -187,6 +187,86 @@
     .qt.qpipe.job.hdb_vol_measure_backfill.twin[f;f+0D01];
     .qunit.assertEquals[count select from (get `vol_measure) where sym=`Q;0;"a book row the re-derivation no longer makes is gone, not kept beside it"]};
 
+/ The worker's own strategy, no override: a rebuild may leave a wrong row and say so, and never deletes one it cannot make again.
+.qt.qpipe.job.hdb_vol_measure_backfill.inputs:()
+.qt.qpipe.job.hdb_vol_measure_backfill.warned:()
+
+/ Rebuild [from_ts; from_ts+1h) over the books given (cut here as the query cuts them) and return what the hour then holds.
+.qt.qpipe.job.hdb_vol_measure_backfill.rebuild:{[from_ts;b]
+    .qetl.cfg.set_layers[()!();()!();()!()];
+    .qt.support.reset_coverage_ledger[];
+    w:select from b where source_time>=from_ts, source_time<from_ts+0D01;
+    `.qt.qpipe.job.hdb_vol_measure_backfill.inputs set `market_data`books_before!(w;select from b where source_time<from_ts, source_time>=from_ts-0D01);
+    .qt.support.set_field[`.qetl.source.sources;`hdb_vol_book;`fixture;{[] .qt.qpipe.job.hdb_vol_measure_backfill.inputs}];
+    was:.qetl.log.ch.warn;
+    `.qt.qpipe.job.hdb_vol_measure_backfill.warned set ();
+    `.qetl.log.ch.warn set {[c;m;f] if[m like "replace: rows of the window were left*"; .qt.qpipe.job.hdb_vol_measure_backfill.warned,:enlist f]};
+    r:@[.qt.qpipe.job.hdb_vol_measure_backfill.twin .;(from_ts;from_ts+0D01);{[e] (enlist[`state]!enlist `$e;())}];
+    `.qetl.log.ch.warn set was;
+    .qunit.assertEquals[(r 0)`state;`completed;"the hour was rebuilt"];
+    .qt.qpipe.job.hdb_vol_measure_backfill.norm r 1}
+
+/ What the live job published for the hour: the rows of a rebuild that read everything.
+.qt.qpipe.job.hdb_vol_measure_backfill.published:{[from_ts;b] r:.qt.qpipe.job.hdb_vol_measure_backfill.rebuild[from_ts;b]; .qt.qpipe.job.hdb_vol_measure_backfill.warned:(); r}
+
+/ A minute of books of X at each start given, a second apart.
+.qt.qpipe.job.hdb_vol_measure_backfill.at:{[venue;starts]
+    b:.qt.qpipe.job.hdb_vol_measure_backfill.books[`X;venue;100f;0;60;0D00:00:01];
+    raze {[b;s] update source_time:s+source_time-.qt.qpipe.job.hdb_vol_measure_backfill.t0, time:0D00:00:00.030+s+source_time-.qt.qpipe.job.hdb_vol_measure_backfill.t0 from b}[b] each starts}
+
+.qt.qpipe.job.hdb_vol_measure_backfill.test_a_corrected_venue_leaves_no_rows_behind:{[t]
+    f:.qt.qpipe.job.hdb_vol_measure_backfill.t0;
+    b:.qt.qpipe.job.hdb_vol_measure_backfill.at[`LP_WRONG;enlist f];
+    was:.qt.qpipe.job.hdb_vol_measure_backfill.published[f;b];
+    now:.qt.qpipe.job.hdb_vol_measure_backfill.rebuild[f;update venue:`LP_NEW from b];
+    .qunit.assertEquals[distinct now`venue;enlist `LP_NEW;"the hour is the corrected venue's alone"];
+    .qunit.assertEquals[now;update venue:`LP_NEW from was;"every row, under its right name"];
+    .qunit.assertEquals[count .qt.qpipe.job.hdb_vol_measure_backfill.warned;0;"and nothing was left to say"]};
+
+/ LP_B's last book was 23:40 of the 17th, so its 1h rows run into the 18th. The 17th's partition is then purged: the books filed on the
+/ 18th are what a read returns, one of LP_A stamped just before midnight and received just after it among them.
+.qt.qpipe.job.hdb_vol_measure_backfill.test_a_book_filed_after_midnight_does_not_count_as_the_day_before:{[t]
+    f:2026.09.18D00:00:00;
+    b:.qt.qpipe.job.hdb_vol_measure_backfill.at[`LP_B;enlist f-0D00:20],.qt.qpipe.job.hdb_vol_measure_backfill.at[`LP_A;(f-0D00:30;f-0D00:00:59.01;f+0D00:05)];
+    was:.qt.qpipe.job.hdb_vol_measure_backfill.published[f;b];
+    left:select from b where time>=f;
+    .qunit.assertTrue[any (left`source_time)<f;"a book of the day before, filed on the day"];
+    .qunit.assertEquals[.qt.qpipe.job.hdb_vol_measure_backfill.keys_of .qt.qpipe.job.hdb_vol_measure_backfill.rebuild[f;left];.qt.qpipe.job.hdb_vol_measure_backfill.keys_of was;"no row is lost with the purged day"];
+    .qunit.assertTrue[0<count .qt.qpipe.job.hdb_vol_measure_backfill.warned;"and the run says what it left"]};
+.qt.qpipe.job.hdb_vol_measure_backfill.keys_of:{[t] `as_of`sym`venue`window`measure#t}
+
+/ The same inside a day, and with one venue's books gone altogether: neither can be told from a correction, so the rows stay.
+.qt.qpipe.job.hdb_vol_measure_backfill.test_input_missing_inside_a_day_deletes_nothing:{[t]
+    f:.qt.qpipe.job.hdb_vol_measure_backfill.t0;
+    b:.qt.qpipe.job.hdb_vol_measure_backfill.at[`LP_B;enlist f-0D00:20],.qt.qpipe.job.hdb_vol_measure_backfill.at[`LP_A;(f-0D00:30;f+0D00:05)];
+    was:.qt.qpipe.job.hdb_vol_measure_backfill.published[f;b];
+    .qunit.assertTrue[`LP_B in was`venue;"LP_B's 1h rows run into the hour"];
+    k:.qt.qpipe.job.hdb_vol_measure_backfill.keys_of;
+    .qunit.assertEquals[k .qt.qpipe.job.hdb_vol_measure_backfill.rebuild[f;select from b where source_time>=f];k was;"the hour before was lost"];
+    .qunit.assertEquals[k .qt.qpipe.job.hdb_vol_measure_backfill.rebuild[f;select from b where venue=`LP_A];k was;"the venue was never re-imported"];
+    of:(first .qt.qpipe.job.hdb_vol_measure_backfill.warned)`of;
+    .qunit.assertTrue[all (string key of) like "X|*";"the warning names what it left"];
+    .qunit.assertTrue[0<(first .qt.qpipe.job.hdb_vol_measure_backfill.warned)`rows;"and how many"]};
+
+/ The run's snapshot store holds no fit (another status directory, a shipped or attached run): the live job's model rows stay.
+.qt.qpipe.job.hdb_vol_measure_backfill.test_a_run_without_the_fits_leaves_the_model_rows:{[t]
+    f:.qt.qpipe.job.hdb_vol_measure_backfill.t0;
+    b:.qt.qpipe.job.hdb_vol_measure_backfill.at[`LP_A;(f-0D00:30;f+0D00:05)];
+    was:.qt.qpipe.job.hdb_vol_measure_backfill.published[f;b];
+    .qunit.assertTrue[`garch in was`measure;"the live job had a fit"];
+    .qt.support.reset_snapshots[];
+    .qpipe.transform.vol_measure.reload[];
+    .qunit.assertEquals[.qt.qpipe.job.hdb_vol_measure_backfill.rebuild[f;b];was;"garch included"]};
+
+/ Books of a quarter of an hour that are gone look like books withdrawn: the rows computed from them stay.
+.qt.qpipe.job.hdb_vol_measure_backfill.test_input_missing_for_part_of_the_hour_deletes_nothing:{[t]
+    f:.qt.qpipe.job.hdb_vol_measure_backfill.t0;
+    b:.qt.qpipe.job.hdb_vol_measure_backfill.at[`LP_A;(f-0D00:10;f+0D00:05;f+0D00:20)];
+    was:.qt.qpipe.job.hdb_vol_measure_backfill.published[f;b];
+    now:.qt.qpipe.job.hdb_vol_measure_backfill.rebuild[f;select from b where not source_time within f+0D00:20 0D00:21];
+    k:.qt.qpipe.job.hdb_vol_measure_backfill.keys_of;
+    .qunit.assertEquals[k now;k was;"every row is there"]};
+
 / ---------------------------------------------------------------- WHERE IT DIFFERS
 
 .qt.qpipe.job.hdb_vol_measure_backfill.test_an_hour_with_no_books_publishes_nothing_by_a_bounded_workers_rule:{[t]

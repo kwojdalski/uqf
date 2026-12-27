@@ -107,10 +107,11 @@
 / day is a dozen windows and a partial run leaves something visible to
 / resume from.
 .qetl.job.bounded.define[`upstream_trades_backfill;
-    `source`outputs`width`transform`check`facts`procname`note`target_key!
+    `source`outputs`width`transform`check`facts`procname`note`target_key`on_conflict`spare_unread!
     (`upstream_trades;enlist `imported_trades;0D01:00:00;`upstream_trades_to_local;
      .qpipe.job.upstream_trades_backfill.quality_check;.qpipe.job.upstream_trades_backfill.facts;
      `upstream_backfill1;
      "bounded: reads an upstream q process over IPC";
-     / The source's row_key, with ex under the name the transform gives it.
-     `time`sym`venue`price`size`side)];
+     / The source's row_key, with ex under the name the transform gives it. It holds the price and size, so an upsert kept a trade
+     / the upstream corrected beside its correction: the window is replaced, unless the upstream had no row in it.
+     `time`sym`venue`price`size`side;`replace;`sym`venue)];

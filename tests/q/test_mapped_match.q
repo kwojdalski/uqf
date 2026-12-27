@@ -121,6 +121,27 @@
     .qunit.assertTrue[all not null (got`bid) ix;"the matched row is two-sided: it has a bid"];
     .qunit.assertTrue[all not null (got`ask) ix;"and an ask"]}
 
+/ A run holds books of two clocks, so a read that wants one clock passes over the others to the latest usable book before them.
+.qt.qetl.mapped.match.test_a_clock_passes_over_the_books_on_another:{[t]
+    tob:.qetl.mapped.with_pointers[`market_data;.qt.qetl.mapped.match.market[1500;51];enlist `two_sided];
+    order:`sym`venue`source_time;
+    p:.qt.qetl.mapped.match.probes[tob;order;300;0D00:00:20;52];
+    m:enlist[`two_sided]!enlist 1b;
+    keep:(not null tob`bid) & (not null tob`ask) & `venue=tob`clock;
+    got:.qetl.mapped.asof_in[order;tob;p;`symbol$();m;::;`venue];
+    .qunit.assertEquals[got`quoted;.qt.qetl.mapped.match.brute[tob;order;p;keep];"the latest two-sided book on the clock inside the window"];
+    .qunit.assertTrue[any (null got`quoted) and not null (.qetl.mapped.asof_where[order;tob;p;`symbol$();m])`quoted;"some probes have none within it"];
+    / a source that never stamps for long stretches: read as blocks, the same answer
+    long:update clock:?[0=(i mod 97);`venue;`receipt] from tob;
+    wide:update oldest:source_time-0D00:05 from p;
+    was:.qetl.mapped.win.block;
+    `.qetl.mapped.win.block set 64;
+    got:.qetl.mapped.asof_in[order;long;wide;`symbol$();m;::;`venue];
+    `.qetl.mapped.win.block set was;
+    .qunit.assertEquals[got`quoted;.qt.qetl.mapped.match.brute[long;order;wide;(not null long`bid) & (not null long`ask) & `venue=long`clock];"past the eighth step"];
+    none:.qetl.mapped.asof_in[order;update clock:`receipt from tob;p;`symbol$();m;::;`venue];
+    .qunit.assertTrue[all null none`quoted;"a source wholly on another clock has no book"]}
+
 / #3102: a caller that already holds the runs hands them on; the answer is the one asof_where finds for itself
 .qt.qetl.mapped.match.test_runs_handed_on_give_the_answer_asof_where_finds_for_itself:{[t]
     tob:.qetl.mapped.with_pointers[`market_data;.qt.qetl.mapped.match.market[1500;46];enlist `two_sided];
@@ -128,8 +149,8 @@
     p:.qt.qetl.mapped.match.probes[tob;order;300;0D00:00:20;47];
     own:.qetl.mapped.asof_where[order;tob;p;`symbol$();enlist[`two_sided]!enlist 1b];
     every:.qetl.mapped.runs[order;tob;`];
-    .qunit.assertEquals[.qetl.mapped.asof_in[order;tob;p;`symbol$();enlist[`two_sided]!enlist 1b;every];own;"runs for every sym, a superset of the probes', the same books"];
-    .qunit.assertEquals[.qetl.mapped.asof_in[order;tob;p;`symbol$();enlist[`two_sided]!enlist 1b;::];own;"(::) finds them in place"]};
+    .qunit.assertEquals[.qetl.mapped.asof_in[order;tob;p;`symbol$();enlist[`two_sided]!enlist 1b;every;`];own;"runs for every sym, a superset of the probes', the same books"];
+    .qunit.assertEquals[.qetl.mapped.asof_in[order;tob;p;`symbol$();enlist[`two_sided]!enlist 1b;::;`];own;"(::) finds them in place"]};
 
 .qt.qetl.mapped.match.test_an_equality_key_in_the_match_picks_the_runs_searched:{[t]
     tob:.qetl.mapped.with_pointers[`market_data;.qt.qetl.mapped.match.market[1500;45];enlist `two_sided];

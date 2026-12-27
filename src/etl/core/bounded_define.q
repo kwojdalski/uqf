@@ -27,7 +27,7 @@
 / the names are .qetl.job.bounded.defined.
 .qetl.job.bounded.worker_cfg:([name:`symbol$()] source:`symbol$(); dataset:`symbol$(); width:`timespan$();
     transform:`symbol$(); ns:`symbol$(); partition:`symbol$(); procname:`symbol$(); note:();
-    on_conflict:`symbol$(); source_version:`symbol$(); target_key:(); check:(); io:(); facts:(); window_column:`symbol$(); partition_column:`symbol$(); spare_by:`symbol$(); revision:`long$(); align:`timespan$(); output_reach:(); batching:(); pin:(); twin_of:`symbol$(); twin_calculation:`symbol$(); q:(); reads:(); settings:(); fill_columns:(); fill_when:`symbol$(); max_duration:`timespan$(); on_max_duration:`symbol$())
+    on_conflict:`symbol$(); source_version:`symbol$(); target_key:(); check:(); io:(); facts:(); window_column:`symbol$(); partition_column:`symbol$(); spare_by:`symbol$(); spare_unread:(); settled:(); revision:`long$(); align:`timespan$(); output_reach:(); batching:(); pin:(); twin_of:`symbol$(); twin_calculation:`symbol$(); q:(); reads:(); settings:(); fill_columns:(); fill_when:`symbol$(); max_duration:`timespan$(); on_max_duration:`symbol$())
 
 / Every defined worker's name.
 / @return a symbol vector, empty when no worker has been defined
@@ -69,6 +69,10 @@
 / @private
 .qetl.job.bounded.no_progress:`windows_planned`windows_completed`windows_failed`rows_published`rows_fetched`cursor`reactions_owed!(0;0;0;0;0;0Np;0)
 
+/ Private: what a window's fetch read, before one has: the primary's rows and the options a sparing replace takes for it (bounded_window.q).
+/ @private
+.qetl.job.bounded.nothing_read:`rows`opts!(0N;()!())
+
 / The globals every worker starts with. The first three are the contract's
 / contract; `handle` is the live connection or 0Ni on the fixture; `progress`
 / and `last_batch` are the run accumulators, one set PER WORKER because a q
@@ -78,8 +82,8 @@
 / advance_phase. `live` says whether the run reads the real source (1b) or the
 / fixture (0b); it is stated rather than inferred from a null `handle`, which
 / also means "not opened yet" (#1201). `clipped_to` is where the plan cut the range short, 0Np when it did not (#2929). `deadline` is when the run's max_duration passes, 0Np for no limit (bounded_stop.q, #3601).
-.qetl.job.bounded.initial_state:`source_version`range_from`range_to`handle`live`progress`last_batch`last_window`phase`clipped_to`deadline!
-    (`;0Np;0Np;0Ni;0b;.qetl.job.bounded.no_progress;();`range_from`range_to!0N 0Np;`;0Np;0Np)
+.qetl.job.bounded.initial_state:`source_version`range_from`range_to`handle`live`progress`last_batch`last_window`phase`clipped_to`deadline`source_read!
+    (`;0Np;0Np;0Ni;0b;.qetl.job.bounded.no_progress;();`range_from`range_to!0N 0Np;`;0Np;0Np;.qetl.job.bounded.nothing_read)
 
 / The methods every worker gets: the contract's five, taken from the
 / contract itself so the two cannot drift, plus the three the launcher and
@@ -163,7 +167,7 @@
 /   on_conflict (default `upsert - see .qetl.io's CONFLICTS), target_key
 /   (default the source's row_key - see require_target_key),
 /   window_column (the OUTPUT column that carries the window's time - see
-/   require_window_column), partition_column (the output column holding the partition, #1476), spare_by (a rebuild worker's replace of a whole date spares the rows of every partition another worker fills, by this output column - #3566; used by the rebuild workers only) and
+/   require_window_column), partition_column (the output column holding the partition, #1476), spare_by (a rebuild worker's replace of a whole date spares the rows of every partition another worker fills, by this output column - #3566; used by the rebuild workers only), spare_unread (what a replace leaves in place because the run read nothing to make it again from, and settled, the subjects it saw end - bounded_conflict.q) and
 /   source_version (the default release a run records coverage under; none
 /   by default, so a run must name one), revision (the output logic's, #1097), align (bar width; an unaligned run is refused, #1303), output_reach (a timespan, or a niladic lambda read when the plan is cut: how far past its window a row's time can run, so the plan stops short of a day the rows would land in, #3516) and
 /   metrics (a dict of series name to kind, unit and about: the worker's own counters, #3603), and batching (compute batching inside a window, off unless declared - bounded_batching.q, #1921) pin (a niladic function recording the configuration snapshot its rows name - bounded_pin.q), and `twin_of with `twin_calculation (the streaming job it repairs, held to its output, contract and calculation whenever both load - twin.q, #2103), and q (the q interpreters it runs on, e.g. "kdbx>=4.1 peachq" - declared.q, #2747), and reads (the tables it reads from the HDB, a symbol list: a runtime that holds all of them has this worker, #3032), and settings (process settings for its runs, a dict of symbol key to value - .qetl.settings; `--set` outranks them, #3480), and fill_columns with fill_when (the gaps an on_conflict `fill patches - bounded_conflict.q, #3486), and max_duration (a timespan: the run ends at the first window boundary past it, none by default - bounded_stop.q, #3601) with on_max_duration (`fail, the default, or `complete: clipped_to says where it stopped)
@@ -262,7 +266,7 @@
     / Batching is validated and normalized HERE, only when declared: a stored declaration
     / read back with .qetl.job.bounded.def carries (::) for it, and that is "off", not a malformed dictionary.
     if[$[`batching in key decl; not (::)~decl`batching; 0b]; decl[`batching]:.qetl.job.bounded.batching.require[worker;decl]];
-    decl[`revision]:.qetl.job.bounded.runtime.require_revision[worker;decl]; decl[`align]:.qetl.job.bounded.runtime.require_align[worker;decl]; decl[`output_reach]:.qetl.io.require_output_reach[worker;decl]; decl[`partition_column]:.qetl.job.bounded.runtime.require_partition_column[worker;decl]; decl[`spare_by]:.qetl.job.bounded.runtime.require_spare_by[worker;decl]; decl[`pin]:.qetl.job.bounded.require_hooks[worker;decl];
+    decl[`revision]:.qetl.job.bounded.runtime.require_revision[worker;decl]; decl[`align]:.qetl.job.bounded.runtime.require_align[worker;decl]; decl[`output_reach]:.qetl.io.require_output_reach[worker;decl]; decl[`partition_column]:.qetl.job.bounded.runtime.require_partition_column[worker;decl]; decl[`spare_by]:.qetl.job.bounded.runtime.require_spare_by[worker;decl]; decl[`spare_unread]:.qetl.job.bounded.runtime.require_spare_unread[worker;decl]; decl[`settled]:.qetl.job.bounded.runtime.require_settled[worker;decl]; decl[`pin]:.qetl.job.bounded.require_hooks[worker;decl];
     / Mask over the WHOLE registry first, then drop this worker - filtering the key
     / list before applying the mask pairs a shortened list with a full-length
     / boolean, which q indexes without complaint and which reports the wrong
