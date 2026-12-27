@@ -106,7 +106,7 @@ def check(clipped: str, end: str, updated: str, gap: bool) -> None:
     assert seen.uncovered is gap
 
 
-def test_the_run_s_own_exit_follows_the_rule():
+def test_the_run_s_own_exit_follows_the_rule(tmp_path):
     """`.qetl.job.bounded.stop.short`, which every runner's exit code and an attachment's
     `queryable` are decided by: they said 0 and true of a file `--wait` exits 1 for (#3317)."""
     interpreter = q_interpreter(os.environ)
@@ -126,10 +126,12 @@ def test_the_run_s_own_exit_follows_the_rule():
     args = [f'{stamp(q(c))};{stamp(q(e))};{stamp(q(u))};"{w}"' for c, e, u, w in cases]
     calls = "\n".join(f"-1 .j.j 0<count .qetl.job.bounded.stop.short[{a}];" for a in args)
     root = Path(__file__).resolve().parents[3]
+    # a file, not stdin: PeachQ on Linux cut a line of this many typed at it in two
+    script = tmp_path / "short.q"
+    script.write_text(f"\\l src/etl/core/bounded_stop.q\n{calls}\nexit 0\n")
     out = subprocess.run(
-        [str(interpreter), "-q"],
-        input=f"\\l src/etl/core/bounded_stop.q\n{calls}\nexit 0\n",
-        cwd=root, capture_output=True, text=True, timeout=60, check=False,
+        [str(interpreter), str(script), "-q"],
+        stdin=subprocess.DEVNULL, cwd=root, capture_output=True, text=True, timeout=60, check=False,
     )  # fmt: skip
     said = [line == "true" for line in out.stdout.split() if line in ("true", "false")]
     assert said == [status_rules.uncovered(q(c), q(e), q(u), w) for c, e, u, w in cases], out.stderr
