@@ -16,6 +16,7 @@ from types import SimpleNamespace
 
 import polars as pl
 import pytest
+from attach_backfill_support import free_port
 from typer.testing import CliRunner
 
 from uqs import cli, qjson
@@ -402,14 +403,11 @@ def test_large_longs_with_infinities_remain_exact_in_json_and_csv(tmp_path):
 def q_session():
     """A real q on a free port, and a function that asks it for `expr` through kola's socket
     decoder - the road `uqs query` takes (an atom or a dictionary cannot be read from a file)."""
-    import socket
     import time
 
     import kola
 
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        port = s.getsockname()[1]
+    port = free_port()
     proc = subprocess.Popen(
         [str(q_interpreter()), "-p", f"127.0.0.1:{port}", "-q"],
         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,

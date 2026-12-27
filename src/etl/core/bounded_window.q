@@ -182,6 +182,7 @@
     if[(not `replace=strategy) or not .qetl.job.bounded.runtime.sparing worker; :()!()];
     if[.qetl.job.bounded.runtime.fixture_claimed[worker;w]; :()!()];
     / the subjects the transform saw end are known only now, and are read once it has run
+    / shortcut: every ended order of the days read goes with each chunk (66 MB for 8 days of 200,000 orders); send it once when such a venue is written to a remote receiver
     done:(.qetl.job.bounded.def worker)`settled;
     ((.qetl.job.bounded.read_state[worker;`source_read])`opts),$[(::)~done; ()!(); enlist[`settled]!enlist done[]]}
 

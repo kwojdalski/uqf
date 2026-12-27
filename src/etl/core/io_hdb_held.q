@@ -110,7 +110,7 @@
     c:.qetl.coverage.claims_recorded . claimed,.z.p;
     days:asc distinct `date$raze c[`touched] where (c[`rows_published]>0) and (c[`range_from]<range_to) and c[`range_to]>range_from;
     days:days where days within .qetl.io.days_of[root;(range_from;range_to-1)];
-    say:{[target;msg;days] if[count days; .[{.qetl.log.ch.warn[x;y;z]};(`storage;msg;`table`dates`first_date!(target;count days;first days));::]]}[target];
+    say:{[target;msg;days] if[count days; .[{.qetl.log.ch.warn[`storage;x;y]};(msg;`table`dates`first_date!(target;count days;first days));::]]}[target];
     old:days where days<first .qetl.io.root_dates root;
     say["covered dates are older than the HDB's first and hold no row: taken as removed by its retention - a later --from leaves them out";old];
     days:days except old;

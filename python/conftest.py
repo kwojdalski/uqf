@@ -42,7 +42,9 @@ def find_q_binary() -> tuple[str, dict[str, str]]:
 def free_port() -> int:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         s.bind(("localhost", 0))
-        return s.getsockname()[1]
+        port = s.getsockname()[1]
+    # a killed PeachQ leaves /tmp/kx.<port>, beside which none listens again
+    return free_port() if Path(f"/tmp/kx.{port}").exists() else port
 
 
 @contextmanager
