@@ -103,6 +103,12 @@
     .qcmpo.mv[tmp;path];
     .qcmpo.fsync "/" sv -1_"/" vs path;}
 
+/ The path of one directory from another, both absolute and without links: it holds where both were copied or moved together.
+.qcmpo.relative:{[from;to]
+    a:"/" vs from; b:"/" vs to; m:min count each (a;b);
+    n:sum mins (m#a)~'m#b;
+    "/" sv ((count[a]-n)#enlist ".."),n _ b}
+
 / ------------------------------------------------------------------ the HDB
 
 / The date partitions of a root, ascending. A name is one only when it round-trips as a date.
@@ -386,7 +392,8 @@
     / the HDB's writers cannot see this scratch: the staging area beside the root names the journal (io_hdb_staging.q, quarantine_incomplete)
     mk:.qetl.io.compress_marker[ctx`root;d;tbl];
     .qcmpo.mkdir "/" sv -1_"/" vs mk;
-    .qcmpo.atomic[mk;.qcmpo.jpath[ctx;d;tbl;col]];
+    j:.qcmpo.jpath[ctx;d;tbl;col]; at:.qetl.io.real_path 1_string ctx`root;
+    .qcmpo.atomic[mk;"\n" sv (j;at;.qcmpo.relative[at;.qetl.io.real_path .qcmpo.jdir ctx],"/",last "/" vs j)];
     .qcmpo.hook[`installing] ctx;
     done:.qcmpo.try[.qcmpo.install[ctx,enlist[`prints]!enlist prints;d;tbl;col;fs];enlist v];
     if[done~(0b;.qcmpo.changed);

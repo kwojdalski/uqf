@@ -493,6 +493,27 @@
     .qetl.io.sh["mv";(base;q)];
     1b}
 
+/ Private: the journal entry of the unfinished install a compression's marker names, "" when it is finished or was put right. The
+/ marker's lines: the entry's path, the root's, and the entry's from the root. In a copy of the HDB, or after a move, the entry is the
+/ one that came along; without one the marker stands, for its column may be in a backup elsewhere. An older marker is the first line
+/ alone and cannot tell a move: with its entry gone it stands while a column file is missing. Self-contained: a writer runs it.
+/ @param marker the marker's path
+/ @param root the HDB root, a string
+/ @param table the partition's table directory
+/ @private
+.qetl.io.compress_entry:{[marker;root;table]
+    if[()~key hsym `$marker; :""];
+    ln:read0 hsym `$marker; j:first ln;
+    / an entry that says installed is a finished install whose marker a kill left (the compressor journals installed, then drops it)
+    open:{[j] $[()~key f:hsym `$j; 0b; 0=count ss[raze read0 f;"\"state\":\"installed\""]]};
+    if[3>count ln;
+        whole:all 1b,{[t;c] not ()~key hsym `$t,"/",string c}[table] each @[get;hsym `$table,"/.d";`symbol$()];
+        :$[open j; j; whole or not ()~key hsym `$j; ""; j]];
+    here:@[{first system x};"(cd '",ssr[root;"'";"'\\''"],"' && pwd -P) 2>/dev/null";root];
+    if[here~ln 1; :$[open j; j; ""]];
+    k:here,"/",ln 2;
+    $[()~key hsym `$k; j; open k; k; ""]}
+
 / Private: compress_unfinished for a write: a marker whose entry is gone - a person put the backup back and deleted it - or
 / says installed is dropped.
 / @private
@@ -516,7 +537,7 @@
 
 / Private: the refusal for an unfinished compression: the exact commands that put the originals back and rerun it.
 / The journal entry sits in <scratch>/journal, the backup in <scratch>/backup/<date>/<table>, and the scratch directory
-/ in the --tmp-dir the compression was given.
+/ in the --tmp-dir the compression was given. In a copy, or after a move, they copy: the backup may be the original HDB's.
 / @private
 .qetl.io.compress_recovery:{[root;d;t;j]
     sw:.qetl.job.bounded.state.shell_word;
@@ -524,10 +545,14 @@
     bdir:scratch,"/backup/",string[d],"/",string t;
     live:.qetl.io.part_path[root;d;t];
     fs:$[()~key hsym `$bdir; `symbol$(); key hsym `$bdir];
-    mvs:{[sw;bdir;live;f] "  mv ",sw[bdir,"/",string f]," ",sw[live,"/",string f]}[sw;bdir;live] each fs;
-    "refused: ",live," has an unfinished offline compression - its original columns are in a backup. Put them back, delete the journal entry and rerun it:\n",
-        $[count mvs; "\n" sv mvs; "  (no file is left in the backup: nothing to move back)"],
-        "\n  rm -f ",sw[j],
+    ln:@[read0;hsym `$mk:.qetl.io.compress_marker[root;d;t];()];
+    away:$[3>count ln; ()~key hsym `$j; not ln[1]~.qetl.io.real_path 1_string root];
+    mvs:{[cmd;sw;bdir;live;f] cmd,sw[bdir,"/",string f]," ",sw[live,"/",string f]}[$[away; "  cp -p "; "  mv "];sw;bdir;live] each fs;
+    "refused: ",live," has an unfinished offline compression",
+        $[away; ", begun ",$[3>count ln; "elsewhere"; "at ",ln 1],", so this HDB is a copy of that one or was moved - its original columns are in a backup. Copy them here, delete the marker and rerun it:\n";
+          " - its original columns are in a backup. ",$[3>count ln; "(In a copy of the HDB run cp for mv, and delete ",mk," instead of the entry.) "; ""],"Put them back, delete the journal entry and rerun it:\n"],
+        $[count mvs; "\n" sv mvs; away; "  (no backup in ",bdir,": a column file missing here is in the HDB's old place, or in your own backup)"; "  (no file is left in the backup: nothing to move back)"],
+        "\n  rm -f ",sw[$[away; mk; j]],
         "\n  uqs data compress --offline --apply --quiesced"," --hdb ",sw[1_string root]," --table ",string[t]," --date ",string[d]," --tmp-dir ",sw["/" sv -1_"/" vs scratch],"\n"}
 
 / Private: the persisted ledger, 0b where there is none to read (no coverage module, or a process with no status directory).

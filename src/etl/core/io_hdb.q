@@ -132,6 +132,10 @@
     s:{[kept;part] $[part~".."; -1_kept; kept,enlist part]}/[();s];
     "/",("/" sv s),".write.lock"}
 
+/ Private: a directory's path without links, itself when it cannot be entered: what tells one HDB from its copy.
+/ @private
+.qetl.io.real_path:{[p] @[{first system x};"(cd ",.qetl.job.bounded.state.shell_word[p]," && pwd -P) 2>/dev/null";p]}
+
 / Private: run f . args holding the root exclusively (io_hdb_claims.q) - at once when this process already
 / does.
 / @private

@@ -216,6 +216,42 @@
     .qt.qetl.hdb_crash.window m;
     .qunit.assertEquals[(count get hsym `$base,"/px";()~key hsym `$(.qetl.io.staging root),"/quarantine");(20;1b);"the marker is stale, nothing is set aside, and the original column is back"]};
 
+/ The marker names its journal entry from the root too: after a move, or in a copy, the absolute path was gone, the marker read as
+/ stale, and the next write put the partition away as a torn one and kept its own rows alone.
+.qt.qetl.hdb_crash.test_a_compression_killed_before_a_move_is_still_unfinished_after_it:{[t]
+    top:.qetl.io.real_path first system"mktemp -d"; system"mkdir ",top,"/was ",top,"/was/hdb";
+    c:.qt.qetl.hdb_crash.compression_killed hsym `$top,"/was/hdb"; mk:.qetl.io.compress_marker[;2026.01.02;`hcrash];
+    system"mv ",(c`scratch)," ",top,"/was/scratch";
+    entry:"/scratch/journal/hcrash.2026.01.02.px.json";
+    (hsym `$mk hsym `$top,"/was/hdb") 0: (top,"/was",entry;top,"/was/hdb";"..",entry);
+    ask:{[mk;top;at] .qetl.io.compress_pending[hsym `$top,"/",at,"/hdb";2026.01.02;`hcrash]}[mk;top];
+    .qunit.assertEquals[ask "was";top,"/was",entry;"in place"];
+    system"cp -Rp ",top,"/was ",top,"/copy";
+    .qunit.assertEquals[ask "copy";top,"/copy/hdb/..",entry;"a copy has its own entry"];
+    system"mv ",top,"/was ",top,"/now";
+    .qunit.assertEquals[ask "now";top,"/now/hdb/..",entry;"after a move the entry that came along"];
+    root:hsym `$top,"/now/hdb"; m:.qetl.io.hdb[root;`time];
+    lines:.qt.support.captured_log[0b;{[m;u] .[{.qt.qetl.hdb_crash.window x};enlist m;{[e] (::)}]}[m]];
+    msg:first (lines where lines[;0]~\:`ERROR)[;2]; cmds:"\n" vs msg;
+    .qunit.assertTrue[msg like "*begun at ",top,"/was/hdb, so this HDB is a copy of that one or was moved*";"the refusal says so"];
+    {system 2_x} each cmds where any cmds like/: ("  cp -p *";"  rm -f *");
+    .qt.qetl.hdb_crash.window m;
+    .qunit.assertEquals[(count get hsym `$(.qetl.io.part_path[root;2026.01.02;`hcrash]),"/px";()~key hsym `$(.qetl.io.staging root),"/quarantine");(20;1b);"followed, the column is back and writes go on"];
+    / without its scratch directory nothing here can tell what the backup holds: it stands
+    system"rm -rf ",top,"/copy/scratch";
+    .qunit.assertEquals[ask "copy";top,"/was",entry;"refused, naming the entry it was given"];
+    system"rm -rf ",top};
+
+/ A marker of an older version is the entry's path alone. Its entry gone: stale over a whole partition, not over one with a column missing.
+.qt.qetl.hdb_crash.test_an_older_marker_without_its_entry_stands_while_a_column_is_missing:{[t]
+    root:.qt.qetl.hdb_crash.root[]; c:.qt.qetl.hdb_crash.compression_killed root;
+    ask:.qetl.io.compress_pending[;2026.01.02;`hcrash];
+    system"rm -f ",c`journal;
+    .qunit.assertEquals[ask root;c`journal;"moved away with a column in a backup: it stands"];
+    system"mv ",(c`backup)," ",(c`base),"/px";
+    .qunit.assertEquals[ask root;"";"put back: stale"];
+    .qunit.assertTrue[()~key hsym `$.qetl.io.compress_marker[root;2026.01.02;`hcrash];"and dropped"]};
+
 / A WHOLE partition is refused too while the marker stands: the compression's recovery moves the original columns back
 / over the partition, so rows written meanwhile would be replaced by the old ones. Every writer is refused - append, keyed
 / replace, finish, retire - the date is unchanged, and once the person has followed the recovery the write goes in whole.

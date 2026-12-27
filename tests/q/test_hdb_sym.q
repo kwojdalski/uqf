@@ -443,6 +443,58 @@
     .qunit.assertTrue[.qt.qproc.hdbsym.says[(first r)`refused;"the HDB changed since the compaction was planned, so it will not be finished - nothing was moved: "] and .qt.qproc.hdbsym.says[(first r)`refused;"sym: live_changed"];"naming the file"];
     .qunit.assertEquals[.qt.qproc.hdbsym.snapshot root;before;"and nothing moved"]};
 
+/ An HDB whose compaction the script itself left part way: its second rename failed, so its own journal lists the rest.
+.qt.qproc.hdbsym.stopped:{[]
+    root:.qt.qproc.hdbsym.build[]; shim:.qt.qproc.hdbsym.scratch[];
+    (hsym `$shim,"/mv") 0: ("#!/bin/sh";"case \"$*\" in *uqf-symnew*) [ -e '",shim,"/one' ] && exit 1; touch '",shim,"/one';; esac";"exec /bin/mv \"$@\"");
+    system "chmod +x ",shim,"/mv";
+    path:getenv `PATH; setenv[`PATH;shim,":",path];
+    r:.qt.qproc.hdbsym.run "-hdb ",root," -compact -apply";
+    setenv[`PATH;path];
+    .qunit.assertEquals[((first r)`status;()~key hsym `$root,".sym-compact.json");("failed";0b);"stopped, its journal left"];
+    root}
+
+/ The journal named every file by its full path: finished from a copy of the data directory it renamed the ORIGINAL's files, and after
+/ a move it refused for good.
+.qt.qproc.hdbsym.test_a_stopped_compaction_is_finished_in_a_copy_and_after_a_move:{[t]
+    root:.qt.qproc.hdbsym.stopped[]; dir:-4_root; copied:.qt.qproc.hdbsym.scratch[],"/copy"; moved:.qt.qproc.hdbsym.scratch[],"/moved";
+    was:.qt.qproc.hdbsym.decoded .qt.qproc.hdbsym.build[];
+    system "command cp -Rp ",dir," ",copied;
+    before:.qt.qproc.hdbsym.snapshot root;
+    r:.qt.qproc.hdbsym.run "-hdb ",copied,"/hdb -compact -apply";
+    .qunit.assertEquals[((first r)`status;.qt.qproc.hdbsym.decoded copied,"/hdb");("applied";was);"finished in the copy"];
+    .qunit.assertEquals[.qt.qproc.hdbsym.snapshot root;before;"and nothing of the original was touched"];
+    system "mv ",dir," ",moved;
+    r:.qt.qproc.hdbsym.run "-hdb ",moved,"/hdb -compact -apply";
+    .qunit.assertEquals[((first r)`status;.qt.qproc.hdbsym.decoded moved,"/hdb");("applied";was);"finished where it was moved to"]};
+
+/ An older version's journal keeps full paths: refused away from its HDB, with the way out, and finished in place.
+.qt.qproc.hdbsym.test_an_older_journal_is_finished_in_its_own_place_only:{[t]
+    done:.qt.qproc.hdbsym.build[]; .qt.qproc.hdbsym.run "-hdb ",done," -compact -apply";
+    root:.qt.qproc.hdbsym.build[]; was:.qt.qproc.hdbsym.decoded root;
+    .qt.qproc.hdbsym.stop_part_way[done;root];
+    dir:-4_root; other:.qt.qproc.hdbsym.scratch[],"/other";
+    refused:{[other;why]
+        before:.qt.qproc.hdbsym.snapshot other,"/hdb";
+        rs:.qt.qproc.hdbsym.run each ("-hdb ",other,"/hdb -compact"),/:(""; " -apply");
+        .qunit.assertTrue[all {[why;r] .qt.qproc.hdbsym.says[(first r)`refused;why]}[why] each rs;"planned or applied: ",why];
+        .qunit.assertEquals[.qt.qproc.hdbsym.snapshot other,"/hdb";before;"nothing moved"]};
+    system "command cp -Rp ",dir," ",other;
+    refused[other;"This HDB is a copy made part way: finish the compaction in ",root];
+    system "rm -rf ",other," && mv ",dir," ",other;
+    refused[other;"The HDB was moved part way: put it back at ",root];
+    system "ln -s ",other," ",dir;
+    r:.qt.qproc.hdbsym.run "-hdb ",root," -compact -apply";
+    .qunit.assertEquals[((first r)`status;.qt.qproc.hdbsym.decoded root);("applied";was);"the way out works: a link at the old place"]};
+
+/ A segment par.txt names outside the root is shared by a copy of the root.
+.qt.qproc.hdbsym.test_a_stopped_compaction_with_segments_elsewhere_is_not_finished_from_a_copy:{[t]
+    root:.qt.qproc.hdbsym.stopped[]; copied:.qt.qproc.hdbsym.scratch[],"/copy"; j:root,".sym-compact.json";
+    d:.j.k raze read0 hsym `$j; d[`live]:@[d`live;0;{[root;p] root,"/",p}[root]]; (hsym `$j) 0: enlist .j.j d;
+    system "command cp -Rp ",(-4_root)," ",copied;
+    r:.qt.qproc.hdbsym.run "-hdb ",copied,"/hdb -compact -apply";
+    .qunit.assertTrue[.qt.qproc.hdbsym.says[(first r)`refused;"lists files of the HDB at "] and .qt.qproc.hdbsym.says[(first r)`refused;"is a copy made part way"];"refused, naming the original"]};
+
 / A duplicate symbol in the domain merges two positions; a `p# column whose rows for them are apart no longer keeps it.
 / The apply stopped on it with the backup already made; the plan now refuses it (#3539).
 .qt.qproc.hdbsym.test_a_plan_refuses_a_column_whose_attribute_the_merged_duplicates_would_break:{[t]
