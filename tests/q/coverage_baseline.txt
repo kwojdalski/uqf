@@ -93,3 +93,15 @@
 # inform_one tells a gateway reloadstart or reloadend over IPC (#3315): it needs a running gateway.
 # test_attached_readers.q replaces it to check the order and the counting around the readers.
 .qdev.attached.inform_one
+
+# --- Vendored TorQ, loaded for the two functions uqf corrects -------------
+# test_torq_dataaccess.q and test_torq_querypolicy.q load lib/torq's queryorder.q to test
+# scripts/torqcode/handlers/dataaccess.q, which replaces reorderbyattr and splitquerybysym. The rest of
+# the file is TorQ's own and runs on a real rdb and hdb, for every getdata.
+.queryorder.getby
+.queryorder.gethead
+.queryorder.getselect
+.queryorder.gettable
+.queryorder.orderpartedtable
+.queryorder.orderquery
+.queryorder.renamecolumns

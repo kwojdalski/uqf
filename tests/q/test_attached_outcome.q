@@ -25,3 +25,12 @@ system "l scripts/jobs/attached_lib.q";
     .qunit.assertEquals[of[1b;lost;0b;0b];(`written_not_queryable;3);"a reader that refused the date has named it already"];
     .qunit.assertEquals[of[1b;enlist[`state]!enlist `idle;0b;0b];(`written_not_queryable;3);"a reader has not reloaded"];
     .qunit.assertEquals[of[0b;enlist[`state]!enlist `stopped;0b;0b];(`stopped;4);"an operator's stop keeps its own code"]};
+
+/ Only a run that ended well is asked whether its days are on disk: a failed one has its own error to give.
+.qt.qdev.attached.outcome.test_a_finished_run_is_told_of_its_lost_days:{[t]
+    was:.qetl.job.bounded.lost.why; root:`:/no/such/hdb;
+    `.qetl.job.bounded.lost.why set {[root;worker] $[worker=`whole; ""; "holds no row for 1 date"]};
+    got:.[{[root] .qdev.attached.with_lost[;root;]'[([] state:`idle`completed`failed`idle);`w`w`w`whole]};enlist root;{[e] e}];
+    `.qetl.job.bounded.lost.why set was;
+    .qunit.assertEquals[`lost in/: key each got;1100b;"idle and completed, not failed, nor one whose days are all there"];
+    .qunit.assertEquals[got[0]`lost;"holds no row for 1 date";"in the words of the check"]};

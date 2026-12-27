@@ -30,6 +30,15 @@
     .qetl.coverage.supersede[`held_t;`;`v1;2026.09.12D;2026.09.13D];
     .qunit.assertEquals[ask[empty;`v1];empty;"claims withdrawn with their rows (uqs clean, uqf's retention) refuse nothing"]};
 
+/ What a launcher asks before it opens anything: the same, by the worker's own dataset and release.
+.qt.qetl.io.claimed_rows.test_a_launcher_is_refused_by_its_workers_own_claims:{[t]
+    w:`demo_deals_backfill; empty:.qt.qetl.io.claimed_rows.root `date$(); other:.qt.qetl.io.claimed_rows.root enlist 2026.10.01;
+    spec:{[v] `source_version`range_from`range_to!(v;2026.09.12D;2026.09.13D)};
+    .qetl.coverage.stage_written[`demo_deals;`;.qetl.job.bounded.runtime.run_version[.qetl.job.bounded.def w;`v1];2026.09.11D;2026.09.12D;3;enlist 2026.09.11];
+    .qunit.assertThrows[.qetl.job.bounded.require_mounted[w;;empty];spec `v1;"hdb: the root holds no date, but the ledger claims rows of demo_deals*";"a day not claimed yet, in a root without a date"];
+    .qunit.assertEquals[.qetl.job.bounded.require_mounted[w;spec `v2;empty];empty;"another release claims nothing here"];
+    .qunit.assertEquals[.qetl.job.bounded.require_mounted[w;spec `v1;other];other;"nor is a root with a date refused"]};
+
 .qt.qetl.io.claimed_rows.test_a_claimed_date_without_its_table_is_lost:{[t]
     root:.qt.qetl.io.claimed_rows.root 2026.09.11 2026.09.13;
     .qt.qetl.io.claimed_rows.claim'[2026.09.10 2026.09.11 2026.09.12 2026.09.13 2026.09.14;1 1 1 1 0;(enlist 2026.09.10;enlist 2026.09.11;enlist 2026.09.12;2026.09.13 2026.09.15;`date$())];
