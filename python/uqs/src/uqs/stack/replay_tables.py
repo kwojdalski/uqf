@@ -240,7 +240,7 @@ def settle(
         raise UqsError(
             f"{here} cannot be replayed whole, and TorQ empties a table before it reads its "
             f"log: {'; '.join(bad)}. Leave out the tables of those files with --table, or "
-            "repair a copy of the directory and give it as --tplogdir"
+            "repair the log first (docs/guides/when-it-breaks.md, a day never reached the HDB)"
         )
     if empty := [t for t in named if t not in held]:
         raise UqsUsageError(

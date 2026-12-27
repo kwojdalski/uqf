@@ -231,6 +231,12 @@ def tell_tiers(paths: UqsPaths, day: str, port: int | None) -> None:
                     )  # fmt: skip
 
 
+def mark(paths: UqsPaths, day: str) -> None:
+    """Keep a day the HDB lacks named until a replay of the whole of it has ended: one killed
+    half-way leaves a partition, and a day only the log had would be taken for written."""
+    (wdb_dir(paths) / day).mkdir(parents=True, exist_ok=True)
+
+
 def set_aside(paths: UqsPaths, day: str, hdb_dir: Path) -> None:
     """Clear wdb1's copy of a day the HDB now holds from the log: it keeps every backfill out of
     the day. One with more rows of a table than the HDB is moved beside its directory, not

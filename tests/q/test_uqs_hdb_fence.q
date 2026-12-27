@@ -193,11 +193,11 @@
     hs:hopen each 2#`$":localhost:",string port;
     `.qt.qtorq.fence.tier set hs 0;
     had:@[get;`.servers;{[e] ::}];
-    `.servers set enlist[`getservers]!enlist {[h;c;ty;a;b;o] $[ty=`hdb; ([] w:enlist h); ([] w:`int$())]}[hs 0];
-    .wdb.reloadorder:`hdb`rdb;
+    `.servers set `getservers`SERVERS!({[h;c;ty;a;b;o] $[ty=`hdb; ([] w:enlist h); ([] w:`int$())]}[hs 0];([] procname:enlist `hdb1; proctype:enlist `hdb; w:enlist hs 0));
+    .wdb.reloadorder:`hdb`rdb; .wdb.hdbtypes:`hdb; .wdb.rdbtypes:`rdb; .wdb.gatewaytypes:`gateway;
     / asked over another handle, in the same call: what is still in this process's own buffer is not there yet
     got:{[h] .wdb.doreload 2026.01.02; h "reloaded"} hs 1;
-    $[had~(::); ![`.;();0b;enlist `servers]; `.servers set had]; delete reloadorder from `.wdb;
+    $[had~(::); ![`.;();0b;enlist `servers]; `.servers set had]; delete reloadorder, hdbtypes, rdbtypes, gatewaytypes from `.wdb;
     hclose each hs; .qt.support.stop_pid pid;
     .qunit.assertEquals[got;1b;"the reload is with the tier when .wdb.doreload returns"]};
 
@@ -213,16 +213,39 @@
 .qt.qtorq.fence.test_a_new_wdb_tells_the_tiers_of_a_day_moved_and_not_told:{[t]
     b:first system "mktemp -d"; was:(.wdb.hdbsettings;.wdb.doreload); had:@[get;`.servers;{[e] ::}];
     system "mkdir -p ",b,"/hdb/2026.01.05 ",b,"/hdb/2026.01.06 ",b,"/wdbhdb/2026.01.06 ",b,"/wdbhdb/2026.01.08";
-    .wdb.hdbsettings:enlist[`hdbdir]!enlist hsym `$b,"/hdb"; .wdb.savedir:hsym `$b,"/wdbhdb"; .wdb.currentpartition:2026.01.08; .wdb.rdbtypes:`rdb;
-    .wdb.doreload:{[pt] .qt.qtorq.fence.seen,:pt};
-    ask:{[days] `.servers set enlist[`getservers]!enlist {[days;c;ty;a;b;o] ([] w:enlist {[d;q] d}[days])}[days]; .qtorq.fence.reload_owed[]};
+    .wdb.hdbsettings:enlist[`hdbdir]!enlist hsym `$b,"/hdb"; .wdb.savedir:hsym `$b,"/wdbhdb";
+    .wdb.rdbtypes:`rdb; .wdb.gatewaytypes:`gateway; .wdb.sorttypes:`sort; proc:@[get;`.proc.proctype;`]; `.proc.proctype set `wdb;
+    .wdb.doreload:{[pt] .qt.qtorq.fence.seen,:`$string pt}; .wdb.informgateway:{[m] .qt.qtorq.fence.seen,:enlist first m};
+    ask:{[sorts;days] `.servers set enlist[`getservers]!enlist {[sorts;days;c;ty;a;b;o] $[ty=`sort; ([] w:sorts#1i); ([] w:enlist {[d;q] d}[days])]}[sorts;days]; .qtorq.fence.reload_owed[]};
     lg:@[get;`.lg;{[e] ::}]; `.lg set enlist[`w]!enlist {[a;b]};
-    got:ask each (enlist 2026.01.08;2026.01.05 2026.01.06 2026.01.07 2026.01.08);
+    got:ask[0] each (enlist 2026.01.08;2026.01.05 2026.01.06 2026.01.07 2026.01.08);
+    / while a sort process is up the gateway is its to tell, not a new WDB's
+    ask[1;enlist 2026.01.08]; `.proc.proctype set `sort; ask[1;enlist 2026.01.08];
+    $[null proc; ![`.proc;();0b;enlist `proctype]; `.proc.proctype set proc];
     $[lg~(::); ![`.;();0b;enlist `lg]; `.lg set lg];
-    .wdb.hdbsettings:was 0; .wdb.doreload:was 1; delete savedir, currentpartition, rdbtypes from `.wdb;
+    .wdb.hdbsettings:was 0; .wdb.doreload:was 1; delete savedir, rdbtypes, gatewaytypes, sorttypes, informgateway from `.wdb;
     $[had~(::); ![`.;();0b;enlist `servers]; `.servers set had];
     .qunit.assertEquals[got;(`date$();enlist 2026.01.05);"nothing on any other start; then the day the HDB holds, not one still to be written nor one it lacks"];
-    .qunit.assertEquals[.qt.qtorq.fence.seen;enlist 2026.01.05;"as an end of day tells them"]};
+    .qunit.assertEquals[.qt.qtorq.fence.seen;`reloadend`2026.01.05`reloadend;"as an end of day tells them; and the gateway of the end of a reload that nobody ended, once, by the process that sorts"]};
+
+/ hdb1 started less than five minutes before the roll: wdb1 had no connection to it yet, did not ask it, and nobody did later.
+.qt.qtorq.fence.test_a_tier_not_reached_at_end_of_day_is_asked_once_it_is:{[t]
+    had:@[get;;{[e] ::}] each `.servers`.timer`.lg`.proc; `.qt.qtorq.fence.later set ();
+    .wdb.hdbtypes:`hdb; .wdb.rdbtypes:`rdb; .wdb.gatewaytypes:`gateway; .wdb.reloadorder:`hdb`rdb; was:.wdb.uqs_doreload; .wdb.uqs_doreload:{[pt] .qt.qtorq.fence.seen,:`$string pt};
+    `.servers set `getservers`retry`SERVERS!({[a;b;c;d;e] ([] w:`int$())};{[] .qt.qtorq.fence.seen,:enlist `retry};([] procname:`hdb1`hdb2`stp1; proctype:`hdb`hdb`stp; w:0N 0N 0Ni));
+    `.timer set enlist[`one]!enlist {[at;f;d;c] .qt.qtorq.fence.later,:enlist f}; `.lg set enlist[`w]!enlist {[a;b]}; `.proc set enlist[`cp]!enlist {[] .z.p};
+    tick:{[] f:last .qt.qtorq.fence.later; `.qt.qtorq.fence.later set (); value f; count .qt.qtorq.fence.later};
+    .wdb.doreload 2026.01.05; a:tick[]; `.servers.SERVERS set update w:7i from .servers.SERVERS where procname=`hdb1; b:tick[];
+    c:tick[]; .wdb.uqs_doreload:was; delete hdbtypes, rdbtypes, gatewaytypes, reloadorder from `.wdb;
+    {[n;v] $[v~(::); ![`.;();0b;enlist `$1_string n]; n set v]}'[`.servers`.timer`.lg`.proc;had];
+    .qunit.assertEquals[(a;b;c);1 1 1;"it looks again each minute, for the one that never comes too"];
+    .qunit.assertEquals[.qt.qtorq.fence.seen;`retry`2026.01.05`retry`2026.01.05;"tried once more before the reload; asked again when hdb1 is there, and not for hdb2"]};
+
+.qt.qtorq.fence.test_the_day_is_opened_once_a_sort_process_has_moved_the_last:{[t]
+    .wdb.savedir:hsym `$first system "mktemp -d"; .wdb.currentpartition:2026.01.06; .wdb.initmissingtables:{[pt] .qt.qtorq.fence.seen,:pt};
+    system "mkdir ",d:(1_string .wdb.savedir),"/2026.01.05"; .qtorq.fence.open_day[]; a:count .qt.qtorq.fence.seen;
+    system "rm -r ",d; .qtorq.fence.open_day[]; delete savedir, currentpartition, initmissingtables from `.wdb;
+    .qunit.assertEquals[(a;.qt.qtorq.fence.seen);(0;enlist 2026.01.06);"not beside a day still waiting for it"]};
 
 / A savedown judges the day the WDB saves into; one left over from before stopped every save of today.
 .qt.qtorq.fence.test_only_the_day_being_saved_is_judged_with_the_hdb:{[t]

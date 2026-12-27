@@ -313,11 +313,10 @@ def start(
 
     The same channel `uqs job backfill` uses: the flags are appended to the one
     start line torq.sh builds from process.csv, so the process starts the way
-    every other one does - registered with discovery, logged where `uqs logs`
-    looks - and exits when the replay is done (`exitwhencomplete`). The HDB root is held
-    exclusively until it has (stack/replay_hold.py), refusing when another writer holds it
-    or tpreplay1 is already up. A day wdb1 still had is then cleared from its directory
-    (stack/left_over.py) - the whole of a day whose log holds no rows, which starts nothing.
+    every other one does and exits when the replay is done (`exitwhencomplete`). The HDB root
+    is held exclusively until it has (stack/replay_hold.py), refusing when another writer holds
+    it or tpreplay1 is already up. A day wdb1 had is then cleared from its directory
+    (left_over.py) - all there is to do for one whose log holds no rows.
     """
     if replay.day is None:
         raise UqsError("which tables the log holds was not established, so nothing is replayed")
@@ -349,6 +348,8 @@ def start(
                 ", ".join(dict.fromkeys(c["table"] for c in replay.claims)), replay.day,
             )  # fmt: skip
         replay_claims.withdraw(paths, replay, done)
+        if own and replay.day and not replay.day_in_hdb:
+            left_over.mark(paths, replay.day)
         return runtime.run_torq_sh(
             paths,
             ["start", REPLAY_PROCNAME, "-extras", *flags],
@@ -386,7 +387,7 @@ def own_readers(paths: UqsPaths, replay: ReplayPlan) -> list[dict]:
     days a replay rewrote are stale there until it reloads (#3508). One serving
     another directory than `replay.hdb_dir` is not touched. With no HDB running there
     is nothing to reload: it maps the replay's days when it starts. The RDB and the gateway
-    are then told of the day, as at an end of day."""
+    are then told of the day."""
     try:
         served = running_hdb_dir(replay.base_port)
     except UqsError:

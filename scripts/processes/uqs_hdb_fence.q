@@ -124,11 +124,31 @@ if[$[`sym_check in key `.qtorq; -11h=type .qtorq.sym_check.root; 0b];
 .wdb.idbreload:{[pt]
     $[.qtorq.fence.defer; .qtorq.fence.deferred,:enlist pt; .wdb.uqs_idbreload pt];}
 
-/ TorQ's .wdb.doreload, its messages sent before anything else is done.
+/ The registered tiers this process has no connection to: (process name; type), of those a reload is for.
+/ @private
+.qtorq.fence.unreached:{[] exec procname from .servers.SERVERS where proctype in raze (.wdb.hdbtypes;.wdb.rdbtypes;.wdb.gatewaytypes), null w}
+
+/ TorQ's .wdb.doreload, its messages sent before anything else is done. A tier it has no connection to - one started after this process
+/ is connected within five minutes - was not asked, and served yesterday to nobody until its next end of day: it is tried once more
+/ first, and when it is reached later that day, asked then.
 / @param pt the partition
 .wdb.doreload:{[pt]
+    if[count .qtorq.fence.unreached[]; @[.servers.retry;::;{[e] ::}]];
     .wdb.uqs_doreload pt;
-    {[h] @[neg h;(::);{[e] ::}]} each raze {[ty] exec w from .servers.getservers[`proctype;ty;()!();1b;0b]} each .wdb.reloadorder;}
+    {[h] @[neg h;(::);{[e] ::}]} each raze {[ty] exec w from .servers.getservers[`proctype;ty;()!();1b;0b]} each .wdb.reloadorder;
+    if[count n:.qtorq.fence.unreached[]; if[`one in key `.timer; .qtorq.fence.again_in[pt;n;1D]]];}
+
+/ Look again in a minute, for as long as `left` says.
+/ @private
+.qtorq.fence.again_in:{[pt;names;left] .timer.one[.proc.cp[]+0D00:01;(`.qtorq.fence.again;pt;names;left-0D00:01);"reload the tiers not reached at end of day";0b];}
+
+/ Send the reload once more when one of `names` is reached by now.
+/ @private
+.qtorq.fence.again:{[pt;names;left]
+    if[not all names in .qtorq.fence.unreached[];
+        .lg.w[`uqs_hdb_fence;(", " sv string names except .qtorq.fence.unreached[])," could not be reached when ",(string pt)," was saved: telling the tiers now"];
+        :.wdb.doreload pt];
+    if[left>0D; .qtorq.fence.again_in[pt;names;left]];}
 
 / TorQ's .wdb.handler; the gateway is told again of a tier that reloaded after the wait for it was over.
 / @param x the answer: (process; whether it reloaded; what it said)
@@ -137,19 +157,31 @@ if[$[`sym_check in key `.qtorq; -11h=type .qtorq.sym_check.root; 0b];
     .wdb.uqs_handler x;
     if[late; .wdb.informgateway (`reloadend;`)];}
 
-/ The reload a WDB owes that died between moving a day into the HDB and telling the tiers: the RDB kept the day beside the
-/ next one, which fails every query of it, and nothing told it until it was restarted. A new WDB asks the RDBs once which
-/ days they hold; none before its own, unless that happened. A day still in the WDB's directory is not in the HDB, and is not touched.
+/ What a WDB or sort process owes that died between moving a day into the HDB and telling the tiers of it: the RDB kept the day
+/ beside the next one, which fails every query of it; or, once the RDB had reloaded, the gateway still waited for the end of the reload
+/ and answered no query of both tiers. A new one asks the RDBs once which days they hold - one, unless that happened - and tells
+/ the gateway. A day still in the WDB's directory is not in the HDB, and is not touched. While another process does the
+/ sorting, the gateway is that one's to tell.
 / @return the days the tiers were told of
 .qtorq.fence.reload_owed:{[]
     hs:raze {[ty] exec w from .servers.getservers[`proctype;ty;()!();1b;0b]} each (),.wdb.rdbtypes;
     held:distinct raze {[h] (),@[h;"@[value;`.rdb.rdbpartition;()]";{[e] `date$()}]} each hs;
     days:{[dir] $[11h=type k:@[key;dir;()]; "D"$string k; `date$()]};
-    owed:asc held where (held<.wdb.currentpartition) and (held in days .qtorq.fence.root[]) and not held in days .wdb.savedir;
-    if[count owed; .lg.w[`uqs_hdb_fence;"the HDB holds ",(", " sv string owed),", which the RDB was never told: telling the tiers now"]; .wdb.doreload each owed];
+    owed:asc held where (held<max held) and (held in days .qtorq.fence.root[]) and not held in days .wdb.savedir;
+    if[count owed; .lg.w[`uqs_hdb_fence;"the HDB holds ",(", " sv string owed),", which the RDB was never told: telling the tiers now"]; .wdb.doreload each owed; :owed];
+    connected:{[ty] 0<count .servers.getservers[`proctype;ty;()!();1b;0b]};
+    if[connected[.wdb.gatewaytypes] and (`sort~.proc.proctype) or not connected .wdb.sorttypes; .wdb.informgateway (`reloadend;`)];
     owed}
 
-if[$[`procname in key `.proc; `wdb~.proc.proctype; 0b]; .timer.one[.proc.cp[]+0D00:00:10;(`.qtorq.fence.reload_owed;`);"tell the tiers of a day whose save was cut short";0b]];
+/ Open the day's partition in the WDB's directory once nothing earlier waits there. After its own sort TorQ's WDB does; after a sort
+/ process's it does not, and until a table outgrew its limit nothing in the directory said that the day before was over, which
+/ is what a backfill's fence reads there.
+/ @private
+.qtorq.fence.open_day:{[] if[not any (string (),key .wdb.savedir) like "[0-9][0-9][0-9][0-9].[0-9][0-9].[0-9][0-9]"; .wdb.initmissingtables .wdb.currentpartition];}
+
+if[$[`proctype in key `.proc; .proc.proctype in `wdb`sort; 0b];
+    .timer.one[.proc.cp[]+0D00:00:10;(`.qtorq.fence.reload_owed;`);"tell the tiers of a day whose save was cut short";0b];
+    if[`wdb~.proc.proctype; .timer.repeat[.proc.cp[]+0D00:00:20;0Wp;0D00:00:10;(`.qtorq.fence.open_day;`);"open the day's partition after a sort process has moved the last"]]];
 
 / TorQ's .wdb.endofdaysort, holding the HDB root exclusively; its idbreload runs after the hold is given up.
 / @param dir the WDB's directory

@@ -107,6 +107,7 @@ VENDORED_LOAD_OVERLAY: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         (
             *(f"${{UQF_ROOT}}/src/etl/core/{f}.q" for f in _LEDGER),
             "${UQF_SCRIPTS}/processes/uqs_catalog.q",
+            "${UQF_SCRIPTS}/processes/uqs_gateway_servers.q",
         ),
     ),
     "hdb1": (

@@ -272,9 +272,31 @@ it, and nothing twice: run again, it writes the same day. Then it removes
 than the log, it is moved to `wdbhdb.kept/` instead and the command says so:
 those rows are in no log and not in the HDB.
 
+Housekeeping gzips a log after seven days. A gzipped one is replayed on Linux
+only: elsewhere, `gunzip` the files of `tplogs/stp1_2026.11.10/` first.
+
+A log cut off by a crash is refused: *is torn after its first N messages*, with
+the file's name. Cut the file back to its whole messages, from the root of the
+checkout, then run the replay again:
+
+```bash
+f=output/uqs/tplogs/stp1_2026.11.10/stp1_trade20261110000000
+cp -p "$f" /tmp/
+echo 'f:hsym `$"'"$f"'"; .qetl.logtail.cut[f;.qetl.logtail.walk f]' | q src/etl/core/log_tail.q -q
+```
+
+What is cut off is the message being written when the plant died. `cp` keeps the
+file as it was.
+
 Until a day is written, no backfill can write it, and one over a longer range
 stops the day before it. A day on which nothing was published needs the same
 command, which then only clears `wdb1`'s empty copy.
+
+*No day in the HDB at ..., but ...* is something else: the HDB's directory is
+empty, and it was not always. Its volume is not mounted, most likely, so `hdb1`
+and `wdb1` do not start, and no day is named: a replay would write into the
+empty mount point. Mount the volume and start them. For an HDB that is new, or
+that you emptied, make the empty file the message names and start them.
 
 To stop a stack every evening without this, stop it after the plant's daily roll
 and once `wdb1` has logged `end of day is now complete`.
