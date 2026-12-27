@@ -95,7 +95,7 @@
     o:.qetl.job.bounded.once.outcome[result`state];
     reason:$[o~`no_work; .qetl.job.bounded.once.no_work_reason ctx`job; o~`done; ""; "the run ended ",string result`state];
     n:{[r;k] $[k in key r; `long$r k; 0]}[result];
-    detail:$[`error in key result; $[10h=type e:result`error; e; -3!e]; ""];
+    detail:$[`error in key result; $[10h=type e:result`error; e; -3!e]; (o~`no_work) and `uncovered in key result; result`uncovered; ""];
     .qetl.once.conclude[ctx;o;reason;n`windows_completed;n`rows_published;detail]}
 
 \d .

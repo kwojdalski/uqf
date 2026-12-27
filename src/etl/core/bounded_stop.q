@@ -270,7 +270,8 @@
 / @eg 0<count .qetl.job.bounded.stop.short[2026.12.09D00:00;2026.12.11D00:00;2026.12.11D01:00;""]  ->  1b
 .qetl.job.bounded.stop.short:{[clipped;range_to;ended;why]
     if[$[null clipped; 1b; clipped>=range_to]; :""];
-    if[why like "once: *"; :first "; " vs why];
+    / these say it in their own words: a --once run, and a day end of day never wrote (.qetl.io.missed_why)
+    if[any why like/: ("once: *";"missed: *"); :first "; " vs why];
     ran:ended-clipped;
     live:((range_to-clipped)<=1D) and (ran>=0D) and ran<1D01:00;
     if[live and not why like "max_duration *"; :""];
@@ -298,6 +299,8 @@
     d:.qetl.io.lost_dates[root;decl`dataset;(decl`dataset;decl`partition;s`source_version);s`range_from;s`range_to];
     / a run over named days answers for those alone
     if[.qetl.job.bounded.days.given worker; d:d inter first .qetl.job.bounded.days.chosen worker];
+    / a day end of day never wrote is the replay's to write (.qetl.io.missed_why says so, with the command): the ways out here are refused for it
+    d:d except .qetl.io.left_over[root;d];
     if[0=count d; :""];
     string[decl`dataset]," is covered but holds no row in the HDB for ",string[count d]," date(s): ",(", " sv string 5 sublist d),$[5<count d; ", ..."; ""],
         ". They were removed under their coverage: restore them, fill them again with another --source-version, or leave them out of the run (--from, --to, --date)"}

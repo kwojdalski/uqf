@@ -667,9 +667,11 @@
         owed:.qetl.job.bounded.owed_reactions worker;
         .qetl.job.bounded.write_state[worker;`progress;@[.qetl.job.bounded.read_state[worker;`progress];`cursor`reactions_owed;:;(cursor;count owed)]];
         / The phase REACHED, which is `failed if the run ledger refused it.
-        / Nor is one whose covered days the HDB has lost: nothing was planned for them, and `idle` said they were there.
+        / Nor is one whose covered days the HDB has lost: nothing was planned for them, and `idle` said they were there. `missed leads, as
+        / the status readers take it: with nothing else amiss it is an idle run cut short, whose exit code with_short gives.
+        missed:.qetl.io.missed_why worker;
         bad:.qetl.job.bounded.lost.notes[worker],$[count owed; enlist .qetl.job.bounded.owed_error owed; ()];
-        note:$[count bad; "; " sv bad; .qetl.job.bounded.days.idle_note worker];
+        note:$[count missed,bad; "; " sv missed,bad; .qetl.job.bounded.days.idle_note worker];
         ended:.qetl.job.bounded.advance_phase[worker;$[count bad; `partial; `idle];note];
         :.qetl.job.bounded.stop.with_short[worker;;note] (`state`windows_completed`windows_failed`rows_published`rows_fetched`cursor`reactions_owed!
             (ended;0;0;0;0;cursor;count owed)),$[count bad; enlist[`error]!enlist note; ()!()]];
@@ -701,7 +703,7 @@
     / per-window beat inside do_window is the one that catches a worker
     / stuck mid-window, which is the case a status file cannot show - it
     / says `running` and keeps saying it.
-    why:.qetl.job.bounded.once.why[worker],$[stopped; enlist .qetl.job.bounded.stop.why[p;count windows]; late; enlist .qetl.job.bounded.deadline.why[.qetl.job.bounded.deadline.limit worker;p;count windows]; ()];
+    why:.qetl.job.bounded.once.why[worker],.qetl.io.missed_why[worker],$[stopped; enlist .qetl.job.bounded.stop.why[p;count windows]; late; enlist .qetl.job.bounded.deadline.why[.qetl.job.bounded.deadline.limit worker;p;count windows]; ()];
     if[p[`windows_failed]>0;
         why,:enlist string[p`windows_failed]," of ",string[count windows]," window(s) failed - they stay uncovered, so a re-run retries them"];
     why,:lost,.qetl.job.bounded.days.why[worker;windows;p],.qetl.job.bounded.empty.why[worker;p;.qetl.job.bounded.runtime.mode[]],$[count owed; enlist .qetl.job.bounded.owed_error owed; ()];

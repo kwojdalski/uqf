@@ -392,8 +392,8 @@
     / the HDB's writers cannot see this scratch: the staging area beside the root names the journal (io_hdb_staging.q, quarantine_incomplete)
     mk:.qetl.io.compress_marker[ctx`root;d;tbl];
     .qcmpo.mkdir "/" sv -1_"/" vs mk;
-    j:.qcmpo.jpath[ctx;d;tbl;col]; at:.qetl.io.real_path 1_string ctx`root;
-    .qcmpo.atomic[mk;"\n" sv (j;at;.qcmpo.relative[at;.qetl.io.real_path .qcmpo.jdir ctx],"/",last "/" vs j)];
+    j:.qcmpo.jpath[ctx;d;tbl;col]; at:.qetl.job.bounded.state.real_path 1_string ctx`root;
+    .qcmpo.atomic[mk;"\n" sv (j;at;.qcmpo.relative[at;.qetl.job.bounded.state.real_path .qcmpo.jdir ctx],"/",last "/" vs j)];
     .qcmpo.hook[`installing] ctx;
     done:.qcmpo.try[.qcmpo.install[ctx,enlist[`prints]!enlist prints;d;tbl;col;fs];enlist v];
     if[done~(0b;.qcmpo.changed);

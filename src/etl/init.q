@@ -84,6 +84,7 @@
 \l src/etl/core/io_hdb_window.q
 \l src/etl/core/io_hdb_claims.q
 \l src/etl/core/io_hdb_stream.q
+\l src/etl/core/hdb_history.q
 \l src/etl/core/io_hdb_eod.q
 \l src/etl/core/io_hdb_scoped.q
 \l src/etl/core/io_remote.q

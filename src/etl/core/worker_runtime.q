@@ -651,7 +651,7 @@
         (strategy;cfg`target_key;cfg`window_column;w`range_from;w`range_to;cfg`partition_column;cfg`partition;.qetl.job.bounded.read_state[worker;`source_version])),
         $[`fill=strategy; .qetl.job.bounded.conflict.fill_of cfg; ()!()],
         / newest first, a later key already there stays (#3456) if THIS source_version did its window; an older version's is stale (#3537)
-        $[(`upsert=strategy) and .qetl.window_order.is_newest_first[]; enlist[`keep_later]!enlist .qetl.coverage.intervals[cfg`dataset;cfg`partition;.qetl.job.bounded.read_state[worker;`source_version];.z.p]; ()!()]}
+        $[(`upsert=strategy) and .qetl.window_order.is_newest_first[]; enlist[`keep_later]!enlist .qetl.coverage.intervals[cfg`dataset;cfg`partition;.qetl.job.bounded.read_state[worker;`source_version];.z.p]; ()!()],.qetl.job.bounded.runtime.unread_opts[worker;strategy;w]}
 
 / The other partitions of this worker's dataset that it can see: those of
 / loaded workers' declarations, and those the coverage ledger has recorded.
@@ -704,7 +704,7 @@
 / @return the strategy, a symbol
 .qetl.job.bounded.runtime.write_strategy:{[worker;w]
     oc:.qetl.job.bounded.on_conflict worker;
-    if[not .qetl.job.bounded.runtime.fixture_claimed[worker;w]; :oc];
+    if[not .qetl.job.bounded.runtime.fixture_claimed[worker;w]; :.qetl.job.bounded.runtime.unread_strategy[worker;oc]];
     if[not null (.qetl.job.bounded.def worker)`window_column;
         / Switched to by the framework, not asked for, so it must not do what a
         / declared replace is refused for: delete a sibling's rows (#1476).

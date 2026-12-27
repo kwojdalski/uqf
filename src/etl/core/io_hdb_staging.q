@@ -550,8 +550,8 @@
     live:.qetl.io.part_path[root;d;t];
     fs:$[()~key hsym `$bdir; `symbol$(); key hsym `$bdir];
     ln:@[read0;hsym `$mk:.qetl.io.compress_marker[root;d;t];()];
-    away:$[3>count ln; ()~key hsym `$j; not .qetl.io.same_dir[ln 1;r]];
-    own:$[not away; 1b; ()~key hsym `$j; 0b; ()~key hsym `$ln 1; 1b; not .qetl.io.same_dir[scratch;"/" sv -2_"/" vs ln 0]];
+    away:$[3>count ln; ()~key hsym `$j; not .qetl.job.bounded.state.same_dir[ln 1;r]];
+    own:$[not away; 1b; ()~key hsym `$j; 0b; ()~key hsym `$ln 1; 1b; not .qetl.job.bounded.state.same_dir[scratch;"/" sv -2_"/" vs ln 0]];
     want:@[{f:(.j.k raze read0 hsym `$x)`files; $[10h=type f; "," vs f; ()]};j;()];
     lost:$[count want; want; string @[get;hsym `$live,"/.d";`symbol$()]] except string fs,key hsym `$live;
     mvs:{[cmd;sw;bdir;live;f] cmd,sw[bdir,"/",string f]," ",sw[live,"/",string f]}[$[own; "  mv "; "  cp -p "];sw;bdir;live] each fs;
@@ -565,7 +565,8 @@
     head," - its original columns are in a backup. ",$[(3>count ln) and own; "(In a copy of the HDB run cp for mv, and leave the last file rm names.) "; ""],
         $[own; "Put them back, delete the marker and the journal entry and rerun it:\n"; "Copy them here, delete the marker and rerun it:\n"],
         $[count mvs; "\n" sv mvs; "  (the originals are back: nothing to move)"],"\n",("\n" sv rms),
-        "\n  uqs data compress --offline --apply --quiesced --yes --hdb ",sw[r]," --table ",string[t]," --date ",string[d]," --tmp-dir ",sw["/" sv -1_"/" vs scratch],"\n"}
+        ssr/["\n  uqs data compress --offline --apply --quiesced --yes --hdb HDB_DIR --table TABLE --date DATE --tmp-dir TMP_DIR\n";
+            ("TABLE";"DATE";"TMP_DIR";"HDB_DIR");(string t;string d;sw "/" sv -1_"/" vs scratch;sw r)]}
 
 / Private: the persisted ledger, 0b where there is none to read (no coverage module, or a process with no status directory).
 / @private

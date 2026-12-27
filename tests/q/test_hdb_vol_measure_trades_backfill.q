@@ -112,6 +112,31 @@
     .qunit.assertEquals[count get `vol_measure;n;"same count after a second run"];
     .qunit.assertEquals[count select from (get `vol_measure) where feed=`book;1;"the book feed's row in the window is untouched: the twin is the trade partition"]};
 
+/ With the worker's own strategy: trades filed under a venue since corrected leave no row, the book feed's are not this worker's, and a
+/ venue whose trades are not there any more keeps its rows.
+.qt.qpipe.job.hdb_vol_measure_trades_backfill.test_a_corrected_venue_goes_and_a_missing_one_stays:{[t]
+    f:.qt.qpipe.job.hdb_vol_measure_trades_backfill.t0;
+    x:.qt.qpipe.job.hdb_vol_measure_trades_backfill.scn;
+    v:first x`venue;
+    book:([] time:enlist f+0D00:00:30; sym:enlist `X; venue:enlist v; window:enlist 0D00:05; as_of:enlist f+0D00:00:30; measure:enlist `rv; val:enlist 1f; model_id:enlist `; feed:enlist `book);
+    `vol_measure set (get `vol_measure),book;
+    run:{[f;x]
+        .qetl.cfg.set_layers[()!();()!();()!()]; .qt.support.reset_coverage_ledger[];
+        `.qt.qpipe.job.hdb_vol_measure_trades_backfill.scn set x;
+        .qt.qpipe.job.hdb_vol_measure_trades_backfill.twin[f;f+0D01];
+        select from (get `vol_measure) where feed=`trade}[f];
+    before:.qt.qpipe.job.hdb_vol_measure_trades_backfill.before[];
+    was:run x;
+    .qunit.assertTrue[v in was`venue;"the venue has rows"];
+    now:run delete from x where venue=v;
+    .qunit.assertEquals[count now;count was;"a venue whose trades are gone keeps its rows"];
+    `vol_measure set book;
+    run x:select from x where venue=v;
+    if[not v in before`venue;
+        now:run update venue:`V_NEW from x;
+        .qunit.assertFalse[v in now`venue;"a corrected venue does not"]];
+    .qunit.assertEquals[exec count i from (get `vol_measure) where feed=`book;1;"and the book feed's row is untouched"]};
+
 .qt.qpipe.job.hdb_vol_measure_trades_backfill.test_the_quality_check_refuses_rows_a_trade_twin_cannot_have_made:{[t]
     ok:([] sym:enlist `X; venue:enlist `V1; window:enlist 0D00:05; as_of:enlist 2026.09.17D10:00:30; measure:enlist `trade_rate; val:enlist 1f; model_id:enlist `; feed:enlist `trade);
     .qunit.assertEquals[count .qpipe.job.hdb_vol_measure_trades_backfill.quality_check ok;0;"a trade row is fine"];

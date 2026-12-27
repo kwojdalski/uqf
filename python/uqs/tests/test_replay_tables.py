@@ -34,7 +34,7 @@ from uqs.stack import (
     runs,
     runtime,
 )
-from uqs.stack.fence_load import SYM_CHECK_LOAD
+from uqs.stack.fence_load import SYM_CHECK
 from uqs.stack.procs import VENDORED_LOAD_OVERLAY
 
 runner = PlainRunner()
@@ -94,7 +94,7 @@ exit 0
 
 
 #: the sym file's check and what it needs, as tpreplay1 loads them once its switches are read
-TPREPLAY_Q = TPREPLAY_Q.replace("OVERLAY;", "(" + ";".join(f'"{f}"' for f in SYM_CHECK_LOAD) + ");")
+TPREPLAY_Q = TPREPLAY_Q.replace("OVERLAY;", "(" + ";".join(f'"{f}"' for f in SYM_CHECK) + ");")
 
 
 def _q(script: Path, *words: str, **env: str) -> subprocess.CompletedProcess[str]:
@@ -387,13 +387,13 @@ def test_a_log_that_cannot_be_read_whole_is_refused(day):
 def test_a_gzipped_day_is_read_where_torq_replays_one_and_refused_elsewhere(day, monkeypatch):
     for f in day.logs.iterdir():
         subprocess.run(["gzip", str(f)], check=True)
-    monkeypatch.setattr(replay_tables.sys, "platform", "darwin")
+    monkeypatch.setattr(sys, "platform", "darwin")
     with pytest.raises(UqsError, match="gzipped log on Linux only"):
         _settle(day)
-    monkeypatch.setattr(replay_tables.sys, "platform", "linux")
+    monkeypatch.setattr(sys, "platform", "linux")
     assert _settle(day).tables == ("quote", "trade")
     assert not (day.logs / "stpmeta").exists(), "the log directory is left as it was"
-    monkeypatch.setattr(replay_tables.sys, "platform", sys.platform)
+    monkeypatch.setattr(sys, "platform", sys.platform)
 
 
 #: A backfill's claims: quote's windows of the day and the next, and one of another table.
@@ -557,6 +557,49 @@ def test_a_ledger_that_may_be_another_hdbs_keeps_its_claims(day, monkeypatch):
     replay_claims.withdraw(day.paths, plan)
     left = [runs.query(day.paths, LEFT_Q, directory=d, attach=False) for d in (own, other)]
     assert [len(rows) for rows in left] == [0, 1]
+
+
+def test_a_stranded_day_that_is_also_claimed_gets_its_backfills_back(day, monkeypatch):
+    """A day no end of day wrote, and that backfills had filled in the HDB put back since: the
+    replay wrote every table of the day, empty at least, under claims that still stood. The
+    backfills then said it was covered, and nothing showed that their rows were missing."""
+    monkeypatch.delenv("UQF_STATUS_DIR", raising=False)
+    own, other = day.tmp / "data" / "status", day.tmp / "original" / "status"
+    nothing = STAGE.format("2026.12.02D00", "2026.12.03D00").replace("`quote", "`trade")
+    nothing = nothing.replace("30;enlist 2026.12.02", "0;`date$()")
+    text = CLAIM_Q[CLAIM_Q.index(".qetl.coverage") : CLAIM_Q.index("exit 0")] + nothing
+    _claimed(day, own, text)
+    shutil.rmtree(day.hdb / DAY)
+
+    plan = _settle(day)  # no row is deleted, so nothing is asked
+    assert {c["table"] for c in plan.claims} == {"quote", "fx_markout"}, "logged or not"
+    assert not plan.day_in_hdb and len(plan.refills + plan.by_hand) == 2 and plan.left == ()
+    done = replay_claims.Withdrawal()
+    replay_claims.withdraw(day.paths, plan, done)
+    assert "replay complete" in _tpreplay1(day, plan.flags())
+    assert (_count(day, "quote"), _count(day, "fx_markout")) == (9, 0)
+    replay_claims.put_back(day.paths, plan, done)
+    assert all(c["went"] for c in done.claims), "the rows were gone before: none is put back"
+    rows = runs.query(day.paths, LEFT_Q, directory=own, attach=False)
+    assert {r["dataset"] for r in rows} <= {"trade"}, "a backfill plans both again"
+
+    # the claims in a ledger that may be another HDB's stay, and the refill names a version
+    shutil.rmtree(own)
+    shutil.rmtree(day.hdb / DAY)
+    _claimed(day, other, text)
+    monkeypatch.setattr(replay_tables.runs, "recorded_status_dir", lambda paths: other)
+    plan = _settle(day)
+    assert plan.claims == () and {t for t, _ in plan.left} == {"quote", "fx_markout"}
+    assert any("refill: uqs job backfill" in x and "v1_refill" in x for x in plan.by_hand)
+
+    # and a ledger that cannot be read is named, own or not, and keeps no day out of the HDB
+    for at in (other, own):
+        at.mkdir(exist_ok=True)
+        (at / "etl_coverage").write_bytes(b"cut")
+    plan = _settle(day)
+    assert plan.claims == () and len(plan.by_hand) == 2
+    assert all("cannot be read" in x for x in plan.by_hand)
+    replay_claims.withdraw(day.paths, plan)
 
 
 def test_an_attached_stacks_backfills_are_protected_too(attached, log_text):

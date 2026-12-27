@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Any
 
 from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths
-from uqs.stack import replay_tables
+from uqs.stack import hdb_shape, replay_tables
 from uqs.stack.backfill_status import JOURNAL, journal_owner
 from uqs.stack.replay_plan import ReplayPlan
 from uqs.stack.replay_refills import attachment_of
@@ -39,6 +39,8 @@ class Withdrawal:
     before: dict[str, list[tuple[int, int] | None]] = field(default_factory=dict)
     batches: dict[Path, list[dict[str, Any]]] = field(default_factory=dict)
     gone: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    #: `before` of the tables whose claims stay in another's ledger (ReplayPlan.left).
+    left: dict[str, list[tuple[int, int] | None]] = field(default_factory=dict)
 
 
 _JOURNAL_PATH = f'.qetl.job.bounded.state.lock_dir[],"/{JOURNAL}"'
@@ -71,6 +73,8 @@ def withdraw(paths: UqsPaths, plan: ReplayPlan | Emptied, done: Withdrawal | Non
     # no other withdrawal has it, to the nanosecond
     done.at = f"{datetime.now(UTC):%Y.%m.%dD%H:%M:%S.%f}{secrets.randbelow(1000):03d}"
     done.claims = plan.claims
+    if isinstance(plan, ReplayPlan):
+        done.left = stamps(plan, (t for t, _ in plan.left if t))
     done.before = stamps(plan, (c["table"] for c in plan.claims))
     done.gone = dict.fromkeys(done.before, plan.days)
     ledgers = [Path(p) for p in dict.fromkeys(c["ledger"] for c in plan.claims)]
@@ -98,7 +102,7 @@ def stamps(
     plan: ReplayPlan | Emptied, tables: Iterable[str]
 ) -> dict[str, list[tuple[int, int] | None]]:
     """What each of `tables`' directory for each day is, to tell later whether one went."""
-    roots = replay_tables._roots(plan.hdb_dir)
+    roots = hdb_shape.roots(plan.hdb_dir)
 
     def stamp(day: str, table: str) -> tuple[int, int] | None:
         for root in roots:
@@ -210,3 +214,7 @@ def tell(plan: ReplayPlan | Emptied, done: Withdrawal) -> None:
             "back. Look which rows are there before you refill any: a backfill that appends "
             "would store them twice", table, ", ".join(starts).replace("-", "."),
         )  # fmt: skip
+    if isinstance(plan, ReplayPlan) and (now := stamps(plan, done.left)) != done.left:
+        for table, text in plan.left:
+            if table and now[table] != done.left[table]:
+                log.warning("{}", text)

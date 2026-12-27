@@ -82,6 +82,16 @@ def test_a_once_run_is_a_gap_in_its_own_words_for_all_readers():
     assert backfill_wait.uncovered_tail({**status, "error": error + "; other"}) == error
 
 
+def test_a_day_end_of_day_never_wrote_is_a_gap_in_its_own_words_for_all_readers():
+    """A nightly run of that one day is clipped at its start, within a day of range_to."""
+    clipped, end, updated = q("11T00:00:00"), q("12T00:00:00"), q("12T00:30:00")
+    error = "missed: end of day never wrote 2026.12.11. `uqs data replay --date 2026-12-11` does"
+    assert status_rules.uncovered(clipped, end, updated, error) is True
+    assert translate.uncovered(clipped, end, updated, error) is True
+    status = {"clipped_to": clipped, "range_to": end, "updated_at": updated, "error": error}
+    assert backfill_wait.uncovered_tail({**status, "error": error + "; other"}) == error
+
+
 def check(clipped: str, end: str, updated: str, gap: bool) -> None:
     assert status_rules.uncovered(clipped, end, updated) is gap
     assert translate.uncovered(clipped, end, updated) is gap
@@ -102,7 +112,12 @@ def test_the_run_s_own_exit_follows_the_rule():
     interpreter = q_interpreter(os.environ)
     if interpreter is None:
         pytest.skip("no q interpreter - set $QCMD, or put q on PATH")
-    whys = ("", "max_duration 0D00:15 exceeded", "once: ran 1 of 2 planned windows; other")
+    whys = (
+        "",
+        "max_duration 0D00:15 exceeded",
+        "once: ran 1 of 2 planned windows; other",
+        "missed: x",
+    )
     cases = [(c, e, u, w) for c, e, u, _ in CASES for w in whys]
 
     def stamp(text: str) -> str:

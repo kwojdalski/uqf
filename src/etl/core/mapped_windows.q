@@ -150,8 +150,9 @@
     drop:early & (((pid=next pid) & (next tm)<=t0 pid) | (t0[pid]-tm)>stale);
     r where not drop}
 
-/ The sources a set of syms has in a list of parts, restricted to some venues and, optionally, to one clock: a (sym; venue) is on one
-/ clock (mapped_books.q), so a run's clock is its first book's.
+/ The sources a set of syms has in a list of parts, restricted to some venues and, optionally, to one clock.
+/ shortcut: a run is taken to be on its first book's clock, though one source can file unstamped books on `receipt (mapped_books.q);
+/ judge the clock row by row in `take` and `events` when a definition must price a source that mixes them.
 / @param o the table's order
 / @param parts a list of arranged tables
 / @param syms the instruments
@@ -170,6 +171,31 @@
     p:distinct raze one[o;ks;distinct syms;clock] each parts;
     if[not `all~venues; p:p where (p ks 1) in venues];
     p}
+
+/ How many rows `last_on` reads at a time.
+.qetl.mapped.win.block:65536
+
+/ The latest row on a clock that passes a condition, for each of some ranges of rows of one table: the ranges of a block are read as one
+/ slice of the clock and the condition's pointer, so ranges that overlap - probes of one busy source - read a row once between them, and
+/ the heap holds a block and the longest range, whatever the table's size.
+/ @param tob an arranged table with a clock
+/ @param ck the clock
+/ @param pc the condition's pointer column
+/ @param at each range's last row
+/ @param from each range's first row, inside the same run
+/ @return a row per range, null when none is on the clock and passes
+/ @eg .qetl.mapped.last_on[([] clock:`venue`receipt`receipt; two_sided_rid:0 1 2);`venue;`two_sided_rid;2 2;0 1]  ->  0 0N
+.qetl.mapped.last_on:{[tob;ck;pc;at;from]
+    out:count[at]#0N;
+    one:{[tob;ck;pc;at;from;i]
+        s:min from i;
+        r:s+til 1+(max at i)-s;
+        good:(ck=.qetl.mapped.plain (tob`clock) r) & r=(tob pc) r;
+        last_good:(maxs ?[good;r;-1]) (at i)-s;
+        ?[last_good>=from i;last_good;0N]}[tob;ck;pc;at;from];
+    todo:where from<=at;
+    g:value group (at todo) div .qetl.mapped.win.block;
+    {[out;one;i] @[out;i;:;one i]}/[out;count[g]#enlist one;todo g]}
 
 / Private: the clock an argument dictionary asks for, the null symbol (any clock) when it names none.
 / @private

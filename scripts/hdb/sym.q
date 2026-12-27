@@ -351,7 +351,7 @@ read_journal:{[]
     old:not `root in key j;
     was:$[old; "/" sv -1_"/" vs last j`live; j`root];
     there:not ()~key hsym `$was;
-    here:.qetl.io.same_dir[was;root_text];
+    here:.qetl.job.bounded.state.same_dir[was;root_text];
     if[old or there and any "/"=first each j`live;
         if[not here;
             refuse journal_path," lists files of the HDB at ",was," by their full paths",$[old; " (an older version wrote it)"; ""],", so finishing it here would rename files there, not in ",root_text,". Nothing was moved. ",
@@ -362,7 +362,7 @@ read_journal:{[]
         / checked there. One that is gone (a move) is that too
         ls:trim $[()~key pt:` sv root,`par.txt; (); read0 pt];
         segs:ls where "/"=first each ls;
-        bad:segs where {[was;s] (()~key hsym `$s) or (was,"/")~(1+count was) sublist .qetl.io.real_path s}[was] each segs;
+        bad:segs where {[was;s] (()~key hsym `$s) or (was,"/")~(1+count was) sublist .qetl.job.bounded.state.real_path s}[was] each segs;
         if[count bad; refuse "this HDB is a copy of the one at ",was,", or was moved from there, and its par.txt names ",first[bad],$[()~key hsym `$first bad; ", which is not there"; ", a segment of that HDB"],
             ". Nothing was moved. Name this HDB's own segments in ",(1_string pt)," (a path relative to the HDB holds in every copy) and run this again"]];
     $[old; j; @[j;`side`live;{located each x}]]}
@@ -573,7 +573,7 @@ moves,:{[r] f:` sv root,r`domain; (1_string side f;1_string f)} each todo;
 
 / 3. the journal, every move it takes, the domains last, each side and live file's checksum
 fps:@[{[ms] {[m] (fingerprint hsym `$m 0;fingerprint hsym `$m 1)} each ms};moves;{[e] fail "reading a file back: ",e}];
-doc:`root`side`live`sidefp`livefp`domains`columns!(.qetl.io.real_path root_text;journaled each moves[;0];journaled each moves[;1];fps[;0];fps[;1];string todo`domain;count cols_);
+doc:`root`side`live`sidefp`livefp`domains`columns!(.qetl.job.bounded.state.real_path root_text;journaled each moves[;0];journaled each moves[;1];fps[;0];fps[;1];string todo`domain;count cols_);
 @[{journal 0: enlist .j.j x};doc;{[e] fail "writing the journal: ",e}];
 note[`journal;journal_path];
 

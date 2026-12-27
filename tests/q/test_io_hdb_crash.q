@@ -219,7 +219,7 @@
 / The marker names its journal entry from the root too: after a move, or in a copy, the absolute path was gone, the marker read as
 / stale, and the next write put the partition away as a torn one and kept its own rows alone.
 .qt.qetl.hdb_crash.test_a_compression_killed_before_a_move_is_still_unfinished_after_it:{[t]
-    top:.qetl.io.real_path first system"mktemp -d"; system"mkdir ",top,"/was ",top,"/was/hdb";
+    top:.qetl.job.bounded.state.real_path first system"mktemp -d"; system"mkdir ",top,"/was ",top,"/was/hdb";
     c:.qt.qetl.hdb_crash.compression_killed hsym `$top,"/was/hdb"; mk:.qetl.io.compress_marker[;2026.01.02;`hcrash];
     system"mv ",(c`scratch)," ",top,"/was/scratch";
     entry:"/scratch/journal/hcrash.2026.01.02.px.json";
@@ -258,7 +258,7 @@
 
 / A copy beside its original, whose scratch lies elsewhere: the entry and the backup are the original's, copied from and left.
 .qt.qetl.hdb_crash.test_a_copys_recovery_leaves_the_originals_entry_and_backup:{[t]
-    top:.qetl.io.real_path first system"mktemp -d"; system"mkdir -p ",top,"/a/hdb";
+    top:.qetl.job.bounded.state.real_path first system"mktemp -d"; system"mkdir -p ",top,"/a/hdb";
     c:.qt.qetl.hdb_crash.compression_killed hsym `$top,"/a/hdb";
     (hsym `$.qetl.io.compress_marker[hsym `$top,"/a/hdb";2026.01.02;`hcrash]) 0: (c`journal;top,"/a/hdb";"../nowhere.json");
     system"cp -Rp ",top,"/a ",top,"/b"; root:hsym `$top,"/b/hdb";

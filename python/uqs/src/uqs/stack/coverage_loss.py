@@ -19,7 +19,7 @@ from typing import Any
 from uqs.logger import get_logger
 from uqs.model import producers
 from uqs.paths import UqsError, UqsPaths, same_tree
-from uqs.stack import replay_claims, replay_tables, runs
+from uqs.stack import hdb_shape, replay_claims, replay_tables, runs
 from uqs.stack.backfill_status import STATE_SUBDIR
 from uqs.stack.replay_plan import ReplayPlan
 from uqs.stack.replay_refills import WriterOf, refills, standing
@@ -55,6 +55,11 @@ class Emptied:
     absent: frozenset[tuple[str, str]] = frozenset()
     #: The days that had no partition at all.
     missing: frozenset[str] = frozenset()
+
+    @property
+    def over(self) -> tuple[str, ...]:
+        """The tables whose claims over the days matter."""
+        return self.tables
 
     def holds(self, day: str) -> bool:
         """Whether the HDB had the day's partition when this was planned."""
@@ -194,9 +199,7 @@ def _left_standing(
     try:
         n = Counter(
             c["dataset"]
-            for c in replay_tables._ledger_q(  # noqa: SLF001 - as replay_claims
-                paths, plan, state, ".qetl.retention.claims_on"
-            )
+            for c in replay_tables._claimed(paths, plan, state)  # noqa: SLF001 - as replay_claims
         )
     except UqsError as exc:
         return [("", f"{state / 'etl_coverage'} cannot be read, and is left as it is: {exc}")]
@@ -227,9 +230,7 @@ def elsewhere(paths: UqsPaths, plan: ReplayPlan, writer_of: WriterOf) -> list[tu
             continue
         claims = [
             {"table": c.pop("dataset"), **c, "ledger": str(state)}
-            for c in replay_tables._ledger_q(  # noqa: SLF001 - as replay_claims
-                paths, plan, state, ".qetl.retention.claims_on"
-            )
+            for c in replay_tables._claimed(paths, plan, state)  # noqa: SLF001 - as replay_claims
         ]
         for table in sorted({c["table"] for c in claims}):
             commands, by_hand = refills(
@@ -245,7 +246,7 @@ def partitions(hdb_dir: Path) -> list[Path]:
     """The day directories of an HDB, its par.txt segments' included."""
     return [
         day
-        for root in replay_tables._roots(hdb_dir)  # noqa: SLF001 - as replay_claims
+        for root in hdb_shape.roots(hdb_dir)
         if root.is_dir()
         for day in sorted(root.iterdir())
         if _DAY.fullmatch(day.name) and day.is_dir()

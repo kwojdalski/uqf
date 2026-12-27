@@ -71,6 +71,7 @@ ALLOWED: dict[str, str] = {
         "a verified download renamed into the build folder: a build output, not shared state"
     ),
     "stack/hdb_sample.py:_move_in": "renames an HDB partition directory into place",
+    "stack/left_over.py:set_aside": "moves a WDB's partition directory aside: not a file write",
     "stack/qtree.py:prepare": (
         "swaps a converted q tree directory into place; open PR #3300 changes qtree.py"
     ),

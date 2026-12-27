@@ -249,11 +249,20 @@ subscribe_tables:{[nm;sub_tables;replay]
     .qetl.log.ch.dbg[`ipc;"subscribed";(enlist[`job]!enlist nm),enlist[`result]!enlist r];
     r}
 
+/ Have the plant publish what it has logged since its last timer tick. A replay reads what is published, and what is not
+/ arrives after it as if live: the opening snapshot of a carrying job killed right after it published it was taken for the
+/ new process's own echo, and the book it held was lost.
+/ @private
+flush_plant:{[]
+    @[{[u] (first exec w from .sub.getsubscriptionhandles[tp_type;();()!()]) "if[`ts in key `.stplg; .stplg.ts .proc.cp[]]"};::;
+        {[e] .qetl.log.ch.warn[`ipc;"the plant could not be asked to publish what waits";enlist[`error]!enlist e]}];}
+
 / subscribe_tables, answering the plant day of the log it replayed: which day a job subscribed on, when the plant rolls while it starts.
 / @return a date, 0Nd when nothing was replayed
 / @private
 subscribe_on_day:{[nm;sub_tables;replay]
     `.qtorq.replayed_day set 0Nd;
+    if[replay; flush_plant[]];
     subscribe_tables[nm;sub_tables;replay];
     .qtorq.replayed_day}
 

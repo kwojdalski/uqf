@@ -150,6 +150,8 @@ scripts/processes/torq_pipeline.q	.qtorq.sub_start_hwm	test_stream_replay_guard.
 scripts/processes/torq_pipeline.q	.qtorq.sub_upd	test_stream_replay_guard.q
 scripts/processes/torq_pipeline.q	.qtorq.subscribe_on_day	test_torq_pipeline.q
 scripts/processes/torq_pipeline.q	.qtorq.with_reconnect	test_torq_delivery.q
+scripts/processes/uqs_mounted.q	.qtorq.mounted.no_longer_new	test_hdb_history.q
+scripts/processes/uqs_mounted.q	.qtorq.mounted.refusal	test_hdb_history.q
 scripts/processes/uqs_old_log.q	.qtorq.logshape.changed	test_old_log.q
 scripts/processes/uqs_old_log.q	.qtorq.logshape.differs	test_old_log.q
 scripts/processes/uqs_old_log.q	.qtorq.logshape.of	test_old_log.q
@@ -546,6 +548,7 @@ src/etl/core/enrich.q	.qetl.enrich.bound	test_docstring_examples.q,test_enrich.q
 src/etl/core/enrich.q	.qetl.enrich.lookup	test_docstring_examples.q,test_endofday.q,test_enrich.q,test_job_output_contracts.q,test_last_value.q,test_posbook_restart.q,test_replay_equivalence.q,test_stream_job.q
 src/etl/core/enrich.q	.qetl.enrich.new	test_docstring_examples.q,test_enrich.q
 src/etl/core/enrich.q	.qetl.enrich.rows	test_docstring_examples.q,test_enrich.q
+src/etl/core/hdb_history.q	.qetl.io.day_logged	test_docstring_examples.q,test_hdb_history.q,test_io_hdb_eod.q
 src/etl/core/heartbeat.q	.qetl.hb.attach	test_bounded_batch_read.q,test_bounded_batching.q,test_bounded_stop.q,test_complete_through.q,test_demo_deals_backfill.q,test_duckdb_deals_backfill.q,test_eq_fills_backfill.q,test_event_tape.q,test_every_worker_runs.q,test_fx_markout_characterization.q,test_half_open_windows.q,test_hdb_crypto_book_backfill.q,test_hdb_crypto_markout_backfill.q,test_hdb_crypto_trade_markout_backfill.q,test_hdb_eq_markout_backfill.q,test_hdb_exec_bars_backfill.q,test_hdb_fx_markout_wide_backfill.q,test_hdb_fx_markouts_backfill.q,test_hdb_order_quality_backfill.q,test_hdb_reference_price_backfill.q,test_heartbeat.q,test_io_hdb_scoped.q,test_local_source.q,test_once.q,test_react.q,test_rebuild_positions.q,test_verify_behaviour.q,test_verify_report.q
 src/etl/core/heartbeat.q	.qetl.hb.beat	test_bounded_batch_read.q,test_bounded_batching.q,test_bounded_stop.q,test_complete_through.q,test_demo_deals_backfill.q,test_duckdb_deals_backfill.q,test_eq_fills_backfill.q,test_event_tape.q,test_every_worker_runs.q,test_fx_markout_characterization.q,test_half_open_windows.q,test_hdb_crypto_book_backfill.q,test_hdb_crypto_markout_backfill.q,test_hdb_crypto_trade_markout_backfill.q,test_hdb_eq_markout_backfill.q,test_hdb_exec_bars_backfill.q,test_hdb_fx_markout_wide_backfill.q,test_hdb_fx_markouts_backfill.q,test_hdb_order_quality_backfill.q,test_hdb_reference_price_backfill.q,test_heartbeat.q,test_io_hdb_scoped.q,test_local_source.q,test_once.q,test_react.q,test_rebuild_positions.q,test_verify_behaviour.q,test_verify_report.q
 src/etl/core/heartbeat.q	.qetl.hb.beat_window	test_bounded_batch_read.q,test_bounded_batching.q,test_bounded_stop.q,test_complete_through.q,test_demo_deals_backfill.q,test_duckdb_deals_backfill.q,test_eq_fills_backfill.q,test_event_tape.q,test_every_worker_runs.q,test_fx_markout_characterization.q,test_half_open_windows.q,test_hdb_crypto_book_backfill.q,test_hdb_crypto_markout_backfill.q,test_hdb_crypto_trade_markout_backfill.q,test_hdb_eq_markout_backfill.q,test_hdb_exec_bars_backfill.q,test_hdb_fx_markout_wide_backfill.q,test_hdb_fx_markouts_backfill.q,test_hdb_order_quality_backfill.q,test_hdb_reference_price_backfill.q,test_heartbeat.q,test_io_hdb_scoped.q,test_local_source.q,test_once.q,test_react.q,test_rebuild_positions.q,test_verify_behaviour.q,test_verify_report.q
@@ -648,6 +651,8 @@ src/etl/core/io_hdb_eod.q	.qetl.io.require_output_reach	test_io_hdb_eod.q
 src/etl/core/io_hdb_eod.q	.qetl.io.watch_eod	test_io_hdb_eod.q
 src/etl/core/io_hdb_eod.q	.qetl.io.plant_day_start	test_hdb_order_lifecycle_backfill.q,test_io_hdb_scoped.q
 src/etl/core/io_hdb_eod.q	.qetl.io.plant_today	test_io_hdb_eod.q,test_io_hdb_scoped.q
+src/etl/core/io_hdb_eod.q	.qetl.io.missed_why	test_bounded_deadline.q,test_docstring_examples.q,test_io_hdb_eod.q
+src/etl/core/io_hdb_eod.q	.qetl.io.watch_logs	test_docstring_examples.q,test_io_hdb_eod.q
 src/etl/core/io_hdb_scoped.q	.qetl.io.calendar_bound	test_docstring_examples.q
 src/etl/core/io_hdb_scoped.q	.qetl.io.hdb_scoped	test_io_hdb_scoped.q,test_io_remote.q
 src/etl/core/io_hdb_scoped.q	.qetl.io.is_scoped	test_bounded_batching.q,test_compression_write.q,test_demo_deals_backfill.q,test_docstring_examples.q,test_fx_markout_characterization.q,test_io_hdb_crash.q,test_io_hdb_eod.q,test_io_hdb_scoped.q,test_io_manager.q,test_io_remote.q,test_rebuild_positions.q,test_retention.q
@@ -867,6 +872,7 @@ src/etl/core/mapped_books.q	.qetl.mapped.dates	test_mapped_books.q,test_mapped_w
 src/etl/core/mapped_books.q	.qetl.mapped.declared	test_bounded_batch_read.q,test_docstring_examples.q,test_hdb_crypto_markout_backfill.q,test_hdb_crypto_trade_markout_backfill.q,test_hdb_eq_markout_backfill.q,test_hdb_fx_markouts_backfill.q,test_hdb_reference_price_backfill.q,test_mapped_books.q,test_query_log.q,test_reference_consolidated.q,test_refprice.q,test_variant_columns.q,test_variant_gather.q
 src/etl/core/mapped_books.q	.qetl.mapped.keys_for	test_bounded_batch_read.q,test_bounded_batching.q,test_config_markout.q,test_crypto_domain.q,test_crypto_markout.q,test_crypto_trade_markout.q,test_docstring_examples.q,test_eq_domain.q,test_eq_fills_backfill.q,test_eq_markout.q,test_every_worker_runs.q,test_fx_domain.q,test_fx_markout.q,test_fx_markout_calc.q,test_fx_markout_characterization.q,test_fx_source_adapters.q,test_hdb_crypto_markout_backfill.q,test_hdb_crypto_trade_markout_backfill.q,test_hdb_eq_markout_backfill.q,test_hdb_fx_markout_wide_backfill.q,test_hdb_fx_markouts_backfill.q,test_hdb_reference_price_backfill.q,test_job_output_contracts.q,test_mapped_books.q,test_mapped_windows.q,test_markout_conversion.q,test_markout_core.q,test_markout_layouts.q,test_query_log.q,test_reference_combines.q,test_reference_consolidated.q,test_reference_policy.q,test_reference_price.q,test_reference_starter.q,test_reference_variant.q,test_refprice.q,test_stream_job.q,test_transform.q,test_twins.q,test_variant_columns.q,test_variant_gather.q,test_variant_run.q
 src/etl/core/mapped_books.q	.qetl.mapped.held_cap	test_hdb_crypto_markout_backfill.q,test_hdb_crypto_trade_markout_backfill.q,test_hdb_eq_markout_backfill.q,test_hdb_flow_segment_backfill.q,test_hdb_fx_markouts_backfill.q,test_hdb_reference_price_backfill.q,test_mapped_books.q
+src/etl/core/mapped_windows.q	.qetl.mapped.last_on	test_docstring_examples.q,test_mapped_match.q
 src/etl/core/mapped_books.q	.qetl.mapped.last_tops	test_posbook_restart.q
 src/etl/core/mapped_books.q	.qetl.mapped.market_columns	test_mapped_windows.q,test_source_hdb_read.q
 src/etl/core/mapped_books.q	.qetl.mapped.newest	test_hdb_crypto_markout_backfill.q,test_hdb_crypto_trade_markout_backfill.q,test_hdb_eq_markout_backfill.q,test_hdb_fx_markouts_backfill.q,test_hdb_reference_price_backfill.q,test_mapped_books.q
@@ -2770,6 +2776,7 @@ src/etl/core/io_hdb_claims.q	.qetl.io.stream_covers	test_io_hdb_stream.q
 src/etl/core/io_hdb_claims.q	.qetl.io.sym_locked	test_demo_deals_backfill.q,test_io_hdb_claims.q,test_no_lock.q
 src/etl/core/io_hdb_claims.q	.qetl.io.sym_locked_within	test_demo_deals_backfill.q,test_io_hdb_claims.q,test_no_lock.q
 src/etl/core/io_hdb_claims.q	.qetl.io.use_no_lock	test_no_lock.q
+src/etl/core/io_manager.q	.qetl.io.window_rows	test_docstring_examples.q,test_hdb_order_lifecycle_backfill.q,test_io_hdb_writes.q,test_io_manager.q,test_partition_replace.q
 src/etl/core/io_manager.q	.qetl.io.without_superseded	test_window_order.q
 src/etl/core/lock_wait.q	.qetl.job.bounded.state.holder_op	test_demo_deals_backfill.q,test_event_tape.q,test_flow_segment_core_fixes.q,test_flow_segment_live.q,test_flow_segment_tools.q,test_hdb_exec_benchmark_fills_backfill.q,test_hdb_exec_benchmark_fit_backfill.q,test_hdb_exec_benchmark_trades_backfill.q,test_hdb_flow_segment_stats_backfill.q,test_hdb_order_events_backfill.q,test_hdb_order_latency_backfill.q,test_hdb_order_lifecycle_backfill.q,test_hdb_vol_fit_backfill.q,test_hdb_vol_measure_backfill.q,test_hdb_vol_measure_trades_backfill.q,test_io_hdb_adopt.q,test_io_hdb_claims.q,test_no_lock.q,test_vol_measure.q
 src/etl/core/lock_wait.q	.qetl.job.bounded.state.lock_wait	test_demo_deals_backfill.q,test_event_tape.q,test_flow_segment_core_fixes.q,test_flow_segment_live.q,test_flow_segment_tools.q,test_hdb_exec_benchmark_fills_backfill.q,test_hdb_exec_benchmark_fit_backfill.q,test_hdb_exec_benchmark_trades_backfill.q,test_hdb_flow_segment_stats_backfill.q,test_hdb_order_events_backfill.q,test_hdb_order_latency_backfill.q,test_hdb_order_lifecycle_backfill.q,test_hdb_vol_fit_backfill.q,test_hdb_vol_measure_backfill.q,test_hdb_vol_measure_trades_backfill.q,test_io_hdb_adopt.q,test_io_hdb_claims.q,test_no_lock.q,test_vol_measure.q
@@ -3312,5 +3319,5 @@ src/etl/core/backfill_state.q	.qetl.job.bounded.state.holder_desc	test_backfill_
 src/etl/core/io_remote.q	.qetl.io.remote.overtaken	test_io_remote.q
 src/etl/core/bounded_stop.q	.qetl.job.bounded.lost.why	test_io_hdb_held.q
 src/etl/core/bounded_stop.q	.qetl.job.bounded.lost.notes	test_io_hdb_held.q
-src/etl/core/io_hdb.q	.qetl.io.real_path	test_io_hdb_crash.q
+src/etl/core/backfill_state.q	.qetl.job.bounded.state.real_path	test_io_hdb_crash.q
 src/etl/core/io_hdb_staging.q	.qetl.io.compress_entry	test_io_hdb_crash.q,test_attached_forced.q

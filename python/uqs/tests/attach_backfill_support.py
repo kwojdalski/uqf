@@ -291,7 +291,9 @@ def free_port() -> int:
 
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+        port = s.getsockname()[1]
+    # a killed PeachQ leaves /tmp/kx.<port>, beside which none listens again
+    return free_port() if Path(f"/tmp/kx.{port}").exists() else port
 
 
 def start_upstream():

@@ -40,6 +40,62 @@
     .qetl.io.eod_wdb[root]:enlist string wdb_dir;
     .qetl.io.eod_wdb}
 
+/ HDB root (as a string) -> the log root (as a string) of the tickerplant whose days that wdb saves.
+.qetl.io.eod_logs:(`symbol$())!()
+
+/ Tell the writer where the tickerplant behind a watched root logs, so that a day it logged rows on and no end of day wrote is told
+/ from one that never was.
+/ @param root the HDB root, a file symbol
+/ @param logs the log root, a file symbol
+/ @return the registry
+/ @eg .qetl.io.watch_logs[`:/no/such/hdb;`:/no/such/tplogs]
+.qetl.io.watch_logs:{[root;logs]
+    .qetl.io.eod_logs[root]:enlist string logs;
+    .qetl.io.eod_logs}
+
+/ Private: which of these dates the tickerplant logged rows on and the HDB has no partition of, though it holds an earlier day: the
+/ wdb was not there to save them, or a sort process was not there to move them. They leave nothing in the wdb's directory. A
+/ day before the HDB's first was removed by its retention.
+/ @private
+.qetl.io.logged_only:{[root;dates]
+    if[not root in key .qetl.io.eod_logs; :`date$()];
+    stored:.qetl.io.part_dates root;
+    if[0=count first_day:stored except .qetl.io.sample_days; :`date$()];
+    dates:dates where (dates>min first_day) and not dates in stored;
+    dates where .qetl.io.day_logged[hsym `$first .qetl.io.eod_logs root;;.qetl.io.replayed_plant] each dates}
+
+/ The days of the starter pack's sample, which a new HDB is seeded with: not this HDB's first (lib/torq-finance-starter-pack/hdb).
+/ @private
+.qetl.io.sample_days:2015.01.07 2015.01.08
+
+/ The tickerplant whose log `uqs data replay` replays; another's beside it says nothing of this stack's days.
+/ @private
+.qetl.io.replayed_plant:"stp1"
+
+/ Private: why end of day will never hand over a day, with the way out; "" when it may still. A replay is named only when there is
+/ a log to replay.
+/ @private
+.qetl.io.missed_day:{[root;day]
+    if[not day in .qetl.io.left_over[root;day]; :""];
+    why:"end of day never wrote ",string[day],", whose end the wdb did not see. ";
+    logs:$[root in key .qetl.io.eod_logs; hsym `$first .qetl.io.eod_logs root; `];
+    if[not null logs; if[not any .qetl.io.log_dirs[logs]~\:.qetl.io.replayed_plant,"_",string day;
+        :why,"Its log is gone, so no replay can: move what wdb1 saved of it, wdbhdb/",string[day],", away, then run this again"]];
+    why,ssr["`uqs data replay --date DAY --apply` writes it from the tickerplant's log, then run this again";"DAY";ssr[string day;".";"-"]]}
+
+/ worker -> why the last plan cut for it stopped at a day end of day never wrote, until missed_why reads it.
+.qetl.io.missed_by:(`symbol$())!()
+
+/ Why a worker's plan stopped at such a day, leading its status error with "missed: ", which the status readers take in its own
+/ words (.qetl.job.bounded.stop.short, uqs.status_rules). Consumes the entry.
+/ @param worker the worker's name
+/ @return a list of one string, or an empty list
+/ @eg .qetl.io.missed_why`no_such_worker  ->  ()
+.qetl.io.missed_why:{[worker]
+    if[not worker in key .qetl.io.missed_by; :()];
+    m:first .qetl.io.missed_by worker; .qetl.io.missed_by:worker _ .qetl.io.missed_by;
+    enlist "missed: ",m}
+
 / Private: the dates of the partitions under a directory, as a date list.
 / @private
 .qetl.io.part_dates:{[dir]
@@ -58,14 +114,25 @@
 / Which of these dates has end of day not yet handed over to the HDB?
 / @param root the HDB root, a file symbol
 / @param dates a list of dates
-/ @return those dates (before today) still waiting for end of day, ascending
+/ @return those dates (before today) still waiting for end of day, or missed by it, ascending
 / @eg .qetl.io.eod_waiting[`:/no/such/hdb;2026.01.01 2026.01.02]  ->  `date$()
 .qetl.io.eod_waiting:{[root;dates]
     dates:asc distinct d where (d:(),dates)<.qetl.io.plant_today root;
     if[not root in key .qetl.io.eod_wdb; :`date$()];
     p:.qetl.io.part_dates hsym `$first .qetl.io.eod_wdb root;
     if[0=count p; :`date$()];
-    dates where (dates in p) or not dates<max p}
+    asc distinct (dates where (dates in p) or not dates<max p),.qetl.io.logged_only[root;dates]}
+
+/ Private: which of these dates no end of day will move into the HDB any more: in the wdb's directory, or in the log alone
+/ (logged_only), when the wdb has opened a later one, as it does after the move, or a later one is in the HDB (a sort process
+/ moves a day and the wdb opens none). Always before the plant's day: a partition dated later than it says nothing. The
+/ stack was stopped in the evening, or the wdb died in its save. They wait for ever, and a write into them is refused like any other; `uqs data replay` writes them from the tickerplant's log, and asks this.
+/ @private
+.qetl.io.left_over:{[root;dates]
+    if[not root in key .qetl.io.eod_wdb; :`date$()];
+    p:.qetl.io.part_dates hsym `$first .qetl.io.eod_wdb root;
+    dates:asc distinct dates where (dates:(),dates)<(.qetl.io.plant_today root)&max p,.qetl.io.part_dates root;
+    asc distinct (dates where dates in p),.qetl.io.logged_only[root;dates]}
 
 / Refuse a write into a date end of day has not yet handed over.
 / @param root the HDB root, a file symbol
@@ -75,6 +142,7 @@
 / @eg .qetl.io.require_eod_done[`:/no/such/hdb;`t;2026.01.01]
 .qetl.io.require_eod_done:{[root;target;dates]
     w:.qetl.io.eod_waiting[root;dates];
+    if[count l:.qetl.io.left_over[root;w]; '"hdb: ",string[target],": ",.qetl.io.missed_day[root;first l]];
     if[count w;
         '"hdb: ",string[target]," would write ",string[first w],
          " into the HDB before TorQ's end of day has moved that date there:",
@@ -237,6 +305,7 @@
 .qetl.io.clip_to_eod:{[worker;cfg;range_from;range_to]
     / A worker whose rows' time runs past its window (output_reach, #3516) is clipped by where its rows land,
     / not where its window ends: the plan stops short by the reach, then the window is whole.
+    .qetl.io.missed_by:worker _ .qetl.io.missed_by; / of a plan that threw
     reach:.qetl.io.output_reach cfg;
     w:.qetl.io.eod_waiting_for[cfg;range_from;range_to+reach];
     if[0=count w; :range_to];
@@ -245,8 +314,21 @@
     / today's own clip is every live plan's, not news: a WARN only for a day end of day is late with
     msg:"range clipped to the last day end of day has handed over - the rest stays uncovered for the next run";
     fs:`worker`waiting_for_eod`requested_to!(worker;w;range_to);
+    / a day nobody will hand over is no reason to run this again tomorrow: the run ends short, saying so
+    why:$[`missed in key m; m[`missed] first w; ""];
+    if[count why; .qetl.io.missed_by[worker]:enlist why; msg:"range clipped: ",why];
     $[(f .z.p)>first w; .qetl.log.ch.warn[`eod;msg;fs]; .qetl.log.ch.info[`eod;msg;fs]];
     day:first w;
     lo:range_from|`timestamp$day-2;
     hi:(range_to+reach)&`timestamp$day+2;
     range_to&(.qetl.io.first_instant_of[f;lo;hi;day])-reach}
+
+/ Private: warn of the window's rows a worker sparing by subject left on the day the window ends on (spill), once the write is done.
+/ @private
+.qetl.io.log_next_day:{[root;target;data;opts;dates]
+    if[not `subject in key opts; :()];
+    d:.qetl.io.days_of[root;opts`range_to];
+    part:hsym `$(string .Q.par[root;d;target]),"/";
+    if[(d in dates) or (d>=.qetl.io.plant_today root) or ()~key part; :()];
+    tbl:get part;
+    if[count i:where first .qetl.io.window_rows[tbl;opts]; .qetl.io.log_spared[target;tbl i;data;opts;d]];}

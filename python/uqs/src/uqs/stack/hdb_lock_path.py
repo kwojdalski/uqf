@@ -39,6 +39,10 @@ def beside(root: Path | str, suffix: str) -> Path:
     return Path(f"{normalized(root)}.{suffix}")
 
 
+#: The size of the root's sym file as last recorded (`.qetl.io.domain_record`, io_hdb_claims.q).
+SIZE_RECORD = "write.size"
+
+
 def write_lock(root: Path | str) -> Path:
     """The root's write lock directory (`.qetl.io.hdb_lock`)."""
     return beside(root, "write.lock")

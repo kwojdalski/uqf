@@ -27,7 +27,7 @@ import uqs.cli.entry  # noqa: F401 - registers every command on the app
 from uqs.cli.common.shared import app
 from uqs.model import plant_metadata
 from uqs.paths import repo_root
-from uqs.stack import procs
+from uqs.stack import fence_load, procs
 
 ROOT = repo_root()
 SORT_CSV = ROOT / "scripts" / "torqconfig" / "sort.csv"
@@ -127,7 +127,7 @@ def test_every_process_that_runs_the_sort_loads_the_overlay_after_wdb():
         before, after = procs.VENDORED_LOAD_OVERLAY[proc]
         assert after[: len(procs.ROW_IDS_LOAD)] == procs.ROW_IDS_LOAD, proc
         # wdb1's sym file is judged before its script replays (uqs_sym_check.q)
-        assert before == (procs.SYM_CHECK_LOAD if proc == "wdb1" else ()), proc
+        assert before == (fence_load.SYM_CHECK if proc == "wdb1" else ()), proc
 
 
 def test_the_replay_process_loads_the_overlay_before_the_script_that_replays_as_it_loads():
@@ -142,14 +142,17 @@ def test_the_replay_process_loads_the_overlay_before_the_script_that_replays_as_
 
 def test_the_processes_that_write_the_hdb_load_the_fence_after_the_row_ids():
     """wdb1 and sort1 write the HDB at end of day and enumerate its sym file all day (#3076)."""
-    coordinator = procs.COORDINATOR_LOAD
-    assert procs.VENDORED_LOAD_OVERLAY["wdb1"][1] == procs.ROW_IDS_LOAD + procs.FENCE_LOAD
+    coordinator = fence_load.COORDINATOR
+    assert (
+        procs.VENDORED_LOAD_OVERLAY["wdb1"][1]
+        == procs.ROW_IDS_LOAD + fence_load.FENCE + fence_load.DAY_PASSED
+    )
     assert (
         procs.VENDORED_LOAD_OVERLAY["sort1"][1]
-        == procs.ROW_IDS_LOAD + coordinator + procs.FENCE_LOAD
+        == procs.ROW_IDS_LOAD + fence_load.HISTORY + fence_load.FENCE
     )
     # wdb1 loads the coordinator before its script, which enumerates as it loads
-    assert procs.SYM_CHECK_LOAD[: len(coordinator)] == coordinator
+    assert fence_load.SYM_CHECK[: len(coordinator)] == coordinator
     # a lock wait is reported through the log, so it loads before the lock modules
     assert coordinator.index("${UQF_ROOT}/src/etl/core/log.q") < coordinator.index(
         "${UQF_ROOT}/src/etl/core/lock_wait.q"

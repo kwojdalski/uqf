@@ -17,10 +17,13 @@ from collections.abc import Sequence
 from rich.markup import escape
 
 from uqs import remedy
+from uqs.logger import get_logger
 from uqs.model import profiles
 from uqs.paths import UqsError, UqsPaths
-from uqs.stack import deployment, monitor_gaps, plant_consumers
+from uqs.stack import deployment, left_over, monitor_gaps, plant_consumers
 from uqs.stack import procs as stack_procs
+
+log = get_logger()
 
 #: What each probe outcome that is not `ok` says (stack/probe.py), in the order printed.
 _SILENT = {
@@ -64,10 +67,63 @@ def stranded_notes(
         return []
     return [
         f"[yellow]{plant} was restarted after {' '.join(names)} subscribed to it: they are "
-        "up but receive nothing, and every row since misses the RDB and the HDB.[/] "
-        f"Restart them: {remedy.command(f'restart {chr(32).join(names)}', port)}"
+        "up, but what it published until they subscribed again (within 5 minutes) is missing "
+        "from the RDB and, at end of day, from the HDB.[/] Restart them, which reads the day "
+        f"again from its log: {remedy.command(f'restart {chr(32).join(names)}', port)}"
         for plant, names in found.items()
     ]
+
+
+def delivery_notes(
+    paths: UqsPaths, rows: Sequence[dict[str, str]], port: int | None = None
+) -> list[str]:
+    """One line per tickerplant that is up and publishes nothing."""
+    return [
+        f"[bold red]{plant} accepts rows and delivers none:[/] its timer is off or its hourly "
+        "roll overdue, so nothing since reaches the RDB, the jobs or the HDB; it is all in its "
+        f"log. Restart it: {remedy.command(f'restart {plant} rdb1 wdb1', port)}"
+        for plant in not_delivering(paths, rows)
+    ]
+
+
+def not_delivering(paths: UqsPaths, rows: Sequence[dict[str, str]]) -> list[str]:
+    """The tickerplants of `delivery_notes`; none when the process list cannot be read."""
+    try:
+        plants = plant_consumers.plants_of(stack_procs.effective_process_rows(paths))
+    except Exception:  # noqa: BLE001 - advisory: unreadable, say nothing
+        return []
+    return plant_consumers.not_delivering(rows, plants)
+
+
+def hdb_notes(
+    paths: UqsPaths, rows: Sequence[dict[str, str]], port: int | None = None
+) -> list[str]:
+    """What the HDB lacks: its volume, or the days no end of day wrote."""
+    if why := hdb_unmounted(paths):
+        return [f"[bold red]{escape(why)}[/]"]
+    return [
+        f"[bold red]{escape(left_over.message(paths, day, port))}[/]"
+        for day in days_not_in_hdb(paths, rows)
+    ]
+
+
+def hdb_unmounted(paths: UqsPaths) -> str | None:
+    """Why the HDB reads as not mounted (left_over.unmounted); None when it cannot be told."""
+    try:
+        return left_over.unmounted(paths)
+    except Exception as exc:  # noqa: BLE001 - advisory: the table is what was asked for
+        log.debug("could not tell whether the HDB is mounted: {}", exc)
+        return None
+
+
+def days_not_in_hdb(paths: UqsPaths, rows: Sequence[dict[str, str]]) -> list[left_over.Day]:
+    """The days no end of day wrote (stack/left_over.py), by the processes of `rows` that are up.
+    Advisory: none when they cannot be told."""
+    try:
+        return left_over.days(paths, {r["Process"] for r in rows if r["Status"] == "up"})
+    except Exception as exc:  # noqa: BLE001 - advisory: the table is what was asked for
+        log.debug("could not tell which days the HDB lacks: {}", exc)
+        return []
 
 
 def monitor_started(paths: UqsPaths) -> bool:
