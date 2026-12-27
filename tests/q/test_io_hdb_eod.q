@@ -44,7 +44,7 @@
     .Q.dpft[st`wdb;.qt.qetl.io.hdb_eod.D+1;`sym;`trade] [`trade set ([] sym:`symbol$(); time:`timestamp$(); px:`float$())]}
 
 .qt.qetl.io.hdb_eod.setUp_clean:{[]
-    `.qetl.io.eod_wdb set (`symbol$())!();
+    `.qetl.io.eod_wdb set (`symbol$())!(); `.qetl.io.eod_logs set (`symbol$())!();
     `.qetl.io.touched set 0#.qetl.io.touched;
     `.qetl.io.default set .qetl.io.memory;
     }
@@ -235,3 +235,47 @@
     .qunit.assertEquals[d `hdb_eq_markout_backfill;.qpipe.transform.markout_core.reach .qpipe.transform.eq_markout_outputs.job_spec;"equity"];
     .qunit.assertEquals[d each `hdb_fx_markouts_backfill`hdb_fx_markout_wide_backfill;2#.qpipe.transform.markout_core.reach .qpipe.transform.fx_markout_outputs.job_spec;"fx, long and wide"];
     .qunit.assertTrue[all 0D<d each `hdb_crypto_markout_backfill`hdb_eq_markout_backfill`hdb_fx_markouts_backfill;"and each is a real reach"]};
+
+/ The stack was stopped in the evening, or wdb1 died in its save: the day waits for an end of day that never comes, and the refusal
+/ said to wait for it, for ever.
+.qt.qetl.io.hdb_eod.test_a_day_the_wdb_left_behind_is_refused_with_the_replay_that_writes_it:{[t]
+    .qt.qetl.io.hdb_eod.setUp_clean[];
+    st:.qt.qetl.io.hdb_eod.stack[]; D:.qt.qetl.io.hdb_eod.D;
+    .qunit.assertEquals[.qetl.io.left_over[st`root;D];`date$();"waiting, while the wdb has opened no later day"];
+    .qt.qetl.io.hdb_eod.open_next st;
+    .qunit.assertEquals[.qetl.io.left_over[st`root;D+-3 0 1 1];enlist D;"left over once it has; the day it is on is not"];
+    st:.qt.qetl.io.hdb_eod.stack[]; system "mkdir ",(1_string st`root),"/",string D+1;
+    .qunit.assertEquals[.qetl.io.left_over[st`root;D];enlist D;"or once a sort process has moved a later one"];
+    .qunit.assertEquals[.qetl.io.left_over[`:/no/such/hdb;D];`date$();"no wdb registered"];
+    .qunit.assertThrows[.qetl.io.require_eod_done[st`root;`t;];D;"hdb: t: end of day never wrote 2026.11.05, whose end the wdb did not see. `uqs data replay --date 2026-11-05 --apply` writes it*then run this again";"whole, with the command"];
+    logs:first system "mktemp -d"; .qetl.io.watch_logs[st`root;hsym `$logs]; system "mkdir ",logs,"/crypto_stp1_2026.11.05";
+    .qunit.assertTrue[.qetl.io.missed_day[st`root;D] like "*Its log is gone, so no replay can: move what wdb1 saved of it, wdbhdb/2026.11.05*";"no command that cannot work: the only log is another plant's"];
+    system "mkdir ",logs,"/stp1_2026.11.05"; .qunit.assertTrue[.qetl.io.missed_day[st`root;D] like "*uqs data replay*";"an empty log is enough: the replay clears the day"];
+    .qunit.assertEquals[.qetl.io.missed_day[st`root;D+1];"";"a day that may still come"];
+    `.qetl.io.default set .qetl.io.hdb[st`root;`time]; cfg:.qetl.job.bounded.def `demo_deals_backfill;
+    lines:.qt.support.captured_log[0b;{[cfg;D;unused_x] .qetl.io.clip_to_eod[`w;cfg;`timestamp$D-1;`timestamp$D+1]}[cfg;D]];
+    .qunit.assertTrue[(`WARNING;1b)~(first[lines] 0;(first[lines] 2) like "range clipped: end of day never wrote 2026.11.05*");"the plan cut there says it"];
+    .qunit.assertTrue[(first .qetl.io.missed_why `w) like "missed: end of day never wrote 2026.11.05*";"and the run may"];
+    .qunit.assertEquals[.qetl.io.missed_why `w;();"once"]};
+
+/ With a sort process a missed day leaves nothing in the wdb's directory: a nightly backfill wrote one table of it, and from then on
+/ nothing said the rest was missing.
+.qt.qetl.io.hdb_eod.test_a_day_only_the_log_has_is_not_a_backfills:{[t]
+    .qt.qetl.io.hdb_eod.setUp_clean[]; st:.qt.qetl.io.hdb_eod.stack[]; D:.qt.qetl.io.hdb_eod.D;
+    system "rm -rf ",1_string ` sv st[`wdb],`$string D; .qt.qetl.io.hdb_eod.open_next st;
+    logs:(first system "mktemp -d"),"/tplogs"; {[logs;d;n] system "mkdir -p ",f:logs,"/stp1_",string d; (hsym `$f,"/stp1_trade_1") 1: n#0x00}[logs]'[D-4 2 1 0;50 50 8 50];
+    .qunit.assertEquals[.qetl.io.eod_waiting[st`root;D-til 5];`date$();"no log root named"];
+    .qetl.io.watch_logs[st`root;hsym `$logs];
+    .qunit.assertEquals[.qetl.io.eod_waiting[st`root;D-til 5];(D-2),D;"logged and not stored; not a day without rows, nor one before the HDB's first"];
+    / a stack seeded with the starter pack's sample: its retention rule never applied
+    s:hsym `$first system "mktemp -d"; system "mkdir ",(1_string s),"/2015.01.08"; .qetl.io.watch_eod[s;st`wdb]; .qetl.io.watch_logs[s;hsym `$logs];
+    .qunit.assertEquals[.qetl.io.eod_waiting[s;D-til 5];`date$();"the sample's days are not the HDB's first"];
+    system "mkdir ",(1_string s),"/",string D-1; .qunit.assertEquals[.qetl.io.eod_waiting[s;D-til 5];enlist D;"its own are"];
+    .qunit.assertThrows[.qetl.io.require_eod_done[st`root;`t;];D;"hdb: t: end of day never wrote 2026.11.05, whose end the wdb did not see*";"with the command"];
+    system "mkdir ",(1_string st`root),"/",string D; .qunit.assertEquals[.qetl.io.left_over[st`root;D];`date$();"once end of day, or the replay, has written it, it is anyone's"]};
+
+/ Any partition dated later than the plant's day made the live day count as left over, and the replay it named lost the rest of it.
+.qt.qetl.io.hdb_eod.test_the_plants_own_day_is_never_left_over:{[t]
+    .qt.qetl.io.hdb_eod.setUp_clean[]; st:.qt.qetl.io.hdb_eod.stack[];
+    {[st;d;at] system "mkdir -p ",(1_string st at),"/",string d}[st]'[.z.d+2 0 -1;`root`wdb`wdb];
+    .qunit.assertEquals[.qetl.io.left_over[st`root;.z.d+-1 0 1];enlist .z.d-1;"yesterday is"]};

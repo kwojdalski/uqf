@@ -25,12 +25,11 @@ from uqs.logger import get_logger
 from uqs.model.pipelines import _pipeline_rows
 from uqs.model.runtime_members import pipeline_procnames
 from uqs.paths import UqsPaths, UqsUnknownProcess, no_such
-from uqs.stack import access_list, housekeeping, schema_load
+from uqs.stack import access_list, fence_load, housekeeping, schema_load
 from uqs.stack import overrides as override_files
 from uqs.stack.carriable import refuse_unfit_setting, refuse_unsafe_override
 from uqs.stack.compression import with_cmp
 from uqs.stack.env import build_env
-from uqs.stack.fence_load import COORDINATOR_LOAD, FENCE_LOAD, REPLAY_LOAD, SYM_CHECK_LOAD
 from uqs.stack.monitor_budget import (
     MONITOR_QUIET_EXTRAS,
     monitor_connection_extras,
@@ -90,49 +89,49 @@ VENDORED_STARTWITHALL_OVERLAY = {"monitor1": "1", "feed1": "0"}
 #: sortworker1/2 load uqs_row_ids.q after the plant and its pointer writer (#3000); tpreplay1 BEFORE
 #: tickerlogreplay.q, which replays as it loads (+ uqs_replay_clean.q). wdb1, sort1: then the fence;
 #: wdb1 and tpreplay1 uqs_sym_check.q BEFORE their script (stack/fence_load.py).
-#:
 #: reporter1, housekeeping1 - uqs_reporter_config.q / housekeeping.LOAD_BEFORE (#2150) BEFORE
 #: reporter.q / housekeeping.q, each reading `.rp.inputcsv` / `.hk.inputcsv` once as it loads,
 #: after every settings layer (stack/reporter.py #1209, stack/housekeeping.py #2155).
 _ROW_IDS_ETL = "plant_registry.q plant_tables.q core/mapped_books.q core/mapped_pointers.q"
 ROW_IDS_LOAD = (*(f"${{UQF_ROOT}}/src/etl/{f}" for f in _ROW_IDS_ETL.split()),)
 ROW_IDS_LOAD += ("${UQF_SCRIPTS}/processes/uqs_row_ids.q",)
-_STP_LOGS = (*(f"${{UQF_SCRIPTS}}/processes/uqs_{f}_log.q" for f in ("fresh", "old", "whole")),)
-_ROAD = ("log", "declared", "qsql_text", "query_log")  # what the mapped readers log through
+_ROLLS = ("${UQF_SCRIPTS}/processes/uqs_rolls.q",)
+_STP = (*(f"${{UQF_SCRIPTS}}/processes/uqs_{f}_log.q" for f in ("fresh", "old", "whole")), *_ROLLS)
+_ROAD = ("declared", "qsql_text", "query_log")  # what the mapped readers log through
+_LEDGER = ("status", "backfill_state", "append_log", "intervals", "materialisation")
+_LEDGER += ("metrics_progress",)
+_ROAD += ("mapped_books", "mapped_depth", "mapped_windows")
 VENDORED_LOAD_OVERLAY: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "gateway1": (
         (),
         (
-            "${UQF_ROOT}/src/etl/core/status.q",
-            "${UQF_ROOT}/src/etl/core/backfill_state.q",
-            "${UQF_ROOT}/src/etl/core/append_log.q",
-            "${UQF_ROOT}/src/etl/core/intervals.q",
-            "${UQF_ROOT}/src/etl/core/materialisation.q",
-            "${UQF_ROOT}/src/etl/core/metrics_progress.q",
+            *(f"${{UQF_ROOT}}/src/etl/core/{f}.q" for f in _LEDGER),
             "${UQF_SCRIPTS}/processes/uqs_catalog.q",
+            "${UQF_SCRIPTS}/processes/uqs_gateway_servers.q",
         ),
     ),
     "hdb1": (
         (),
         (
+            *fence_load.FIRST_DAY,
             "${UQF_ROOT}/src/metadata/metatables.q",
             *(f"${{UQF_ROOT}}/src/etl/core/{f}.q" for f in _ROAD),
-            "${UQF_ROOT}/src/etl/core/mapped_books.q",
-            "${UQF_ROOT}/src/etl/core/mapped_depth.q",
-            "${UQF_ROOT}/src/etl/core/mapped_windows.q",
         ),
     ),
+    "hdb2": ((), fence_load.FIRST_DAY),
     "dqe1": (
         ("${UQF_SCRIPTS}/processes/uqs_dqe_config.q",),
         ("${UQF_ROOT}/src/metadata/metatables.q", "${UQF_SCRIPTS}/processes/torq_metatables.q"),
     ),
     "reporter1": (("${UQF_SCRIPTS}/processes/uqs_reporter_config.q",), ()),
-    "stp1": (("${UQF_ROOT}/src/etl/core/log_tail.q", *_STP_LOGS), ()),
+    "stp1": (("${UQF_ROOT}/src/etl/core/log_tail.q", *_STP), ()),
+    "sctp1": (_ROLLS, ()),
     "monitor1": (("${UQF_SCRIPTS}/processes/uqs_monitor_config.q",), ()),
-    "wdb1": (SYM_CHECK_LOAD, ROW_IDS_LOAD + FENCE_LOAD),
-    "sort1": ((), ROW_IDS_LOAD + COORDINATOR_LOAD + FENCE_LOAD),
+    "rdb1": ((), fence_load.DAY_PASSED),
+    "wdb1": (fence_load.SYM_CHECK, ROW_IDS_LOAD + fence_load.FENCE + fence_load.DAY_PASSED),
+    "sort1": ((), ROW_IDS_LOAD + fence_load.HISTORY + fence_load.FENCE),
     **{p: ((), ROW_IDS_LOAD) for p in ("sortworker1", "sortworker2")},
-    "tpreplay1": (REPLAY_LOAD + ROW_IDS_LOAD, ()),
+    "tpreplay1": (fence_load.REPLAY + ROW_IDS_LOAD, ()),
     "housekeeping1": with_cmp((housekeeping.LOAD_BEFORE, ())),
 }
 

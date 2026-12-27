@@ -638,6 +638,10 @@ partitioned database needs. Before anything starts it refuses a name the log has
 no rows of, a table the schema file does not define, a torn or missing log file,
 and a log whose tables cannot be told. A gzipped log is replayed on Linux only.
 
+A day the plant is on, or whose end of day is still to run, is refused. A day
+whose end `wdb1` did not see is written by this command and by nothing else: see
+[a day never reached the HDB](when-it-breaks.md#a-day-never-reached-the-hdb).
+
 A segmented HDB (`par.txt`) is replayed into the segment q assigns the day to. A
 segment added to `par.txt`, or moved in it, reassigns the days written before: a
 replay of a day another segment holds is refused, naming where to move it.
@@ -679,7 +683,8 @@ backfill, compression or end of day writes beside it. It is refused, naming the
 holder, when something else holds the root; `uqs` waits for the process to exit.
 Once it has, and before the root is released, the stack's hdb processes that
 serve the replayed database are reloaded, so a query sees the days it wrote; one
-that cannot be reloaded is reported, and `uqs restart hdb1` reloads it.
+that cannot be reloaded is reported, and `uqs restart hdb1` reloads it. The RDB
+and the gateway are then told of the day, as at an end of day.
 
 ## Replaying an HDB into a stack
 

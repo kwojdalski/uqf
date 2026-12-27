@@ -540,8 +540,8 @@ function BackfillView() {
                       : (worker.state === "idle" ||
                             worker.state === "completed") &&
                           worker.uncovered &&
-                          worker.error?.startsWith("once: ")
-                        ? `Incomplete · ${worker.error.split("; ")[0]}`
+                          /^(once|missed): /.test(worker.error ?? "")
+                        ? `Incomplete · ${worker.error?.split("; ")[0]}`
                         : (worker.state === "idle" ||
                               worker.state === "completed") &&
                             worker.uncovered

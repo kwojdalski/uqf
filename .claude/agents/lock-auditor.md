@@ -81,7 +81,7 @@ do not judge anything else.
     `torq_compress_survey.q`.
 - **Python:**
   - `python/uqs/src/uqs/stack/hdb_migrate.py` (`LOCK_MODULES`,
-    `_run_lock_script`), `hdb_compress_offline.py`, `procs.py` (`FENCE_LOAD`),
+    `_run_lock_script`), `hdb_compress_offline.py`, `fence_load.py` (`FENCE`),
     `hdb_sample.py`.
   - `python/uqs/src/uqs/deploy/` (`lock.py`, `history.py`, `server.py`,
     `rollback.py`, `prune.py`, `adopt.py`).

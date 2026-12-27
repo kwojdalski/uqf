@@ -40,6 +40,7 @@ def test_the_status_note_names_them_and_the_command(monkeypatch):
     )
     (line,) = summary_notes.stranded_notes(cast(UqsPaths, object()), ROWS, 48000)
     assert "stp1 was restarted after rdb1 wdb1 subscribed to it" in line
+    assert "missing from the RDB and, at end of day, from the HDB" in line
     assert "uqs restart rdb1 wdb1" in line and "--base-port 48000" in line
 
 
@@ -73,3 +74,23 @@ def test_the_start_command_prints_the_warning(monkeypatch, capsys):
     start_warnings.stranded_subscribers("restart", "stp1", 48000, {"stp1", "rdb1", "wdb1"})
     out = " ".join(capsys.readouterr().out.split())
     assert "stp1 was restarted" in out and "uqs restart rdb1 wdb1 --base-port 48000" in out
+
+
+def test_a_plant_that_accepts_and_publishes_nothing_is_named(monkeypatch):
+    """After a suspension TorQ's plant had switched its timer off: up, answering, heartbeat ok,
+    and no row it took reached anyone."""
+    rows = [{**r, "Port": "5000"} for r in ROWS]
+    said = {"off": "[false,true]", "late": b"[true,false]", "well": "[true,true]"}
+    for state, names in (("off", ["stp1"]), ("late", ["stp1"]), ("well", [])):
+        got = plant_consumers.not_delivering(
+            rows, ["stp1", "sctp1"], lambda _q, _p, s=state: said[s]
+        )
+        assert got == names, state
+
+    def silent(expr, port):
+        raise ConnectionError("no answer")
+
+    assert plant_consumers.not_delivering(rows, ["stp1"], silent) == []
+    monkeypatch.setattr(summary_notes, "not_delivering", lambda paths, rows: ["stp1"])
+    (line,) = summary_notes.delivery_notes(cast(UqsPaths, object()), rows, 48000)
+    assert "accepts rows and delivers none" in line and "uqs restart stp1 rdb1 wdb1" in line

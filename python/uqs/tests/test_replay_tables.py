@@ -34,7 +34,7 @@ from uqs.stack import (
     runs,
     runtime,
 )
-from uqs.stack.fence_load import SYM_CHECK_LOAD
+from uqs.stack.fence_load import SYM_CHECK
 from uqs.stack.procs import VENDORED_LOAD_OVERLAY
 
 runner = PlainRunner()
@@ -94,7 +94,7 @@ exit 0
 
 
 #: the sym file's check and what it needs, as tpreplay1 loads them once its switches are read
-TPREPLAY_Q = TPREPLAY_Q.replace("OVERLAY;", "(" + ";".join(f'"{f}"' for f in SYM_CHECK_LOAD) + ");")
+TPREPLAY_Q = TPREPLAY_Q.replace("OVERLAY;", "(" + ";".join(f'"{f}"' for f in SYM_CHECK) + ");")
 
 
 def _q(script: Path, *words: str, **env: str) -> subprocess.CompletedProcess[str]:

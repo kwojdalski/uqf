@@ -41,7 +41,7 @@
 / them - the HDB writer below sorts and applies attributes there. A manager
 / without one needs nothing at the end, which is every in-memory one.
 / `stream` is a dictionary of functions that write one date a sym at a time and swap it in once (io_hdb_stream.q): the HDB writer's, for a rebuild.
-.qetl.io.optional:`write_keyed`finish`flush`recover`on_ready`eod_waiting`days_of`partition_column`holds`stream`held
+.qetl.io.optional:`write_keyed`finish`flush`recover`on_ready`eod_waiting`missed`days_of`partition_column`holds`stream`held
 
 / `write_keyed` takes (target;batch;opts) and honours opts`on_conflict - what to
 / do when an incoming row's row_key is already in the target. See CONFLICTS.
@@ -64,11 +64,12 @@
 / store so the store stays TorQ-free (scripts/gates/check.py etl-layering).
 
 / `eod_waiting` takes a list of dates and returns the ones end of day has not
-/ yet handed over (the plan reads it, #2186); `days_of` takes timestamps and
+/ yet handed over (the plan reads it, #2186); `missed` takes one of them and returns why
+/ end of day never will hand it over, "" when it may; `days_of` takes timestamps and
 / returns the dates they fall on in the store's own calendar (#2193); `holds`
 / takes (target;batch;opts) and returns one symbol per partition the batch falls on:
-/ are `all, `part or `none of its rows still there (a remote receiver asks, #2845). The HDB manager carries all
-/ three, and its `partition_column` (the column it partitions by when a batch has no `time`); a manager without them is taken as having nothing waiting, calendar days,
+/ are `all, `part or `none of its rows still there (a remote receiver asks, #2845). The HDB manager carries
+/ them all, and its `partition_column` (the column it partitions by when a batch has no `time`); a manager without them is taken as having nothing waiting, calendar days,
 / and rows always held.
 / .
 / `held` takes (target;batch;opts) and returns the rows the target holds in the window opts name (time_column, range_from, range_to,
@@ -108,6 +109,8 @@
         '"require_manager: an io manager's on_ready must be a function taking a dictionary"];
     if[(`eod_waiting in key mgr) and not .qetl.declared.callable mgr`eod_waiting;
         '"require_manager: an io manager's eod_waiting must be a function taking a list of dates"];
+    if[(`missed in key mgr) and not .qetl.declared.callable mgr`missed;
+        '"require_manager: an io manager's missed must be a function taking a date"];
     if[(`days_of in key mgr) and not .qetl.declared.callable mgr`days_of;
         '"require_manager: an io manager's days_of must be a function taking timestamps"];
     if[(`holds in key mgr) and not .qetl.declared.callable mgr`holds;

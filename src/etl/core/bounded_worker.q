@@ -666,7 +666,8 @@
         owed:.qetl.job.bounded.owed_reactions worker;
         .qetl.job.bounded.write_state[worker;`progress;@[.qetl.job.bounded.read_state[worker;`progress];`cursor`reactions_owed;:;(cursor;count owed)]];
         / The phase REACHED, which is `failed if the run ledger refused it.
-        note:$[count owed; .qetl.job.bounded.owed_error owed; .qetl.job.bounded.days.idle_note worker];
+        missed:.qetl.io.missed_why worker;
+        note:$[count owed; .qetl.job.bounded.owed_error owed; count missed; first missed; .qetl.job.bounded.days.idle_note worker];
         ended:.qetl.job.bounded.advance_phase[worker;$[count owed; `partial; `idle];note];
         :.qetl.job.bounded.stop.with_short[worker;;note] `state`windows_completed`windows_failed`rows_published`rows_fetched`cursor`reactions_owed!
             (ended;0;0;0;0;cursor;count owed)];
@@ -696,7 +697,7 @@
     / per-window beat inside do_window is the one that catches a worker
     / stuck mid-window, which is the case a status file cannot show - it
     / says `running` and keeps saying it.
-    why:.qetl.job.bounded.once.why[worker],$[stopped; enlist .qetl.job.bounded.stop.why[p;count windows]; late; enlist .qetl.job.bounded.deadline.why[.qetl.job.bounded.deadline.limit worker;p;count windows]; ()];
+    why:.qetl.job.bounded.once.why[worker],.qetl.io.missed_why[worker],$[stopped; enlist .qetl.job.bounded.stop.why[p;count windows]; late; enlist .qetl.job.bounded.deadline.why[.qetl.job.bounded.deadline.limit worker;p;count windows]; ()];
     if[p[`windows_failed]>0;
         why,:enlist string[p`windows_failed]," of ",string[count windows]," window(s) failed - they stay uncovered, so a re-run retries them"];
     why,:.qetl.job.bounded.days.why[worker;windows;p],.qetl.job.bounded.empty.why[worker;p;.qetl.job.bounded.runtime.mode[]],$[count owed; enlist .qetl.job.bounded.owed_error owed; ()];

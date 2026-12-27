@@ -248,7 +248,11 @@ def replay(
     except UqsError as exc:
         _die(exc)
 
-    line = " ".join([stack_replay.REPLAY_PROCNAME, "-extras", *plan.flags()])
+    line = (
+        " ".join([stack_replay.REPLAY_PROCNAME, "-extras", *plan.flags()])
+        if plan.tables
+        else "nothing - the log of that day holds no rows, only wdb1's empty copy of it is cleared"
+    )
     doc = {
         "plan": [{"what": w, "value": v, "from": f} for w, v, f in plan.rows()],
         "tables": list(plan.tables),
@@ -290,6 +294,8 @@ def replay(
 def _question(plan: stack_replay.ReplayPlan) -> str:
     """What --apply asks: which tables lose which day, and what is lost with it."""
     tables = ", ".join(plan.tables)
+    if not tables:
+        return f"Clear wdb1's copy of {plan.day}, of which the log holds no rows?"
     if not plan.day_in_hdb:
         return f"Replay {tables} into {plan.hdb_dir}, which has no {plan.day} partition yet?"
     return (

@@ -1,9 +1,10 @@
 """The processes that subscribed to a tickerplant before it was restarted.
 
 A TorQ subscriber (rdb, wdb, the chained plant, metrics) subscribes once, when
-it starts, and `.sub.AUTORECONNECT` is off: when its tickerplant restarts it
-stays up, heartbeats `ok`, answers queries, and receives nothing, so every row
-published afterwards misses the RDB and the HDB (#3516). The tickerplant's
+it starts. When its tickerplant restarts it stays up, heartbeats `ok` and answers
+queries; TorQ subscribes it again within five minutes (`.sub.AUTORECONNECT`) but
+without a replay, so what was published in between misses the RDB and the HDB
+(#3516) until it is restarted. The tickerplant's
 own restart is what strands it, so the two places that can say so are `uqs
 status`, which sees the two start times, and `uqs start`/`restart`, which knows
 the plant is the one being started. uqf's own jobs are not named here: they
@@ -12,11 +13,15 @@ resubscribe themselves (`.qtorq.sub_resubscribe`, #2201).
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import datetime
 
 from uqs.liveness import process_started
+from uqs.logger import get_logger
 from uqs.model.pipeline_edges import VENDORED_PLANT_CLIENTS
+
+log = get_logger()
 
 #: The process types that publish to the subscribers above.
 TICKERPLANT_PROCTYPES: frozenset[str] = frozenset({"segmentedtickerplant", "tickerplant"})
@@ -25,6 +30,40 @@ TICKERPLANT_PROCTYPES: frozenset[str] = frozenset({"segmentedtickerplant", "tick
 def plants_of(process_rows: Iterable[Mapping[str, str]]) -> list[str]:
     """The tickerplants of a process list (`effective_process_rows`)."""
     return [r["procname"] for r in process_rows if r.get("proctype") in TICKERPLANT_PROCTYPES]
+
+
+#: Whether the plant's timer runs, and whether its next hourly or daily roll is a minute overdue:
+#: TorQ publishes and rolls from that timer, and switches it off when a roll fails.
+_DELIVERS_Q = '.j.j (0<system"t";.z.p<=0D00:01+@[value;`.stplg.nextendUTC;0Wp-0D01])'
+
+
+def not_delivering(
+    rows: Sequence[Mapping[str, str]],
+    plants: Iterable[str],
+    ask: Callable[[str, int], object] | None = None,
+) -> list[str]:
+    """The up tickerplants that accept rows and publish none: their timer is off, or a roll of
+    theirs is overdue. Up, answering, and nothing reaches the RDB or the HDB. One that does not
+    answer names nothing here: `Responds` shows that."""
+
+    def over_ipc(expr: str, port: int) -> object:
+        from uqs.stack.runtime import query  # noqa: PLC0415 - runtime imports the process model
+
+        return query(expr, port, timeout=5)
+
+    ask = ask or over_ipc
+    port = {r["Process"]: r["Port"] for r in rows if r["Status"] == "up" and r["Port"].isdigit()}
+    out = []
+    for plant in (p for p in plants if p in port):
+        try:
+            said = ask(_DELIVERS_Q, int(port[plant]))
+            timer, on_time = json.loads(said if isinstance(said, bytes | str) else str(said))
+        except Exception as exc:  # noqa: BLE001 - kola raises its own, untyped, errors
+            log.debug("could not ask {} whether it delivers: {}", plant, exc)
+            continue
+        if not (timer and on_time):
+            out.append(plant)
+    return out
 
 
 def stranded(

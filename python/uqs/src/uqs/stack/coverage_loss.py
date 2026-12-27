@@ -19,7 +19,7 @@ from typing import Any
 from uqs.logger import get_logger
 from uqs.model import producers
 from uqs.paths import UqsError, UqsPaths
-from uqs.stack import replay_claims, replay_tables, runs
+from uqs.stack import hdb_shape, replay_claims, replay_tables, runs
 from uqs.stack.backfill_status import STATE_SUBDIR
 from uqs.stack.replay_refills import WriterOf, refills, standing
 
@@ -209,7 +209,7 @@ def partitions(hdb_dir: Path) -> list[Path]:
     """The day directories of an HDB, its par.txt segments' included."""
     return [
         day
-        for root in replay_tables._roots(hdb_dir)  # noqa: SLF001 - as replay_claims
+        for root in hdb_shape.roots(hdb_dir)
         if root.is_dir()
         for day in sorted(root.iterdir())
         if _DAY.fullmatch(day.name) and day.is_dir()

@@ -588,6 +588,17 @@
     .qunit.assertEquals[r;(2026.10.09;0Nd);"the latest its files say, and none without a replay"];
     .qunit.assertEquals[.qtorq.day_of_logs each (();enlist (1;"x"));0N 0Nd;"nor for a list that names no file"]};
 
+/ A carrying job killed right after it published its opening snapshot: its next run replayed the log without the snapshot, which the
+/ plant had not published yet, took it for its own echo when it arrived, and lost the book.
+.qt.qtorq.pipeline.test_the_plant_publishes_what_waits_before_a_replay_is_asked_for:{[t]
+    `.qt.qtorq.pipeline.order set `symbol$(); was:.qtorq.subscribe_tables; had:@[get;`.sub.getsubscriptionhandles;::];
+    .qtorq.subscribe_tables:{[nm;tbls;replay] .qt.qtorq.pipeline.order,:`subscribed};
+    .sub.getsubscriptionhandles:{[a;b;c] ([] procname:enlist `stp1; w:enlist {[q] .qt.qtorq.pipeline.order,:$[q like "*.stplg.ts .proc.cp*"; `flushed; `other]})};
+    .qtorq.subscribe_on_day[`j;enlist `pos] each 10b;
+    .sub.getsubscriptionhandles:{[a;b;c] '"no plant"}; .qtorq.subscribe_on_day[`j;enlist `pos;1b];
+    .qtorq.subscribe_tables:was; $[had~(::); ![`.sub;();0b;enlist `getsubscriptionhandles]; .sub.getsubscriptionhandles:had];
+    .qunit.assertEquals[.qt.qtorq.pipeline.order;`flushed`subscribed`subscribed`subscribed;"first, for a replay only; one that cannot be asked leaves the subscription its own refusal"]};
+
 / The #1190 case on TorQ: the job's clock is a day ahead of a plant that has
 / not rolled. Logs for the 8th and the 9th, plant still on the 9th, marker the
 / 7th: the 9th is the log `subscribe` replays, so catch_up reads the 8th only.
