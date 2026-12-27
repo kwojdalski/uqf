@@ -333,7 +333,7 @@
         ".qtorq.elapsed_ms:{[t] 0}; .qtorq.tp_type:`segmentedtickerplant; .qtorq.load_source_settings:{[] ::}; .qtorq.connect_hdbs:{[] ::};";
         ".qtorq.credential_from:{[s;f] `source`userpass!(`own;`)}; .qtorq.reload_hdb_held:{[r] `registered`opened`reloaded!0 0 0};";
         "\\l scripts/processes/torq_backfill.q");
-    cmd:"env -u UQF_MODE -u UQF_ON_CONFLICT -u KDBWDB UQF_ROOT=$PWD KDBAPPCONFIG=",root," KDBHDB=",root,"/hdb UQF_STATUS_DIR=",root,"/st ",
+    cmd:"env -u UQF_MODE -u UQF_ON_CONFLICT -u KDBWDB ",$[()~key hsym `$root,"/wdb"; ""; "KDBWDB=",root,"/wdb KDBTPLOG=",root,"/tplogs "],"UQF_ROOT=$PWD KDBAPPCONFIG=",root," KDBHDB=",root,"/hdb UQF_STATUS_DIR=",root,"/st ",
         $[""~getenv `QCMD; "q"; getenv `QCMD]," ",root,"/torq.q -worker demo_deals_backfill -version v2 -fixture ",flags," < /dev/null > ",root,"/out.txt 2>&1; echo $?";
     code:"J"$last system cmd;
     (read0 hsym `$root,"/out.txt";code)}
@@ -360,6 +360,44 @@
     .qunit.assertEquals[.qt.qproc.backfill.check_unmounted .qt.qproc.backfill.run_dev_in;(0;11111b;11111b;`symbol$();0;2026.09.11+til 3);"refused over any range and in every mode, nothing made, and the next day lands beside the others once it is back"]};
 .qt.qproc.backfill.test_torq_backfill_refuses_an_unmounted_hdb:{[t]
     .qunit.assertEquals[.qt.qproc.backfill.check_unmounted .qt.qproc.backfill.run_torq;(0;11111b;11111b;`symbol$();0;2026.09.11+til 3);"refused over any range and in every mode, nothing made, and the next day lands beside the others once it is back"]};
+
+/ Yesterday's HDB put back beside today's ledger, by both launchers: every day is covered, so the run planned nothing, said idle and
+/ exited 0, and the day was never refilled. It names the day and fails, by the status file too, which --wait, the frontend and
+/ Airflow read; it refills nothing unasked, and leaves alone what a retention took off the front.
+.qt.qproc.backfill.check_lost:{[run]
+    root:first system "mktemp -d"; ask:{[run;root;x] last run[root;" -from 2026.09.11 -to 2026.09.14",x]}[run;root];
+    wrote:ask ""; day:root,"/hdb/2026.09.12/demo_deals"; system "rm -rf ",day;
+    again:ask ""; files:key hsym `$root,"/st"; f:first files where files like "airflow_status_*.txt";
+    s:.j.k raze read0 hsym `$root,"/st/",string f;
+    others:ask each (" -once";" -mode dry_run"); made:key hsym `$day;
+    / named days answer for themselves, and --once for the window it wrote
+    some:{[run;root;x] last run[root;x]}[run;root] each (" -dates 2026.09.11 2026.09.13";" -dates 2026.09.11 2026.09.12";" -from 2026.09.11 -to 2026.09.15 -once");
+    system "rm -rf ",root,"/hdb/2026.09.11 ",root,"/hdb/2026.09.12";
+    ok:s[`error] like "demo_deals is covered but holds no row in the HDB for 1 date(s): 2026.09.12. They were removed under their coverage: restore them, fill them again with another --source-version, or leave them out of the run (--from, --to, --date)";
+    (wrote;again;s`state;ok;others;some;made;ask "")}
+.qt.qproc.backfill.test_a_covered_day_the_hdb_has_lost_is_named_and_fails_the_run:{[t]
+    want:(0;1;"failed";1b;1 0;0 1 0;();0);
+    .qunit.assertEquals[.qt.qproc.backfill.check_lost .qt.qproc.backfill.run_dev_in;want;"run_backfill.q"];
+    .qunit.assertEquals[.qt.qproc.backfill.check_lost .qt.qproc.backfill.run_torq;want;"torq_backfill.q"]};
+
+/ The same for a day the tickerplant logged and no end of day wrote: only the replay may write it, so the ways out of a lost day are
+/ refused there, and the run gives the one that works - in the status file's own words, by one exit code, and 6 for a --once run.
+.qt.qproc.backfill.test_a_covered_day_no_end_of_day_wrote_names_the_replay_alone:{[t]
+    root:first system "mktemp -d"; range:" -from 2026.09.11 -to 2026.09.14";
+    .qunit.assertEquals[last .qt.qproc.backfill.run_torq[root;range];0;"three days written"];
+    system "rm -rf ",root,"/hdb/2026.09.12; mkdir -p ",root,"/wdb/2026.09.14 ",root,"/tplogs/stp1_2026.09.12";
+    (hsym `$root,"/tplogs/stp1_2026.09.12/stp1_demo_deals_1") 1: 50#0x00;
+    said:{[root;unused_x] s:.j.k raze read0 hsym `$root,"/st/",first f where (f:string key hsym `$root,"/st") like "airflow_status_*"; (s`state;s`clipped_to;s`error)}[root];
+    .qunit.assertEquals[last .qt.qproc.backfill.run_torq[root;range];1;"not a success"]; r:said[::];
+    .qunit.assertEquals[(r 0;10#r 1);("idle";"2026-09-12");"cut short at the day"];
+    .qunit.assertTrue[r[2] like "missed: end of day never wrote 2026.09.12, whose end the wdb did not see. `uqs data replay --date 2026-09-12 --apply` writes it*";"with the replay"];
+    .qunit.assertFalse[r[2] like "*holds no row in the HDB*";"and no other way out"];
+    .qunit.assertEquals[last .qt.qproc.backfill.run_torq[root;range," -once"];6;"--once: no window to run"];
+    / another day lost beside it is its own message, and a failure
+    system "rm -rf ",root,"/hdb/2026.09.13/demo_deals; mkdir -p ",root,"/hdb/2026.09.13";
+    .qunit.assertEquals[last .qt.qproc.backfill.run_torq[root;range];1;"the lost day beside it"]; r:said[::];
+    .qunit.assertTrue[(r[2] like "missed: end of day never wrote 2026.09.12,*") and 0<count r[2] ss "; demo_deals is covered but holds no row in the HDB for 1 date(s): 2026.09.13. ";"each day with its own way out"];
+    .qunit.assertEquals[r 0;"failed";"and no success"]};
 
 / A range that ends in days the source cannot be complete for: both exit 1, as --wait does (#3317).
 .qt.qproc.backfill.test_a_launcher_whose_run_ends_short_exits_1:{[t]

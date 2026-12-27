@@ -344,3 +344,11 @@ def paths_for_root(root: Path, runtime: str | None = None) -> UqsPaths:
 
 def default_paths() -> UqsPaths:
     return paths_for_root(repo_root())
+
+
+def same_tree(one: Path, other: Path) -> bool:
+    """Whether two paths name one directory, by whatever link or letter case."""
+    try:
+        return one.samefile(other)
+    except OSError:  # one of them is not there to look at
+        return one.resolve() == other.resolve()

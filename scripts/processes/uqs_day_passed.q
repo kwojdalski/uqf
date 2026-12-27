@@ -46,7 +46,8 @@
     had:.qtorq.dayroll.held[];
     if[(null day) or (null had) or not day>had; :f rows];
     .lg.e[`uqs_day_passed;"the tickerplant is back on ",(string day),", and this process holds ",(string had),", whose end it was never told of: it begins ",(string day),
-        " from the log. ",(string had)," does not reach the HDB by itself - `uqs data replay --date ",ssr[string had;".";"-"]," --apply` writes it from the tickerplant's log"];
+        " from the log. ",(string had)," does not reach the HDB by itself - ",
+        ssr["`uqs data replay --date DAY --apply` writes it from the tickerplant's log";"DAY";ssr[string had;".";"-"]]];
     delete from `.sub.SUBSCRIPTIONS where not active;
     @[$[`currentpartition in key `.wdb; .qtorq.dayroll.wdb; .qtorq.dayroll.rdb];day;
         {[e] .lg.e[`uqs_day_passed;"the day could not be begun (",e,"): restart this process, which reads it again from the log"]}];}

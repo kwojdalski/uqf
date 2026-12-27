@@ -54,7 +54,7 @@ from pathlib import Path
 from uqs import remedy
 from uqs.interpreter import q_interpreter
 from uqs.logger import get_logger
-from uqs.paths import UqsError, UqsPaths, UqsUsageError
+from uqs.paths import UqsError, UqsPaths, UqsUsageError, same_tree
 from uqs.stack import alive, hdb_alter, hdb_settle, left_over, replay_claims, replay_hold, runtime
 from uqs.stack.alive import _command_lines
 from uqs.stack.env import with_interpreter
@@ -320,7 +320,7 @@ def start(
     """
     if replay.day is None:
         raise UqsError("which tables the log holds was not established, so nothing is replayed")
-    own = replay.hdb_dir.resolve() == paths.hdb_dir.resolve()
+    own = same_tree(replay.hdb_dir, paths.hdb_dir)
     if own and (why := left_over.unmounted(paths)):
         raise UqsError(f"nothing was replayed: {why}")
     if not replay.tables:
@@ -392,7 +392,7 @@ def own_readers(paths: UqsPaths, replay: ReplayPlan) -> list[dict]:
         served = running_hdb_dir(replay.base_port)
     except UqsError:
         return []
-    if served.resolve() != replay.hdb_dir.resolve():
+    if not same_tree(served, replay.hdb_dir):
         return []
     rows = hdb_alter.reload_own_readers(paths, replay.base_port)
     if replay.day is not None:

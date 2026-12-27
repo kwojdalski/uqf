@@ -100,7 +100,7 @@ _STP = (*(f"${{UQF_SCRIPTS}}/processes/uqs_{f}_log.q" for f in ("fresh", "old", 
 _ROAD = ("declared", "qsql_text", "query_log")  # what the mapped readers log through
 _LEDGER = ("status", "backfill_state", "append_log", "intervals", "materialisation")
 _LEDGER += ("metrics_progress",)
-_ROAD += ("mapped_books", "mapped_depth", "mapped_windows")
+_MAPPED = ("mapped_books", "mapped_depth", "mapped_windows")
 VENDORED_LOAD_OVERLAY: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "gateway1": (
         (),
@@ -115,7 +115,7 @@ VENDORED_LOAD_OVERLAY: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         (
             *fence_load.FIRST_DAY,
             "${UQF_ROOT}/src/metadata/metatables.q",
-            *(f"${{UQF_ROOT}}/src/etl/core/{f}.q" for f in _ROAD),
+            *(f"${{UQF_ROOT}}/src/etl/core/{f}.q" for f in (*_ROAD, *_MAPPED)),
         ),
     ),
     "hdb2": ((), fence_load.FIRST_DAY),

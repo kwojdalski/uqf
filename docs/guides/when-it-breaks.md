@@ -126,8 +126,12 @@ worker may still be live.
 
 `uqs job runs show <new_run_id>` should show `completed` with no failed windows,
 or `idle` if every window was already covered. Rows in the RDB or HDB are where
-[the FAQ](../faq.md#where-do-a-backfills-rows-end-up) says. `uqs data check`
-reports a partition missing a table or column.
+[the FAQ](../faq.md#where-do-a-backfills-rows-end-up) says. A run that ends
+`failed` with "is covered but holds no row in the HDB for" names days whose
+table is gone though the ledger covers them, as after putting an older HDB back
+beside a newer `status/`. Nothing is refilled unasked: restore those days, fill
+them under another `--source-version`, or leave them out of the run.
+`uqs data check` reports a partition missing a table or column.
 
 ## A streaming job died
 
@@ -265,6 +269,10 @@ With `stp1`, `wdb1` and `hdb1` up, run the command they give, once per day:
 ```
 uqs data replay --date 2026-11-10 --apply
 ```
+
+If a backfill's coverage names that day too, as when an older HDB was put back,
+the replay withdraws it and prints the backfills to repeat afterwards. A
+backfill of such a day names this replay and nothing else until it has run.
 
 It writes the whole day from the tickerplant's log, whatever `wdb1` had saved of
 it, and nothing twice: run again, it writes the same day. Then it removes

@@ -52,13 +52,21 @@ class ReplayPlan:
     #: Both again, each with the table it is for: a table the replay did not delete needs none.
     told: tuple[tuple[str, str], ...] = ()
 
-    #: Status directories whose own ledger goes too, so nothing in it is withdrawn: never here.
+    #: Status directories in whose ledger nothing is withdrawn: it may be another HDB's too.
     leaving: tuple[Path, ...] = ()
+    #: (table, text) of the claims of those that stay: said again once the table's day is deleted.
+    left: tuple[tuple[str, str], ...] = ()
     #: What a refusal says was not done.
     undone: str = "nothing was replayed"
 
-    #: The (day, table) pairs whose rows were gone before: a clean's (stack/coverage_loss.py).
+    #: The (day, table) pairs whose rows were gone before, of the tables of the schema.
     absent: frozenset[tuple[str, str]] = frozenset()
+
+    @property
+    def over(self) -> tuple[str, ...]:
+        """The tables whose claims over the day matter: those it empties, and those it finds gone
+        and writes empty (stack/replay_tables.py)."""
+        return tuple(dict.fromkeys((*self.tables, *sorted(t for _, t in self.absent))))
 
     def holds(self, _day: str) -> bool:
         """Whether the HDB had the day's partition when the plan was made."""

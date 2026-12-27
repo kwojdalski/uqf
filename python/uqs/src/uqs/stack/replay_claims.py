@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextlib
 import re
 import secrets
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -38,6 +39,8 @@ class Withdrawal:
     before: dict[str, list[tuple[int, int] | None]] = field(default_factory=dict)
     batches: dict[Path, list[dict[str, Any]]] = field(default_factory=dict)
     gone: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    #: `before` of the tables whose claims stay in another's ledger (ReplayPlan.left).
+    left: dict[str, list[tuple[int, int] | None]] = field(default_factory=dict)
 
 
 _JOURNAL_PATH = f'.qetl.job.bounded.state.lock_dir[],"/{JOURNAL}"'
@@ -70,7 +73,9 @@ def withdraw(paths: UqsPaths, plan: ReplayPlan | Emptied, done: Withdrawal | Non
     # no other withdrawal has it, to the nanosecond
     done.at = f"{datetime.now(UTC):%Y.%m.%dD%H:%M:%S.%f}{secrets.randbelow(1000):03d}"
     done.claims = plan.claims
-    done.before = _stamps(plan)
+    if isinstance(plan, ReplayPlan):
+        done.left = stamps(plan, (t for t, _ in plan.left if t))
+    done.before = stamps(plan, (c["table"] for c in plan.claims))
     done.gone = dict.fromkeys(done.before, plan.days)
     ledgers = [Path(p) for p in dict.fromkeys(c["ledger"] for c in plan.claims)]
     for state in (p for p in ledgers if (p / JOURNAL).exists()):
@@ -93,8 +98,10 @@ def withdraw(paths: UqsPaths, plan: ReplayPlan | Emptied, done: Withdrawal | Non
         )  # fmt: skip
 
 
-def _stamps(plan: ReplayPlan | Emptied) -> dict[str, list[tuple[int, int] | None]]:
-    """What each claimed table's directory for each day is, to tell later whether one went."""
+def stamps(
+    plan: ReplayPlan | Emptied, tables: Iterable[str]
+) -> dict[str, list[tuple[int, int] | None]]:
+    """What each of `tables`' directory for each day is, to tell later whether one went."""
     roots = hdb_shape.roots(plan.hdb_dir)
 
     def stamp(day: str, table: str) -> tuple[int, int] | None:
@@ -104,10 +111,7 @@ def _stamps(plan: ReplayPlan | Emptied) -> dict[str, list[tuple[int, int] | None
                 return at.st_ino, at.st_mtime_ns
         return None
 
-    return {
-        t: [stamp(day, t) for day in plan.days]
-        for t in dict.fromkeys(c["table"] for c in plan.claims)
-    }
+    return {t: [stamp(day, t) for day in plan.days] for t in dict.fromkeys(tables)}
 
 
 def put_back(paths: UqsPaths, plan: ReplayPlan | Emptied, done: Withdrawal) -> None:
@@ -116,7 +120,7 @@ def put_back(paths: UqsPaths, plan: ReplayPlan | Emptied, done: Withdrawal) -> N
     twice. The receiver's batches first: a run stopped in between leaves rows nothing claims,
     which a receiver still answers as written. `done.claims` keeps those that stay withdrawn,
     `went` in each: for a day that did go, or for a claim another run filed over it since."""
-    now = _stamps(plan)
+    now = stamps(plan, (c["table"] for c in plan.claims))
     done.gone = {
         t: tuple(
             d
@@ -210,3 +214,7 @@ def tell(plan: ReplayPlan | Emptied, done: Withdrawal) -> None:
             "back. Look which rows are there before you refill any: a backfill that appends "
             "would store them twice", table, ", ".join(starts).replace("-", "."),
         )  # fmt: skip
+    if isinstance(plan, ReplayPlan) and (now := stamps(plan, done.left)) != done.left:
+        for table, text in plan.left:
+            if table and now[table] != done.left[table]:
+                log.warning("{}", text)

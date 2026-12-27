@@ -183,11 +183,17 @@ def test_a_second_apply_changes_nothing(runtime, monkeypatch):
 @pytest.mark.needs_kx_os
 def test_apply_asks_the_running_hdb_to_reload_what_it_wrote(runtime, monkeypatch):
     """X03: the whole-runtime --apply wrote tables under a running hdb1 and never told it."""
-    asked: list[int] = []
+    asked: list[int | None] = []
     row = {"process": "hdb1", "ok": True, "outcome": "reloaded", "detail": "reloaded"}
     monkeypatch.setattr(
-        hdb_check.hdb_alter, "reload_own_readers", lambda paths, port=None: asked.append(1) or [row]
+        hdb_check.hdb_alter,
+        "reload_own_readers",
+        lambda paths, port=None: asked.append(port) or [row],
     )
-    code, doc = _uqs(monkeypatch, "data", "check", "--apply", "--additive", "--yes", "--json")
-    assert asked == [1], "the readers were not asked to reload"
+    given = ("data", "check", "--apply", "--additive", "--yes", "--json")
+    code, doc = _uqs(monkeypatch, *given)
+    assert asked == [None], "the readers were not asked to reload"
     assert doc["readers"] == [row]
+    # a stack started under another base port: the default's are another stack's
+    _uqs(monkeypatch, *given, "--base-port", "30100")
+    assert asked == [None, 30100]

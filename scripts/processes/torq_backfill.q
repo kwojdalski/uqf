@@ -241,6 +241,7 @@
 .qproc.backfill.use_hdb:{[decl]
     root:.qproc.backfill.hdb_root[];
     col:(.qetl.source.def decl`source)`time_column;
+    .qetl.job.bounded.lost.root:root;
     .qetl.io.default:.qetl.io.hdb[root;col],enlist[`on_ready]!enlist .qproc.backfill.on_hdb_ready;
     / yesterday is TorQ's until its end of day has moved it: the wdb's directory says when (#2186)
     if[count wdb:getenv `KDBWDB; .qetl.io.watch_eod[root;hsym `$wdb]];

@@ -21,6 +21,14 @@
 / @eg .qetl.job.bounded.state.shell_word "/a b/c.lock"  ->  "'/a b/c.lock'"
 .qetl.job.bounded.state.shell_word:{[path] "'",ssr[path;"'";"'\\''"],"'"}
 
+/ Private: a directory's path without links, itself when it cannot be entered: what tells one HDB from its copy.
+/ @private
+.qetl.job.bounded.state.real_path:{[p] @[{first system x};"(cd ",.qetl.job.bounded.state.shell_word[p]," && pwd -P) 2>/dev/null";p]}
+
+/ Private: do two paths name one directory, by whatever link or letter case? 0b when either is not there.
+/ @private
+.qetl.job.bounded.state.same_dir:{[a;b] sw:.qetl.job.bounded.state.shell_word; 0<count @[system;"(test ",sw[a]," -ef ",sw[b]," && echo same)";()]}
+
 / Private: `key` of a directory that another process may remove: () once it is gone, which PeachQ's `key` throws 'io over as
 / it goes. One that is there and cannot be read is an error, never "nothing in it".
 / @private

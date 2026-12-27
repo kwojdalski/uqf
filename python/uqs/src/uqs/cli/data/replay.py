@@ -315,7 +315,8 @@ def _show(plan: stack_replay.ReplayPlan) -> None:
     for what, value, source in plan.rows():
         rendered.add_row(what, value, source)
     console.print(rendered)
+    lost = "deletes backfilled rows" if plan.day_in_hdb else "the HDB lacks backfilled rows"
     for command in plan.refills:  # rows a backfill published that go with the partition
-        console.print(f"deletes backfilled rows; refill: {command}", markup=False, highlight=False)
+        console.print(f"{lost}; refill: {command}", markup=False, highlight=False)
     for said in plan.by_hand:
-        console.print(f"deletes backfilled rows; {said}", markup=False, highlight=False)
+        console.print(f"{lost}; {said}", markup=False, highlight=False)

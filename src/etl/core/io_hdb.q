@@ -132,6 +132,15 @@
     s:{[kept;part] $[part~".."; -1_kept; kept,enlist part]}/[();s];
     "/",("/" sv s),".write.lock"}
 
+/ Private: the identity of the partition at `base`: the inode of its directory, and the inode and modification time of its .d. An append
+/ writes the columns in place and touches neither, but a replay or a rebuild that deletes the date and writes it anew
+/ gives both new ones. "-" when they cannot be read - which never equals a recorded identity, so a doubt keeps the rows.
+/ @private
+.qetl.io.part_identity:{[base]
+    w:.qetl.job.bounded.state.shell_word each (base;base,"/.d");
+    r:@[system;"((stat -c %i ",w[0]," && stat -c %i:%.9Y ",w[1],") || (stat -f %i ",w[0]," && stat -f %i:%Fm ",w[1],")) 2>/dev/null";{[e] ()}];
+    $[2=count r; ":" sv r; "-"]}
+
 / Private: run f . args holding the root exclusively (io_hdb_claims.q) - at once when this process already
 / does.
 / @private

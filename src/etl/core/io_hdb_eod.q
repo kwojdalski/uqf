@@ -81,7 +81,7 @@
     logs:$[root in key .qetl.io.eod_logs; hsym `$first .qetl.io.eod_logs root; `];
     if[not null logs; if[not any .qetl.io.log_dirs[logs]~\:.qetl.io.replayed_plant,"_",string day;
         :why,"Its log is gone, so no replay can: move what wdb1 saved of it, wdbhdb/",string[day],", away, then run this again"]];
-    why,"`uqs data replay --date ",ssr[string day;".";"-"]," --apply` writes it from the tickerplant's log, then run this again"}
+    why,ssr["`uqs data replay --date DAY --apply` writes it from the tickerplant's log, then run this again";"DAY";ssr[string day;".";"-"]]}
 
 / worker -> why the last plan cut for it stopped at a day end of day never wrote, until missed_why reads it.
 .qetl.io.missed_by:(`symbol$())!()

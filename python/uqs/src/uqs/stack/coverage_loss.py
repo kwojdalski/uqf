@@ -18,9 +18,10 @@ from typing import Any
 
 from uqs.logger import get_logger
 from uqs.model import producers
-from uqs.paths import UqsError, UqsPaths
+from uqs.paths import UqsError, UqsPaths, same_tree
 from uqs.stack import hdb_shape, replay_claims, replay_tables, runs
 from uqs.stack.backfill_status import STATE_SUBDIR
+from uqs.stack.replay_plan import ReplayPlan
 from uqs.stack.replay_refills import WriterOf, refills, standing
 
 log = get_logger()
@@ -29,6 +30,7 @@ log = get_logger()
 TOLD_RUNS = 20
 #: How many days that had no rows a line names.
 _NAMED = 5
+_VERSION = re.compile(r"((?:--source-version |^backfill .* at source version )[\w,.:@+-]+)")
 _DAY = re.compile(r"\d{4}\.\d\d\.\d\d")
 
 
@@ -53,6 +55,11 @@ class Emptied:
     absent: frozenset[tuple[str, str]] = frozenset()
     #: The days that had no partition at all.
     missing: frozenset[str] = frozenset()
+
+    @property
+    def over(self) -> tuple[str, ...]:
+        """The tables whose claims over the days matter."""
+        return self.tables
 
     def holds(self, day: str) -> bool:
         """Whether the HDB had the day's partition when this was planned."""
@@ -132,7 +139,7 @@ def lost(
             absent=absent,
             missing=missing,
         )
-        notes = tuple(note for s in shared for note in _left_standing(paths, plan, s))
+        notes = tuple(note for s in shared for _table, note in _left_standing(paths, plan, s))
         claims = tuple(replay_tables._claims(paths, plan))  # noqa: SLF001 - as replay_claims
         if claims or notes:
             told = {t: days for t in dict.fromkeys(c["table"] for c in claims)}
@@ -174,35 +181,65 @@ def _shared(paths: UqsPaths, hdb_dir: Path) -> list[Path]:
     $UQF_STATUS_DIR names one for every runtime of the shell, and no claim says whose HDB it is of.
     An attachment's ledger is of the HDB it pins, wherever it is kept."""
     ours, _unknown = replay_tables._ledgers(paths, hdb_dir)  # noqa: SLF001 - as replay_claims
-    own = {(hdb_dir.parent / "status").resolve()}
-    if hdb_dir.resolve() == paths.hdb_dir.resolve():  # by whichever name: through a link, too
-        own.add((paths.torqdata / "status").resolve())
-    return [s for s in ours if s.parent.name != STATE_SUBDIR and s.resolve() not in own]
+    own = [hdb_dir.parent / "status"]
+    if same_tree(hdb_dir, paths.hdb_dir):  # by whichever name: through a link, too
+        own.append(paths.torqdata / "status")
+    return [
+        s
+        for s in ours
+        if s.parent.name != STATE_SUBDIR and not any(same_tree(s, mine) for mine in own)
+    ]
 
 
-def _left_standing(paths: UqsPaths, plan: Emptied, state: Path) -> list[str]:
-    """What is said of the claims over `plan` in the shared ledger of `state`."""
+def _left_standing(
+    paths: UqsPaths, plan: ReplayPlan | Emptied, state: Path
+) -> list[tuple[str, str]]:
+    """(table, what is said of its claims over `plan`) in the shared ledger of `state`; one of no
+    table when it cannot be read."""
     try:
         n = Counter(
             c["dataset"]
-            for c in replay_tables._ledger_q(  # noqa: SLF001 - as replay_claims
-                paths, plan, state, ".qetl.retention.claims_on"
-            )
+            for c in replay_tables._claimed(paths, plan, state)  # noqa: SLF001 - as replay_claims
         )
     except UqsError as exc:
-        return [f"{state / 'etl_coverage'} cannot be read, and is left as it is: {exc}"]
+        return [("", f"{state / 'etl_coverage'} cannot be read, and is left as it is: {exc}")]
     why = (
         "$UQF_STATUS_DIR keeps it for every runtime"
         if state == runs.status_dir(paths)  # its default is never shared
         else "this runtime was last started with it, and others may keep theirs there"
     )
     return [
-        f"{k} coverage claim(s) of {table} over these days are left in {state / 'etl_coverage'}: "
-        f"{why}, and it does not say whose HDB a claim is of. "
-        f"If they are of {plan.hdb_dir}, a backfill of them answers that they are covered and "
-        "writes nothing: run it again under another --source-version"
+        (
+            table,
+            f"{k} coverage claim(s) of {table} over these days are left in "
+            f"{state / 'etl_coverage'}: {why}, and it does not say whose HDB a claim is of. "
+            f"If they are of {plan.hdb_dir}, a backfill of them answers that they are covered and "
+            "writes nothing: run it again under another --source-version",
+        )
         for table, k in sorted(n.items())
     ]
+
+
+def elsewhere(paths: UqsPaths, plan: ReplayPlan, writer_of: WriterOf) -> list[tuple[str, str]]:
+    """`_left_standing` of each ledger a replay leaves as it is, and what refills the day where the
+    claims are of this HDB: they stand, so it takes another source version."""
+    said = []
+    for state in plan.leaving:
+        said += (found := _left_standing(paths, plan, state))
+        if not any(table for table, _ in found):
+            continue
+        claims = [
+            {"table": c.pop("dataset"), **c, "ledger": str(state)}
+            for c in replay_tables._claimed(paths, plan, state)  # noqa: SLF001 - as replay_claims
+        ]
+        for table in sorted({c["table"] for c in claims}):
+            commands, by_hand = refills(
+                paths, [c for c in claims if c["table"] == table], plan.days, writer_of
+            )
+            for text in (*(f"refill: {c}" for c in commands), *by_hand):
+                other = _VERSION.sub(r"\1_refill", text)
+                said.append((table, f"if those claims are of {plan.hdb_dir}, {other}"))
+    return said
 
 
 def partitions(hdb_dir: Path) -> list[Path]:
