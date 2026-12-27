@@ -234,6 +234,8 @@ def settle(
     @raise UqsUsageError for a named table the log holds no row of, or the schema lacks
     @raise UqsError when what the log holds cannot be told, or a table holds rows a
       backfill published and `replace_backfilled` does not name it"""
+    from uqs.stack import coverage_loss  # noqa: PLC0415 - it imports this module
+
     named = plan.tables
     found = _probe(paths, plan, named)
     held, schema = set(found["held"]), set(found["schema"]) | _TORQ_TABLES
@@ -271,22 +273,31 @@ def settle(
         named=bool(named),
         day=day,
         day_in_hdb=_holds_day(plan.hdb_dir, day),
+        # as a clean: a ledger that may be another HDB's too is left as it is, and named
+        leaving=tuple(coverage_loss._shared(paths, plan.hdb_dir)),  # noqa: SLF001
     )
     _require_one_segment(settled, day, found["seg"])
     claims = _claims(paths, settled)
+    left = [
+        said
+        for state in settled.leaving
+        if settled.day_in_hdb
+        for said in coverage_loss._left_standing(paths, settled, state)  # noqa: SLF001
+    ]
     confirmed = set(replace_backfilled)
     if stray := confirmed - set(settled.tables):
         raise UqsUsageError(
             f"--replace-backfilled {_listed(stray)}: not a table this replay writes "
             f"({_listed(settled.tables)})"
         )
-    if unconfirmed := {c["table"] for c in claims} - confirmed:
+    if unconfirmed := {*(c["table"] for c in claims), *(t for t, _ in left if t)} - confirmed:
         flags = " ".join(f"--replace-backfilled {t}" for t in sorted(unconfirmed))
         raise UqsError(
             f"{_listed(unconfirmed)} holds rows for {day} that a backfill published "
             f"(etl_coverage claims them), and a replay deletes the table's day: rows that are "
             f"not in the log are lost until they are backfilled again. {flags} accepts that, "
-            "withdraws the claims and says how to refill them; --table replays the others"
+            f"{'withdraws the claims and says how to refill them; ' if claims else ''}"
+            f"--table replays the others{''.join(f'. {said}' for _, said in left)}"
         )
     told = {
         t: refills(paths, [c for c in claims if c["table"] == t], [day], writer_of)
@@ -296,7 +307,7 @@ def settle(
         settled,
         claims=tuple(claims),
         refills=tuple(c for commands, _ in told.values() for c in commands),
-        by_hand=tuple(h for _, by_hand in told.values() for h in by_hand),
+        by_hand=(*(h for _, hs in told.values() for h in hs), *(said for _, said in left)),
         told=tuple(
             (t, x) for t, (cs, hs) in told.items() for x in (*map("refill: {}".format, cs), *hs)
         ),

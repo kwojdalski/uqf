@@ -21,6 +21,7 @@ from uqs.model import producers
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import replay_claims, replay_tables, runs
 from uqs.stack.backfill_status import STATE_SUBDIR
+from uqs.stack.replay_plan import ReplayPlan
 from uqs.stack.replay_refills import WriterOf, refills, standing
 
 log = get_logger()
@@ -132,7 +133,7 @@ def lost(
             absent=absent,
             missing=missing,
         )
-        notes = tuple(note for s in shared for note in _left_standing(paths, plan, s))
+        notes = tuple(note for s in shared for _table, note in _left_standing(paths, plan, s))
         claims = tuple(replay_tables._claims(paths, plan))  # noqa: SLF001 - as replay_claims
         if claims or notes:
             told = {t: days for t in dict.fromkeys(c["table"] for c in claims)}
@@ -180,8 +181,11 @@ def _shared(paths: UqsPaths, hdb_dir: Path) -> list[Path]:
     return [s for s in ours if s.parent.name != STATE_SUBDIR and s.resolve() not in own]
 
 
-def _left_standing(paths: UqsPaths, plan: Emptied, state: Path) -> list[str]:
-    """What is said of the claims over `plan` in the shared ledger of `state`."""
+def _left_standing(
+    paths: UqsPaths, plan: ReplayPlan | Emptied, state: Path
+) -> list[tuple[str, str]]:
+    """(table, what is said of its claims over `plan`) in the shared ledger of `state`; one of no
+    table when it cannot be read."""
     try:
         n = Counter(
             c["dataset"]
@@ -190,17 +194,20 @@ def _left_standing(paths: UqsPaths, plan: Emptied, state: Path) -> list[str]:
             )
         )
     except UqsError as exc:
-        return [f"{state / 'etl_coverage'} cannot be read, and is left as it is: {exc}"]
+        return [("", f"{state / 'etl_coverage'} cannot be read, and is left as it is: {exc}")]
     why = (
         "$UQF_STATUS_DIR keeps it for every runtime"
         if state == runs.status_dir(paths)  # its default is never shared
         else "this runtime was last started with it, and others may keep theirs there"
     )
     return [
-        f"{k} coverage claim(s) of {table} over these days are left in {state / 'etl_coverage'}: "
-        f"{why}, and it does not say whose HDB a claim is of. "
-        f"If they are of {plan.hdb_dir}, a backfill of them answers that they are covered and "
-        "writes nothing: run it again under another --source-version"
+        (
+            table,
+            f"{k} coverage claim(s) of {table} over these days are left in "
+            f"{state / 'etl_coverage'}: {why}, and it does not say whose HDB a claim is of. "
+            f"If they are of {plan.hdb_dir}, a backfill of them answers that they are covered and "
+            "writes nothing: run it again under another --source-version",
+        )
         for table, k in sorted(n.items())
     ]
 

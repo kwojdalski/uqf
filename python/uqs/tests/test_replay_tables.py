@@ -529,6 +529,27 @@ THE_DAY = STAGE.format("2026.12.02D00", "2026.12.03D00")
 OLD = "f:hsym `$.qetl.coverage.ledger_path[]; f set delete touched from get f;"
 
 
+def test_a_ledger_that_may_be_another_hdbs_keeps_its_claims(day, monkeypatch):
+    """A copied data directory's setenv.sh names the original's status directory: the copy's replay
+    withdrew the original's claims, and the next backfill there wrote the day a second time."""
+    monkeypatch.delenv("UQF_STATUS_DIR", raising=False)
+    own, other = day.tmp / "data" / "status", day.tmp / "original" / "status"
+    _claimed(day, other, THE_DAY)
+    monkeypatch.setattr(replay_tables.runs, "recorded_status_dir", lambda paths: other)
+    with pytest.raises(UqsError, match=r"left in .*original/status/etl_coverage"):
+        _settle(day, "quote")
+    plan = _settle(day, "quote", replace_backfilled=["quote"])
+    (said,) = plan.by_hand
+    assert plan.claims == () and "1 coverage claim(s) of quote" in said
+    assert str(other / "etl_coverage") in said and "another --source-version" in said
+
+    _claimed(day, own, THE_DAY)  # its own, beside it, is withdrawn as ever
+    plan = _settle(day, "quote", replace_backfilled=["quote"])
+    replay_claims.withdraw(day.paths, plan)
+    left = [runs.query(day.paths, LEFT_Q, directory=d, attach=False) for d in (own, other)]
+    assert [len(rows) for rows in left] == [0, 1]
+
+
 def test_an_attached_stacks_backfills_are_protected_too(attached, log_text):
     """Its ledger is this runtime's, in the attached destination's state directory: --hdb at
     that stack's database deleted its backfilled rows without a word."""

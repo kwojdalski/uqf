@@ -52,7 +52,7 @@ class ReplayPlan:
     #: Both again, each with the table it is for: a table the replay did not delete needs none.
     told: tuple[tuple[str, str], ...] = ()
 
-    #: Status directories whose own ledger goes too, so nothing in it is withdrawn: never here.
+    #: Status directories in whose ledger nothing is withdrawn: it may be another HDB's too.
     leaving: tuple[Path, ...] = ()
     #: What a refusal says was not done.
     undone: str = "nothing was replayed"
