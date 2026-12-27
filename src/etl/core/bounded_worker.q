@@ -666,10 +666,12 @@
         owed:.qetl.job.bounded.owed_reactions worker;
         .qetl.job.bounded.write_state[worker;`progress;@[.qetl.job.bounded.read_state[worker;`progress];`cursor`reactions_owed;:;(cursor;count owed)]];
         / The phase REACHED, which is `failed if the run ledger refused it.
-        note:$[count owed; .qetl.job.bounded.owed_error owed; .qetl.job.bounded.days.idle_note worker];
-        ended:.qetl.job.bounded.advance_phase[worker;$[count owed; `partial; `idle];note];
-        :.qetl.job.bounded.stop.with_short[worker;;note] `state`windows_completed`windows_failed`rows_published`rows_fetched`cursor`reactions_owed!
-            (ended;0;0;0;0;cursor;count owed)];
+        / Nor is one whose covered days the HDB has lost: nothing was planned for them, and `idle` said they were there.
+        bad:.qetl.job.bounded.lost.notes[worker],$[count owed; enlist .qetl.job.bounded.owed_error owed; ()];
+        note:$[count bad; "; " sv bad; .qetl.job.bounded.days.idle_note worker];
+        ended:.qetl.job.bounded.advance_phase[worker;$[count bad; `partial; `idle];note];
+        :.qetl.job.bounded.stop.with_short[worker;;note] (`state`windows_completed`windows_failed`rows_published`rows_fetched`cursor`reactions_owed!
+            (ended;0;0;0;0;cursor;count owed)),$[count bad; enlist[`error]!enlist note; ()!()]];
     halt:.qetl.job.bounded.run_windows[worker;windows]; stopped:halt~`stopped; late:halt~`max_duration; / stops BETWEEN windows when asked, or past max_duration (bounded_stop.q)
     / The io manager's end-of-run step, after the LAST window and whatever
     / its outcome: a window that failed wrote nothing, but the ones that
@@ -685,9 +687,9 @@
     / the next run re-fires what is owed before anything else.
     owed:.qetl.job.bounded.owed_reactions worker;
     .qetl.job.bounded.write_state[worker;`progress;@[.qetl.job.bounded.read_state[worker;`progress];`reactions_owed;:;count owed]];
-    p:.qetl.job.bounded.read_state[worker;`progress];
+    p:.qetl.job.bounded.read_state[worker;`progress]; lost:.qetl.job.bounded.lost.notes worker;
     result:`state`windows_completed`windows_failed`rows_published`rows_fetched`cursor`reactions_owed!
-        ($[stopped;`stopped;late and `fail~(.qetl.job.bounded.def worker)`on_max_duration;`failed;$[(p[`windows_failed]>0) or 0<count owed;`partial;`completed]];
+        ($[stopped;`stopped;late and `fail~(.qetl.job.bounded.def worker)`on_max_duration;`failed;$[(p[`windows_failed]>0) or 0<count[owed]+count lost;`partial;`completed]];
          p`windows_completed;p`windows_failed;p`rows_published;p`rows_fetched;p`cursor;count owed);
     / one summary line per run at INFO - the aggregate a fleet view wants,
     / without the per-window noise that stays at DEBUG.
@@ -699,7 +701,7 @@
     why:.qetl.job.bounded.once.why[worker],$[stopped; enlist .qetl.job.bounded.stop.why[p;count windows]; late; enlist .qetl.job.bounded.deadline.why[.qetl.job.bounded.deadline.limit worker;p;count windows]; ()];
     if[p[`windows_failed]>0;
         why,:enlist string[p`windows_failed]," of ",string[count windows]," window(s) failed - they stay uncovered, so a re-run retries them"];
-    why,:.qetl.job.bounded.days.why[worker;windows;p],.qetl.job.bounded.empty.why[worker;p;.qetl.job.bounded.runtime.mode[]],$[count owed; enlist .qetl.job.bounded.owed_error owed; ()];
+    why,:lost,.qetl.job.bounded.days.why[worker;windows;p],.qetl.job.bounded.empty.why[worker;p;.qetl.job.bounded.runtime.mode[]],$[count owed; enlist .qetl.job.bounded.owed_error owed; ()];
     / Report the phase reached, not asked for: a run whose ledger close failed ends `failed (#675), as its result and exit code say.
     if[(count why) and not `completed~result`state; result[`error]:"; " sv why]; / why it fell short, for a --once outcome file too (#3259)
     result[`state]:.qetl.job.bounded.advance_phase[worker;result`state;$[count why; "; " sv why; ""]];

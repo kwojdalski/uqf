@@ -284,6 +284,31 @@
     s:.qetl.job.bounded.stop.short[.qetl.job.bounded.read_state[worker;`clipped_to];(.qetl.job.bounded.spec worker)`range_to;.z.p;why];
     $[count s; result,enlist[`uncovered]!enlist s; result]}
 
+/ The HDB root the launcher files this process's rows in (torq_backfill.q, run_backfill.q -hdb), whose lost dates the run then
+/ reports; ` leaves them to the launcher (attached_backfill.q has an outcome for them) or, with no HDB, has none to report.
+.qetl.job.bounded.lost.root:`
+
+/ Why the rows a run's coverage vouches for are not all in the HDB: the dates of its range whose table is gone
+/ (.qetl.io.lost_dates), and the ways out. The range is covered, so the run planned nothing for them.
+/ @param root the HDB root, a file symbol
+/ @param worker the worker that ran
+/ @return a sentence, or "" when none is lost
+.qetl.job.bounded.lost.why:{[root;worker]
+    decl:.qetl.job.bounded.def worker; s:.qetl.job.bounded.spec worker;
+    d:.qetl.io.lost_dates[root;decl`dataset;(decl`dataset;decl`partition;s`source_version);s`range_from;s`range_to];
+    if[0=count d; :""];
+    string[decl`dataset]," is covered but holds no row in the HDB for ",string[count d]," date(s): ",(", " sv string 5 sublist d),$[5<count d; ", ..."; ""],
+        ". They were removed under their coverage: restore them, fill them again with another --source-version, or start the range after them (--from)"}
+
+/ Private: `why` for the process's own HDB, as a list of notes: empty for a dry run and for a worker that writes elsewhere.
+/ @private
+.qetl.job.bounded.lost.notes:{[worker]
+    if[(null .qetl.job.bounded.lost.root) or not .qetl.job.bounded.runtime.allows`finish_store; :()];
+    cfg:.qetl.job.bounded.def worker;
+    if[`io in key cfg; if[not (::)~cfg`io; :()]];
+    w:.qetl.job.bounded.lost.why[.qetl.job.bounded.lost.root;worker];
+    $[count w; enlist w; ()]}
+
 / The exit code of a finished run's process: its state's (.qetl.job.bounded.exit_code), but 1 for a success that left the end
 / of its range uncovered, as `uqs job backfill --wait` exits for the same run (#3317).
 / @param result what the worker's run returned

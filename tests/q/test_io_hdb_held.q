@@ -40,3 +40,17 @@
     .qunit.assertEquals[ask[`v2;2026.09.10D;2026.09.16D];`date$();"another release claims nothing here"];
     (` sv .Q.par[root;2026.09.12;`held_t],`) set ([] time:`timestamp$());
     .qunit.assertEquals[ask[`v1;2026.09.10D;2026.09.14D];`date$();"an empty table is a day whose source was emptied"]};
+
+/ What a run says of such a date, where its launcher named the HDB: nothing for a worker that writes elsewhere or a dry run.
+.qt.qetl.io.claimed_rows.test_a_run_names_the_dates_its_hdb_has_lost:{[t]
+    w:`demo_deals_backfill; root:.qt.qetl.io.claimed_rows.root 2026.09.11 2026.09.13;
+    .qetl.coverage.stage_written[`demo_deals;`;`v1;2026.09.12D;2026.09.13D;3;enlist 2026.09.12];
+    ks:`source_version`range_from`range_to; kept:.qetl.job.bounded.read_state[w] each ks; put:.qetl.job.bounded.write_state[w]'[ks;];
+    put (`v1;2026.09.11D;2026.09.14D);
+    none:.qetl.job.bounded.lost.notes w;
+    .qetl.job.bounded.lost.root:root;
+    said:.qetl.job.bounded.lost.notes w;
+    keep:.qetl.cfg.override_values; .qetl.cfg.set_override[`mode;"dry_run"]; dry:.qetl.job.bounded.lost.notes w; .qetl.cfg.override_values:keep;
+    put kept; .qetl.job.bounded.lost.root:`;
+    .qunit.assertEquals[(none;count said;dry);(();1;());"only where an HDB is named, and written to"];
+    .qunit.assertTrue[(first said) like "demo_deals is covered but holds no row in the HDB for 1 date(s): 2026.09.12. *";"naming the date"]};

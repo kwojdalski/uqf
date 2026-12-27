@@ -361,6 +361,23 @@
 .qt.qproc.backfill.test_torq_backfill_refuses_an_unmounted_hdb:{[t]
     .qunit.assertEquals[.qt.qproc.backfill.check_unmounted .qt.qproc.backfill.run_torq;(0;11111b;11111b;`symbol$();0;2026.09.11+til 3);"refused over any range and in every mode, nothing made, and the next day lands beside the others once it is back"]};
 
+/ Yesterday's HDB put back beside today's ledger, by both launchers: every day is covered, so the run planned nothing, said idle and
+/ exited 0, and the day was never refilled. It names the day and fails, by the status file too, which --wait, the frontend and
+/ Airflow read; it refills nothing unasked, and leaves alone what a retention took off the front.
+.qt.qproc.backfill.check_lost:{[run]
+    root:first system "mktemp -d"; ask:{[run;root;x] last run[root;" -from 2026.09.11 -to 2026.09.14",x]}[run;root];
+    wrote:ask ""; day:root,"/hdb/2026.09.12/demo_deals"; system "rm -rf ",day;
+    again:ask ""; files:key hsym `$root,"/st"; f:first files where files like "airflow_status_*.txt";
+    s:.j.k raze read0 hsym `$root,"/st/",string f;
+    others:ask each (" -once";" -mode dry_run"); made:key hsym `$day;
+    system "rm -rf ",root,"/hdb/2026.09.11 ",root,"/hdb/2026.09.12";
+    ok:s[`error] like "demo_deals is covered but holds no row in the HDB for 1 date(s): 2026.09.12. They were removed under their coverage: restore them, fill them again with another --source-version, *";
+    (wrote;again;s`state;ok;others;made;ask "")}
+.qt.qproc.backfill.test_a_covered_day_the_hdb_has_lost_is_named_and_fails_the_run:{[t]
+    want:(0;1;"failed";1b;1 0;();0);
+    .qunit.assertEquals[.qt.qproc.backfill.check_lost .qt.qproc.backfill.run_dev_in;want;"run_backfill.q"];
+    .qunit.assertEquals[.qt.qproc.backfill.check_lost .qt.qproc.backfill.run_torq;want;"torq_backfill.q"]};
+
 / A range that ends in days the source cannot be complete for: both exit 1, as --wait does (#3317).
 .qt.qproc.backfill.test_a_launcher_whose_run_ends_short_exits_1:{[t]
     d:.z.d; range:" -from ",string[d-2]," -to ",string d+3;

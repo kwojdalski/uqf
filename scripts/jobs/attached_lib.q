@@ -440,8 +440,5 @@
 / @return result, with `lost when a date is
 .qdev.attached.with_lost:{[result;root;worker]
     if[not result[`state] in `completed`idle; :result];
-    decl:.qetl.job.bounded.def worker; s:.qetl.job.bounded.spec worker;
-    d:.qetl.io.lost_dates[root;decl`dataset;(decl`dataset;decl`partition;s`source_version);s`range_from;s`range_to];
-    if[0=count d; :result];
-    result,enlist[`lost]!enlist string[decl`dataset]," is covered but holds no row in the HDB for ",string[count d]," date(s): ",(", " sv string 5 sublist d),$[5<count d; ", ..."; ""],
-        ". They were removed under their coverage: restore them, fill them again with another --source-version, or start the range after them (--from)"}
+    w:.qetl.job.bounded.lost.why[root;worker];
+    $[count w; result,enlist[`lost]!enlist w; result]}

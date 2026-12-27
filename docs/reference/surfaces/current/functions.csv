@@ -448,6 +448,7 @@ qetl.job.bounded,inherited_methods,value,,
 qetl.job.bounded,init,function,2,worker run_spec
 qetl.job.bounded,init_body,function,2,worker run_spec
 qetl.job.bounded,initial_state,dict,,
+qetl.job.bounded,lost,dict,,
 qetl.job.bounded,max_read_span_from_flags,function,1,opts
 qetl.job.bounded,metrics,dict,,
 qetl.job.bounded,namespace,function,1,worker
@@ -526,6 +527,8 @@ qetl.job.bounded.deadline,start,function,1,worker
 qetl.job.bounded.deadline,use,function,2,who opts
 qetl.job.bounded.deadline,why,function,3,limit progress planned
 qetl.job.bounded.empty,why,function,3,worker p mode
+qetl.job.bounded.lost,root,value,,
+qetl.job.bounded.lost,why,function,2,root worker
 qetl.job.bounded.metrics,after,function,3,worker p ok
 qetl.job.bounded.metrics,counters,value,,
 qetl.job.bounded.metrics,publish,function,3,worker p final

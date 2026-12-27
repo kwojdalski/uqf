@@ -78,6 +78,7 @@ if[not `worker in key .Q.opt .z.x;
     root:hsym `$first opts`hdb;
     col:(.qetl.source.def (.qetl.job.bounded.def worker)`source)`time_column;
     .qetl.log.ch.info[`storage;"writing into the HDB";`root`partition_col!(root;col)];
+    .qetl.job.bounded.lost.root:root;
     .qetl.io.default:.qetl.io.hdb[root;col]}
 
 / An HDB whose volume is not mounted: refused, in every mode, before a new one is made in the mount point and its days claimed.
