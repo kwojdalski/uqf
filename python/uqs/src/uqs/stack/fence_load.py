@@ -18,8 +18,12 @@ COORDINATOR = (
 FENCE = ("${UQF_SCRIPTS}/processes/uqs_hdb_fence.q",)
 #: Whether an HDB that holds no day is new or not mounted: hdb1, hdb2 and wdb1 do not start on one
 #: that is not mounted.
-HISTORY = ("${UQF_ROOT}/src/etl/core/hdb_history.q",)
-SYM_CHECK = (*COORDINATOR, *HISTORY, "${UQF_SCRIPTS}/processes/uqs_sym_check.q")
+HISTORY = (
+    *COORDINATOR,
+    "${UQF_ROOT}/src/etl/core/hdb_history.q",
+    "${UQF_SCRIPTS}/processes/uqs_mounted.q",
+)
+SYM_CHECK = (*HISTORY, "${UQF_SCRIPTS}/processes/uqs_sym_check.q")
 #: rdb1 and wdb1, after their script: a tickerplant that comes back on a later day begins it there.
 DAY_PASSED = ("${UQF_SCRIPTS}/processes/uqs_day_passed.q",)
 #: hdb1 and hdb2, after their database: the declared tables it does not hold yet, empty.

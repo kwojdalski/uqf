@@ -30,7 +30,7 @@ from uqs.paths import UqsError, UqsPaths
 from uqs.stack import alive
 from uqs.stack.compress import refused
 from uqs.stack.env import with_interpreter
-from uqs.stack.hdb_lock_path import write_lock
+from uqs.stack.hdb_lock_path import SIZE_RECORD, beside, write_lock
 from uqs.stack.hdb_shape import _PARTITION, roots  # noqa: PLC2701 - the one date rule
 from uqs.stack.listing import _list_processes
 from uqs.stack.replay_logs import LOG_DIR
@@ -40,6 +40,12 @@ log = get_logger()
 
 #: Logs TorQ keeps of its own tables, which no WDB saves.
 _NOT_SAVED = ("_heartbeat_", "_logmsg_", "_segmentederrorlogfile_")
+#: The tickerplant whose log `uqs data replay` replays: another's, beside it, says nothing of this
+#: stack's days (`.qetl.io.replayed_plant`).
+REPLAYED_PLANT = "stp1"
+#: The starter pack's sample, which a new HDB is seeded with: not this HDB's first days
+#: (`.qetl.io.sample_days`).
+SAMPLE_DAYS = {"2015.01.07", "2015.01.08"}
 #: An empty q log: its header.
 _HEADER_BYTES = 8
 
@@ -81,13 +87,14 @@ def _has_rows(file: Path) -> bool:
         return False
 
 
-def _logs(paths: UqsPaths) -> dict[str, list[Path]]:
-    """{day: the tickerplants' log directories of it}."""
+def _logs(paths: UqsPaths, plant: str | None = None) -> dict[str, list[Path]]:
+    """{day: the tickerplants' log directories of it}, or one tickerplant's."""
     found: dict[str, list[Path]] = {}
     try:
         for entry in (paths.torqdata / "tplogs").iterdir():
             if entry.is_dir() and (named := LOG_DIR.match(entry.name)) is not None:
-                found.setdefault(named["date"], []).append(entry)
+                if plant in (None, named["procname"]):
+                    found.setdefault(named["date"], []).append(entry)
     except OSError:
         pass
     return found
@@ -104,9 +111,9 @@ def _being_written(paths: UqsPaths) -> bool:
 
 def unmounted(paths: UqsPaths) -> str | None:
     """Why an HDB that holds no day is taken for one whose volume is not mounted, or None: the
-    rule of `.qetl.io.unmounted` (src/etl/core/hdb_history.q), whose header says what counts."""
+    rule of `.qtorq.mounted.refusal` (scripts/processes/uqs_mounted.q)."""
     root = paths.hdb_dir
-    marker, record = root.with_name(f"{root.name}.new"), root.with_name(f"{root.name}.size")
+    marker, record = beside(root, "new"), beside(root, SIZE_RECORD)
     if _dates(root) or (root / "par.txt").exists() or marker.exists():
         return None
     try:
@@ -119,7 +126,8 @@ def unmounted(paths: UqsPaths) -> str | None:
     if not saved and (size <= 0 or (root / "sym").exists()):
         return None
     evidence = (
-        f"the tickerplant logged {saved[-1]}, which wdb1 has saved"
+        f"the tickerplant logged {saved[-1]}, which is not in wdb1's directory (saved, unless "
+        "wdb1 did not run)"
         if saved
         else f"its sym file is on record with {size} bytes"
     )
@@ -127,6 +135,21 @@ def unmounted(paths: UqsPaths) -> str | None:
         f"no day in the HDB at {root}, but {evidence}. Volume not mounted? Mount it, then start "
         f"again. New, or emptied on purpose? `touch {marker}`"
     )
+
+
+def no_longer_new(root: Path) -> None:
+    """Take the file away that says the HDB is meant to be empty, once it holds a day: left lying,
+    it would hide the day its volume is not mounted."""
+    if _dates(root):
+        beside(root, "new").unlink(missing_ok=True)
+
+
+def emptied(paths: UqsPaths) -> None:
+    """The HDB was emptied on purpose (`uqs clean`): what is left of its past, the size record and
+    the tickerplant's logs, is no sign of an unmounted volume."""
+    if paths.torqdata.is_dir() and not _dates(paths.hdb_dir):
+        beside(paths.hdb_dir, SIZE_RECORD).unlink(missing_ok=True)
+        beside(paths.hdb_dir, "new").touch()
 
 
 def _utc_day() -> str:
@@ -155,9 +178,11 @@ def days(paths: UqsPaths, up: Set[str] | None = None) -> list[Day]:
     over = held | stored if "wdb1" in up or not held else {plant}
     now = min(max(over, default=""), plant or "9999")
     # A day the WDB never opened leaves only its log; one before the HDB's oldest was cleaned away.
-    missed = {d for d in logs if min(stored, default="") < d < now} - stored - held
-    lost = {d for d in missed if _day_logged(logs[d])}
-    return [Day(d, d in logs) for d in sorted(held | lost) if d < now]
+    own = _logs(paths, REPLAYED_PLANT)
+    oldest = min(stored - SAMPLE_DAYS, default="9999")
+    missed = {d for d in own if oldest < d < now} - stored - held
+    lost = {d for d in missed if _day_logged(own[d])}
+    return [Day(d, d in own) for d in sorted(held | lost) if d < now]
 
 
 def message(paths: UqsPaths, found: Day, port: int | None = None) -> str:
@@ -168,8 +193,9 @@ def message(paths: UqsPaths, found: Day, port: int | None = None) -> str:
     )
     if not found.logged:
         return (
-            said + f"The plant's log of it is gone, so it cannot be written whole: what wdb1 had "
-            f"saved of it is kept in {wdb_dir(paths) / found.day}"
+            said
+            + f"There is no log of it by {REPLAYED_PLANT}, so no replay can write it: what wdb1 "
+            f"had saved of it is kept in {wdb_dir(paths) / found.day}"
         )
     command = remedy.command(f"data replay --date {found.iso} --apply", port)
     return said + f"With stp1, wdb1 and hdb1 up, write it from the plant's log: {command}"
@@ -243,6 +269,7 @@ def set_aside(paths: UqsPaths, day: str, hdb_dir: Path) -> None:
     deleted: they are in no log.
 
     @raise UqsError when it is kept, naming where and why"""
+    no_longer_new(hdb_dir)
     copy = wdb_dir(paths) / day
     if day not in _dates(wdb_dir(paths)) or copy.is_symlink():
         return

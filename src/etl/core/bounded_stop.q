@@ -270,7 +270,8 @@
 / @eg 0<count .qetl.job.bounded.stop.short[2026.12.09D00:00;2026.12.11D00:00;2026.12.11D01:00;""]  ->  1b
 .qetl.job.bounded.stop.short:{[clipped;range_to;ended;why]
     if[$[null clipped; 1b; clipped>=range_to]; :""];
-    if[why like "once: *"; :first "; " vs why];
+    / these say it in their own words: a --once run, and a day end of day never wrote (.qetl.io.missed_why)
+    if[any why like/: ("once: *";"missed: *"); :first "; " vs why];
     ran:ended-clipped;
     live:((range_to-clipped)<=1D) and (ran>=0D) and ran<1D01:00;
     if[live and not why like "max_duration *"; :""];

@@ -34,6 +34,7 @@ from uqs.paths import UqsError, UqsPaths, repo_root
 from uqs.stack import (
     access_list,
     deployment,
+    fence_load,
     hdb_types,
     listing,
     monitor_budget,
@@ -269,6 +270,19 @@ def _stack_up(monkeypatch, **pids: list[int]) -> None:
     from uqs.stack import alive
 
     monkeypatch.setattr(alive, "stoppable", lambda *_a, **_k: (dict(pids), {}))
+
+
+def test_a_clean_of_the_whole_hdb_says_it_was_on_purpose(fake_paths: UqsPaths, monkeypatch):
+    """Its size record and the tickerplant's logs stayed, and hdb1 took the empty HDB for one whose
+    volume is not mounted."""
+    root = fake_paths.torqdata
+    (root / "hdb" / "2026.11.10").mkdir(parents=True)
+    (root / "hdb" / "2026.11.11").mkdir()
+    (root / "hdb.write.size").write_text("4096\n")
+    stack_clean.clean(fake_paths, "^hdb/2026.11.10$")
+    assert not (root / "hdb.new").exists() and (root / "hdb.write.size").exists()
+    stack_clean.clean(fake_paths, "^hdb$")
+    assert (root / "hdb.new").exists() and not (root / "hdb.write.size").exists()
 
 
 def test_clean_is_refused_while_the_stack_runs(fake_paths: UqsPaths, monkeypatch):
@@ -2943,10 +2957,8 @@ def test_gateway1_loads_the_desk_catalog_after_its_own_script():
     assert loaded[0] == upstream["gateway1"], (
         "the vendored gateway script must still load first - this overlay appends"
     )
-    assert loaded[-1].endswith("processes/uqs_catalog.q")
-    assert "${UQF_SCRIPTS}" in loaded[-1], (
-        "pathed through the env var the pipeline rows use, not a literal path"
-    )
+    # pathed through the env var the pipeline rows use, not a literal path
+    assert "${UQF_SCRIPTS}/processes/uqs_catalog.q" in loaded[1:]
     # The frontend's /coverage calls .qetl.coverage.compose and gaps on the
     # gateway; without this they are undefined names there.
     assert "${UQF_ROOT}/src/etl/core/intervals.q" in loaded[1:]
@@ -2965,9 +2977,10 @@ def test_hdb1_loads_the_metatables_after_its_database():
 
     assert composed["hdb1"]["load"].split() == [
         upstream["hdb1"],
+        # whether the database is mounted, and the declared tables it lacks yet; the log with them
+        *fence_load.FIRST_DAY,
         "${UQF_ROOT}/src/metadata/metatables.q",
         # the query road the mapped reads are logged through, which stands alone
-        "${UQF_ROOT}/src/etl/core/log.q",
         "${UQF_ROOT}/src/etl/core/declared.q",
         "${UQF_ROOT}/src/etl/core/qsql_text.q",
         "${UQF_ROOT}/src/etl/core/query_log.q",
@@ -3244,7 +3257,8 @@ def test_clean_of_a_symlinked_data_dir_is_refused_naming_the_target(tmp_path, mo
     assert link.is_symlink() and (target / "hdb").is_dir(), "nothing was removed"
     taken = [e.name for e, _s in stack_clean.clean(paths, ".")]  # tplogs only when named
     assert taken == ["hdb", "logs"] and link.is_symlink()
-    assert [e.name for e in target.iterdir()] == ["tplogs"]
+    # and the file that says the HDB was emptied on purpose, since the logs of its days are left
+    assert sorted(e.name for e in target.iterdir()) == ["hdb.new", "tplogs"]
 
 
 def test_the_symlinked_data_dir_refusal_advises_a_match_that_takes_tplogs(tmp_path):

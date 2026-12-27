@@ -60,9 +60,41 @@
 .qetl.io.logged_only:{[root;dates]
     if[not root in key .qetl.io.eod_logs; :`date$()];
     stored:.qetl.io.part_dates root;
-    if[0=count stored; :`date$()];
-    dates:dates where (dates>min stored) and not dates in stored;
-    dates where .qetl.io.day_logged[hsym `$first .qetl.io.eod_logs root] each dates}
+    if[0=count first_day:stored except .qetl.io.sample_days; :`date$()];
+    dates:dates where (dates>min first_day) and not dates in stored;
+    dates where .qetl.io.day_logged[hsym `$first .qetl.io.eod_logs root;;.qetl.io.replayed_plant] each dates}
+
+/ The days of the starter pack's sample, which a new HDB is seeded with: not this HDB's first (lib/torq-finance-starter-pack/hdb).
+/ @private
+.qetl.io.sample_days:2015.01.07 2015.01.08
+
+/ The tickerplant whose log `uqs data replay` replays; another's beside it says nothing of this stack's days.
+/ @private
+.qetl.io.replayed_plant:"stp1"
+
+/ Private: why end of day will never hand over a day, with the way out; "" when it may still. A replay is named only when there is
+/ a log to replay.
+/ @private
+.qetl.io.missed_day:{[root;day]
+    if[not day in .qetl.io.left_over[root;day]; :""];
+    why:"end of day never wrote ",string[day],", whose end the wdb did not see. ";
+    logs:$[root in key .qetl.io.eod_logs; hsym `$first .qetl.io.eod_logs root; `];
+    if[not null logs; if[not any .qetl.io.log_dirs[logs]~\:.qetl.io.replayed_plant,"_",string day;
+        :why,"Its log is gone, so no replay can: move what wdb1 saved of it, wdbhdb/",string[day],", away, then run this again"]];
+    why,"`uqs data replay --date ",ssr[string day;".";"-"]," --apply` writes it from the tickerplant's log, then run this again"}
+
+/ worker -> why the last plan cut for it stopped at a day end of day never wrote, until missed_why reads it.
+.qetl.io.missed_by:(`symbol$())!()
+
+/ Why a worker's plan stopped at such a day, leading its status error with "missed: ", which the status readers take in its own
+/ words (.qetl.job.bounded.stop.short, uqs.status_rules). Consumes the entry.
+/ @param worker the worker's name
+/ @return a list of one string, or an empty list
+/ @eg .qetl.io.missed_why`no_such_worker  ->  ()
+.qetl.io.missed_why:{[worker]
+    if[not worker in key .qetl.io.missed_by; :()];
+    m:first .qetl.io.missed_by worker; .qetl.io.missed_by:worker _ .qetl.io.missed_by;
+    enlist "missed: ",m}
 
 / Private: the dates of the partitions under a directory, as a date list.
 / @private
@@ -110,9 +142,7 @@
 / @eg .qetl.io.require_eod_done[`:/no/such/hdb;`t;2026.01.01]
 .qetl.io.require_eod_done:{[root;target;dates]
     w:.qetl.io.eod_waiting[root;dates];
-    if[count l:.qetl.io.left_over[root;w];
-        '"hdb: ",string[target]," would write ",string[first l],", whose end the wdb did not see: nothing will move that day into the HDB.",
-         " Write it from the tickerplant's log with `uqs data replay --date ",ssr[string first l;".";"-"]," --apply`, then run this again"];
+    if[count l:.qetl.io.left_over[root;w]; '"hdb: ",string[target],": ",.qetl.io.missed_day[root;first l]];
     if[count w;
         '"hdb: ",string[target]," would write ",string[first w],
          " into the HDB before TorQ's end of day has moved that date there:",
@@ -275,6 +305,7 @@
 .qetl.io.clip_to_eod:{[worker;cfg;range_from;range_to]
     / A worker whose rows' time runs past its window (output_reach, #3516) is clipped by where its rows land,
     / not where its window ends: the plan stops short by the reach, then the window is whole.
+    .qetl.io.missed_by:worker _ .qetl.io.missed_by; / of a plan that threw
     reach:.qetl.io.output_reach cfg;
     w:.qetl.io.eod_waiting_for[cfg;range_from;range_to+reach];
     if[0=count w; :range_to];
@@ -283,6 +314,9 @@
     / today's own clip is every live plan's, not news: a WARN only for a day end of day is late with
     msg:"range clipped to the last day end of day has handed over - the rest stays uncovered for the next run";
     fs:`worker`waiting_for_eod`requested_to!(worker;w;range_to);
+    / a day nobody will hand over is no reason to run this again tomorrow: the run ends short, saying so
+    why:$[`missed in key m; m[`missed] first w; ""];
+    if[count why; .qetl.io.missed_by[worker]:enlist why; msg:"range clipped: ",why];
     $[(f .z.p)>first w; .qetl.log.ch.warn[`eod;msg;fs]; .qetl.log.ch.info[`eod;msg;fs]];
     day:first w;
     lo:range_from|`timestamp$day-2;

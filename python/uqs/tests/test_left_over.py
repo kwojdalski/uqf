@@ -15,6 +15,7 @@ import pytest
 from uqs.interpreter import q_interpreter
 from uqs.paths import UqsError, paths_for_root
 from uqs.stack import left_over
+from uqs.stack.hdb_lock_path import beside
 
 UQF_ROOT = Path(__file__).resolve().parents[3]
 OLD, MON, TUE, WED = "2015.01.08", "2026.11.09", "2026.11.10", "2026.11.11"
@@ -90,14 +91,73 @@ def _unmounted_by_q(paths, tmp_path):
         pytest.skip("no q interpreter - set $QCMD, or put q on PATH")
     script = tmp_path / "ask.q"
     script.write_text(
-        "\\l src/etl/core/hdb_history.q\n"
-        "-1 .qetl.io.unmounted . hsym `$.z.x; exit 0\n"
+        '{system "l src/etl/core/",x} each ("io_hdb.q";"io_hdb_claims.q";"hdb_history.q");\n'
+        'system "l scripts/processes/uqs_mounted.q";\n'
+        "-1 .qtorq.mounted.refusal . hsym `$.z.x; exit 0\n"
     )  # fmt: skip
     dirs = [str(paths.torqdata / d) for d in ("hdb", "tplogs", "wdbhdb")]
     done = subprocess.run([str(q), str(script), *dirs], cwd=UQF_ROOT, stdin=subprocess.DEVNULL,
                           capture_output=True, text=True, check=False, timeout=60)  # fmt: skip
     assert done.returncode == 0, done.stdout + done.stderr
     return done.stdout.strip().splitlines()[-1] if done.stdout.strip() else ""
+
+
+def _record(paths, tmp_path):
+    """The size record where its one definition, in q, puts it."""
+    script = tmp_path / "record.q"
+    script.write_text(
+        '{system "l src/etl/core/",x} each ("io_hdb.q";"io_hdb_claims.q");\n'
+        "-1 (1_string .qetl.io.domain_record hsym `$.z.x 0); exit 0\n"
+    )
+    done = subprocess.run([str(q_interpreter(os.environ)), str(script), str(paths.hdb_dir)],
+                          cwd=UQF_ROOT, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                          check=False, timeout=60)  # fmt: skip
+    return Path(done.stdout.strip().splitlines()[-1])
+
+
+def test_the_sample_a_new_hdb_is_seeded_with_is_not_its_first_day(paths):
+    """With it there, no day was ever "before the HDB's first", and the days a retention had
+    removed were named, one replay each."""
+    shipped = UQF_ROOT / "lib" / "torq-finance-starter-pack" / "hdb"
+    assert {d.name for d in shipped.iterdir() if d.is_dir()} == left_over.SAMPLE_DAYS
+    q = (UQF_ROOT / "src/etl/core/io_hdb_eod.q").read_text()
+    assert f".qetl.io.sample_days:{' '.join(sorted(left_over.SAMPLE_DAYS))}" in q
+    assert f'.qetl.io.replayed_plant:"{left_over.REPLAYED_PLANT}"' in q
+    _hold(paths, "2026.11.12")
+    for day in (MON, TUE, WED, "2026.11.12"):
+        _log(paths, day)
+    (paths.hdb_dir / OLD).mkdir()
+    assert _days(paths) == []
+    (paths.hdb_dir / TUE).mkdir()
+    assert _days(paths) == [WED]
+
+
+def test_another_plant_s_log_is_no_log_to_replay(paths):
+    (paths.hdb_dir / MON).mkdir()
+    _log(paths, WED)
+    other = paths.torqdata / "tplogs" / f"crypto_stp1_{TUE}"
+    other.mkdir()
+    (other / "crypto_stp1_trade_1").write_bytes(bytes(50))
+    _hold(paths, WED)
+    assert _days(paths) == [], "not this stack's day"
+    _hold(paths, TUE)
+    (day,) = left_over.days(paths, {"stp1", "wdb1"})
+    assert not day.logged and "data replay" not in left_over.message(paths, day)
+
+
+def test_the_marker_of_a_new_hdb_goes_with_its_first_day_and_a_clean_leaves_one(paths):
+    marker = paths.torqdata / "hdb.new"
+    record = beside(paths.hdb_dir, "write.size")
+    record.write_text("4096\n")
+    left_over.emptied(paths)
+    assert marker.exists() and not record.exists()
+    left_over.no_longer_new(paths.hdb_dir)
+    assert marker.exists()
+    (paths.hdb_dir / TUE).mkdir()
+    left_over.set_aside(paths, TUE, paths.hdb_dir)
+    assert not marker.exists()
+    left_over.emptied(paths)
+    assert not marker.exists(), "it holds a day"
 
 
 def test_an_unmounted_hdb_is_told_from_a_new_one_as_q_tells_it(paths, tmp_path):
@@ -113,7 +173,7 @@ def test_an_unmounted_hdb_is_told_from_a_new_one_as_q_tells_it(paths, tmp_path):
     _log(paths, TUE)
     assert both() == "", "stopped on its first evening"
     _log(paths, MON, packed=True)
-    assert "logged 2026.11.09, which wdb1 has saved" in both()
+    assert "logged 2026.11.09, which is not in wdb1's directory (saved, unless" in both()
     assert _days(paths, []) == []
     (paths.torqdata / "hdb.new").touch()
     assert both() == "", "the operator says it is new"
@@ -122,7 +182,7 @@ def test_an_unmounted_hdb_is_told_from_a_new_one_as_q_tells_it(paths, tmp_path):
     assert both() == "", "a day is there"
     (paths.hdb_dir / OLD).rmdir()
     (paths.torqdata / "tplogs" / f"stp1_{MON}" / "stp1_trade_20261110120000.gz").unlink()
-    (paths.torqdata / "hdb.size").write_text("4096\n")
+    _record(paths, tmp_path).write_text("4096\n")
     assert "on record with 4096 bytes" in both()
     (paths.hdb_dir / "sym").touch()
     assert both() == ""
@@ -159,7 +219,7 @@ def test_a_day_whose_log_is_gone_is_said_to_be_kept(paths):
     _hold(paths, TUE, WED)
     (day,) = left_over.days(paths, {"wdb1"})
     text = left_over.message(paths, day)
-    assert "log of it is gone" in text and "data replay" not in text
+    assert "There is no log of it" in text and "data replay" not in text
     assert str(paths.torqdata / "wdbhdb" / TUE) in text
 
 

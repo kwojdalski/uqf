@@ -133,7 +133,7 @@ def _probe(paths: UqsPaths, plan: ReplayPlan, named: tuple[str, ...]) -> dict[st
     if (plan.log_dir / "stpmeta.gz").exists() and not sys.platform.startswith("linux"):
         raise UqsError(
             f"{plan.log_dir} is gzipped, and TorQ replays a gzipped log on Linux only - "
-            "gunzip its files first"
+            f"run `gunzip {plan.log_dir}/*.gz` first"
         )
     env = with_interpreter(paths)
     q = q_interpreter(env)

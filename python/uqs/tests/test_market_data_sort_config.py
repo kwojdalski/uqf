@@ -149,7 +149,7 @@ def test_the_processes_that_write_the_hdb_load_the_fence_after_the_row_ids():
     )
     assert (
         procs.VENDORED_LOAD_OVERLAY["sort1"][1]
-        == procs.ROW_IDS_LOAD + coordinator + fence_load.FENCE
+        == procs.ROW_IDS_LOAD + fence_load.HISTORY + fence_load.FENCE
     )
     # wdb1 loads the coordinator before its script, which enumerates as it loads
     assert fence_load.SYM_CHECK[: len(coordinator)] == coordinator

@@ -6,7 +6,7 @@
 / the declared tables the database lacks are defined here, empty, with the partition column a stored one has. The reload that
 / follows the first save maps the stored ones over them.
 / .
-/ An HDB that holds no day and once did is not a first day (hdb_history.q): its volume is not mounted, and the process ends, saying so.
+/ An HDB that holds no day and once did is not a first day (uqs_mounted.q): its volume is not mounted, and the process ends, saying so.
 / .
 / Loaded by hdb1 and hdb2 after the database, whose directory is the working directory then (VENDORED_LOAD_OVERLAY in
 / python/uqs/src/uqs/stack/procs.py). Where the database holds them all, as on every later day, it does nothing.
@@ -35,7 +35,8 @@
 .qtorq.firstday.reload:{[f;x] r:f x; if[`getmetainfo in key `.checkinputs; `.dataaccess.metainfo upsert .checkinputs.getmetainfo[]]; r}
 
 {[f]
-    if[count why:@[{.qetl.io.unmounted . hsym `$getenv each x};`KDBHDB`KDBTPLOG`KDBWDB;{[e] .lg.w[`uqs_first_day;"could not tell whether the HDB is mounted: ",e]; ""}]; .lg.e[`uqs_first_day;"not started: ",why]; exit 1];
+    if[count why:@[{.qtorq.mounted.refusal . hsym `$getenv each x};`KDBHDB`KDBTPLOG`KDBWDB;{[e] .lg.w[`uqs_first_day;"could not tell whether the HDB is mounted: ",e]; ""}]; .lg.e[`uqs_first_day;"not started: ",why]; exit 1];
+    @[.qtorq.mounted.no_longer_new;hsym `$getenv`KDBHDB;::];
     if[()~key f; :(::)];
     lacks:@[.qtorq.firstday.define;f;{[e] .lg.e[`uqs_first_day;"the declared tables could not be defined: ",e]; `symbol$()}];
     if[count lacks;

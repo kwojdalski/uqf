@@ -97,7 +97,7 @@ ROW_IDS_LOAD = (*(f"${{UQF_ROOT}}/src/etl/{f}" for f in _ROW_IDS_ETL.split()),)
 ROW_IDS_LOAD += ("${UQF_SCRIPTS}/processes/uqs_row_ids.q",)
 _ROLLS = ("${UQF_SCRIPTS}/processes/uqs_rolls.q",)
 _STP = (*(f"${{UQF_SCRIPTS}}/processes/uqs_{f}_log.q" for f in ("fresh", "old", "whole")), *_ROLLS)
-_ROAD = ("log", "declared", "qsql_text", "query_log")  # what the mapped readers log through
+_ROAD = ("declared", "qsql_text", "query_log")  # what the mapped readers log through
 _LEDGER = ("status", "backfill_state", "append_log", "intervals", "materialisation")
 _LEDGER += ("metrics_progress",)
 _ROAD += ("mapped_books", "mapped_depth", "mapped_windows")
@@ -129,7 +129,7 @@ VENDORED_LOAD_OVERLAY: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "monitor1": (("${UQF_SCRIPTS}/processes/uqs_monitor_config.q",), ()),
     "rdb1": ((), fence_load.DAY_PASSED),
     "wdb1": (fence_load.SYM_CHECK, ROW_IDS_LOAD + fence_load.FENCE + fence_load.DAY_PASSED),
-    "sort1": ((), ROW_IDS_LOAD + fence_load.COORDINATOR + fence_load.FENCE),
+    "sort1": ((), ROW_IDS_LOAD + fence_load.HISTORY + fence_load.FENCE),
     **{p: ((), ROW_IDS_LOAD) for p in ("sortworker1", "sortworker2")},
     "tpreplay1": (fence_load.REPLAY + ROW_IDS_LOAD, ()),
     "housekeeping1": with_cmp((housekeeping.LOAD_BEFORE, ())),

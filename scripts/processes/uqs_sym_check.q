@@ -50,11 +50,12 @@ if[not `require_domain in key `.qetl.io; '"uqs_sym_check: load src/etl/core/back
     root:.qtorq.sym_check.setting $[replay; `.replay.hdbdir; `.wdb.hdbdir];
     if[null root; :()];
     / a WDB that saved into an empty mount point would hide the day, and enumerate it by a sym file of its own
-    why:$[replay; ""; @[{.qetl.io.unmounted . x,hsym `$getenv each `KDBTPLOG`KDBWDB};root;{[e] .lg.w[`init;"could not tell whether the HDB is mounted: ",e]; ""}]];
+    why:$[replay; ""; @[{.qtorq.mounted.refusal . x,hsym `$getenv each `KDBTPLOG`KDBWDB};root;{[e] .lg.w[`init;"could not tell whether the HDB is mounted: ",e]; ""}]];
     if[0=count why; why:.qtorq.sym_check.run root];
     if[count why;
         .lg.e[`init;"not started - nothing was deleted or written; start it again once this is put right: ",why];
         exit 1];
+    if[not replay; @[.qtorq.mounted.no_longer_new;root;::]];
     savedir:$[replay; `; .qtorq.sym_check.setting `.wdb.savedir];
     if[null savedir; :()];
     if[count left:.qtorq.sym_check.left_over[root;savedir;@[{.proc.cd[]};::;{[e] .z.d}]];

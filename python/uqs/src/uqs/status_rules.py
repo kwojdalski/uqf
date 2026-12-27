@@ -22,6 +22,10 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 
+#: What leads the error of a run that says itself why it left the end of its range: a --once run,
+#: and one stopped at a day end of day never wrote (`.qetl.io.missed_why`). To its first "; ".
+OWN_WORDS = ("once: ", "missed: ")
+
 _HOUR = 3_600 * 10**9
 _DAY = 24 * _HOUR
 
@@ -43,8 +47,8 @@ def uncovered(clipped_to: str, range_to: str, updated_at: str, error: str = "") 
         return False
     # the live edge is the start of the stack's current day, whatever its calendar rolls at: no more
     # than a day behind range_to, and the run ended within a day (and an hour) of it
-    # a max_duration stop or a --once run (its why leads the error) is mid-range, not the live edge
-    if error.startswith(("max_duration ", "once: ")):
+    # a max_duration stop, or a run that says why in its own words, is not at the live edge
+    if error.startswith(("max_duration ", *OWN_WORDS)):
         return True
     ran = nanoseconds(updated_at) - edge
     return not (end - edge <= _DAY and 0 <= ran < _DAY + _HOUR)

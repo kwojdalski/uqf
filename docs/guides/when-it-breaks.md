@@ -296,7 +296,14 @@ command, which then only clears `wdb1`'s empty copy.
 empty, and it was not always. Its volume is not mounted, most likely, so `hdb1`
 and `wdb1` do not start, and no day is named: a replay would write into the
 empty mount point. Mount the volume and start them. For an HDB that is new, or
-that you emptied, make the empty file the message names and start them.
+that you emptied, make the empty file the message names and start them. The file
+goes away by itself once the HDB holds a day, and `uqs clean` makes it when it
+takes the whole HDB.
+
+After you empty a development HDB to refill it with backfills, the tickerplant's
+logs still hold the days it had. Once the first of them is back, the later ones
+are refused to a backfill as days no end of day wrote: replay each, or delete
+its directory under `tplogs/` first.
 
 To stop a stack every evening without this, stop it after the plant's daily roll
 and once `wdb1` has logged `end of day is now complete`.

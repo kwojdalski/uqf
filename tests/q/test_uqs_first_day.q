@@ -7,7 +7,8 @@
     (hsym `$dir,"/serve.q") 0: (enlist["system \"l ",dir,"/hdb\";"],
         enlist[".lg.w:{[a;b] -1 \"WARN \",b;}; .lg.e:{[a;b] -1 \"ERR \",b;}; reload:{[d] system \"l .\"};"],
         enlist[".dataaccess.metainfo:([tablename:`$()] n:`long$()); .checkinputs.getmetainfo:{([tablename:tables[]] n:count each cols each tables[])};"],
-        enlist["system \"l ",root,"/src/etl/core/hdb_history.q\";"],
+        ({[root;f] "system \"l ",root,"/src/etl/core/",f,"\";"}[root] each ("io_hdb.q";"io_hdb_claims.q";"hdb_history.q")),
+        enlist["system \"l ",root,"/scripts/processes/uqs_mounted.q\";"],
         enlist["system \"l ",root,"/scripts/processes/uqs_first_day.q\";"]),ask,enlist "exit 0";
     system "env TORQDATA=",dir," ",.qt.support.q_interpreter[]," ",dir,"/serve.q -q < /dev/null 2>&1"}
 

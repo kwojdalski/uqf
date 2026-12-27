@@ -253,7 +253,7 @@ qetl.io,clip_to_eod,function,4,worker cfg range_from range_to
 qetl.io,compacting,value,,
 qetl.io,compaction_journal,function,1,root
 qetl.io,compaction_refusal,function,1,root
-qetl.io,day_logged,function,2,logs day
+qetl.io,day_logged,function,3,logs day plant
 qetl.io,days_of,function,2,root times
 qetl.io,default,dict,,
 qetl.io,default_strategy,value,,
@@ -296,6 +296,8 @@ qetl.io,locked_within,function,4,root wait f args
 qetl.io,locks_lifted,function,1,
 qetl.io,lost_dates,function,5,root target claimed range_from range_to
 qetl.io,memory,dict,,
+qetl.io,missed_by,dict,,
+qetl.io,missed_why,function,1,worker
 qetl.io,native_day_fn,function,1,times
 qetl.io,odbc,dict,,
 qetl.io,on_peachq,value,,
@@ -350,7 +352,6 @@ qetl.io,sym_locked_within,function,4,root wait f args
 qetl.io,touched,table,,
 qetl.io,touched_since,function,1,n
 qetl.io,uneven,function,2,base held
-qetl.io,unmounted,function,3,root logs wdb
 qetl.io,use_calendar,function,1,text
 qetl.io,use_default,function,1,manager
 qetl.io,use_no_lock,function,1,opts

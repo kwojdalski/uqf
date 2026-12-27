@@ -200,5 +200,6 @@ if[$[`proctype in key `.proc; .proc.proctype in `wdb`sort; 0b];
     d:.qtorq.fence.deferred;
     .qtorq.fence.deferred:();
     if[not first r; 'last r];
+    if[`mounted in key `.qtorq; @[.qtorq.mounted.no_longer_new;hdbsettings`hdbdir;::]];
     .wdb.uqs_idbreload each d;
     last r}
