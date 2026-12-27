@@ -22,6 +22,8 @@
 .uqf.correct_dataaccess[]
 / the plant rolls at midnight GMT, as shipped (TorQ's common/eodtime.q)
 if[not `rolltimeoffset in key `.eodtime; .eodtime.rolltimeoffset:0D; .eodtime.rolltimezone:.eodtime.datatimezone:`GMT]
+/ and again as its tests begin: a suite that ran before may have left another plant's roll
+.qt.qtorq.querypolicy.beforeNamespace_roll:{[] `.eodtime.rolltimeoffset`.eodtime.rolltimezone`.eodtime.datatimezone set' (0D;`GMT;`GMT);}
 
 
 .qt.qtorq.querypolicy.shipped:.checkinputs.readquerypolicy `:scripts/torqconfig/dataaccess/querypolicy.csv
