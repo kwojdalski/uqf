@@ -66,7 +66,9 @@
     path:.qetl.job.bounded.state.lock_path worker;
     .qetl.job.bounded.state.rm_lock path;
     system"mkdir -p ",path;
-    (hsym `$path,"/owner") 0: enlist .j.j `pid`started`host!(pid;.z.p;host);
+    / this process records its own start with its locks: without it, Linux takes the record for an older uqf's
+    start:$[pid=.z.i; .qetl.job.bounded.state.proc_start pid; ""];
+    (hsym `$path,"/owner") 0: enlist .j.j `pid`started`host`proc_start!(pid;.z.p;host;start);
     path}
 
 / A pid that is certainly not running. 99999999 is above every system's
