@@ -28,10 +28,9 @@ STREAM_RUNNER_SCRIPT = "processes/torq_stream.q"
 #: which `uqs job backfill` passes, names which worker at runtime.
 BACKFILL_RUNNER_SCRIPT = "processes/torq_backfill.q"
 
-# The access list a real .sub.subscribe subscriber needs: an ETL process
-# borrows an already-credentialed proctype so .servers.startup[] can open an
-# access-listed handle to stp1. Feeds only publish and need no credentials.
-_ETL_ACCESS_LIST = "${TORQAPPHOME}/appconfig/passwords/accesslist.txt"
+#: The starter pack's list of logins, as process.csv's `U` names it. A pipeline that
+#: connects to the plant names it; a feed's row gets it from stack/access_list.py.
+ACCESS_LIST = "${TORQAPPHOME}/appconfig/passwords/accesslist.txt"
 
 
 class _FromDeclaration:
@@ -66,18 +65,17 @@ class PipelineKind(StrEnum):
 
     This was a bare `str` with the four values written in a comment beside
     it, which made a typo in `model/registry.py` silent: an unrecognised kind falls
-    through `proctype`'s two checks to "metrics" and through `access_list` to
-    the subscriber list, so a mistyped feed would be declared, started, and
-    given credentials it does not need, with nothing raised anywhere.
+    through `proctype`'s two checks to "metrics", so a mistyped feed would be
+    declared and started as one, with nothing raised anywhere.
 
     A StrEnum rather than a plain Enum because these values are written into
     `process.csv` and compared against strings read back out of it. A bare
     Enum would serialise as `PipelineKind.FEED`.
     """
 
-    #: Publishes only, subscribes to nothing, so it needs no credentials.
+    #: Publishes only, subscribes to nothing.
     FEED = "feed"
-    #: Subscribes, so it needs the access list.
+    #: Subscribes.
     ETL = "etl"
     #: An etl of one shape: N source tables in, one canonical table out, one
     #: declared transform per source (`.qetl.job.stream.normalizer`).
@@ -97,9 +95,8 @@ class Pipeline:
     string plus a _composed_rows() block (and remembering to chain the
     offset comment to the previous one).
 
-    `kind` picks the two fields that always move together: a "feed" gets
-    proctype "feed" and no access list, an "etl" gets proctype "metrics" and
-    the subscriber access list.
+    `kind` picks the proctype: "feed" for a feed, "metrics" for an etl. Every
+    kind's process gets an access list (stack/access_list.py).
     """
 
     procname: str
@@ -168,14 +165,6 @@ class Pipeline:
         # etl and normalizer alike: a normalizer subscribes and republishes,
         # which is what makes it a metrics process to discovery.
         return "metrics"
-
-    @property
-    def access_list(self) -> str:
-        """A backfill reads from the fleet the way an etl does, so it carries
-        the same access list. Only a pure feed, which publishes and subscribes
-        to nothing, needs none.
-        """
-        return "" if self.kind is PipelineKind.FEED else _ETL_ACCESS_LIST
 
     @property
     def schema(self) -> str | None:

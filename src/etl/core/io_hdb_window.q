@@ -12,12 +12,12 @@
 / Rows that ARE in the window - a withdrawn row the batch no longer carries,
 / or a restated one - send the write the slow way, unchanged.
 
-/ Private: the partition holds no row whose window column lies in [range_from, range_to).
-/ Only that one column is read. True for a date with no partition. False when
+/ Private: the partition holds no row a `replace of [range_from, range_to) could clear (window_rows).
+/ Only the window column is read, and the life columns when the write names them. True for a date with no partition. False when
 / the column is not there, so the full path reports it as it always has.
 / @param root the HDB root
 / @param target the table
-/ @param o the write's options: time_column, range_from, range_to
+/ @param o the write's options: time_column, range_from, range_to, and any life_columns
 / @param d the date
 / @return a boolean
 / @private
@@ -26,8 +26,7 @@
     if[()~key part; :1b];
     tbl:get part;
     if[not o[`time_column] in cols tbl; :0b];
-    t:tbl o`time_column;
-    not any (t>=o`range_from) and t<o`range_to}
+    not any last .qetl.io.window_rows[tbl;o]}
 
 / Private: the rows a `replace window appends when no date holds a row of its window, else 0b.
 / Every date the write visits must be clear of the window, and a date the batch

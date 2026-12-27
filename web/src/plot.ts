@@ -94,6 +94,8 @@ export function truncation(result: QueryResult): string {
     return `Truncated: the server row cap was reached at ${result.row_count.toLocaleString()} rows`;
   if (result.cut_by === "policy")
     return `Truncated: the query policy's row limit was reached at ${result.row_count.toLocaleString()} rows`;
+  if (result.cut_by === "window")
+    return `Truncated: read from ${result.window_from} on; add a filter on time for older rows`;
   return `Truncated: the first ${result.row_count.toLocaleString()} rows; more exist`;
 }
 

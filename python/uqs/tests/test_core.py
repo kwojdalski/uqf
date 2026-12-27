@@ -31,8 +31,17 @@ from uqs.model.pipeline import (
 from uqs.model.pipelines import PIPELINE_OFFSETS, PROCESS_CSV_FIELDS
 from uqs.model.registry import PIPELINES
 from uqs.paths import UqsError, UqsPaths, repo_root
+from uqs.stack import (
+    access_list,
+    deployment,
+    fence_load,
+    hdb_types,
+    listing,
+    monitor_budget,
+    process_unset,
+    runtime,
+)
 from uqs.stack import clean as stack_clean
-from uqs.stack import deployment, hdb_types, listing, monitor_budget, process_unset, runtime
 from uqs.stack import logs as stack_logs
 from uqs.stack import multitail as stack_multitail
 from uqs.stack import overrides as override_files
@@ -261,6 +270,19 @@ def _stack_up(monkeypatch, **pids: list[int]) -> None:
     from uqs.stack import alive
 
     monkeypatch.setattr(alive, "stoppable", lambda *_a, **_k: (dict(pids), {}))
+
+
+def test_a_clean_of_the_whole_hdb_says_it_was_on_purpose(fake_paths: UqsPaths, monkeypatch):
+    """Its size record and the tickerplant's logs stayed, and hdb1 took the empty HDB for one whose
+    volume is not mounted."""
+    root = fake_paths.torqdata
+    (root / "hdb" / "2026.11.10").mkdir(parents=True)
+    (root / "hdb" / "2026.11.11").mkdir()
+    (root / "hdb.write.size").write_text("4096\n")
+    stack_clean.clean(fake_paths, "^hdb/2026.11.10$")
+    assert not (root / "hdb.new").exists() and (root / "hdb.write.size").exists()
+    stack_clean.clean(fake_paths, "^hdb$")
+    assert (root / "hdb.new").exists() and not (root / "hdb.write.size").exists()
 
 
 def test_clean_is_refused_while_the_stack_runs(fake_paths: UqsPaths, monkeypatch):
@@ -1187,7 +1209,7 @@ def test_the_torq_runtime_has_no_service_layer_and_says_which_it_is(fake_paths: 
 
 def test_the_torq_runtime_runs_the_vendored_process_csv_unchanged(fake_paths: UqsPaths):
     """No pipelines, no overlays: feed1 and monitor1 as shipped, stp1 on the
-    vendored schema."""
+    vendored schema - but none without an access list (stack/access_list.py)."""
     vendored = fake_paths.torqapphome / "appconfig" / "process.csv"
     vendored.write_text(
         vendored.read_text()
@@ -1197,7 +1219,7 @@ def test_the_torq_runtime_runs_the_vendored_process_csv_unchanged(fake_paths: Uq
         + "${KDBCODE}/processes/gateway.q,1,,q\n"
     )
     with vendored.open(newline="") as f:
-        shipped = list(csv.DictReader(f))
+        shipped = [{**r, "U": r["U"] or access_list.ACCESS_LIST} for r in csv.DictReader(f)]
     assert stack_procs.effective_process_rows(_torq(fake_paths)) == shipped
     uqf = {r["procname"]: r for r in stack_procs.effective_process_rows(fake_paths)}
     assert (uqf["feed1"]["startwithall"], uqf["monitor1"]["startwithall"]) == ("0", "1")
@@ -2250,29 +2272,20 @@ def test_pipeline_offsets_are_unique():
     assert len(offsets) == len(set(offsets))
 
 
-def test_feed_and_etl_kinds_derive_proctype_and_credentials():
-    """`kind` drives the two fields that always move together: a feed only
-    publishes and needs no credentials, an ETL subscribes and so needs
-    .servers.startup[]'s access-listed handle to stp1.
-    """
+def test_feed_and_etl_kinds_derive_proctype():
     for pipeline in PIPELINES:
         if pipeline.kind is PipelineKind.FEED:
             assert pipeline.proctype == "feed"
-            assert pipeline.access_list == ""
         elif pipeline.kind is PipelineKind.BACKFILL:
             # Its OWN proctype, because proctype is what discovery indexes by:
             # gethandlebytype on `backfill` must find backfill workers and not
             # the metrics pipelines they share a code path with.
             assert pipeline.proctype == "backfill"
-            # It reads from the fleet like an etl, so it carries the same
-            # access list - only a pure feed needs none.
-            assert pipeline.access_list.endswith("accesslist.txt")
         else:
             # A normalizer is an etl of one shape - it subscribes and
             # republishes - so discovery sees the two alike.
             assert pipeline.kind in (PipelineKind.ETL, PipelineKind.NORMALIZER)
             assert pipeline.proctype == "metrics"
-            assert pipeline.access_list.endswith("accesslist.txt")
 
 
 def test_qpipe_library_loads_before_the_pipeline_that_needs_it():
@@ -2329,7 +2342,7 @@ def test_pipeline_rows_are_appended_to_the_base_rows(fake_paths: UqsPaths):
         row = rows[pipeline.procname]
         assert row["port"] == f"{{KDBBASEPORT}}+{PIPELINE_OFFSETS[pipeline.procname]}"
         assert row["proctype"] == pipeline.proctype
-        assert row["U"] == pipeline.access_list
+        assert row["U"] == access_list.ACCESS_LIST
         assert row["localtime"] == pipeline.localtime
         assert row["startwithall"] == pipeline.startwithall
         assert row["load"] == pipeline.load_column()
@@ -2944,10 +2957,8 @@ def test_gateway1_loads_the_desk_catalog_after_its_own_script():
     assert loaded[0] == upstream["gateway1"], (
         "the vendored gateway script must still load first - this overlay appends"
     )
-    assert loaded[-1].endswith("processes/uqs_catalog.q")
-    assert "${UQF_SCRIPTS}" in loaded[-1], (
-        "pathed through the env var the pipeline rows use, not a literal path"
-    )
+    # pathed through the env var the pipeline rows use, not a literal path
+    assert "${UQF_SCRIPTS}/processes/uqs_catalog.q" in loaded[1:]
     # The frontend's /coverage calls .qetl.coverage.compose and gaps on the
     # gateway; without this they are undefined names there.
     assert "${UQF_ROOT}/src/etl/core/intervals.q" in loaded[1:]
@@ -2966,9 +2977,10 @@ def test_hdb1_loads_the_metatables_after_its_database():
 
     assert composed["hdb1"]["load"].split() == [
         upstream["hdb1"],
+        # whether the database is mounted, and the declared tables it lacks yet; the log with them
+        *fence_load.FIRST_DAY,
         "${UQF_ROOT}/src/metadata/metatables.q",
         # the query road the mapped reads are logged through, which stands alone
-        "${UQF_ROOT}/src/etl/core/log.q",
         "${UQF_ROOT}/src/etl/core/declared.q",
         "${UQF_ROOT}/src/etl/core/qsql_text.q",
         "${UQF_ROOT}/src/etl/core/query_log.q",
@@ -3245,7 +3257,8 @@ def test_clean_of_a_symlinked_data_dir_is_refused_naming_the_target(tmp_path, mo
     assert link.is_symlink() and (target / "hdb").is_dir(), "nothing was removed"
     taken = [e.name for e, _s in stack_clean.clean(paths, ".")]  # tplogs only when named
     assert taken == ["hdb", "logs"] and link.is_symlink()
-    assert [e.name for e in target.iterdir()] == ["tplogs"]
+    # and the file that says the HDB was emptied on purpose, since the logs of its days are left
+    assert sorted(e.name for e in target.iterdir()) == ["hdb.new", "tplogs"]
 
 
 def test_the_symlinked_data_dir_refusal_advises_a_match_that_takes_tplogs(tmp_path):

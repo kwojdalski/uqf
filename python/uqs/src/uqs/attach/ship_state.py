@@ -18,20 +18,24 @@ from typing import Any
 
 from uqs import state
 from uqs.attach.backfill import Destination
-from uqs.liveness import local_pid_space, on_this_host, process_gone
+from uqs.liveness import local_pid_space, on_this_host, process_gone, process_mark
 from uqs.paths import UqsError
 
 #: The coverage ledger's file in a state directory (.qetl.coverage.ledger_path).
 LEDGER = "etl_coverage"
+#: The snapshot store's files (src/etl/core/config_snapshot.q): the fits a rebuild runs.
+#: The tail first, as a q reader takes them: a fold writes the base before it empties the tail.
+SNAPSHOTS = ("etl_config_snapshots.tail", "etl_config_snapshots")
 
 
 def scratch(dest: Destination, spool: Path) -> Path:
     """The extractor's state directory beside `spool`: named as the destination's, which the
-    runner checks, and holding its coverage as it stands."""
+    runner checks, and holding its coverage and its configuration snapshots as they stand."""
     mine = spool.parent / "state" / dest.state_dir.name
     mine.mkdir(parents=True, exist_ok=True)
-    if (dest.state_dir / LEDGER).is_file():
-        shutil.copy2(dest.state_dir / LEDGER, mine / LEDGER)
+    for name in (LEDGER, *SNAPSHOTS):
+        if (dest.state_dir / name).is_file():
+            shutil.copy2(dest.state_dir / name, mine / name)
     return mine
 
 
@@ -69,7 +73,7 @@ def _runs(uqs: Any) -> bool | None:
     except KeyError, TypeError, ValueError:
         return None
     space = uqs.get("pid_space")
-    if process_gone(host, pid, uqs.get("started"), space):
+    if process_gone(host, pid, uqs.get("started"), space, uqs.get("proc_start")):
         return False
     return True if on_this_host(host, space) else None
 
@@ -100,6 +104,7 @@ def take(run_dir: Path) -> bool:
 def this_uqs() -> dict[str, Any]:
     """This process, as `process_gone` tells it from another given its pid."""
     return {"pid": os.getpid(), "host": socket.gethostname(), "pid_space": local_pid_space(),
+            "proc_start": process_mark(os.getpid()),
             "started": datetime.now(UTC).isoformat()}  # fmt: skip
 
 

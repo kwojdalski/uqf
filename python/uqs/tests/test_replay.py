@@ -294,7 +294,7 @@ def test_the_plan_comes_off_the_running_processes(fleet, logs, monkeypatch):
     fleet(STP1, HDB1)
     monkeypatch.setattr(replay, "resolve_plant", lambda *a, **k: logs)
     plan = replay.plan()
-    assert plan.log_dir.name == "stp1_2026.09.25"
+    assert plan.log_dir.name == "stp1_2026.09.24", "the newest is of the day the plant is on"
     assert (plan.hdb_dir, plan.schema_file, plan.base_port) == (Path(HDB), Path(SCHEMA), 6050)
 
 
@@ -324,7 +324,8 @@ def test_a_given_base_port_picks_that_stack_s_plant_of_a_shared_name(fleet, tmp_
     replays the 7000 stack's log under its schema into its HDB - not the first
     stp1 `ps` lists, whose log would be written into another stack's HDB."""
     for stack in ("a", "b"):
-        (tmp_path / stack / "tplogs" / "stp1_2026.09.24").mkdir(parents=True)
+        for day in ("2026.09.24", "2026.09.25"):
+            (tmp_path / stack / "tplogs" / f"stp1_{day}").mkdir(parents=True)
     fleet(
         STP1.replace(TPLOGS, str(tmp_path / "a" / "tplogs")),
         STP1.replace("6050", "7000")
@@ -541,10 +542,31 @@ def test_an_explicit_live_day_is_refused_with_the_fences_error(tmp_path, monkeyp
 def test_a_day_the_wdb_still_holds_is_refused(tmp_path, monkeypatch):
     """Yesterday, with end of day not yet run: the wdb's directory still holds it."""
     plant, hdb, wdb, days = _live_stack(tmp_path)
-    (wdb / days[1]).mkdir()
+    (wdb / days[2]).rename(wdb / days[1])
     with pytest.raises(UqsError, match="before TorQ's end of day has moved that date"):
         _plan(plant, hdb, wdb, monkeypatch, date=days[1])
     assert _plan(plant, hdb, wdb, monkeypatch).log_dir.name == f"stp1_{days[0]}"
+
+
+def test_the_day_the_plant_is_on_is_refused_whatever_the_date_in_utc(tmp_path, monkeypatch):
+    """A plant that rolls at midnight in New York is on yesterday's date for hours, and the HDB
+    may hold a later one."""
+    plant, hdb, wdb, days = _live_stack(tmp_path)
+    (plant.tplogdir / f"stp1_{days[2]}").rmdir()
+    (wdb / days[2]).rename(wdb / days[1])
+    (hdb / days[2]).mkdir()
+    with pytest.raises(UqsError, match="today and later belong to the tickerplant and end-of-day"):
+        _plan(plant, hdb, wdb, monkeypatch, date=days[1])
+    assert _plan(plant, hdb, wdb, monkeypatch).log_dir.name == f"stp1_{days[0]}"
+
+
+def test_a_day_whose_end_the_wdb_did_not_see_replays(tmp_path, monkeypatch):
+    """The stack stopped in the evening: the wdb holds yesterday beside today and never moves it.
+    It was refused for ever, "run again once end of day has finished"."""
+    plant, hdb, wdb, days = _live_stack(tmp_path)
+    (wdb / days[1]).mkdir()
+    for named in ({"date": days[1]}, {}):
+        assert _plan(plant, hdb, wdb, monkeypatch, **named).log_dir.name == f"stp1_{days[1]}"
 
 
 def test_a_handed_over_day_replays(tmp_path, monkeypatch):

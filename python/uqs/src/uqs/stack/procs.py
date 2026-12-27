@@ -25,12 +25,11 @@ from uqs.logger import get_logger
 from uqs.model.pipelines import _pipeline_rows
 from uqs.model.runtime_members import pipeline_procnames
 from uqs.paths import UqsPaths, UqsUnknownProcess, no_such
-from uqs.stack import housekeeping, schema_load
+from uqs.stack import access_list, fence_load, housekeeping, schema_load
 from uqs.stack import overrides as override_files
 from uqs.stack.carriable import refuse_unfit_setting, refuse_unsafe_override
 from uqs.stack.compression import with_cmp
 from uqs.stack.env import build_env
-from uqs.stack.fence_load import COORDINATOR_LOAD, FENCE_LOAD, REPLAY_LOAD, SYM_CHECK_LOAD
 from uqs.stack.monitor_budget import (
     MONITOR_QUIET_EXTRAS,
     monitor_connection_extras,
@@ -90,58 +89,56 @@ VENDORED_STARTWITHALL_OVERLAY = {"monitor1": "1", "feed1": "0"}
 #: sortworker1/2 load uqs_row_ids.q after the plant and its pointer writer (#3000); tpreplay1 BEFORE
 #: tickerlogreplay.q, which replays as it loads (+ uqs_replay_clean.q). wdb1, sort1: then the fence;
 #: wdb1 and tpreplay1 uqs_sym_check.q BEFORE their script (stack/fence_load.py).
-#:
 #: reporter1, housekeeping1 - uqs_reporter_config.q / housekeeping.LOAD_BEFORE (#2150) BEFORE
 #: reporter.q / housekeeping.q, each reading `.rp.inputcsv` / `.hk.inputcsv` once as it loads,
 #: after every settings layer (stack/reporter.py #1209, stack/housekeeping.py #2155).
 _ROW_IDS_ETL = "plant_registry.q plant_tables.q core/mapped_books.q core/mapped_pointers.q"
 ROW_IDS_LOAD = (*(f"${{UQF_ROOT}}/src/etl/{f}" for f in _ROW_IDS_ETL.split()),)
 ROW_IDS_LOAD += ("${UQF_SCRIPTS}/processes/uqs_row_ids.q",)
-_STP_LOGS = (*(f"${{UQF_SCRIPTS}}/processes/uqs_{f}_log.q" for f in ("fresh", "old", "whole")),)
-_ROAD = ("log", "declared", "qsql_text", "query_log")  # what the mapped readers log through
+_ROLLS = ("${UQF_SCRIPTS}/processes/uqs_rolls.q",)
+_STP = (*(f"${{UQF_SCRIPTS}}/processes/uqs_{f}_log.q" for f in ("fresh", "old", "whole")), *_ROLLS)
+_ROAD = ("declared", "qsql_text", "query_log")  # what the mapped readers log through
+_LEDGER = ("status", "backfill_state", "append_log", "intervals", "materialisation")
+_LEDGER += ("metrics_progress",)
+_MAPPED = ("mapped_books", "mapped_depth", "mapped_windows")
 VENDORED_LOAD_OVERLAY: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "gateway1": (
         (),
         (
-            "${UQF_ROOT}/src/etl/core/status.q",
-            "${UQF_ROOT}/src/etl/core/backfill_state.q",
-            "${UQF_ROOT}/src/etl/core/append_log.q",
-            "${UQF_ROOT}/src/etl/core/intervals.q",
-            "${UQF_ROOT}/src/etl/core/materialisation.q",
-            "${UQF_ROOT}/src/etl/core/metrics_progress.q",
+            *(f"${{UQF_ROOT}}/src/etl/core/{f}.q" for f in _LEDGER),
             "${UQF_SCRIPTS}/processes/uqs_catalog.q",
+            "${UQF_SCRIPTS}/processes/uqs_gateway_servers.q",
         ),
     ),
     "hdb1": (
         (),
         (
+            *fence_load.FIRST_DAY,
             "${UQF_ROOT}/src/metadata/metatables.q",
-            *(f"${{UQF_ROOT}}/src/etl/core/{f}.q" for f in _ROAD),
-            "${UQF_ROOT}/src/etl/core/mapped_books.q",
-            "${UQF_ROOT}/src/etl/core/mapped_depth.q",
-            "${UQF_ROOT}/src/etl/core/mapped_windows.q",
+            *(f"${{UQF_ROOT}}/src/etl/core/{f}.q" for f in (*_ROAD, *_MAPPED)),
         ),
     ),
+    "hdb2": ((), fence_load.FIRST_DAY),
     "dqe1": (
         ("${UQF_SCRIPTS}/processes/uqs_dqe_config.q",),
         ("${UQF_ROOT}/src/metadata/metatables.q", "${UQF_SCRIPTS}/processes/torq_metatables.q"),
     ),
     "reporter1": (("${UQF_SCRIPTS}/processes/uqs_reporter_config.q",), ()),
-    "stp1": (("${UQF_ROOT}/src/etl/core/log_tail.q", *_STP_LOGS), ()),
+    "stp1": (("${UQF_ROOT}/src/etl/core/log_tail.q", *_STP), ()),
+    "sctp1": (_ROLLS, ()),
     "monitor1": (("${UQF_SCRIPTS}/processes/uqs_monitor_config.q",), ()),
-    "wdb1": (SYM_CHECK_LOAD, ROW_IDS_LOAD + FENCE_LOAD),
-    "sort1": ((), ROW_IDS_LOAD + COORDINATOR_LOAD + FENCE_LOAD),
+    "rdb1": ((), fence_load.DAY_PASSED),
+    "wdb1": (fence_load.SYM_CHECK, ROW_IDS_LOAD + fence_load.FENCE + fence_load.DAY_PASSED),
+    "sort1": ((), ROW_IDS_LOAD + fence_load.HISTORY + fence_load.FENCE),
     **{p: ((), ROW_IDS_LOAD) for p in ("sortworker1", "sortworker2")},
-    "tpreplay1": (REPLAY_LOAD + ROW_IDS_LOAD, ()),
+    "tpreplay1": (fence_load.REPLAY + ROW_IDS_LOAD, ()),
     "housekeeping1": with_cmp((housekeeping.LOAD_BEFORE, ())),
 }
 
 
-#: The data-access API (TorQ's .dataaccess.getdata) on the gateway and the
-#: tiers it routes to. TorQ turns it on for a process given `-dataaccess` and
-#: a table-properties file; without it getdata does not exist on the
-#: backends, so the gateway's routed calls fail. Every rdb and hdb, not just
-#: rdb1 and hdb1, because the gateway may route to any server of a type.
+#: The data-access API (TorQ's .dataaccess.getdata) on the gateway and the tiers it
+#: routes to: TorQ turns it on for a process given `-dataaccess` and a table-properties
+#: file. Every rdb and hdb, because the gateway may route to any server of a type.
 #:
 #: The file is the tree's own, under KDBSERVCONFIG, listing the tables the
 #: gateway exposes - the query policy for each is querypolicy.csv beside it
@@ -151,7 +148,8 @@ DATAACCESS_PROCTYPES = frozenset({"gateway", "rdb", "hdb"})
 DATAACCESS_EXTRAS = "-dataaccess ${TORQDATA}/tableproperties.csv"
 
 #: Access lists (the `U` column, q's `-U`) written by bootstrap
-#: (stack/gateway_access.py): the vendored logins plus a role's own users.
+#: (stack/gateway_access.py): the vendored logins plus a role's own users. Every
+#: other row's is the vendored one (stack/access_list.py).
 #: gateway1 adds scripts/torqconfig/permissions/gateway_users.csv - an
 #: ordinary user logs in there, where .pm holds them to getdata, and nowhere
 #: else, so going round the gateway is refused at login. sctp1, the chained
@@ -167,10 +165,7 @@ def _composed_rows(paths: UqsPaths) -> list[dict[str, str]]:
     """The vendored process.csv rows, plus one row per PIPELINES entry
     appended (with stp1's -schemafile extras repointed and
     VENDORED_STARTWITHALL_OVERLAY applied) - the FILE is never mutated,
-    always read fresh from the vendored file. The nine uqf rows used to be
-    nine literal dicts here; they are generated by _pipeline_rows() now, so
-    a new pipeline is a Pipeline() entry rather than an edit to this
-    function.
+    always read fresh from the vendored file.
     """
     vendored_procs = paths.torqapphome / "appconfig" / "process.csv"
     with vendored_procs.open(newline="", encoding="utf-8-sig") as f:
@@ -221,6 +216,12 @@ def _defaulted(paths: UqsPaths, default_qcmd: str | None) -> list[dict[str, str]
     ]
 
 
+def rows_as_set(paths: UqsPaths, composed: list[dict[str, str]]) -> list[dict[str, str]]:
+    """`composed` with the overrides on, an empty `U` still empty (stack/access_list.py)."""
+    site, over = dict.fromkeys(declared(), ""), _read_overrides(paths)
+    return [{**site, **row, **over.get(row["procname"], {})} for row in composed]
+
+
 def effective_process_rows(
     paths: UqsPaths, default_qcmd: str | None = None, selected: Iterable[str] | None = None
 ) -> list[dict[str, str]]:
@@ -242,9 +243,8 @@ def effective_process_rows(
     always finds it (#1191). Each override is checked (overrides.checked).
     """
     overrides = override_files.checked(paths, _read_overrides(paths))
-    site = dict.fromkeys(declared(), "")
     composed = _defaulted(paths, default_qcmd)
-    rows = [{**site, **row, **overrides.get(row["procname"], {})} for row in composed]
+    rows = access_list.given(rows_as_set(paths, composed))
     if not paths.runtime_declaration.overlays:
         # monitor1 subscribes to the vendored list, as the starter pack ships
         # it: the budget below exists for this tree's extra subscriptions.
@@ -263,7 +263,7 @@ def monitor_dropped_proctypes(paths: UqsPaths, selected: Iterable[str] | None = 
     [] where effective_process_rows applies none: nothing dropped, monitor1 not in that fleet,
     the monitor's (by proctype) own `extras` overridden, or no overlays (#1318, #3390)."""
     overrides, composed = _read_overrides(paths), _composed_rows(paths)
-    rows = [{**row, **overrides.get(row["procname"], {})} for row in composed]
+    rows = rows_as_set(paths, composed)
     if not paths.runtime_declaration.overlays or any(
         r.get("proctype") == "monitor" and "extras" in overrides.get(b["procname"], {})
         for b, r in zip(composed, rows, strict=True)
@@ -353,7 +353,7 @@ def get_process_config(
 def set_process_config(
     paths: UqsPaths, procname: str, field: str, value: str, dry_run: bool = False
 ) -> None:
-    """Persist one process.csv field override: set_process_configs of one pair."""
+    """set_process_configs of one pair."""
     set_process_configs(paths, procname, [(field, value)], dry_run)
 
 
@@ -364,7 +364,6 @@ def set_process_configs(
     until changed again, keyed by its row's own procname (override_files.row_key). All are
     checked - each against the state with every one applied, so host=X port=P is judged as
     a whole, in every runtime that applies it - before any is written. `dry_run`: none is."""
-    # a refused row must block neither its own repair nor another's: `settings` are judged
     with override_files.repairing():
         _set_process_configs(paths, procname, settings, dry_run)
 
@@ -379,6 +378,7 @@ def _set_process_configs(
         refuse_unknown_field(field, "unknown process.csv field", usage=True)
         refuse_unfit_setting(procname, field, value)
         refuse_unsafe_override(procname, field, value)
+        access_list.refuse_open_setting(procname, field, value)
     # Checked inside the lock (#3244): two sets of one port both passed before either wrote.
     with nullcontext() if dry_run else override_files.locked(paths.overrides_path.parent):
         final, new = dict(settings), dict(settings).get("procname", procname)

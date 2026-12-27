@@ -271,8 +271,9 @@ def test_a_file_on_this_host_whose_process_is_gone_is_abandoned(tmp_path, monkey
 
 
 def test_a_file_whose_pid_was_recycled_since_it_was_written_is_abandoned(tmp_path, monkeypatch):
-    """After a container restart the worker is pid 1 again: a live pid that
-    started after the file's `updated_at` is not its writer (#2652)."""
+    """After a container restart the worker is pid 1 again: a live pid whose own start is not
+    the one the file records is not its writer (#2652). A file without that record is judged by
+    its time on macOS alone; on Linux its pid counts as the writer and the wait goes on."""
     monkeypatch.setenv("UQF_STATUS_DIR", str(tmp_path))
     name = f"{q_facts.STATUS_FILE_PREFIX}w1{q_facts.STATUS_FILE_SUFFIX}"
     (tmp_path / name).write_text(
@@ -286,6 +287,7 @@ def test_a_file_whose_pid_was_recycled_since_it_was_written_is_abandoned(tmp_pat
                 "updated_at": "2026-10-04T12:00:05.000000000",
                 "pid": os.getpid(),
                 "host": socket.gethostname().lower(),
+                "proc_start": "another process's",
                 "error": "",
             }
         )

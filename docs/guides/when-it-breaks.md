@@ -1,8 +1,8 @@
 # When it breaks
 
-Three failures are worth walking through: a backfill that fails partway through
-its range, a streaming job that dies, and one that knows its carried positions
-are incomplete. What each log line means is in
+Four failures are worth walking through: a backfill that fails partway through
+its range, a streaming job that dies, one that knows its carried positions are
+incomplete, and a day that never reached the HDB. What each log line means is in
 [`logs.md`](logs.md#where-a-process-stopped); this page is the order to read
 things in.
 
@@ -117,15 +117,21 @@ publish is fetched again.
   coverage plans the windows, and the checkpoint's cursor is only the progress
   the run reports.
 
-You need `uqs job checkpoint remove <worker>` only to restart a range from its
-beginning on purpose. It refuses while a run of that worker may still be live.
+`uqs job checkpoint remove <worker>` does not make a run start over: the next
+one still skips every window the ledger covers. To fetch those windows again,
+run under a new `--source-version`. The command refuses while a run of that
+worker may still be live.
 
 ### 4. Confirm
 
 `uqs job runs show <new_run_id>` should show `completed` with no failed windows,
 or `idle` if every window was already covered. Rows in the RDB or HDB are where
-[the FAQ](../faq.md#where-do-a-backfills-rows-end-up) says. `uqs data check`
-reports a partition missing a table or column.
+[the FAQ](../faq.md#where-do-a-backfills-rows-end-up) says. A run that ends
+`failed` with "is covered but holds no row in the HDB for" names days whose
+table is gone though the ledger covers them, as after putting an older HDB back
+beside a newer `status/`. Nothing is refilled unasked: restore those days, fill
+them under another `--source-version`, or leave them out of the run.
+`uqs data check` reports a partition missing a table or column.
 
 ## A streaming job died
 
@@ -246,3 +252,66 @@ subscribed on. Restart it, and it replays that day.
 
 A log cut off by a crash usually lacks only the message being written when the
 plant died. The job cannot tell how much followed it, so it asks all the same.
+
+## A day never reached the HDB
+
+TorQ writes a day to the HDB once, when the tickerplant ends it and `wdb1` is
+there to hear it. If the stack was stopped in the evening and started the next
+morning, or `wdb1` died in its save, or `stp1` was down across the roll, nothing
+moves that day later. `uqs start`, `uqs status` and `uqs data check` name it:
+
+```
+2026.11.10 never reached the HDB: wdb1 did not see that day end (...)
+```
+
+With `stp1`, `wdb1` and `hdb1` up, run the command they give, once per day:
+
+```
+uqs data replay --date 2026-11-10 --apply
+```
+
+If a backfill's coverage names that day too, as when an older HDB was put back,
+the replay withdraws it and prints the backfills to repeat afterwards. A
+backfill of such a day names this replay and nothing else until it has run.
+
+It writes the whole day from the tickerplant's log, whatever `wdb1` had saved of
+it, and nothing twice: run again, it writes the same day. Then it removes
+`wdb1`'s part of the day from `wdbhdb/`. If that part has more rows of a table
+than the log, it is moved to `wdbhdb.kept/` instead and the command says so:
+those rows are in no log and not in the HDB.
+
+Housekeeping gzips a log after seven days. A gzipped one is replayed on Linux
+only: elsewhere, `gunzip` the files of `tplogs/stp1_2026.11.10/` first.
+
+A log cut off by a crash is refused: *is torn after its first N messages*, with
+the file's name. Cut the file back to its whole messages, from the root of the
+checkout, then run the replay again:
+
+```bash
+f=output/uqs/tplogs/stp1_2026.11.10/stp1_trade20261110000000
+cp -p "$f" /tmp/
+echo 'f:hsym `$"'"$f"'"; .qetl.logtail.cut[f;.qetl.logtail.walk f]' | q src/etl/core/log_tail.q -q
+```
+
+What is cut off is the message being written when the plant died. `cp` keeps the
+file as it was.
+
+Until a day is written, no backfill can write it, and one over a longer range
+stops the day before it. A day on which nothing was published needs the same
+command, which then only clears `wdb1`'s empty copy.
+
+*No day in the HDB at ..., but ...* is something else: the HDB's directory is
+empty, and it was not always. Its volume is not mounted, most likely, so `hdb1`
+and `wdb1` do not start, and no day is named: a replay would write into the
+empty mount point. Mount the volume and start them. For an HDB that is new, or
+that you emptied, make the empty file the message names and start them. The file
+goes away by itself once the HDB holds a day, and `uqs clean` makes it when it
+takes the whole HDB.
+
+After you empty a development HDB to refill it with backfills, the tickerplant's
+logs still hold the days it had. Once the first of them is back, the later ones
+are refused to a backfill as days no end of day wrote: replay each, or delete
+its directory under `tplogs/` first.
+
+To stop a stack every evening without this, stop it after the plant's daily roll
+and once `wdb1` has logged `end of day is now complete`.

@@ -13,7 +13,7 @@ import pytest
 
 from uqs import paths as stack_paths
 from uqs.paths import UqsError
-from uqs.stack import alive, hdb_migrate, hdb_settle, replay, replay_hold, runtime
+from uqs.stack import alive, hdb_migrate, hdb_settle, left_over, replay, replay_hold, runtime
 
 HDB = Path("/data/hdb")
 
@@ -85,6 +85,39 @@ def test_a_replay_that_lost_rows_fails_the_command_once_the_readers_have_reloade
     with pytest.raises(UqsError, match="quote = 30"):
         replay.start(paths, _plan())
     assert [s[0] for s in steps][-2:] == ["reload", "release"]
+
+
+def test_a_day_half_replayed_stays_named_until_a_whole_replay_has_ended(
+    steps, monkeypatch, tmp_path
+):
+    """Killed half-way, a replay of a day only the log had left a partition: nothing named the
+    day again, and a backfill was let into it."""
+    paths = dataclasses.replace(stack_paths.default_paths(), torqdata=tmp_path)
+    paths.log_dir.mkdir()
+    (paths.hdb_dir / "2026.09.23").mkdir(parents=True)
+    for day in ("2026.09.24", "2026.09.25"):
+        (tmp_path / "tplogs" / f"stp1_{day}").mkdir(parents=True)
+        (tmp_path / "tplogs" / f"stp1_{day}" / "stp1_quote_1").write_bytes(bytes(50))
+    (tmp_path / "wdbhdb" / "2026.09.25").mkdir(parents=True)
+    monkeypatch.setattr(replay, "own_readers", lambda *a: [])
+    monkeypatch.setattr(left_over, "_unread", lambda *a: [])
+    plan = dataclasses.replace(_plan(), hdb_dir=paths.hdb_dir, named=False)
+
+    def named():
+        return [d.day for d in left_over.days(paths, {"stp1", "wdb1"})]
+
+    def died(paths, args, **kw):
+        (paths.hdb_dir / "2026.09.24").mkdir()
+        raise UqsError("killed")
+
+    whole = runtime.run_torq_sh
+    monkeypatch.setattr(runtime, "run_torq_sh", died)
+    with pytest.raises(UqsError, match="killed"):
+        replay.start(paths, plan)
+    assert named() == ["2026.09.24"]
+    monkeypatch.setattr(runtime, "run_torq_sh", whole)
+    replay.start(paths, dataclasses.replace(plan, day_in_hdb=True))
+    assert named() == []
 
 
 def test_the_root_is_held_from_before_the_start_until_the_replay_is_gone(steps):

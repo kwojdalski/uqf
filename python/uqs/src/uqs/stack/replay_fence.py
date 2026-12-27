@@ -37,9 +37,11 @@ r:hsym `$.z.x 1;
 w:.z.x 2;
 if[not w~"none"; .qetl.io.watch_eod[r;hsym `$w]];
 d:"D"$" " vs .z.x 3;
-if[(.z.x 0)~"require";
+/ a day whose end the WDB did not see: no end of day will move it, and the replay is what writes it
+left:.qetl.io.left_over[r;d]; d:d except left;
+if[(.z.x 0)~"require"; if[0=count d; -1 "OK "; exit 0];
   -1 .[{.qetl.io.require_handed_over[x;`replay;y];"OK "};(r;d);{"ERR ",x}]; exit 0];
--1 "OK ",{" " sv string x}.qetl.io.handed_over[r;d];
+-1 "OK ",{" " sv string x} left,.qetl.io.handed_over[r;d];
 exit 0
 """
 

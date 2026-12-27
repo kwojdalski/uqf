@@ -470,7 +470,10 @@ def test_an_interrupted_install_is_refused_on_rerun_with_its_paths_and_the_fix_w
     # the HDB's writers learn of the unfinished install from beside the HDB's staging area, not
     # from the scratch, and not from the table directory (KDB-X refuses a stray file in one)
     marker = Path(f"{hdb}.staging") / "compress" / "2026.11.17.deal_a"
-    assert Path(marker.read_text().strip()).name == "deal_a.2026.11.17.px.json"
+    # the entry, the HDB, and the entry from the HDB: what a copy or a moved directory finds it by
+    entry, root, relative = marker.read_text().splitlines()
+    assert Path(entry).name == "deal_a.2026.11.17.px.json" and Path(root) == hdb.resolve()
+    assert relative.startswith("../") and (hdb / relative).samefile(entry)
     assert not (hdb / "2026.11.17" / "deal_a" / ".compress_journal").exists()
 
     monkeypatch.undo()  # the real engine, no hooks

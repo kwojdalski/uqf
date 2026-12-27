@@ -133,8 +133,11 @@ are not offered. `uqs_query` requires `expr`, since without one the CLI opens a
 session. `exec` and `target shell` are not tools, and neither is the global
 `--target`. Tools whose command declares it changes nothing are marked read-only
 for the client, and a read-only tool offers no option that writes a file
-(`--export`, `--output`): a client may run it without asking. The CLI keeps
-those options.
+(`--export`, `--output`): a client may run it without asking. Nor does a tool
+offer an option that names where a credential is sent: a `host`, `gateway` or
+`tunnel` to query, the `api` of `uqs_target_config_push`, or a `password_env`
+beside a deployed target (`uqs_data_diff`, `uqs_target_tunnel_check`). The CLI
+keeps all of those options.
 
 Flow segmentation's four tools only read: `uqs_segment_list`, `uqs_segment_show`
 (a window's segment statistics, at most 31 days), `uqs_segment_model_show` and

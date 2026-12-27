@@ -27,7 +27,8 @@ it back like any other:
            them, and the invalid ones, which the browser drops from its queue
            before the push and so never reports.
 
-Every request carries the write token (`Authorization: Bearer`), its own
+Every write carries the write token (`Authorization: Bearer`) - the one read, of
+the target before the push is asked for, does not - and every request its own
 X-UQF-Request-Id and the run's one X-UQF-Session-Id, so `uqs activity list
 --session ID` shows the run's rows together, and `x-uqf-user`: the frontend
 records it as a CLAIM, as it records every x-uqf-user (uqf_frontend/identity.py).
@@ -178,10 +179,10 @@ class Portal:
     send: Send = urllib_send
     session_id: str = field(default_factory=lambda: uuid.uuid4().hex)
 
-    def _headers(self, content_type: str | None = None) -> dict[str, str]:
+    def _headers(self, content_type: str | None = None, token: bool = True) -> dict[str, str]:
         headers = {"X-UQF-Request-Id": uuid.uuid4().hex, "X-UQF-Session-Id": self.session_id,
                    "Accept": "application/json"}  # fmt: skip
-        if self.token:
+        if self.token and token:
             headers["Authorization"] = f"Bearer {self.token}"
         if self.user:
             headers["x-uqf-user"] = self.user
@@ -196,9 +197,9 @@ class Portal:
         """A request answered with JSON, or UqsError naming why not."""
         data = None if body is None else json.dumps(body).encode()
         try:
-            reply = self.send(method, self._url(path),
-                              self._headers("application/json" if data else None), data,
-                              REQUEST_TIMEOUT)  # fmt: skip
+            # a read needs no token, and a dry run reads: it goes to `base` unasked
+            headers = self._headers("application/json" if data else None, token=method != "GET")
+            reply = self.send(method, self._url(path), headers, data, REQUEST_TIMEOUT)
         except Lost as exc:
             raise UqsError(f"the frontend API at {self.base} did not answer: {exc}") from None
         if not 200 <= reply.status < 300 or not isinstance(reply.payload, dict):

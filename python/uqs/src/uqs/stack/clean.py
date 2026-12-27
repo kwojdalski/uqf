@@ -16,7 +16,14 @@ from uqs import remedy, state
 from uqs.activity_log import history_file, history_marker
 from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths
-from uqs.stack import alive, backfill_status, coverage_loss, generated, hdb_compress_offline
+from uqs.stack import (
+    alive,
+    backfill_status,
+    coverage_loss,
+    generated,
+    hdb_compress_offline,
+    left_over,
+)
 from uqs.stack.replay_refills import WriterOf
 
 log = get_logger()
@@ -260,6 +267,7 @@ def clean(
     with generated.lifecycle_lock(paths, wait=0):
         refuse_while_running(paths)
         entries = [entry for entry, _size in targets]
+        took_hdb = includes_hdb(paths, targets)
         if lost is None:
             lost = coverage_loss.of_removed(paths, entries, writer_of=writer_of)
         with coverage_loss.withdrawn(paths, lost, writer_of=writer_of):
@@ -271,4 +279,6 @@ def clean(
                     shutil.rmtree(entry)
                 else:
                     entry.unlink(missing_ok=True)
+            if took_hdb:
+                left_over.emptied(paths)
     return targets

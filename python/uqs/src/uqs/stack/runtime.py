@@ -61,10 +61,8 @@ def bootstrap(
     rows = effective_process_rows(paths, q_command(with_interpreter(paths)), selected)
     generated.write_process_csv(paths, rows)
 
-    # Without overlays (the torq runtime) the schema is the starter pack's
-    # own, copied so the HDB filler below and `uqs` read it from the one place
-    # every runtime keeps it. Its gateway1 keeps the vendored access list, so
-    # there is none to write.
+    # Without overlays (the torq runtime) the schema is the starter pack's own, copied
+    # to the one place every runtime keeps it, and gateway1 keeps the vendored list.
     if not paths.runtime_declaration.overlays:
         state.write_atomic(paths.generated_schema, declared_schema(paths))
     else:
@@ -135,6 +133,8 @@ def _seed_data_dir(paths: UqsPaths) -> None:
     renamed in, so one reset or cut short is seeded again - or made empty for a
     site pack that ships no sample (#3390); and the stack's own dirs."""
     for name, dest in (("hdb", paths.hdb_dir), ("dqe", paths.torqdata / "dqe")):
+        if dest.is_symlink() and not dest.exists():
+            raise UqsError(f"{dest} links to {os.readlink(dest)}, which is not there: mount it")
         if not dest.is_dir() and not (paths.torqapphome / name).is_dir():
             dest.mkdir(parents=True)
         elif not dest.is_dir():

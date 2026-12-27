@@ -345,7 +345,7 @@
 / @param first_day the first date whose rows are kept; earlier days only build the state
 / @param ev every report, sorted
 / @param pd the plant's date of each report
-/ @param acc dict of `state` and `out` (a list of tables)
+/ @param acc dict of `state`, `out` (a list of tables) and `ended` (the orders that ended, a list of tables)
 / @param d the date
 / @return acc after the day
 / @private
@@ -357,7 +357,12 @@
     .qpipe.transform.order_lifecycle.log_violations r`violations;
     last_ns:(.qetl.io.plant_day_start d+1)-0D00:00:00.000000001;
     kept:$[keep; update time:start|last_ns&done_time from r`done; ()];
-    `state`out!(.qpipe.transform.order_lifecycle.drop_ended r`state;(acc`out),$[keep;(snap;kept);()])}
+    `state`out`ended!(.qpipe.transform.order_lifecycle.drop_ended r`state;(acc`out),$[keep;(snap;kept);()];(acc`ended),enlist select venue, cl_ord_id, created_time from r`done where violations=0)}
+
+/ The orders the last replay saw both created and ended, on any day it read, with no report that does not fit the others: venue, cl_ord_id,
+/ created_time. What the twin's write may judge a stored row stale by (its `settled`): of any other order a report may be missing, and an
+/ illegal transition - fills that do not add up to CumQty, a second ack - is the sign of one.
+.qpipe.transform.order_lifecycle.ended_seen:select venue, cl_ord_id, created_time from .qetl.plant.shape `order_lifecycle
 
 / The lifecycle rows a run of reports over whole days publishes: what the live job publishes, from the same rules.
 / .
@@ -381,13 +386,15 @@
     shape:.qetl.plant.shape `order_lifecycle;
     if[not `time in cols events;
         '"order_lifecycle.replay: the events carry no `time` - the plant's stamp the days are cut on, as the live job's are"];
+    `.qpipe.transform.order_lifecycle.ended_seen set select venue, cl_ord_id, created_time from shape;
     if[0=count events; :shape];
     ev:`time`topic`partition`offset xasc events;
     pd:.qetl.io.scoped_day_of ev`time;
     first_day:.qetl.io.scoped_day_of first span;
     / the span's own plant days too: a day whose roll falls in it publishes its open rows there even with no report in the window
     days:asc distinct pd,first_day+til 1+(.qetl.io.scoped_day_of (last span)-0D00:00:00.000000001)-first_day;
-    acc:.qpipe.transform.order_lifecycle.day[first_day;ev;pd]/[`state`out!(.qpipe.transform.order_lifecycle.fresh[];());days];
+    acc:.qpipe.transform.order_lifecycle.day[first_day;ev;pd]/[`state`out`ended!(.qpipe.transform.order_lifecycle.fresh[];();());days];
+    `.qpipe.transform.order_lifecycle.ended_seen set distinct (,/) acc`ended;
     / a day may publish nothing at all: its open rows are the next day's (#3208)
     parts:{x where 0<count each x} acc`out;
     if[0=count parts; :shape];

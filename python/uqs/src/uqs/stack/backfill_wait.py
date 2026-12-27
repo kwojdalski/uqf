@@ -332,8 +332,8 @@ def uncovered_tail(status: dict) -> str:
         return ""
     if not short:
         return ""
-    if (error := str(status.get("error") or "")).startswith("once: "):
-        return error.split("; ")[0]  # q's own words: which windows a --once run left
+    if (error := str(status.get("error") or "")).startswith(status_rules.OWN_WORDS):
+        return error.split("; ")[0]  # q's own words
     return (
         f"its plan stopped at {clipped}, short of range_to {status['range_to']}: the source "
         "is not complete after it, or the run reached its max_duration, so the rest of the "
@@ -363,7 +363,8 @@ def past_deadline(status: dict, at: datetime) -> str:
 def _writer_gone(status: dict) -> bool:
     """Whether the process that wrote a non-terminal file is provably gone."""
     host, pid = str(status.get("host", "")), int(status["pid"])
-    return process_gone(host, pid, status.get("updated_at"), status.get("pid_space"))
+    seen = (status.get("updated_at"), status.get("pid_space"), status.get("proc_start"))
+    return process_gone(host, pid, *seen)
 
 
 def _is_this_run(

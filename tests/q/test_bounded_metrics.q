@@ -56,7 +56,7 @@
     .qunit.assertEquals[tot`windows_completed;`float$r`windows_completed;"completed windows"];
     .qunit.assertEquals[tot`rows_published;`float$r`rows_published;"rows published"];
     .qunit.assertEquals[tot`rows_fetched;`float$r`rows_fetched;"rows fetched"];
-    .qunit.assertEquals[3;count select from rows where name=`windows_completed;"one row per window, not one at the end"];
+    .qunit.assertEquals[3;count select from rows where name=`windows_completed,delta>0;"one row per window, not one at the end"];
     .qunit.assertEquals[last exec current from rows where name=`windows_planned;3f;"the plan"];
     .qunit.assertEquals[last exec current from rows where name=`reactions_owed;0f;"nothing owed"];
     .qunit.assertTrue[(last exec current from rows where name=`last_beat)>0f;"a last beat"];

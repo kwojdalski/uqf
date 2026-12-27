@@ -56,14 +56,14 @@ def _held(
     host: str = "elsewhere",
     pid: int = 1,
     limit: int = 300,
-    started: str | None = None,
+    proc_start: str | None = None,
 ):
     """A lock another deployment left, last beating `age` seconds ago."""
     d = dest / "deploy.lock"
     d.mkdir(parents=True)
     fields = f"command=push\nrelease=OLD\nuser=ops\nhost={host}\npid={pid}\nstale_after={limit}\n"
-    if started is not None:
-        fields += f"started={started}\n"
+    if proc_start is not None:
+        fields += f"proc_start={proc_start}\n"
     (d / "owner").write_text("2026-10-08T00:00:00+00:00 push OLD by ops@elsewhere pid 1\n" + fields)
     (d / "heartbeat").write_text(f"{int(time.time()) - age}\n")
 
@@ -179,10 +179,10 @@ def test_break_lock_refuses_a_live_process_on_this_machine_however_old_its_beat(
 
 
 def test_break_lock_removes_a_lock_whose_pid_now_belongs_to_a_later_process(tmp_path):
-    """#2692: the pid is alive, but its process began after the holder recorded
-    itself - a newcomer given a dead holder's number - so the holder is gone."""
+    """#2692: the pid is alive, but it is not the process that recorded itself - a
+    newcomer given a dead holder's number - so the holder is gone."""
     dest = tmp_path / "uqf"
-    _held(dest, age=5000, host=HERE, pid=os.getpid(), started="2000-01-01T00:00:00+00:00")
+    _held(dest, age=5000, host=HERE, pid=os.getpid(), proc_start="another-boot/1")
     s = _server(dest, break_lock=True)
     s.take_lock()
     assert s.locker.info()["release"] != "OLD"

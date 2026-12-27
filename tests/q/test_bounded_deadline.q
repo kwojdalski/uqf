@@ -100,7 +100,7 @@
     r:.qt.qetl.job.bounded.deadline.run[];
     d:.qt.qetl.job.bounded.deadline.d;
     .qunit.assertEquals[(r`state;r`windows_completed);(`completed;2);"two windows finished and the run is completed, not failed or stopped"];
-    .qunit.assertEquals[.qetl.job.bounded.exit_code r`state;0i;"exit 0: it did what a time-boxed job does"];
+    .qunit.assertEquals[(.qetl.job.bounded.stop.result_code r;r[`uncovered] like "its plan stopped at 2026.09.13D*");(1i;1b);"exit 1, as --wait exits for it: the end of its range is not covered (#3317)"];
     s:.qt.qetl.job.bounded.deadline.status[];
     .qunit.assertEquals[(s`state;s`clipped_to);("completed";"2026-09-13T00:00:00.000000000");"clipped_to is the start of the first window it did not begin, so the rest reads as not covered"];
     .qunit.assertEquals[.qetl.coverage.is_covered[`demo_deals;`;`$"v1~fixture";.z.p;d 3;d 4];0b;"and it is not covered"];
@@ -156,3 +156,20 @@
     .qetl.cfg.set_override[`window_order;"newest_first"];
     f:{[spec] .qpipe.job.demo_deals_backfill.init spec; .qpipe.job.demo_deals_backfill.run[]};
     .qunit.assertThrows[f;.qt.qetl.job.bounded.deadline.spec;"max_duration: demo_deals_backfill completes on max_duration but runs newest first*";"the windows it left would lie below the ones it did"]};
+
+/ --- a day end of day never wrote ------------------------------------------------
+
+/ A nightly backfill of a day the wdb did not see the end of ended as a success with a WARN, and one over a longer range exited 1
+/ saying its source was not complete.
+.qt.qetl.job.bounded.deadline.test_a_plan_cut_at_a_day_end_of_day_never_wrote_says_so_and_is_no_success:{[t]
+    d:.qt.qetl.job.bounded.deadline.d; gone:`date$d 3;
+    .qetl.io.default:.qetl.io.memory,`eod_waiting`missed!({[gone;ds] ds where ds=gone}[gone];{[gone;day] $[day=gone; "end of day never wrote it. `uqs data replay` does"; ""]}[gone]);
+    r:.qt.qetl.job.bounded.deadline.run[];
+    .qunit.assertEquals[(r`state;r`windows_completed;.qetl.job.bounded.stop.result_code r;r`uncovered);(`completed;2;1i;"missed: end of day never wrote it. `uqs data replay` does");"the days before it are done, and exit 1 names it"];
+    .qpipe.job.demo_deals_backfill.init @[.qt.qetl.job.bounded.deadline.spec;`range_from;:;d 3];
+    r:.qpipe.job.demo_deals_backfill.run[];
+    .qunit.assertEquals[(r`state;.qetl.job.bounded.stop.result_code r;r`uncovered);(`idle;1i;"missed: end of day never wrote it. `uqs data replay` does");"that day alone: no work, and no success"];
+    s:.qt.qetl.job.bounded.deadline.status[];
+    .qunit.assertEquals[(s`state;s`error);("idle";r`uncovered);"the status file leads with it, for --wait, Airflow and the browser"];
+    .qetl.io.default:.qetl.io.memory; r:.qt.qetl.job.bounded.deadline.run[];
+    .qunit.assertEquals[(r`state;`uncovered in key r);(`completed;0b);"written, the same command is a success"]};

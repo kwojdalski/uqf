@@ -67,6 +67,25 @@ _SYMBOLS = (
 )
 
 
+#: The column `CARRY_LITE` adds to a table whose columns keep their type and so lose a value.
+LOST = "__uqs_lost__"
+
+#: What `CARRY_LITE` returns: the carried result, and on a table a last column LOST holding
+#: `.j.j` of column!count for the values kola cannot hold in the column's type, at any depth: an
+#: infinity (0W becomes null, 0Wp a date in 2262), and a time of day outside one day.
+_LOST = (
+    "n:{[x] t:abs type x; $[0h=t;sum 0,.z.s each x;"
+    "t in 5 6 7 12 14 15 16h;sum ((),x) in (5 6 7 12 14 15 16h!"
+    "(-0W 0Wh;-0W 0Wi;-0W 0W;-0W 0Wp;-0W 0Wd;-0W 0Wz;-0W 0Wn)) t;"
+    't in 17 18 19h;sum (not null (),x)&(j<0)|(17 18 19h!1440 86400 86400000)[t]<=j:"i"$(),x;0]};'
+    " t:$[98h=type r;flip r;99h<>type r;()!();(98h=type key r)&98h=type value r;"
+    "(flip key r),flip value r;()!()];"
+    " y:f[l;s;r]; c:n each t; if[not any 0<c; :y];"
+    ' m:flip (enlist `$"__uqs_lost__")!enlist count[r]#`$.j.j (where 0<c)#c;'
+    " $[98h=type y;y,'m;(key y)!(value y),'m]"
+)
+
+
 #: A q lambda of one result: each integral column (or vector, or atom) that
 #: holds 0W or -0W as floats, with those as 0w and -0w - `"f"$0W` is
 #: 9.2e18, not 0w - and anything else as it was. A table, a keyed table's
@@ -164,8 +183,7 @@ def _carry(lite: bool) -> str:
         " :$[any (not null n)&(n<0)|n>=1D;n;x]];"
         " if[not k in 5 6 7h; :x]; if[not any w=abs x; :x];"
         ' if[7h=type x; if[any (w>abs x) and 9007199254740992<abs x; :"n"$x]];'
-        ' ?[x=neg w;-0w;?[x=w;0w;"f"$x]]};'
-        " f[l;s;r]}"
+        ' ?[x=neg w;-0w;?[x=w;0w;"f"$x]]};' + (f" {_LOST}}}" if lite else " f[l;s;r]}")
     )
 
 
@@ -192,10 +210,36 @@ def uncarried(result: Any) -> Any:
     if isinstance(result, list | tuple):
         return type(result)(uncarried(v) for v in result)
     if isinstance(result, pl.DataFrame):
+        result = result.drop(LOST, strict=False)
         text = [n for n, k in result.schema.items() if k in (pl.String, pl.Categorical)]
         named = [n for n in text if (result[n].cast(pl.String) == NULL).any()]
         return result.with_columns(pl.col(n).cast(pl.String).replace(NULL, None) for n in named)
     return result
+
+
+def lost(result: Any) -> dict[str, int]:
+    """How many values of each column of `result`, what kola returned for `carried` text,
+    changed because the column keeps its type: what CARRY_LITE counted, or, in a frame
+    CARRY_INFINITIES carried, the infinities still held as a date, an instant or a span."""
+    import polars as pl
+
+    if not isinstance(result, pl.DataFrame):
+        return {}
+    if LOST in result.columns:
+        return dict(json.loads(str(result[LOST][0])))
+    dated = [n for n, k in result.schema.items() if k.is_temporal()]
+    _, special = temporal_text(result.select(dated))
+    return {n: len(at) for n, texts in special.items() if (at := [t for t in texts if t])}
+
+
+def lost_text(changed: dict[str, int]) -> str:
+    """`lost`'s counts as one warning."""
+    named = ", ".join(f"{column} ({n})" for column, n in changed.items())
+    return (
+        f"values changed to fit their column's type, by column: {named} - an infinity of an "
+        "integer is null (in a list, the largest integer), one of a time a far date, and a time "
+        "of day outside 24 hours the nearest inside; --export x.csv and --json spell them out"
+    )
 
 
 #: How `carried` spells a month column's null and infinities (INFINITY's spelling after

@@ -53,7 +53,7 @@ def write_status_file(directory, instance: str, **fields) -> None:
         "rows_published": 1, "rows_fetched": 1, "windows_completed": 1,
         "reactions_owed": 0, "error": "",
         "updated_at": "2026-11-03T18:00:00.000000000",
-        "pid": os.getpid(), "host": socket.gethostname().lower(), "pid_space": "",
+        "pid": os.getpid(), "host": socket.gethostname().lower(), "pid_space": "", "proc_start": "",
         "run_id": f"file-{instance}", "mode": "run", "clipped_to": "", "deadline": "",
         **fields,
     }  # fmt: skip
@@ -100,7 +100,7 @@ class TableGateway(FakeGateway):
         super().browse(table, columns, operators, values, limit, tiers)
         rows = self.tables.get(table, pl.DataFrame())
         cap = limit if self.policy_maxrows is None else min(limit, self.policy_maxrows)
-        return Browsed(rows=rows.head(cap), cap=cap)
+        return Browsed(rows=rows.head(cap), cap=cap, since=self.browsed_since)
 
 
 def client(
@@ -212,25 +212,75 @@ def test_a_markout_window_is_on_the_fills_own_time_not_the_rows(dataset):
     r = client(gw).post("/charts/markout_curve", json=body)
     assert r.status_code == 200, r.text
     browsed = [a for p, a, _ in gw.routed if p == queries.BROWSE]
-    assert len(browsed) == 1
-    _, columns, operators, _, _ = browsed[0]
-    window = [
-        (c, o) for c, o in zip(columns, operators, strict=True) if c in ("time", "source_time")
+    windows = [
+        {
+            f"{c} {o}": str(v.to_list()[0])[:16]
+            for c, o, v in zip(columns, operators, values, strict=True)
+            if c in ("time", "source_time")
+        }
+        for _, columns, operators, values, _ in browsed
     ]
-    assert window == [
-        ("source_time", "ge"),
-        ("source_time", "lt"),
-        ("time", "ge"),
-        ("time", "lt"),
+    fills = {"source_time ge": "2026-11-03 10:00", "source_time lt": "2026-11-03 11:00"}
+    assert windows == [
+        # time >= source_time loses nothing
+        {**fills, "time ge": "2026-11-03 10:00", "time lt": "2026-11-03 11:00"},
+        # the rows whose horizon ends past range_to, in a read of their own
+        {**fills, "time ge": "2026-11-03 11:00", "time lt": "2026-11-03 12:00"},
     ]
-    values = {
-        k: str(v.to_list()[0] if hasattr(v, "to_list") else v)
-        for k, v in zip(zip(columns, operators, strict=True), browsed[0][3], strict=True)
-    }
-    assert values[("time", "ge")] == values[("source_time", "ge")], (
-        "time >= source_time loses nothing"
+
+
+class WindowedGateway(TableGateway):
+    """Applies a browse's `time` and `source_time` bounds, and refuses a `time` window past a
+    day, as the gateway's query policy does."""
+
+    def browse(self, table, columns, operators, values, limit, tiers) -> Browsed:
+        read = super().browse(table, columns, operators, values, limit, tiers)
+        rows, bounds = read.rows, {}
+        for c, o, v in zip(columns, operators, values, strict=True):
+            if c not in ("time", "source_time"):
+                continue
+            at = v.to_list()[0].replace(tzinfo=dt.UTC)
+            rows = rows.filter(pl.col(c) >= at if o == "ge" else pl.col(c) < at)
+            bounds[c, o] = at
+        span = bounds["time", "lt"] - bounds["time", "ge"]
+        assert span <= dt.timedelta(days=1), f"the policy refuses {span}"
+        return Browsed(rows=rows, cap=read.cap)
+
+
+def test_a_whole_day_of_fills_draws_with_the_horizons_that_end_after_it():
+    """The chart asked for the day plus an hour, which a one-day policy refused. The fill at
+    23:59:50 has its 30 s row stamped the next day: it is on the curve, once."""
+    fill = dt.datetime(2026, 11, 3, 23, 59, 50, tzinfo=dt.UTC)
+    horizons = [dt.timedelta(seconds=n) for n in (1, 30)]
+    frame = pl.DataFrame(
+        {
+            "time": [fill + h for h in horizons],
+            "source_time": [fill, fill],
+            "sym": ["EURUSD"] * 2,
+            "venue": ["LP1"] * 2,
+            "horizon": horizons,
+            "kind": ["total"] * 2,
+            "pips": [1.0, 2.0],
+        }
     )
-    assert values[("time", "lt")].startswith("2026-11-03 12:00:00"), "range_to plus the reach"
+    body = {"range_from": "2026-11-03T00:00:00Z", "range_to": "2026-11-04T00:00:00Z"}
+    r = client(WindowedGateway({"fx_markout": frame})).post("/charts/markout_curve", json=body)
+    assert r.status_code == 200, r.text
+    (curve,) = r.json()["figure"]["data"]
+    assert (curve["x"], curve["y"], curve["customdata"]) == ([1.0, 30.0], [1.0, 2.0], [1, 1])
+
+
+def test_yesterday_from_the_hdb_says_its_last_horizons_are_in_todays_rows():
+    """The hdb holds yesterday's partition; a fill at 23:59:50 has rows stamped today."""
+    today = dt.datetime.now(dt.UTC).date()
+    body = {"range_from": f"{today - dt.timedelta(1)}T00:00:00Z", "range_to": f"{today}T00:00:00Z"}
+    notes = {
+        tier: client(TableGateway({"fx_markout": markout_fixture()}))
+        .post("/charts/markout_curve", json={**body, "tier": tier})
+        .json()["notes"]
+        for tier in ("hdb", "both")
+    }
+    assert [("tier both" in " ".join(n)) for n in notes.values()] == [True, False], notes
 
 
 def test_a_window_of_old_fills_is_read_by_its_own_time_bounds_not_the_policys_span():
@@ -245,16 +295,30 @@ def test_a_window_of_old_fills_is_read_by_its_own_time_bounds_not_the_policys_sp
     assert ("time", "ge") in zip(columns, operators, strict=True)
 
 
-def test_a_window_with_an_end_and_no_start_still_says_old_fills_are_not_reached():
-    """With no start the gateway reads the policy's span back from the end (#3589)."""
-    gw = TableGateway({"fx_markout": markout_fixture()})
-    r = client(gw).post("/charts/markout_curve", json={"range_to": "2026-11-03T11:00:00+00:00"})
-    assert any("fills older than that are not reached" in n for n in r.json()["notes"])
-    both = client(gw).post(
-        "/charts/markout_curve",
-        json={"range_from": "2026-11-03T10:00:00+00:00", "range_to": "2026-11-03T11:00:00+00:00"},
-    )
-    assert both.json()["notes"] == []
+@pytest.mark.parametrize(
+    ("chart", "body"),
+    [
+        ("markout_curve", {}),
+        ("markout_curve", {"range_to": "2026-11-03T11:00:00+00:00"}),
+        ("mid_spread_fills", {"sym": "EURUSD"}),
+    ],
+)
+def test_a_chart_given_no_start_says_which_rows_its_read_left_out(chart, body):
+    """With no start the gateway reads the policy's span back from the end (#3589) and says
+    where that began: the curve carried a note only for an end with no start, and the mid
+    and spread chart none at all."""
+    tables = {"fx_markout": markout_fixture(), "market_data": book_fixture(10)}
+    tables["executions"] = fills_fixture()
+    gw = TableGateway(tables)
+    whole = client(gw).post(f"/charts/{chart}", json=body).json()
+    assert whole["notes"] == [], "nothing older is stored"
+    gw.browsed_since = "2026-11-02T11:00:00.000000000Z"
+    cut = client(gw).post(f"/charts/{chart}", json=body).json()
+    assert cut["truncated"] is False, "no row cap was reached"
+    assert any(
+        "read from 2026-11-02T11:00:00.000000000Z on" in n and "give From" in n
+        for n in cut["notes"]
+    ), cut["notes"]
 
 
 def test_a_bad_timestamp_is_refused_by_the_catalogs_coercion():
@@ -1098,9 +1162,9 @@ def test_reduce_to_a_few_points_keeps_the_last_one(n):
     [
         # hour 24 with a fraction is no instant: the chart refuses it as every route does
         ("2026-01-01T24:00:00.5Z", 422, None),
-        # a range_to in q's last hour: the derived `time` bound would pass q's range, so it
-        # is dropped rather than refused naming a value the caller never sent
-        ("2262-04-11T23:00:00Z", 200, ["source_time", "source_time", "time"]),
+        # a range_to in q's last hour: the hour after it would pass q's range, so it is not
+        # read, rather than refused naming a value the caller never sent
+        ("2262-04-11T23:00:00Z", 200, ["source_time", "source_time", "time", "time"]),
     ],
 )
 def test_the_markout_reach_is_added_with_the_api_instant_parser(range_to, status, bounds):
@@ -1111,7 +1175,7 @@ def test_the_markout_reach_is_added_with_the_api_instant_parser(range_to, status
     r = client(gw).post("/charts/markout_curve", json=body)
     assert r.status_code == status, r.text
     if bounds:
-        _, columns, _, _, _ = next(a for p, a, _ in gw.routed if p == queries.BROWSE)
+        ((_, columns, _, _, _),) = [a for p, a, _ in gw.routed if p == queries.BROWSE]
         assert [c for c in columns if c in ("time", "source_time")] == bounds
 
 

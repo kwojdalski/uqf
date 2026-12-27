@@ -1,5 +1,5 @@
 / backfill_state.q - a bounded worker's state on disk (.qetl.job.bounded.state): its single-instance lock and who holds it,
-/ the shared ledger lock, durable state files and the checkpoint. The contract a worker implements is bounded_contract.q's.
+/ the shared ledger lock and durable state files. Its checkpoint is backfill_checkpoint.q; the contract a worker implements is bounded_contract.q's.
 
 \d .
 
@@ -20,6 +20,14 @@
 / @return it single-quoted for sh, any single quote in it escaped
 / @eg .qetl.job.bounded.state.shell_word "/a b/c.lock"  ->  "'/a b/c.lock'"
 .qetl.job.bounded.state.shell_word:{[path] "'",ssr[path;"'";"'\\''"],"'"}
+
+/ Private: a directory's path without links, itself when it cannot be entered: what tells one HDB from its copy.
+/ @private
+.qetl.job.bounded.state.real_path:{[p] @[{first system x};"(cd ",.qetl.job.bounded.state.shell_word[p]," && pwd -P) 2>/dev/null";p]}
+
+/ Private: do two paths name one directory, by whatever link or letter case? 0b when either is not there.
+/ @private
+.qetl.job.bounded.state.same_dir:{[a;b] sw:.qetl.job.bounded.state.shell_word; 0<count @[system;"(test ",sw[a]," -ef ",sw[b]," && echo same)";()]}
 
 / Private: `key` of a directory that another process may remove: () once it is gone, which PeachQ's `key` throws 'io over as
 / it goes. One that is there and cannot be read is an error, never "nothing in it".
@@ -112,7 +120,8 @@
 / another box could be broken here on the strength of a number that happens
 / to match some unrelated local process. And the PID SPACE beside the host,
 / because a hostname is not a machine: two containers or cloned VMs can share
-/ one, and a status directory, with separate pid numbering (#2986).
+/ one, and a status directory, with separate pid numbering (#2986). And
+/ proc_start, which process the pid was: its own start, as the kernel stored it.
 / @param path the lock directory
 / @return the owner file's path
 / @eg .qetl.job.bounded.state.write_owner["/tmp/x.lock"]
@@ -128,7 +137,7 @@
 / @return the owner file's path
 / @eg .qetl.job.bounded.state.write_owner_as["/tmp/x.lock";.z.i]
 .qetl.job.bounded.state.write_owner_as:{[path;pid]
-    (hsym `$.qetl.job.bounded.state.owner_file[path]) 0: enlist .j.j `pid`started`host`pid_space`op!("j"$pid;.z.p;string .z.h;.qetl.job.bounded.state.pid_space;@[{.qetl.job.bounded.state.holder_op[]};::;""]);
+    (hsym `$.qetl.job.bounded.state.owner_file[path]) 0: enlist .j.j `pid`started`host`pid_space`proc_start`op!("j"$pid;.z.p;string .z.h;.qetl.job.bounded.state.pid_space;.qetl.job.bounded.state.proc_start pid;@[{.qetl.job.bounded.state.holder_op[]};::;""]);
     .qetl.job.bounded.state.owner_file[path]}
 
 / The holder recorded inside a lock, or () when there is none to read.
@@ -168,6 +177,40 @@
     out:@[system;"cat /proc/sys/kernel/random/boot_id 2>/dev/null; readlink /proc/self/ns/pid 2>/dev/null";{[e] ()}];
     $[(2=count out) and all 0<count each out; out[0],"/",out 1; ""]}[]
 
+/ Where Linux keeps each process, and whether this machine has it. A test points it elsewhere.
+/ @private
+.qetl.job.bounded.state.proc_dir:"/proc"
+.qetl.job.bounded.state.has_proc:{[] not ()~key hsym `$.qetl.job.bounded.state.proc_dir,"/sys/kernel/random/boot_id"}
+
+/ Private: what tells the process now numbered `pid` from any other given that number, in a form a clock step
+/ cannot change; "" when it cannot be read. Linux: `<boot id>/<start in clock ticks since boot>`, field 22 of
+/ /proc/<pid>/stat, never ps's lstart - ps adds the ticks to a boot time that moves with the wall clock, so a
+/ clock stepped forward made every live holder look like a newcomer. macOS: lstart in UTC, which it reads from a
+/ stored timestamp. The q side of `uqs.liveness.process_mark`.
+/ @private
+.qetl.job.bounded.state.read_proc_start:{[pid]
+    pid:string "j"$pid;
+    if[not .qetl.job.bounded.state.has_proc[];
+        w:{x where 0<count each x} " " vs " " sv @[system;"TZ=UTC0 LC_ALL=C ps -o lstart= -p ",pid," 2>/dev/null";{[e] ()}];
+        :$[5=count w; " " sv w; ""]];
+    t:"\n" sv @[system;"cat ",.qetl.job.bounded.state.proc_dir,"/",pid,"/stat 2>/dev/null";{[e] ()}];
+    / field 2, the command name, may hold spaces and ")": the fixed fields start after the last one
+    w:$[any t=")"; " " vs (2+last where t=")")_t; ()];
+    boot:first "/" vs .qetl.job.bounded.state.pid_space;
+    $[(19<count w) and 0<count boot; boot,"/",w 19; ""]}
+
+/ Private: read_proc_start, asked once for this process: every lock it takes records it, and each read forks.
+/ @private
+.qetl.job.bounded.state.own_start:@[get;`.qetl.job.bounded.state.own_start;{[e] ""}]
+.qetl.job.bounded.state.proc_start:{[pid]
+    if[not pid=.z.i; :.qetl.job.bounded.state.read_proc_start pid];
+    if[""~.qetl.job.bounded.state.own_start; .qetl.job.bounded.state.own_start:.qetl.job.bounded.state.read_proc_start pid];
+    .qetl.job.bounded.state.own_start}
+
+/ Private: the proc_start an owner recorded, "" when it has none (an older version's).
+/ @private
+.qetl.job.bounded.state.recorded_start:{[o] $[not `proc_start in key o; ""; 10h=type o`proc_start; o`proc_start; ""]}
+
 / Private: was a lock owner written in this machine's pid space - or does
 / either side have none (an older version's owner, or macOS), so the host
 / alone decides, as before (#2986)?
@@ -181,9 +224,14 @@
 / before this pid space began, the start of its pid 1? Then it is this
 / machine before a reboot or this container before its restart, and gone
 / (#2497). Recorded since, or either time unreadable: another machine sharing
-/ the hostname, live (#2986). The q side of `uqs.liveness.predates_pid_space`.
+/ the hostname, live (#2986). A holder of this same boot that started after our
+/ pid 1 did is another container's whatever the clock says: `began` moves with
+/ the wall clock, ticks do not. The q side of `uqs.liveness.predates_pid_space`.
 / @private
 .qetl.job.bounded.state.predates_pid_space:{[o]
+    holder:"/" vs .qetl.job.bounded.state.recorded_start o;
+    pid1:"/" vs $[2=count holder; .qetl.job.bounded.state.proc_start 1; ""];
+    if[(2=count pid1) and (first holder)~first pid1; if[("J"$holder 1)>="J"$pid1 1; :0b]];
     recorded:$[`started in key o; @["P"$;o`started;{[e] 0Np}]; 0Np];
     if[null recorded; :0b];
     began:.qetl.job.bounded.state.pid_started 1;
@@ -208,10 +256,11 @@
 / process began? That holder is gone - only its number lives on, in the
 / process asking - which a restarted container makes the usual case: its
 / worker is pid 1 again (#2497). An owner without a readable `started`
-/ is not judged here.
+/ is not judged here, nor one with a proc_start, which held_by_newcomer compares.
 / @private
 .qetl.job.bounded.state.held_by_predecessor:{[o]
     if[not ("j"$o`pid)=.z.i; :0b];
+    if[count .qetl.job.bounded.state.recorded_start o; :0b];  / its proc_start tells: held_by_newcomer
     if[not `started in key o; :0b];
     started:@["P"$;o`started;{[e] 0Np}];
     $[null started; 0b; started<.qetl.job.bounded.state.loaded_at]}
@@ -233,12 +282,17 @@
     / an ambiguous fall-back span (an hour, or Lord Howe's half): the earliest reading, `lstart` may only err early
     $[null local; 0Np; [g:gtime local; c:g-0D00:30 0D01; min g,c where local=ltime each c]]}
 
-/ Private: does a lock owner name a live pid on this host that started AFTER
-/ the owner was recorded? A newcomer given the dead holder's number (#2692) -
-/ `held_by_predecessor` where it is another process, read from `ps` as
-/ `uqs.liveness.process_gone` does. Either time unreadable: live.
+/ Private: does a lock owner name a live pid on this host that is another
+/ process, given the dead holder's number since (#2692)? By the proc_start it
+/ recorded, against the live process's own. An owner without one (an older
+/ version's) is judged by the clock - started after the owner was recorded -
+/ only where a process's start does not move with it, macOS; on Linux a live
+/ pid is then the holder, as a clock step forward made every live one look new.
+/ Either side unreadable: live. As `uqs.liveness.process_gone`.
 / @private
 .qetl.job.bounded.state.held_by_newcomer:{[o]
+    if[count rec:.qetl.job.bounded.state.recorded_start o; now:.qetl.job.bounded.state.proc_start "j"$o`pid; :(0<count now) and not rec~now];
+    if[.qetl.job.bounded.state.has_proc[]; :0b];
     if[not `started in key o; :0b];
     recorded:@["P"$;o`started;{[e] 0Np}];
     if[null recorded; :0b];
@@ -269,9 +323,11 @@
 /                       restart - when it is stale (#2986); once another
 /                       machine's holder is known dead, remove the lock by hand
 /   the pid is running  it holds the lock - unless the process now carrying
-/                       that number began after the lock was taken, when the
+/                       that number is not the one that took the lock, when the
 /                       holder is gone and only its number was reused: this
-/                       process's own (#2497), or any other (#2692)
+/                       process's own (#2497), or any other (#2692). Told by the
+/                       recorded proc_start; an owner without one, on Linux, is
+/                       live while its number is in use: remove it by hand
 / @param path the lock directory
 / @return 1b when the recorded holder is gone from this host
 / @eg .qetl.job.bounded.state.lock_is_stale["/tmp/nonexistent.lock"]  ->  0b
@@ -356,9 +412,22 @@
         $[.qetl.job.bounded.state.foreign_pid_space[o]; " in another pid space (",o[`pid_space],")"; ""],
         $[`started in key o; ", started ",o`started; ""],$[`op in key o; $[count o`op; " (",o[`op],")"; ""]; ""]}
 
+/ Private: a live pid in this host and pid space that nothing shows to be the holder: an older version recorded no proc_start,
+/ and on Linux no clock can say whether the number was given to another process since. It is never broken - only a person can
+/ tell what the process is - so whatever waits on it says so, and how to end it.
+/ @private
+.qetl.job.bounded.state.unproven:{[o] $[()~o; 0b; not `pid in key o; 0b; count .qetl.job.bounded.state.recorded_start o; 0b; not .qetl.job.bounded.state.has_proc[]; 0b;
+    .qetl.job.bounded.state.owned_by[o;o`pid] and .qetl.job.bounded.state.pid_alive o`pid]}
+.qetl.job.bounded.state.unproven_word:{[path] o:.qetl.job.bounded.state.read_owner path;
+    $[.qetl.job.bounded.state.unproven o; "recorded by an older uqf: if pid ",string["j"$o`pid]," is not a uqs process, `rm -r ",(.qetl.job.bounded.state.shell_word path),"`"; ""]}
+
+/ owner_desc, with how to end a lock nothing here can show to be stale.
+/ @private
+.qetl.job.bounded.state.holder_desc:{[path] (.qetl.job.bounded.state.owner_desc path),$[count u:.qetl.job.bounded.state.unproven_word path; " - ",u; ""]}
+
 / What a refused wait says of the holder (#3506): running only for a live pid in this host and pid space.
 / @private
-.qetl.job.bounded.state.holder_word:{[path] o:.qetl.job.bounded.state.read_owner[path]; $[()~o; "its holder is not recorded";
+.qetl.job.bounded.state.holder_word:{[path] o:.qetl.job.bounded.state.read_owner[path]; $[()~o; "its holder is not recorded"; count u:.qetl.job.bounded.state.unproven_word path; u;
     .qetl.job.bounded.state.owned_by[o;o`pid] and .qetl.job.bounded.state.pid_alive o`pid; "its holder is still running"; "its holder cannot be shown to be gone from here"]}
 
 / Take an exclusive single-instance lock, or refuse to start
@@ -393,6 +462,8 @@
             / describing that live holder - is the right answer.
             rc:.qetl.job.bounded.state.try_take[path;.z.i]]];
     if[rc<>0;
+        if[count u:.qetl.job.bounded.state.unproven_word path;
+            .qetl.job.bounded.state.refuse["acquire_lock: ",string[worker]," may be running - its lock was ",u,"; held by ",.qetl.job.bounded.state.owner_desc path]];
         .qetl.job.bounded.state.refuse["acquire_lock: ",string[worker]," is already running - refusing a second instance, ",
          "as two would advance one private checkpoint; held by ",(.qetl.job.bounded.state.owner_desc[path])," at ",path]];
     / The owner went in with the lock (try_take), so the next process can tell
@@ -669,132 +740,3 @@
     d:.j.k raw;
     if[not 99h=type d; '"not a JSON object"];
     d}
-
-/ -------------------------------------------------------- CHECKPOINT
-
-/ Where a worker's private state file lives. PRIVATE is the operative word
-/: one worker's checkpoint is never evidence that a dataset is
-/ complete, and no other worker may read it. Cross-process completeness has
-/ exactly one channel, the append-only etl_coverage ledger, and
-/ conflating the two is how a dataset gets declared complete because some
-/ unrelated worker happened to get far enough.
-.qetl.job.bounded.state.checkpoint_path:{[worker] (.qetl.job.bounded.state.lock_dir[]),"/",string[worker],".checkpoint"}
-
-/ Save a cursor together with the FULL run specification that produced it
-/.
-/ .
-/ The specification is stored, not just the cursor, because a cursor is only
-/ meaningful relative to the run that produced it. A cursor from a [Sep 1;
-/ Sep 5) run at source_version v1 says nothing about a [Sep 1; Sep 30) run
-/ at v2, and resuming from it would skip most of the second run's range
-/ while reporting progress.
-/ The cursor never loses ground within one run (#3197): a window refilled behind
-/ it - a gap coverage planned - does not make the run less far on. A run stamped
-/ newest_first (window_order.q, #3456) goes back, so its furthest is its earliest.
-/ @param worker the worker's name
-/ @param spec the run specification - source_version, range_from, range_to, and window_order when stamped
-/ @param cursor how far the run has got: the EXCLUSIVE END of the furthest completed
-/   window, range_to of [from;to) - not the last event seen (#2055). A row timed
-/   exactly at the cursor is the next window's. Newest first, that window's range_from
-/ @return the path written
-.qetl.job.bounded.state.save_checkpoint:{[worker;spec;cursor]
-    .qetl.job.bounded.state.ensure_dir .qetl.job.bounded.state.lock_dir[];
-    path:.qetl.job.bounded.state.checkpoint_path[worker];
-    saved:$[()~key hsym `$path; ()!(); @[.qetl.job.bounded.state.read_json_dict;path;{[e] ()!()}]];
-    if[$[0=count saved; 0b; .qetl.job.bounded.state.same_run[saved;spec]]; cursor:{[back;a;b] $[back; a&b; a|b]}[`window_order in key spec;cursor;cursor^"P"$saved`cursor]];
-    payload:`source_version`range_from`range_to`cursor`saved_at!
-            (spec`source_version;spec`range_from;spec`range_to;cursor;.z.p);
-    if[`window_order in key spec; payload,:enlist[`window_order]!enlist spec`window_order];
-    .qetl.job.bounded.state.durable_lines[path;enlist .j.j payload];
-    .[{.qetl.log.ch.dbg[`coverage;y;(enlist[`worker]!enlist x),z]};(worker;"checkpoint saved";enlist[`cursor]!enlist cursor);::];
-    path}
-
-/ Load a cursor, but only if it belongs to THIS run specification.
-/ .
-/ Returns the saved cursor when the specification matches, and a null
-/ timestamp when there is no checkpoint or the specification differs -
-/ "discard saved state when the current specification differs", which is the
-/ requirement's own wording. Discarding is the safe direction: re-running a
-/ window that was already done is idempotent under the retry-safe
-/ publication, whereas resuming from a foreign cursor silently skips data.
-/ @param worker the worker's name
-/ @param spec the CURRENT run specification
-/ @return the cursor the run has reached, or 0Np when there is none for this run
-.qetl.job.bounded.state.load_checkpoint:{[worker;spec]
-    path:.qetl.job.bounded.state.checkpoint_path[worker];
-    if[()~key hsym `$path;
-        .[{.qetl.log.ch.dbg[`coverage;y;(enlist[`worker]!enlist x),z]};(worker;"no checkpoint - no progress to report yet";enlist[`path]!enlist path);::];
-        :0Np];
-    / An unreadable checkpoint is NOT "no checkpoint". It falls back to the
-    / previous generation - an earlier cursor of the same run, so a window is
-    / redone rather than skipped - and is refused when that fails too, naming
-    / how to start over, rather than quietly restarting from the beginning.
-    saved:@[.qetl.job.bounded.state.durable_read["load_checkpoint";path;];.qetl.job.bounded.state.read_json_dict;
-        / the remedy first: a refusal over 254 bytes is cut, and both paths come before it (#3404)
-        {[w;e] .qetl.job.bounded.state.refuse "load_checkpoint: `uqs job checkpoint remove ",string[w],"` starts the run over - ",$[e like "load_checkpoint: *"; 17_e; e]}[worker]];
-    / At INFO, saying only what is true (#3197): the plan never reads the checkpoint
-    / (coverage decides, #1648), so the cursor is progress reported, not a start.
-    if[not .qetl.job.bounded.state.same_run[saved;spec];
-        .[{.qetl.log.ch.info[`coverage;y;(enlist[`worker]!enlist x),z]};(worker;"checkpoint is for another run - its cursor is not reported, and coverage plans the windows";
-            `saved_version`saved_from`saved_to!(saved`source_version;saved`range_from;saved`range_to));::];
-        :0Np];
-    cursor:"P"$saved`cursor;
-    .[{.qetl.log.ch.info[`coverage;y;(enlist[`worker]!enlist x),z]};(worker;"checkpoint found - progress reported from its cursor, and coverage plans the windows";enlist[`cursor]!enlist cursor);::];
-    cursor}
-
-/ The cursor a run REPORTS, for a caller that never plans from it - a run and
-/ its plan, where coverage decides the windows (#1648, #3197). load_checkpoint
-/ refuses an unreadable checkpoint; that refusal aborted the whole run and the
-/ plan over a progress hint (#3389), so here it is a warning and a null cursor.
-/ @param worker the worker's name
-/ @param spec the CURRENT run specification
-/ @return load_checkpoint's cursor, or 0Np when it has none or cannot read one
-/ @eg .qetl.job.bounded.state.checkpoint_hint[`nonexistent_eg;`source_version`range_from`range_to!(`v1;0Np;0Np)]  ->  0Np
-.qetl.job.bounded.state.checkpoint_hint:{[worker;spec]
-    @[.qetl.job.bounded.state.load_checkpoint[worker;];spec;{[w;e]
-        .[{.qetl.log.ch.warn[`coverage;y;(enlist[`worker]!enlist x),z]};(w;"checkpoint unreadable - no progress reported, and coverage plans the windows";
-            enlist[`error]!enlist e);::];
-        0Np}[worker]]}
-
-/ Private: is a parsed checkpoint for this run - version and both ends equal, compared PARSED (.j.j writes ISO
-/ timestamps, so strings never match), since a narrowed or widened range is another run? So is one in the other order.
-/ @private
-.qetl.job.bounded.state.same_run:{[saved;spec] ((`window_order in key saved)=`window_order in key spec) and all ((`$saved`source_version;"P"$saved`range_from;"P"$saved`range_to)~'spec`source_version`range_from`range_to)}
-
-/ Remove a worker's checkpoint, for a deliberate restart from the beginning.
-.qetl.job.bounded.state.clear_checkpoint:{[worker] .qetl.job.bounded.state.durable_remove .qetl.job.bounded.state.checkpoint_path worker}
-
-/ Clear a worker's checkpoint from outside it - under the worker's own lock.
-/ .
-/ A run that starts between "nobody holds the lock" and the delete would load
-/ the old cursor and rewrite it, so the clear would silently not have happened.
-/ Taking the lock the run takes closes that: either this call holds it, and a
-/ run that starts meanwhile is refused, or a run holds it and this call refuses.
-/ A stale lock is broken and retaken by acquire_lock exactly as a run's start
-/ would. With `dry`, nothing is acquired or deleted: the same answer, and a
-/ live lock is only looked at.
-/ @param worker the worker's name
-/ @param dry 1b to report what would happen and change nothing
-/ @return a dictionary: status (`cleared`, `none` when there was nothing to clear,
-/         `would_clear`, or `held` when a live lock refused it), path (the
-/         checkpoint), lock (the lock directory) and holder (a phrase naming
-/         who holds a live lock, empty otherwise)
-/ @throws the clear's own error, after the lock has been released
-/ @eg .qetl.job.bounded.state.clear_checkpoint_locked[`demo_deals_backfill;0b]
-.qetl.job.bounded.state.clear_checkpoint_locked:{[worker;dry]
-    path:.qetl.job.bounded.state.checkpoint_path worker;
-    lock:.qetl.job.bounded.state.lock_path worker;
-    has:not ()~key hsym `$path;
-    mk:{[st;path;lock;holder] `status`path`lock`holder!(st;`$path;`$lock;`$holder)};
-    if[dry;
-        live:.qetl.job.bounded.state.lock_held[worker] & not .qetl.job.bounded.state.lock_is_stale lock;
-        if[live; :mk[`held;path;lock;.qetl.job.bounded.state.owner_desc lock]];
-        :mk[$[has;`would_clear;`none];path;lock;""]];
-    got:@[{.qetl.job.bounded.state.acquire_lock x; ""};worker;{[e] $[count e; e; "failed"]}];
-    if[count got; $[got like "acquire_lock: *"; :mk[`held;path;lock;.qetl.job.bounded.state.owner_desc lock]; 'got]];
-    err:@[{.qetl.job.bounded.state.clear_checkpoint x; ""};worker;{[e] e}];
-    .qetl.job.bounded.state.release_lock worker;
-    if[count err; 'err];
-    mk[$[has;`cleared;`none];path;lock;""]}
-
-\d .

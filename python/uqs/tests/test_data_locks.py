@@ -72,6 +72,23 @@ def test_break_exits_0_when_nothing_is_left(root):
     assert not list(reg.iterdir())
 
 
+def test_a_note_says_how_to_end_a_lock_an_older_uqf_recorded(root, monkeypatch):
+    """q writes it where nothing can show the pid to be the holder's; the listing passes it on."""
+    from uqs.cli.data import hdb_locks as command
+
+    hdb, _reg = root
+    real, note = command.hdb_locks.run, "recorded by an older uqf: if pid 7 is not a uqs process"
+
+    def noted(*args, **kwargs):
+        doc = real(*args, **kwargs)
+        assert all(isinstance(e["note"], str) for e in doc["entries"])
+        return {**doc, "entries": [{**e, "note": note} for e in doc["entries"]]}
+
+    monkeypatch.setattr(command.hdb_locks, "run", noted)
+    result = runner.invoke(cli.app, ["data", "locks", "--hdb", str(hdb)])
+    assert result.exit_code == 0 and result.output.count(note) == 3, result.output
+
+
 def test_no_hdb_yet_is_nothing_to_list_not_a_refusal(tmp_path, monkeypatch):
     (tmp_path / "data").mkdir()
     monkeypatch.setenv("UQS_DATA_ROOT", str(tmp_path / "data"))

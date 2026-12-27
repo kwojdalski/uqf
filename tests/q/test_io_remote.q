@@ -63,6 +63,15 @@
         "a re-fetch with other rows would append beside the first"];
     .qunit.assertEquals[count rdeals;2;"nothing was added"]};
 
+/ A replace that spares rows by what its run read (life_columns, read_spans) is the same write at the receiver.
+.qt.qetl.io.remote.test_a_sparing_replace_reaches_the_receiver:{[t]
+    .qt.qetl.io.remote.reset[];
+    .qt.qetl.io.remote.grant[.qetl.io.memory;`symbol$()];
+    `rdeals set ([] time:2026.01.02D11:00:00 2026.01.02D12:00:00; sym:`STALE`OLD; notional:1 2f);
+    o:.qt.qetl.io.remote.opts[`replace],`life_columns`read_spans`settled!(`time`time;([] range_from:enlist 2026.01.02D; range_to:enlist 2026.01.02D12:00:00);([] sym:`STALE`OLD));
+    .qetl.io.write_keyed[.qt.qetl.io.remote.client[];`rdeals;.qt.qetl.io.remote.batch[];o];
+    .qunit.assertEquals[asc exec sym from rdeals;asc `EURUSD`GBPUSD`OLD;"the row inside what was read is cleared, the one outside it kept"]};
+
 .qt.qetl.io.remote.test_an_upsert_window_may_be_written_again:{[t]
     .qt.qetl.io.remote.reset[];
     .qt.qetl.io.remote.grant[.qetl.io.memory;`symbol$()];
@@ -108,8 +117,6 @@
         .qetl.io.remote.open hsym `$journal;
         req:.qt.qetl.io.remote.request[how;.qt.qetl.io.remote.batch[]]; o:req`opts;
         .qetl.io.remote.accept[req;`];
-        / the replay: other rows in the partition's place
-        p:hsym `$.qetl.io.part_path[root;2026.01.02;`rdeals],"/"; p set update time:time+0D03 from select from get p;
         cl:([] dataset:enlist `rdeals; range_from:enlist o`range_from; range_to:enlist o`range_to; touched:enlist enlist 2026.01.02);
         .qunit.assertEquals[count .qetl.io.remote.replaced[journal;cl;2026.01.02;0b];1;"it is counted"];
         both:update touched:enlist 2026.01.02 2026.01.03 from cl; / a claim of rows in two days: under append only when both go
@@ -119,6 +126,8 @@
         marked:.qetl.io.remote.replaced[journal;cl;2026.01.02;1b];
         .qetl.io.remote.put_back[journal;marked`batch_id];
         .qunit.assertEquals[.qetl.io.remote.accept[req;`]`status;`duplicate;"put back: the rows were not deleted after all"];
+        / the replay: other rows in the partition's place
+        p:hsym `$.qetl.io.part_path[root;2026.01.02;`rdeals],"/"; p set update time:time+0D03 from select from get p;
         .qetl.io.remote.replaced[journal;cl;2026.01.02;1b];
         .qetl.io.remote.open hsym `$journal; / as the next receiver does
         .qunit.assertEquals[.qetl.io.remote.accept[req;`]`status;`committed;string[how],": written again"];
@@ -179,8 +188,8 @@
     .qetl.io.stage[root;2026.01.02;`rdeals;.Q.en[root;b]];
     .qetl.io.sh["mv";(.qetl.io.staged[root;`new;2026.01.02;`rdeals];.qetl.io.part_path[root;2026.01.02;`rdeals])];
     .qunit.assertEquals[.qetl.io.parked[root;2026.01.02;`rdeals];0b;"a date with a live table is not parked"];
-    .qunit.assertEquals[(mgr`holds)[`rdeals;b];enlist 1b;"it is held"];
-    .qunit.assertEquals[(mgr`holds)[`rdeals;b,update time:time+1D from b];10b;"also when another date is missing"];
+    .qunit.assertEquals[(mgr`holds)[`rdeals;b;()!()];enlist `all;"it is held"];
+    .qunit.assertEquals[(mgr`holds)[`rdeals;b,update time:time+1D from b;()!()];`all`none;"also when another date is missing"];
     .qunit.assertEquals[count get hsym `$.qetl.io.part_path[root;2026.01.02;`rdeals],"/";2;"by the new partition, not the old one"]};
 
 / no replacement was staged, so no finish was owed: the partition comes back as it stood, and stays so
@@ -192,7 +201,7 @@
     mgr[`write][`rdeals;b];
     before:.qt.qetl.io.remote.bytes .qetl.io.part_path[root;2026.01.02;`rdeals];
     .qt.qetl.io.remote.park[root;2026.01.02];
-    .qunit.assertEquals[(mgr`holds)[`rdeals;b];enlist 1b;"it is held"];
+    .qunit.assertEquals[(mgr`holds)[`rdeals;b;()!()];enlist `all;"it is held"];
     .qunit.assertEquals[(mgr`finish)[];0;"nothing is queued"];
     .qunit.assertEquals[.qt.qetl.io.remote.bytes .qetl.io.part_path[root;2026.01.02;`rdeals];before;"and every file is as it was"]};
 
@@ -210,12 +219,78 @@
     / the parent process stands for another writer: alive, and not this one
     e:.qetl.io.claim_take[root;`$"rdeals/*";0D;.qetl.io.parent_pid[]];
     old:.qetl.io.hdb_lock_wait; .qetl.io.hdb_lock_wait:0D00:00:00.2;
-    r:.[mgr`holds;(`rdeals;b);{[e] e}];
+    r:.[mgr`holds;(`rdeals;b;()!());{[e] e}];
     .qetl.io.hdb_lock_wait:old;
     .qunit.assertEquals[r like "hdb claim: could not claim rdeals/*";1b;"refused, not called gone"];
     .qunit.assertEquals[.qetl.io.parked[root;2026.01.02;`rdeals];1b;"and the other writer's parked copy is untouched"];
     .qetl.io.claim_give e;
-    .qunit.assertEquals[(mgr`holds)[`rdeals;b];enlist 1b;"once it has let go, the date is put back"]};
+    .qunit.assertEquals[(mgr`holds)[`rdeals;b;()!()];enlist `all;"once it has let go, the date is put back"]};
+
+/ A day removed and filled again a window at a time: window 1, written, made the partition exist, and window 2 was answered
+/ `duplicate for it and never written, both reported covered. A batch is judged by its own rows.
+.qt.qetl.io.remote.test_a_window_of_a_removed_day_is_written_again_beside_its_sibling:{[t]
+    .qt.qetl.io.remote.reset[];
+    root:`$":",first system"mktemp -d";
+    .qt.qetl.io.remote.grant[.qetl.io.hdb[root;`time];`symbol$()];
+    noon:2026.01.02D12:00:00.000000000;
+    b:.qt.qetl.io.remote.batch[];
+    reqs:{[strategy;b;w]
+        o:@[.qt.qetl.io.remote.opts[strategy];`range_from`range_to;:;w];
+        rows:update time:time+w[0]-2026.01.02D00:00 from b;
+        .qetl.io.remote.request_keys!(`uat;`deals;`rdeals;.qetl.io.remote.batch_id[`uat;`deals;`rdeals;o;rows];o;rows)};
+    ws:((2026.01.02D00:00:00.000000000;noon);(noon;2026.01.03D00:00:00.000000000));
+    r:{[root;b;ws;reqs;strategy]
+        q:reqs[strategy;b] each ws;
+        first_:.qetl.io.remote.accept[;`] each q;
+        again:.qetl.io.remote.accept[;`] each q;
+        .qetl.io.retire[root;2026.01.02;`rdeals];
+        refill:.qetl.io.remote.accept[;`] each q;
+        n:count get hsym `$.qetl.io.part_path[root;2026.01.02;`rdeals],"/time";
+        .qetl.io.retire[root;2026.01.02;`rdeals]; .qetl.io.remote.forget each q`batch_id;
+        ((first_;again;refill)@\:\:`status;n)}[root;b;ws;reqs] each `upsert`append;
+    want:((`committed`committed;`duplicate`duplicate;`committed`committed);4);
+    .qunit.assertEquals[r;(want;want);"both windows are written again, and neither twice"]};
+
+/ A batch another release has since replaced, sent again late, put its older rows over the newer: a row the later batch dropped
+/ read as "part of it is gone".
+.qt.qetl.io.remote.test_a_late_resend_never_overwrites_a_later_batch:{[t]
+    .qt.qetl.io.remote.reset[];
+    root:`$":",first system"mktemp -d";
+    .qt.qetl.io.remote.grant[.qetl.io.hdb[root;`time];`symbol$()];
+    send:{[v;b] o:@[.qt.qetl.io.remote.opts[`replace];`source_version;:;v];
+        .qetl.io.remote.accept[.qetl.io.remote.request_keys!(`uat;`deals;`rdeals;.qetl.io.remote.batch_id[`uat;`deals;`rdeals;o;b];o;b);`]`status};
+    old:.qt.qetl.io.remote.batch[]; new:update notional:9e6 from 1#old;
+    said:send'[`v1`v2`v1;(old;new;old)];
+    now:get hsym `$.qetl.io.part_path[root;2026.01.02;`rdeals],"/notional";
+    .qetl.io.retire[root;2026.01.02;`rdeals];
+    .qunit.assertEquals[(said;now;send[`v1;old]);(`committed`committed`duplicate;enlist 9e6;`committed);"the newer row stands; with the day gone there is nothing newer to protect"]};
+
+/ A sibling worker's later batch, of another partition of the same days, says nothing of this one's rows: some of them gone are
+/ lost, and are written again.
+.qt.qetl.io.remote.test_a_sibling_partition_s_later_batch_hides_no_loss:{[t]
+    .qt.qetl.io.remote.reset[];
+    root:`$":",first system"mktemp -d";
+    .qt.qetl.io.remote.grant[.qetl.io.hdb[root;`time];`symbol$()];
+    send:{[pt;b] o:.qt.qetl.io.remote.opts[`upsert],enlist[`partition]!enlist pt;
+        .qetl.io.remote.accept[.qetl.io.remote.request_keys!(`uat;`deals;`rdeals;.qetl.io.remote.batch_id[`uat;`deals;`rdeals;o;b];o;b);`]`status};
+    mine:.qt.qetl.io.remote.batch[]; theirs:update sym:`USDJPY`USDCHF from mine;
+    send'[`a`b;(mine;theirs)];
+    p:hsym `$.qetl.io.part_path[root;2026.01.02;`rdeals],"/"; p set select from (select from get p) where not sym=`GBPUSD;
+    .qunit.assertEquals[send[`a;mine];`committed;"part of it is gone, and no batch of its own partition replaced it"];
+    .qunit.assertEquals[asc value exec sym from get p;`s#`EURUSD`GBPUSD`USDCHF`USDJPY;"its lost row is back beside the sibling's"]};
+
+/ What the destination holds of a batch, date by date: a corrected row is still there, a missing one is not.
+.qt.qetl.io.remote.test_holds_is_told_by_the_batch_s_own_rows:{[t]
+    root:`$":",first system"mktemp -d";
+    mgr:.qetl.io.hdb[root;`time];
+    b:([] time:2026.01.02D+0D01*1+til 4;id:1 2 3 4;sym:`a`b`a`c);
+    mgr[`write][`rdeals;2#b];
+    ask:{[mgr;k;b] first (mgr`holds)[`rdeals;b;$[count k; enlist[`row_key]!enlist k; ()!()]]}[mgr];
+    moved:update time:time+0D00:30 from 1#b;
+    .qunit.assertEquals[ask[;2#b] each (`symbol$();`id;`sym;`sym`id);4#`all;"its rows are there by time, by key, by an enumerated key"];
+    .qunit.assertEquals[ask[;b] each (`symbol$();`id;`sym`id);3#`part;"two of its four rows are"];
+    .qunit.assertEquals[ask[;2_b] each (`symbol$();`id;`sym`id);3#`none;"rows of the same day that never came"];
+    .qunit.assertEquals[ask[;moved] each (`id;`symbol$());`all`none;"a keyed row is there under any time"]};
 
 .qt.qetl.io.remote.test_an_append_resend_with_part_of_it_removed_is_refused_as_in_doubt:{[t]
     .qt.qetl.io.remote.reset[];

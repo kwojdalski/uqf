@@ -1,50 +1,42 @@
 / mapped_books.q - top-of-book reads against memory-mapped market_data (.qetl.mapped, #2288).
 / .
-/ THE RULE. Market data can run to tens of terabytes. A markout run must never copy
-/ it into a process heap: the as-of join runs against the MEMORY-MAPPED HDB partition
-/ and touches only the pages it needs. Executions are small, so they are the side that
-/ lives in memory. What a markout's memory grows with is the number of executions,
-/ never the size of the market.
+/ THE RULE. Market data can run to tens of terabytes. A markout run must never copy it into a process heap: the as-of join runs against the
+/ MEMORY-MAPPED HDB partition and touches only the pages it needs. Executions are small, so they are the side that lives in memory. What a
+/ markout's memory grows with is the number of executions, never the size of the market.
 / .
-/ WHAT KEEPS A COLUMN MAPPED. `select cols from market_data where date=d` - the date
-/ and nothing else in the where clause - hands back the columns as memory-mapped
-/ vectors. ANY other where clause (a sym, a time range) materialises a copy of every
-/ column it names. So nothing here, and nothing a markout calls, selects market_data
-/ with a where beyond the date (scripts/gates/policy/markout_mapped.py refuses
-/ one), and none touches a ladder: bid_prices and the other depth columns are never
-/ read by a markout. The level-0 top is stored FLAT (bid, ask), beside a row number
-/ (rid) that lets a consumer that does want a depth read only the matched rows' pages.
+/ WHAT KEEPS A COLUMN MAPPED. `select cols from market_data where date=d` - the date and nothing else in the where clause - hands back the
+/ columns as memory-mapped vectors. ANY other where clause (a sym, a time range) materialises a copy of every column it names. So nothing
+/ here, and nothing a markout calls, selects market_data with a where beyond the date (scripts/gates/policy/markout_mapped.py refuses one),
+/ and none touches a ladder: bid_prices and the other depth columns are never read by a markout. The level-0 top is stored FLAT (bid, ask),
+/ beside a row number (rid) that lets a consumer that does want a depth read only the matched rows' pages.
 / .
-/ THE LAYOUT IT RELIES ON. A table's layout is its DECLARED SORT (`.qetl.plant.sorting`, src/etl/plant_tables.q): the
-/ columns it is sorted by, in order, the first with p#. Nothing here names those columns. The rule read from the
-/ declaration: every sort column but the last is an EQUALITY KEY - the first parted, so a (key; key; ...) is one contiguous
-/ run of rows, found by galloping - and the LAST sort column is the AS-OF column, ascending inside each run, which the
-/ search bisects. market_data is sorted by sym, venue, source_time with p# on sym, so its runs are (sym; venue) and its
-/ as-of column is source_time; a table declared with another order (sym, venue, time) is searched by the same code. The
-/ functions below take the order as their first argument: a table name (read from the declaration where it is loaded) or the
-/ order itself (what a process that maps the partitions but never loaded the plant - the HDB - is handed). This module never
-/ sorts or copies a partition: the storage layer's job is to write it in that order, and `require_arranged` refuses a
-/ table that is not.
+/ THE LAYOUT IT RELIES ON. A table's layout is its DECLARED SORT (`.qetl.plant.sorting`, src/etl/plant_tables.q): the columns it is sorted by,
+/ in order, the first with p#. Nothing here names those columns. The rule read from the declaration: every sort column but the last is an
+/ EQUALITY KEY - the first parted, so a (key; key; ...) is one contiguous run of rows, found by galloping - and the LAST sort column is the
+/ AS-OF column, ascending inside each run, which the search bisects. market_data is sorted by sym, venue, source_time with p# on sym, so its
+/ runs are (sym; venue) and its as-of column is source_time; a table declared with another order (sym, venue, time) is searched by the same
+/ code. The functions below take the order as their first argument: a table name (read from the declaration where it is loaded) or the order
+/ itself (what a process that maps the partitions but never loaded the plant - the HDB - is handed). This module never sorts or copies a
+/ partition: the storage layer's job is to write it in that order, and `require_arranged` refuses a table that is not.
 / .
-/ THE TOP-OF-BOOK TABLE (the markout core's input): sym, venue, source_time, bid, ask,
-/ clock. A (sym, venue) is on one clock - the clock is a property of the feed that
-/ writes the source - so the clock of the matched book is the clock of the series.
+/ THE TOP-OF-BOOK TABLE (the markout core's input): sym, venue, source_time, bid, ask, clock - the book's own: a source on the venue's clock
+/ files a book that came without a stamp on the `receipt clock (#2883), so one run can hold both. A read that wants one clock says so
+/ (tob_at's `clock`).
 / .
-/ LOGICAL VALUES, WHATEVER THE TRANSPORT (#3556). A mapped symbol column is an ENUMERATION: positions in a domain file. Through the
-/ local transport (.qetl.source.hdb_call) a column comes back as the file maps it - enumerated, and against any domain, not only
-/ `sym` - and over IPC the HDB decodes it. The contract that makes the two the same: what these functions COMPARE and what they
-/ RETURN are logical values. Nothing here compares a probe with an enumeration (that throws on one engine and mis-compares on
-/ another), and nothing decodes a column to compare it: a search reads the scalar at the index it probes and decodes THAT
-/ (`plain`), or compares two enumerations of one domain (`runs`' find of a column's own distinct values). A probe the data
-/ lacks, or a null, matches nothing, throws nothing and grows no domain - there is no `sym$probe and no ? that extends one.
-/ `part` and `part_of` (the same read for any table, #3553) hand back the columns as mapped (enumerated: decoding them is the copy this module refuses); every SEARCH result
-/ (runs, keys_for, asof, tob_at, the window readers) holds decoded symbols, so a result and its meta are identical locally and over IPC. For the call alone, the local transport lends this process each domain a column names
-/ (.qetl.source.lend), so `plain` decodes a second domain as it does `sym`.
+/ LOGICAL VALUES, WHATEVER THE TRANSPORT (#3556). A mapped symbol column is an ENUMERATION: positions in a domain file. Through the local
+/ transport (.qetl.source.hdb_call) a column comes back as the file maps it - enumerated, and against any domain, not only `sym` - and over
+/ IPC the HDB decodes it. The contract that makes the two the same: what these functions COMPARE and what they RETURN are logical values.
+/ Nothing here compares a probe with an enumeration (that throws on one engine and mis-compares on another), and nothing decodes a column to
+/ compare it: a search reads the scalar at the index it probes and decodes THAT (`plain`), or compares two enumerations of one domain (`runs`'
+/ find of a column's own distinct values). A probe the data lacks, or a null, matches nothing, throws nothing and grows no domain - there is
+/ no `sym$probe and no ? that extends one. `part` and `part_of` (the same read for any table, #3553) hand back the columns as mapped
+/ (enumerated: decoding them is the copy this module refuses); every SEARCH result (runs, keys_for, asof, tob_at, the window readers) holds
+/ decoded symbols, so a result and its meta are identical locally and over IPC. For the call alone, the local transport lends this process
+/ each domain a column names (.qetl.source.lend), so `plain` decodes a second domain as it does `sym`.
 / .
-/ WHERE THINGS RUN. `tob_at` is run by the process that MAPS the partitions (the HDB, over
-/ IPC, or this process when it loaded one): it returns one row per distinct book the
-/ probes matched - memory proportional to the probes, whatever the market's size. It
-/ calls only this namespace, which the HDB process loads (VENDORED_LOAD_OVERLAY).
+/ WHERE THINGS RUN. `tob_at` is run by the process that MAPS the partitions (the HDB, over IPC, or this process when it loaded one): it
+/ returns one row per distinct book the probes matched - memory proportional to the probes, whatever the market's size. It calls only this
+/ namespace, which the HDB process loads (VENDORED_LOAD_OVERLAY).
 
 \d .
 
@@ -123,17 +115,15 @@
         '"mapped: ",$[-11h=type x; string[x]," declares no sort order (.qetl.plant.sorting): an equality key and the as-of column are the least"; "an order is two or more distinct columns: the equality keys, then the as-of column"]];
     o}
 
-/ A table up to this many rows has its order checked in full; a larger one (a mapped
-/ partition) is checked by its attribute and by sampled neighbours, because reading every
-/ row to prove an order is the scan this module exists to avoid.
+/ A table up to this many rows has its order checked in full; a larger one (a mapped partition) is checked by its attribute and by sampled
+/ neighbours, because reading every row to prove an order is the scan this module exists to avoid.
 .qetl.mapped.full_check_rows:1000000
 
 / How many neighbouring pairs are sampled in a table past full_check_rows.
 .qetl.mapped.sample_pairs:2048
 
-/ A column value as plain symbols/values: an enumeration (a mapped partition's sym) is decoded by
-/ `value`; anything else is returned as it is. `value` of a plain SYMBOL would evaluate a variable,
-/ which is why this checks the type first.
+/ A column value as plain symbols/values: an enumeration (a mapped partition's sym) is decoded by `value`; anything else is returned as it is.
+/ `value` of a plain SYMBOL would evaluate a variable, which is why this checks the type first.
 / @param x a vector or an atom
 / @return x with its enumeration, if any, resolved
 / @eg .qetl.mapped.plain `a`b  ->  `a`b
@@ -217,8 +207,7 @@
     if[0=count tob; :@[tob;first o;`p#]];
     @[o xasc tob;first o;`p#]}
 
-/ The index of the first element of s's sorted run in a sorted column, and one past its last: the
-/ symbol-keyed binary searches below read O(log n) elements of a (possibly mapped) column.
+/ The first index past a value in a sorted column: a binary search, reading O(log n) elements of a (possibly mapped) column.
 / @param col a column ascending within [lo;hi)
 / @param v the value
 / @param lo the first index to consider
@@ -231,8 +220,8 @@
         $[v<.qetl.mapped.plain col mid; hi:mid; lo:mid+1]];
     lo}
 
-/ The rows [lo;hi) of every run below one prefix of equality keys: the next key's runs inside it, found by galloping, and
-/ so on down to the last equality key.
+/ The rows [lo;hi) of every run below one prefix of equality keys: the next key's runs inside it, found by galloping, and so on down to the
+/ last equality key.
 / @param tob an arranged table
 / @param rest the equality keys still to split by
 / @param prefix the key values fixed so far
@@ -424,13 +413,15 @@
 / @throws error naming a column the table lacks (a condition's pointer included), or a probe set without oldest
 / @eg .qetl.mapped.asof_where[`sym`venue`source_time;.qetl.mapped.arrange[`sym`venue`source_time;([] sym:2#`a; venue:2#`x; source_time:2026.09.17D10:00:00 2026.09.17D10:00:03; bid:1 0n; ask:2 3f; clock:2#`venue; ok_rid:0 0)];([] sym:enlist `a; venue:enlist `x; source_time:enlist 2026.09.17D10:00:05; oldest:enlist 2026.09.17D10:00:00);`symbol$();enlist[`ok]!enlist 1b]`bid  ->  enlist 1f
 .qetl.mapped.asof_where:{[order;tob;probes;extra;match]
-    .qetl.mapped.asof_in[order;tob;probes;extra;match;::]}
+    .qetl.mapped.asof_in[order;tob;probes;extra;match;::;`]}
 
 / Private: asof_where over runs the caller has already found - `rn`, what `runs` returns for a set of first-key values that
 / includes every probe's - or (::) to find them here. A caller that needed the runs for something else (reference_variant's
-/ `chosen` reads the sources a sym has) passes them on, so the galloping is done once per call (#3102).
+/ `chosen` reads the sources a sym has) passes them on, so the galloping is done once per call (#3102). `ck` is the clock a book
+/ found by a condition must be on, ` for any: a book on another is passed over for the one before it that meets the condition,
+/ one indexed read a step, never past the probe's `oldest`.
 / @private
-.qetl.mapped.asof_in:{[order;tob;probes;extra;match;rn]
+.qetl.mapped.asof_in:{[order;tob;probes;extra;match;rn;ck]
     o:.qetl.mapped.order_of order;
     ks:-1_o;
     ac:last o;
@@ -469,7 +460,17 @@
         fine:(back>=(probes`oldest) at) & ptr[at]>=lo at;
         ok[at]:fine;
         at:where ok;
-        idx:@[idx;at;:;ptr at]];
+        idx:@[idx;at;:;ptr at];
+        off:$[null ck; 0#at; at where not ck=.qetl.mapped.plain (tob`clock) idx at]; tries:0;
+        while[count off;
+            / a long stretch on another clock (a source that never stamps) is read as blocks of rows after 8 steps, not a row a step
+            if[8=tries+:1; idx[off]:.qetl.mapped.last_on[tob;ck;first pcs;idx off;.qetl.mapped.after[col;lo off;1+idx off;((probes`oldest) off)-1]];
+                ok[off]:not null idx off; off:0#off];
+            / the row before, then the latest at or before THAT which passes, if any
+            p:(tob first pcs) idx[off]-1;
+            found:(idx[off]>lo off) & (p>=lo off) & (col p)>=(probes`oldest) off;
+            ok[off where not found]:0b; idx[off where found]:p where found;
+            off@:where found; off@:where not ck=.qetl.mapped.plain (tob`clock) idx off]];
     at:where ok;
     plain:{[x] $[(abs type x) within 20 76h; value x; x]};
     got:{[tob;n;at;idx;c] @[n#first 0#tob c;at;:;(tob c) idx at]}[tob;n;at;idx];
@@ -497,11 +498,10 @@
 / The books a set of probes is priced against, read from the partitions of the global `market_data`
 / one date at a time, each by a DATE-ONLY select so every column stays memory-mapped.
 / .
-/ Run in the process that maps market_data (the HDB, or this one). For each probe (sym; time) and each
-/ source the sym has, the latest book at or before the time - from the partitions within `skew` days of
-/ the time's date (the partition is the plant's receipt date, the time the source's stamp), else from
-/ the earlier partitions back to `read_from`, one date-only read each, never a scan of a day. Returns the
-/ DISTINCT books matched, so the memory it needs is the probes' and the answer's, not the market's.
+/ Run in the process that maps market_data (the HDB, or this one). For each probe (sym; time) and each source the sym has, the latest book at
+/ or before the time - from the partitions within `skew` days of the time's date (the partition is the plant's receipt date, the time the
+/ source's stamp), else from the earlier partitions back to `read_from`, one date-only read each, never a scan of a day. Returns the DISTINCT
+/ books matched, so the memory it needs is the probes' and the answer's, not the market's.
 / .
 / The search takes market_data's declared sort as `order` (the caller reads it from .qetl.plant.sorting; the HDB never loaded the
 / plant): its first column is the instrument, its second the venue the probes are expanded over, its last the as-of column.
@@ -513,7 +513,8 @@
 /   skew       how many days either side of a time's date its books may be stored
 /   venues     `all, or the sources that count
 /   match      optional: an equality key's value, or a declared condition -> 1b (asof_where); with it,
-/   limit      how far back a book may be from its probe: the staleness bound a condition's pointer is held to
+/   limit      how far back a book may be from its probe: the staleness bound a condition's pointer is held to; and optionally
+/   clock      the clock the book must be on, as the live buffer that keeps one clock's books answers
 / @param arg the dictionary above
 / @return a top-of-book table: sym, venue, source_time, bid, ask, clock, rid, date - arranged; named as the order names its columns
 / @throws error when the partitions lack the flat columns (run `uqs data check --apply`), or the order is not three columns
@@ -569,7 +570,7 @@
     / with a condition the search is bounded by the staleness: no row older than limit may be taken in place of a newer one that fails it
     if[count cmatch; f:update oldest:?[(source_time-arg`limit)>source_time; -0Wp; source_time-arg`limit] from f];
     dt:`date$f`time;
-    one:{[part;co;cmatch;f;d;rows] j:.qetl.mapped.asof_where[co;part d;f rows;`symbol$();cmatch]; update date:d from select pid, quoted, bid, ask, clock, rid from j where not null quoted}[part;co;cmatch;f];
+    one:{[part;co;cmatch;ck;f;d;rows] j:.qetl.mapped.asof_in[co;part d;f rows;`symbol$();cmatch;::;ck]; update date:d from select pid, quoted, bid, ask, clock, rid from j where not null quoted}[part;co;cmatch;$[`clock in key arg; arg`clock; `];f];
     near:raze {[one;dt;skew;d] one[d;where (abs dt-d)<=skew]}[one;dt;skew] each have;
     got:select last quoted, last bid, last ask, last clock, last rid, last date by pid from `pid`quoted`date xasc near;
     left:(exec pid from f) except exec pid from got;
@@ -602,12 +603,11 @@
 / The latest top of book of every (sym; venue) strictly before an instant, with its market: what a job that
 / restarts needs to know of the market as it stood at the close of the previous day, without reading the market.
 / .
-/ Run in the process that maps market_data, like tob_at. The partitions are walked newest first from the one
-/ holding `before`, each by a DATE-ONLY select (every column stays memory-mapped), the (sym; venue) runs found by
-/ galloping and priced by `asof` at the instant: a few elements per run, never a scan of a day. A (sym; venue)
-/ already found in a newer partition is not looked for in an older one, except in one within .qetl.mapped.receipt_skew
-/ days of it - a book stamped before midnight and stored the next day sits in a newer partition than a later-stamped one -
-/ so the walk back over a weekend or a holiday reads only what is still missing, down to `read_from`.
+/ Run in the process that maps market_data, like tob_at. The partitions are walked newest first from the one holding `before`, each by a
+/ DATE-ONLY select (every column stays memory-mapped), the (sym; venue) runs found by galloping and priced by `asof` at the instant: a few
+/ elements per run, never a scan of a day. A (sym; venue) already found in a newer partition is not looked for in an older one, except in one
+/ within .qetl.mapped.receipt_skew days of it - a book stamped before midnight and stored the next day sits in a newer partition than a
+/ later-stamped one - so the walk back over a weekend or a holiday reads only what is still missing, down to `read_from`.
 / .
 / The latest BOOK is returned, one-sided or not - or, with `two_sided`, the latest quoted on both sides (one read of the stored pointer per run).
 / A partition older than the pointer is read without it, and gives its latest book only where that quotes both: it costs its own answer alone.
@@ -647,18 +647,17 @@
                 got:0!select last market, last source_time, last bid, last ask, last clock, last time, max fd by sym, venue from `source_time xasc new,got]]];
     (o 0;o 1;`market;o 2;`bid;`ask;`clock;`time) xcol delete fd from got}
 
-/ The newest source_time among the books of one market in the newest partition of the global `market_data` that holds
-/ any, read from the END of each (sym; venue) run - the run is ascending, so its last row is its newest - and the
-/ market from the run's first. No where clause, no scan of a column: a few elements per run.
+/ The newest source_time among the books of one market in the newest partition of the global `market_data` that holds any, read from the END
+/ of each (sym; venue) run - the run is ascending, so its last row is its newest - and the market from the run's first. No where clause, no
+/ scan of a column: a few elements per run.
 / .
 / Partitions are walked newest first and the walk stops at the first holding the market: the newest day can hold only
 / another market's books (a Saturday holds crypto alone), and reading it alone answered -0Wp for FX (#2571).
-/ .
 / Run in the process that maps market_data, like tob_at.
 / .
-/ CAPPED BY THE RECEIPT DATE (#3342 TIME3-4). What the hooks ask is how far the books are COMPLETE, and partitions are by
-/ receipt date: a venue's book stamped 23:59:59.7 and received after midnight is in the next date's partition, still in
-/ the RDB. The answer is no later than `.qetl.mapped.held_cap` of the newest partition holding any book.
+/ CAPPED BY THE RECEIPT DATE (#3342 TIME3-4). What the hooks ask is how far the books are COMPLETE, and partitions are by receipt date: a
+/ venue's book stamped 23:59:59.7 and received after midnight is in the next date's partition, still in the RDB. The answer is no later than
+/ `.qetl.mapped.held_cap` of the newest partition holding any book.
 / @param arg a dictionary: order (market_data's declared sort, three columns), market (a symbol, or ` for every market)
 / @return the newest source_time, capped by the newest partition's held_cap; -0Wp when no partition holds the market
 / @eg .qetl.mapped.newest[`order`market!(`sym`venue`source_time;`crypto)]
@@ -676,19 +675,19 @@
 / readers read this many days either side of a window's dates (.qetl.reference.skew, a source's date_skew).
 .qetl.mapped.receipt_skew:1
 
-/ The instant before which a date-partitioned table is complete, given the newest date partition that holds a row
-/ (#3342 TIME3-4). A row not yet held is in a later partition, so it was received on day+1 or after, and its source
-/ stamp is on day+1-receipt_skew or after: everything stamped before that midnight is held. The newest stamp held is
-/ NOT such a bound: with venues' receipt latencies different, a row stamped before it can still be in the RDB.
+/ The instant before which a date-partitioned table is complete, given the newest date partition that holds a row (#3342 TIME3-4). A row not
+/ yet held is in a later partition, so it was received on day+1 or after, and its source stamp is on day+1-receipt_skew or after: everything
+/ stamped before that midnight is held. The newest stamp held is NOT such a bound: with venues' receipt latencies different, a row stamped
+/ before it can still be in the RDB.
 / @param day the newest date partition holding a row of the table
 / @return the exclusive instant through which every row is held
 / @eg .qetl.mapped.held_cap 2026.12.05  ->  2026.12.05D00:00:00.000000000
 .qetl.mapped.held_cap:{[day] `timestamp$day+1-.qetl.mapped.receipt_skew}
 
-/ The newest value of a time column in a date-partitioned table, walking the partitions newest first and stopping at the
-/ first that holds a row: the newest partition can be empty (a day's directory made, nothing landed), and answering
-/ -0Wp from it alone would say nothing is complete (#2571). Reads with a functional select, one partition at a time -
-/ KDB-X refuses `exec` on a partitioned table with 'nyi, and a select over the whole table would scan every partition.
+/ The newest value of a time column in a date-partitioned table, walking the partitions newest first and stopping at the first that holds a
+/ row: the newest partition can be empty (a day's directory made, nothing landed), and answering -0Wp from it alone would say nothing is
+/ complete (#2571). Reads with a functional select, one partition at a time - KDB-X refuses `exec` on a partitioned table with 'nyi, and a
+/ select over the whole table would scan every partition.
 / .
 / For a table with no declared book order (executions, trades) - market_data's own newest is `.qetl.mapped.newest`.
 / Run in the process that maps the table. Capped like `.qetl.mapped.newest`: what is asked is how far the table is
@@ -732,9 +731,9 @@
     if[not null mkt; r:r where (.qetl.mapped.plain (t`market) r`lo)=mkt];
     $[count r; max .qetl.mapped.plain (t`source_time) (r`hi)-1; -0Wp]}
 
-/ The instants a markout asks the market about, one per (sym; time): for each execution, each of its legs at the
-/ execution's own instant and at every horizon from it. The ONLY thing a twin's source needs to know about
-/ scoring to read the books that answer it; the core asks for exactly these (sym; instant) pairs and no others.
+/ The instants a markout asks the market about, one per (sym; time): for each execution, each of its legs at the execution's own instant and
+/ at every horizon from it. The ONLY thing a twin's source needs to know about scoring to read the books that answer it; the core asks for
+/ exactly these (sym; instant) pairs and no others.
 / @param legs the market_data syms each execution is priced from, a symbol list per execution
 / @param t0 each execution's instant
 / @param horizons the spec's horizons, signed timespans
@@ -768,9 +767,9 @@
     if[(d`combine) in key .qetl.reference.ladder_combines; '(pre,"its combine reads the ladders")];
     spec}
 
-/ The books a window's probes are priced against, read where the market is mapped (the HDB, over `h`) by tob_at, and
-/ returned as the top-of-book table the core takes: sym, venue, source_time, bid, ask and clock, arranged. rid
-/ and date, which tob_at also returns, stay behind: a markout reads no depth.
+/ The books a window's probes are priced against, read where the market is mapped (the HDB, over `h`) by tob_at, and returned as the
+/ top-of-book table the core takes: sym, venue, source_time, bid, ask and clock, arranged. rid and date, which tob_at also returns, stay
+/ behind: a markout reads no depth.
 / @param h the handle to the process that maps market_data
 / @param probes table sym, time (probes)
 / @param read_from the oldest source_time a book may have
@@ -779,7 +778,7 @@
 / @return the top-of-book table, memory proportional to the probes
 / @eg count .qetl.mapped.read_books[{value x};0#([] sym:`symbol$(); time:`timestamp$());2026.09.17D00:00:00;1;`all]  ->  0
 .qetl.mapped.read_books:{[h;probes;read_from;skew;venues]
-    .qetl.mapped.read_books_where[h;probes;read_from;skew;venues;(`symbol$())!();0D]}
+    .qetl.mapped.read_books_where[h;probes;read_from;skew;venues;(`symbol$())!();0D;`]}
 
 / read_books, where a book counts only if it meets a match: for each probe and venue, the latest book at or before the probe that passes a
 / declared condition (tob_at's `match`), no older than `limit` before the probe. A venue whose latest book fails the condition (a withdrawn
@@ -791,10 +790,11 @@
 / @param venues `all, or the sources that count
 / @param match a declared condition -> 1b, or an empty dictionary for the latest book whatever it holds
 / @param limit how far before its probe a book that meets the match may be (ignored without a match)
+/ @param clock the clock a book that meets the match must be on, or ` for any (ignored without a match)
 / @return the top-of-book table, memory proportional to the probes
-/ @eg count .qetl.mapped.read_books_where[{value x};0#([] sym:`symbol$(); time:`timestamp$());2026.09.17D00:00:00;1;`all;enlist[`two_sided]!enlist 1b;0D00:00:05]  ->  0
-.qetl.mapped.read_books_where:{[h;probes;read_from;skew;venues;match;limit]
+/ @eg count .qetl.mapped.read_books_where[{value x};0#([] sym:`symbol$(); time:`timestamp$());2026.09.17D00:00:00;1;`all;enlist[`two_sided]!enlist 1b;0D00:00:05;`venue]  ->  0
+.qetl.mapped.read_books_where:{[h;probes;read_from;skew;venues;match;limit;clock]
     arg:`order`probes`read_from`skew`venues!(.qetl.mapped.order_of `market_data;probes;read_from;skew;venues);
-    if[count match; arg:arg,`match`limit!(match;limit)];
+    if[count match; arg:arg,`match`limit`clock!(match;limit;clock)];
     b:.qetl.source.ipc_call[h;{[a] .qetl.mapped.tob_at a};enlist arg];
     .qetl.mapped.columns#b}

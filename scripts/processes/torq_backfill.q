@@ -241,9 +241,11 @@
 .qproc.backfill.use_hdb:{[decl]
     root:.qproc.backfill.hdb_root[];
     col:(.qetl.source.def decl`source)`time_column;
+    .qetl.job.bounded.lost.root:root;
     .qetl.io.default:.qetl.io.hdb[root;col],enlist[`on_ready]!enlist .qproc.backfill.on_hdb_ready;
     / yesterday is TorQ's until its end of day has moved it: the wdb's directory says when (#2186)
     if[count wdb:getenv `KDBWDB; .qetl.io.watch_eod[root;hsym `$wdb]];
+    if[count logs:getenv `KDBTPLOG; .qetl.io.watch_logs[root;hsym `$logs]];
     / coverage here means written; queryable once the HDBs reload (#1094) - the on_ready above defers it
     .qetl.log.ch.info[`storage;"writing into the HDB";`root`partition_col!(root;col)];
     .qetl.io.default}
@@ -322,8 +324,10 @@
     if[md~`validate; :.qproc.backfill.report[worker;.qetl.job.bounded.validate[worker;spec]]];
     / the plan is the windows a run would fetch NOW, so it asks the HDB's manager which days end of day has not
     / handed over (#3499): opening it writes nothing
-    if[md~`plan; .qproc.backfill.use_hdb decl; :.qproc.backfill.report[worker;.qetl.job.bounded.plan_only[worker;spec]]];
+    if[md~`plan; .qproc.backfill.use_hdb decl; .qetl.job.bounded.require_mounted[worker;spec;.qproc.backfill.hdb_root[]]; :.qproc.backfill.report[worker;.qetl.job.bounded.plan_only[worker;spec]]];
     .qproc.backfill.use_hdb decl;
+    / an HDB whose volume is not mounted: refused before a new one is made in the mount point and its days claimed
+    .qetl.job.bounded.require_mounted[worker;spec;.qproc.backfill.hdb_root[]];
     / The run ledger, attached HERE and unprotected: the worker's own
     / begin_run tolerates any failure, so a ledger it cannot write - one from
     / before etl_runs gained its range and counts columns - would leave this
@@ -441,8 +445,9 @@ result:.Q.trp[{.qproc.backfill.run[]};::;{[e;bt]
 if[.qetl.once.requested .Q.opt .z.x;
     {[r] w:`$first (.Q.opt .z.x)`worker;
      .qetl.job.bounded.once.conclude[.qetl.once.context[.qetl.once.instance w;w;`bounded];r]} result];
-code:.qetl.job.bounded.exit_code result`state;
+/ and a success that left the end of its range uncovered exits 1, as `uqs job backfill --wait` does for it (#3317)
+code:.qetl.job.bounded.stop.result_code result;
 / A non-zero exit is a run that did not do its job, so it is an ERROR line - at
 / INFO, `state=failed` read as routine in a log filtered for problems.
-$[0=code; .qetl.log.ch.info; .qetl.log.ch.err][`lifecycle;"exiting";`state`code!(result`state;code)];
+$[0=code; .qetl.log.ch.info; .qetl.log.ch.err][`lifecycle;"exiting";(`state`code!(result`state;code)),$[`uncovered in key result; enlist[`error]!enlist result`uncovered; ()!()]];
 exit code;

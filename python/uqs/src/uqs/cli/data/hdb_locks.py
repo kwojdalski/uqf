@@ -26,7 +26,7 @@ from uqs.stack import hdb_locks
 
 LocksJson = json_opt(
     '{"ok", "hdb", "broke", "left", "entries": [{kind, path, pid, host, started, mode, '
-    'resources, state, freed}], "exit_code"}'
+    'resources, state, note, freed}], "exit_code"}'
 )
 BreakOpt = Annotated[
     bool,
@@ -86,6 +86,8 @@ def _show(doc: dict[str, Any], broke: bool) -> None:
             f" since {e['started'] or '-'} {e['mode']} {','.join(e['resources'])} {e['path']}",
             markup=False,
         )
+        if e.get("note"):
+            console.print(f"           {e['note']}", markup=False, highlight=False)
     if broke:
         for e in doc["entries"]:
             if not e["freed"]:

@@ -62,6 +62,53 @@
     .qetl.io.write_keyed[m;`bal;([] time:enlist 2026.01.02D17:00:00; account:enlist `A1; bal:enlist 100f);o];
     .qunit.assertEquals[exec bal from .qt.qetl.io.writes.part[root;2026.01.03;`bal];enlist 200f;"01-03's balance is its own row"]};
 
+/ An order that ended just before midnight, whose live row the plant stamped after it: the twin of 01-02 takes it out of 01-03 by
+/ the columns saying when its subject began and ended, and leaves the open row another order has there.
+.qt.qetl.io.writes.test_a_replace_takes_an_ended_subjects_late_filed_row_out_of_the_next_day:{[t]
+    root:.qt.qetl.io.writes.root[];
+    m:.qetl.io.hdb[root;`time];
+    row:{[tm;id;st;done] ([] time:enlist tm; id:enlist id; st:enlist st; born:enlist 2026.01.02D09:00:00; done:enlist done)};
+    .qetl.io.write[m;`life;row[2026.01.03D00:00:00.001;`A;`filled;2026.01.02D23:59:59.999],row[2026.01.03D00:00:00.001;`B;`open;0Np]];
+    .qetl.io.finish m;
+    o:`on_conflict`row_key`time_column`range_from`range_to`life_columns`read_spans`settled!(`replace;`id`st;`time;2026.01.02D;2026.01.03D;`born`done;([] range_from:enlist 2026.01.02D; range_to:enlist 2026.01.03D);([] id:`A`B));
+    .qetl.io.write_keyed[m;`life;row[2026.01.02D23:59:59.999;`A;`filled;2026.01.02D23:59:59.999],row[2026.01.02D00:00:00;`B;`open;0Np];o];
+    held:{[root;d] exec id from .qt.qetl.io.writes.part[root;d;`life]}[root] each 2026.01.02 2026.01.03;
+    .qunit.assertEquals[(asc held 0;held 1);(`A`B;enlist `B);"A is on 01-02 alone; B's open row of 01-03 is 01-03's"]};
+
+/ A bar is stamped with its end, so the last bar of 01-02 is filed on 01-03. Rebuilt without that bar's fills, 01-02's replace holds no row
+/ of 01-03 and used to leave it; the bars of 01-03 itself, and another partition's, are not the window's.
+.qt.qetl.io.writes.test_a_replace_clears_its_rows_stamped_past_midnight:{[t]
+    root:.qt.qetl.io.writes.root[];
+    m:.qetl.io.hdb[root;`time];
+    bar:{[st;rg] ([] time:st+0D00:01; bar_start:st; region:rg; v:1f)};
+    o:`on_conflict`row_key`time_column`range_from`range_to`partition_column`partition!(`replace;`region`bar_start;`bar_start;2026.01.02D;2026.01.03D;`region;`EU);
+    .qetl.io.write[m;`bar;bar[2026.01.02D12:00 2026.01.02D23:59 2026.01.02D23:59 2026.01.03D09:00;`EU`EU`US`EU]];
+    .qetl.io.finish m;
+    .qetl.io.write_keyed[m;`bar;bar[enlist 2026.01.02D12:00;enlist `EU];o];
+    held:{[root;d] asc exec flip (region;bar_start) from .qt.qetl.io.writes.part[root;d;`bar]}[root];
+    .qunit.assertEquals[held 2026.01.03;asc ((`US;2026.01.02D23:59);(`EU;2026.01.03D09:00));"the withdrawn 23:59 bar is gone from 01-03, and nothing else"];
+    .qunit.assertEquals[count .qt.qetl.io.writes.part[root;2026.01.02;`bar];1;"01-02 holds its one bar"]};
+
+/ A window ending at midnight reads the next day for its late-filed rows more than once; what it left there is said once, with its date.
+.qt.qetl.io.writes.warned:()
+.qt.qetl.io.writes.test_what_a_replace_left_is_warned_of_once_a_date:{[t]
+    root:.qt.qetl.io.writes.root[];
+    m:.qetl.io.hdb[root;`time];
+    row:{[tm;st;v] ([] time:enlist tm; sym:enlist `X; venue:enlist v; as_of:enlist st; val:enlist 1f)};
+    late:2026.01.02D23:59:30;
+    .qetl.io.write[m;`roll;row[2026.01.03D00:00:00.5;late;`A],row[2026.01.03D00:00:00.5;late;`B],row[2026.01.02D23:10;2026.01.02D23:10;`B]];
+    .qetl.io.finish m;
+    o:`on_conflict`row_key`time_column`range_from`range_to`subject`names`in_place!(`replace;`sym`venue`as_of;`as_of;2026.01.02D23:00;2026.01.03D;`sym`venue;`sym`venue;0b);
+    was:.qetl.log.ch.warn;
+    `.qt.qetl.io.writes.warned set ();
+    `.qetl.log.ch.warn set {[c;m;f] if[m like "replace: *"; .qt.qetl.io.writes.warned,:enlist f]};
+    r:@[{[a] .qetl.io.write_keyed . a};(m;`roll;row[late;late;`A];o);{[e] e}];
+    `.qetl.log.ch.warn set was;
+    .qunit.assertEquals[r;1;"written"];
+    .qunit.assertEquals[.qt.qetl.io.writes.warned@\:`date;2026.01.02 2026.01.03;"one line for each date that keeps a row"];
+    .qunit.assertEquals[.qt.qetl.io.writes.warned@\:`rows;1 1;"B's, on each"];
+    .qunit.assertEquals[exec venue from .qt.qetl.io.writes.part[root;2026.01.03;`roll];enlist `B;"A's late-filed row went"]};
+
 / --- empty tables ------------------------------------------------------------------------
 
 .qt.qetl.io.writes.notes:{[] ([] time:2026.01.02D10:00:00 2026.01.02D11:00:00; sym:`a`b; note:("first";"second"))}
@@ -96,9 +143,9 @@
     .qetl.io.write[m;`deals;b];
     .qetl.io.write[m;`other;([] time:enlist 2026.01.02D10:00:00; sym:enlist `z)];
     .qetl.io.finish m;
-    before:m[`holds][`deals;b];
+    before:m[`holds][`deals;b;()!()];
     .qetl.io.locked[root;.qetl.io.retire;(root;2026.01.02;`deals)];
-    .qunit.assertEquals[(before;m[`holds][`deals;b]);(enlist 1b;enlist 0b);"held while it has rows, not once retire empties it"]};
+    .qunit.assertEquals[(before;m[`holds][`deals;b;()!()]);(enlist `all;enlist `none);"held while it has rows, not once retire empties it"]};
 
 / COREB-9: when every table of a date is empty, retire removes the date, so retention does not find it forever.
 .qt.qetl.io.writes.test_retiring_the_last_table_with_rows_removes_the_date:{[t]

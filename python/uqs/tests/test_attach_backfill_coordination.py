@@ -16,6 +16,7 @@ import socket
 import subprocess
 import time
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 
 import pytest
 from attach_backfill_support import (
@@ -496,7 +497,9 @@ def test_every_blocker_is_reported_together(world):
 def _free_port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+        port = s.getsockname()[1]
+    # a killed PeachQ leaves /tmp/kx.<port>, beside which none listens again
+    return _free_port() if Path(f"/tmp/kx.{port}").exists() else port
 
 
 def _fake_writer(tmp_path, body: str, procname: str):

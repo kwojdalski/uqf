@@ -321,7 +321,7 @@
     .qunit.assertEquals[count select from (get `lob_measure) where sym=`Q;0;"a row the re-derivation no longer makes is gone"]};
 
 / An hour with no book of its own runs no transform, so a replace would clear the live job's rows for it (its 1h windows keep running after the
-/ last book) and write nothing: the worker upserts, and the quiet hour keeps them.
+/ last book) and write nothing: the worker spares a window it read nothing for, and the quiet hour keeps them.
 .qt.qpipe.job.hdb_lob_measure_backfill.test_a_quiet_hour_leaves_the_live_rows_it_cannot_replace:{[t]
     .qetl.cfg.set_layers[()!();()!();()!()];    / the worker's own on_conflict, not the suite's
     q:.qt.qpipe.job.lob_measure.t0+0D05;
@@ -330,7 +330,19 @@
     r:.qt.qpipe.job.lob_measure.twin[q;q+0D01];
     .qunit.assertEquals[(r 0)`state;`completed;"the run completes"];
     .qunit.assertEquals[count select from (get `lob_measure) where as_of within (q;q+0D01);1;"and the live job's row for the quiet hour is still there"];
-    .qunit.assertEquals[(.qetl.job.bounded.def `hdb_lob_measure_backfill)`on_conflict;`upsert;"declared upsert"]};
+    .qunit.assertEquals[(.qetl.job.bounded.def `hdb_lob_measure_backfill)`on_conflict`spare_unread;(`replace;`sym`venue`measure`variant`agg);"declared a replace that spares it"]};
+
+/ A stored row of a source the run read no book of, and of a grid point it made nothing at, are not its to delete: the books may be missing.
+.qt.qpipe.job.hdb_lob_measure_backfill.test_a_rebuild_leaves_the_rows_it_cannot_make_again:{[t]
+    f:.qt.qpipe.job.lob_measure.t0;
+    .qt.qpipe.job.lob_measure.twin[f;f+0D01];
+    .qetl.cfg.set_layers[()!();()!();()!()];
+    one:1#get `lob_measure;
+    `lob_measure set (get `lob_measure),(update venue:`LP_GONE from one),update as_of:f+0D00:59:59 from one;
+    n:count get `lob_measure;
+    .qt.support.reset_coverage_ledger[];
+    .qt.qpipe.job.lob_measure.twin[f;f+0D01];
+    .qunit.assertEquals[count get `lob_measure;n;"both are still there"]};
 
 / The live job drops an undeclared source's books; the backfill refuses the window, or it would be covered without that source's rows for good.
 .qt.qpipe.job.hdb_lob_measure_backfill.test_an_undeclared_source_refuses_the_window_and_the_rerun_after_declaring_it_fills_it:{[t]

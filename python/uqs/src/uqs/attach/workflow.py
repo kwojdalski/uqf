@@ -294,7 +294,8 @@ def execute(
     except AttachmentError as exc:
         stage("verify", "failed", str(exc), t)
     else:
-        failed = [c.name for c in out.verified.checks if not c.ok]
+        failed = [f"{c.name}{c.detail and f': {c.detail}'}"
+                  for c in out.verified.checks if not c.ok]  # fmt: skip
         stage("verify", "failed" if failed else "done",
               f"{len(failed)} check(s) failed: {failed[0]}" if failed
               else "; ".join([f"{len(out.verified.checks)} check(s) passed",

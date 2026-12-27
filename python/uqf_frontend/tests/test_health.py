@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from uqf_frontend import health, ops
 from uqf_frontend.app import create_app
 from uqf_frontend.config import Settings
-from uqf_frontend.fleet import FakeFleet
+from uqf_frontend.fleet import FakeFleet, KolaFleet
 from uqf_frontend.gateway import FakeGateway
 from uqf_frontend.procfile import DeclaredProcess
 
@@ -31,6 +31,21 @@ def test_a_process_that_answers_is_up_with_its_pid():
     assert got[0].up is True
     assert got[0].pid == 4242
     assert got[0].error is None
+
+
+def test_a_process_that_refuses_the_login_says_it_is_up(start_q, tmp_path):
+    """Every process has an access list now: a login that is not on it, the inspection
+    one for example, saw the feeds and monitor1 as down with no hint that they run."""
+    listed = tmp_path / "list.txt"
+    listed.write_text("admin:admin\n")
+    settings = Settings(user="inspector", passwd="i")
+    with start_q("-U", str(listed)) as port:
+        fleet = KolaFleet(settings)
+        got = health.check(fleet, [declared("fxfeed1", port)])
+        fleet.close()
+    assert got[0].up is False
+    assert "the process is up, and this login is not on its access list" in (got[0].error or "")
+    assert "uqs config set PROC U=" in (got[0].error or "")
 
 
 def test_a_process_that_does_not_answer_is_down_with_a_reason():

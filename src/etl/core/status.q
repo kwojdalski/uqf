@@ -175,6 +175,8 @@
 / pid_space is the writer's boot id and pid namespace (.qetl.job.bounded.state.pid_space),
 / "" where there is no /proc: two containers sharing a hostname and this directory
 / number their pids apart, and a pid read in the wrong one proves nothing (#2986, #3194).
+/ proc_start is which process the pid was (.qetl.job.bounded.state.proc_start): a pid given to another since
+/ is told by it, never by the clock, which can be stepped.
 / run_id is the .qetl.run execution, "" before it opens and on a rehearsal.
 / mode is the run's .qetl.job.bounded.runtime.mode - `run` or `dry_run` - so a reader
 / waiting for a run does not take a rehearsal's `completed` for it; "" when the writer
@@ -192,7 +194,7 @@
 / deadline: the run is stuck inside a window, where the limit is never looked at. Nothing kills it.
 .qetl.status.fields:`worker`instance_id`state`source_version`range_from`range_to,
     `cursor`rows_published`rows_fetched`windows_completed`reactions_owed`error`updated_at,
-    `pid`host`pid_space`run_id`mode`clipped_to`deadline
+    `pid`host`pid_space`proc_start`run_id`mode`clipped_to`deadline
 
 / The path of an instance's status file.
 / @param instance_id the process instance, e.g. `crypto_markout1
@@ -280,7 +282,7 @@
              spec`range_from;spec`range_to;
              progress`cursor;progress`rows_published;$[`rows_fetched in key progress; progress`rows_fetched; 0];progress`windows_completed;
              $[`reactions_owed in key progress; progress`reactions_owed; 0];
-             err;$[`updated_at in key progress; progress`updated_at; .z.p];.z.i;string .z.h;.qetl.job.bounded.state.pid_space;$[null run; ""; string run];
+             err;$[`updated_at in key progress; progress`updated_at; .z.p];.z.i;string .z.h;.qetl.job.bounded.state.pid_space;.qetl.job.bounded.state.proc_start .z.i;$[null run; ""; string run];
              @[{string .qetl.job.bounded.runtime.mode[]};::;{[e] ""}];
              $[`clipped_to in key progress; progress`clipped_to; 0Np];$[`deadline in key progress; progress`deadline; 0Np]);
     target:.qetl.status.file_path[instance_id];

@@ -27,7 +27,7 @@ from dataclasses import dataclass
 
 from uqs.interpreter import q_command
 from uqs.paths import UqsPaths
-from uqs.stack import attach_state, attached_publisher, deployment
+from uqs.stack import access_check, attach_state, attached_publisher, deployment
 from uqs.stack.env import build_env, interpreter_env, with_interpreter
 from uqs.stack.launcher import torq_launcher
 from uqs.stack.placeholders import envsubst, resolve_process_config
@@ -110,6 +110,8 @@ def plan(
     if attached := attached_publisher.publishers(args):
         how = attached_publisher.auth(paths, attached)
         rows, env = attached_publisher.with_auth(rows, attached, how), {**env, **how.env()}
+    access_check.refuse_open(paths, procs)
+    access_check.warn(paths, procs)
     extras = [*extras, *attach_state.publisher_extras(paths, procs, base_port)]
     by_name = {r["procname"]: r for r in rows}
     names = _names(procs, rows, env)

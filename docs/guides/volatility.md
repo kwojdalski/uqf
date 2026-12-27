@@ -208,8 +208,13 @@ mids cut into bars (`bar_width`: 5 seconds, 30 seconds, 5 minutes by window).
 or `trade_stats`; `tests/q/test_hdb_vol_measure_backfill.q` requires the same
 rows, row for row. The twin differs only where it must: a window with no books
 runs no transform, an HDB book is never late, `time` is `as_of`. Its `replace`
-clears only its own feed's rows, and its source is complete only through the
-newest book the HDB holds.
+clears only its own feed's rows, so an hour rebuilt after a source's books were
+refiled under another venue holds no row of the old one. It never deletes a row
+it did not make again: the rows of a venue or an hour whose books it did not
+read, and of a model with no fit in its snapshot store, stay, and the run logs a
+warning with their number. When they are wrong rather than missing, run the
+window again with `--on-conflict replace`. Its source is complete only through
+the newest book the HDB holds.
 
 **The daily fit.** `hdb_vol_fit_backfill1` fits each fitted model for each sym
 and source with at least 200 mid changes in three days, at a ten-second step,

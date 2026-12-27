@@ -254,4 +254,73 @@
     .qetl.job.bounded.write_state[worker;`clipped_to;c];
     c}
 
+/ ------------------------------------------------------------ ENDED SHORT
+
+/ Why a success left the end of its range uncovered, "" when it did not. The rule `uqs.status_rules.uncovered` applies to
+/ the status file (--wait, the frontend, the Airflow sensor), here for the process's own exit, so every path gives one verdict
+/ (#3317): a plan cut before range_to is short, except at the LIVE EDGE - the clip within a day of range_to, in a run that
+/ ended within a day (and an hour) of it: the source is never complete for the day it is writing. A max_duration stop or a
+/ --once run is mid-range, never the live edge. python/uqs/tests/test_status_rules.py puts one table of cases to both.
+/ @param clipped where the plan was cut, 0Np when it was not
+/ @param range_to the end the run was asked for
+/ @param ended when the run ended
+/ @param why the run's status error: a max_duration or --once cut leads it
+/ @return a sentence, or ""
+/ @eg .qetl.job.bounded.stop.short[0Np;2026.12.11D00:00;2026.12.12D00:00;""]  ->  ""
+/ @eg 0<count .qetl.job.bounded.stop.short[2026.12.09D00:00;2026.12.11D00:00;2026.12.11D01:00;""]  ->  1b
+.qetl.job.bounded.stop.short:{[clipped;range_to;ended;why]
+    if[$[null clipped; 1b; clipped>=range_to]; :""];
+    / these say it in their own words: a --once run, and a day end of day never wrote (.qetl.io.missed_why)
+    if[any why like/: ("once: *";"missed: *"); :first "; " vs why];
+    ran:ended-clipped;
+    live:((range_to-clipped)<=1D) and (ran>=0D) and ran<1D01:00;
+    if[live and not why like "max_duration *"; :""];
+    "its plan stopped at ",string[clipped],", short of range_to ",string[range_to],": the source is not complete after it, ",
+        "or the run reached its max_duration, so the rest of the range is not covered - re-run it"}
+
+/ Private: a run's result, with `uncovered` saying why when it ended a success and short of its range.
+/ @private
+.qetl.job.bounded.stop.with_short:{[worker;result;why]
+    if[not result[`state] in `completed`idle; :result];
+    s:.qetl.job.bounded.stop.short[.qetl.job.bounded.read_state[worker;`clipped_to];(.qetl.job.bounded.spec worker)`range_to;.z.p;why];
+    $[count s; result,enlist[`uncovered]!enlist s; result]}
+
+/ The HDB root the launcher files this process's rows in (torq_backfill.q, run_backfill.q -hdb), whose lost dates the run then
+/ reports; ` leaves them to the launcher (attached_backfill.q has an outcome for them) or, with no HDB, has none to report.
+.qetl.job.bounded.lost.root:`
+
+/ Why the rows a run's coverage vouches for are not all in the HDB: the dates of its range whose table is gone
+/ (.qetl.io.lost_dates), and the ways out. The range is covered, so the run planned nothing for them.
+/ @param root the HDB root, a file symbol
+/ @param worker the worker that ran
+/ @return a sentence, or "" when none is lost
+.qetl.job.bounded.lost.why:{[root;worker]
+    decl:.qetl.job.bounded.def worker; s:.qetl.job.bounded.spec worker;
+    d:.qetl.io.lost_dates[root;decl`dataset;(decl`dataset;decl`partition;s`source_version);s`range_from;s`range_to];
+    / a run over named days answers for those alone
+    if[.qetl.job.bounded.days.given worker; d:d inter first .qetl.job.bounded.days.chosen worker];
+    / a day end of day never wrote is the replay's to write (.qetl.io.missed_why says so, with the command): the ways out here are refused for it
+    d:d except .qetl.io.left_over[root;d];
+    if[0=count d; :""];
+    string[decl`dataset]," is covered but holds no row in the HDB for ",string[count d]," date(s): ",(", " sv string 5 sublist d),$[5<count d; ", ..."; ""],
+        ". They were removed under their coverage: restore them, fill them again with another --source-version, or leave them out of the run (--from, --to, --date)"}
+
+/ Private: `why` for the process's own HDB, as a list of notes: empty for a dry run and for a worker that writes elsewhere.
+/ @private
+.qetl.job.bounded.lost.notes:{[worker]
+    if[(null .qetl.job.bounded.lost.root) or not .qetl.job.bounded.runtime.allows`finish_store; :()];
+    cfg:.qetl.job.bounded.def worker;
+    if[`io in key cfg; if[not (::)~cfg`io; :()]];
+    w:.qetl.job.bounded.lost.why[.qetl.job.bounded.lost.root;worker];
+    $[count w; enlist w; ()]}
+
+/ The exit code of a finished run's process: its state's (.qetl.job.bounded.exit_code), but 1 for a success that left the end
+/ of its range uncovered, as `uqs job backfill --wait` exits for the same run (#3317).
+/ @param result what the worker's run returned
+/ @return 0i, 1i, or the stop code
+/ @eg .qetl.job.bounded.stop.result_code `state`uncovered!(`idle;"its plan stopped")  ->  1i
+.qetl.job.bounded.stop.result_code:{[result]
+    code:.qetl.job.bounded.exit_code result`state;
+    $[(0i=code) and `uncovered in key result; 1i; code]}
+
 \d .

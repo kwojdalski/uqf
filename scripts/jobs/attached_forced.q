@@ -47,11 +47,8 @@
 / @param d the date
 / @param t the table
 / @return the journal entry's path, or ""
-.qdev.attached.forced_pending:{[staging;db;d;t]
-    m:staging[db],"/compress/",string[d],".",string t;
-    if[()~key hsym `$m; :""];
-    j:first read0 hsym `$m;
-    $[()~key hsym `$j; ""; 0<count ss[raze read0 hsym `$j;"\"state\":\"installed\""]; ""; j]}[.qdev.attached.forced_staging]
+.qdev.attached.forced_pending:{[staging;entry;db;d;t]
+    entry[staging[db],"/compress/",string[d],".",string t;1_string db;1_string .Q.par[db;d;t]]}[.qdev.attached.forced_staging;.qetl.io.compress_entry]
 
 / Evaluated BY THE WRITER, before anything is written: refuse rows whose columns or column types are not
 / the partition's own (#2194). upsert onto a splayed table appends column by column, so a batch with one

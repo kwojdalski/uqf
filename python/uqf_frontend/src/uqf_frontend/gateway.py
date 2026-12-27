@@ -16,6 +16,7 @@ from collections.abc import Callable, Hashable
 from dataclasses import dataclass
 from typing import Any, Protocol, runtime_checkable
 
+from uqf_frontend import instants
 from uqf_frontend.config import Settings
 from uqf_frontend.errors import (
     GatewayAnswerUnreadable,
@@ -93,6 +94,9 @@ class Browsed:
 
     rows: Any
     cap: int
+    #: Where the read started, when no `time` or `date` filter said and the tiers hold
+    #: older dates: rows before it were not read. None when nothing older was left out.
+    since: str | None = None
 
 
 @runtime_checkable
@@ -244,7 +248,12 @@ class KolaGateway:
             data = self._data
         read = data._exec(queries.BROWSE, (table, columns, operators, values, limit, tiers))
         if isinstance(read, dict):
-            return Browsed(rows=read["rows"], cap=int(read["cap"]))
+            since = read.get("since")
+            return Browsed(
+                rows=read["rows"],
+                cap=int(read["cap"]),
+                since=None if since is None else instants.canonical(since.isoformat()),
+            )
         # a bare table: a gateway that did not build the reply (and so did not
         # convert infinities or report the policy's cap); the cap is the limit asked
         return Browsed(rows=read, cap=limit)
@@ -370,6 +379,12 @@ class KolaGateway:
                 f"for the login this connection uses; the local demo stack's are "
                 f"{_DEMO_LOGINS.get(self._login_variable, 'its own')})"
             )
+            if refused and self._noun == "process":
+                hint += (
+                    " - the process is up, and this login is not on its access list (every "
+                    "process has one): use a login that is, or name a list that holds this "
+                    "one with `uqs config set PROC U=/path/to/list.txt` and restart it"
+                )
             raise (GatewayLoginUnusable if refused else GatewayUnavailable)(
                 f"{self._noun} at {host}:{port} "
                 f"{'refused the login' if refused else 'is not reachable'}: {exc}{hint}"
@@ -534,6 +549,8 @@ class FakeGateway:
         #: The gateway query policy's maxrows for a browse, when a test wants
         #: one below the limit asked for; None leaves the limit as the cap.
         self.policy_maxrows: int | None = None
+        #: What a browse reports as `since`: the policy's window cut the read.
+        self.browsed_since: str | None = None
         #: `(program, tier) -> answer` for a routed program whose answer
         #: differs per tier - an HDB holding a table the rdb does not. A
         #: route to one tier named here gets that answer; any other route
@@ -575,7 +592,9 @@ class FakeGateway:
         rows = self._responses.get(queries.BROWSE)
         # .uqf.browse returns at most `cap` rows: a canned list is the table,
         # read as q would read it.
-        return Browsed(rows=rows[:cap] if isinstance(rows, list) else rows, cap=cap)
+        return Browsed(
+            rows=rows[:cap] if isinstance(rows, list) else rows, cap=cap, since=self.browsed_since
+        )
 
     @property
     def last_program(self) -> str:

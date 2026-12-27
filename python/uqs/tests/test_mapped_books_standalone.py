@@ -60,7 +60,7 @@ exit 0
 
 def test_the_overlay_names_exactly_the_files_this_runs(q_binary, tmp_path: Path):
     _, after = procs.VENDORED_LOAD_OVERLAY["hdb1"]
-    for road in (f"{f}.q" for f in procs._ROAD):
+    for road in (f"{f}.q" for f in ("log", *procs._ROAD)):
         assert f"${{UQF_ROOT}}/src/etl/core/{road}" in after
         assert after.index(f"${{UQF_ROOT}}/src/etl/core/{road}") < after.index(
             "${UQF_ROOT}/src/etl/core/mapped_books.q"
@@ -83,7 +83,9 @@ def test_the_two_files_stand_alone_on_a_partitioned_database(q_binary, kdbx, tmp
             # log.q finds src/foundation/render.q from UQF_ROOT when nothing loaded the library
             "UQF_ROOT": str(ROOT),
             "HDB": str(db),
-            "QUERY_ROAD": ",".join(str(ROOT / "src/etl/core" / f"{f}.q") for f in procs._ROAD),
+            "QUERY_ROAD": ",".join(
+                str(ROOT / "src/etl/core" / f"{f}.q") for f in ("log", *procs._ROAD)
+            ),
             "MAPPED_BOOKS": str(ROOT / "src/etl/core/mapped_books.q"),
             "MAPPED_DEPTH": str(ROOT / "src/etl/core/mapped_depth.q"),
             "MAPPED_WINDOWS": str(ROOT / "src/etl/core/mapped_windows.q"),

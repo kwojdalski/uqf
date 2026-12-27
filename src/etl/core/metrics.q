@@ -8,7 +8,7 @@
 / NAMES ARE DECLARED UP FRONT, in .qetl.metrics.registry (core series, and a job's own from its `metrics` key): a mistyped
 / name is refused, naming the declared ones, instead of starting a series nobody reads.
 / .
-/ A COUNTER publishes the DELTA since its last flush and its running total; a GAUGE publishes
+/ A COUNTER that moved publishes the DELTA since its last flush and its running total (one progress reads, every flush); a GAUGE publishes
 / its current value and a null delta. A restart starts every total at zero and takes a new
 / run_id, so a consumer sums deltas per run_id and nothing is counted twice.
 / .
@@ -219,14 +219,15 @@
     if[not `counter in exec kind from .qetl.metrics.registry where name=nm; .qetl.metrics.require[`;nm;`counter]];
     `long$exec sum total from .qetl.metrics.state where name=nm}
 
-/ Publish the counters that moved since the last flush, and every gauge, through .qetl.metrics.sink. A gauge is a
+/ Publish the counters that moved since the last flush, those progress reads and every gauge, through .qetl.metrics.sink. A gauge is a
 / reading, sent each flush: sent once, a run older than `job progress --last` lost its windows_planned and read as a stream.
+/ A counter that has not moved goes with a delta of 0, so a sum of deltas is what it was.
 / @return the rows sent
 / @eg .qetl.metrics.flush[]  ->  0
 .qetl.metrics.flush:{[]
     t:0!.qetl.metrics.state;
     counter:`counter=.qetl.metrics.kind_of'[t`job;t`name];
-    go:(not counter) or t[`total]<>t`sent;
+    go:(not counter) or (t[`total]<>t`sent) or t[`name] in .qetl.metrics.progress_counters;
     moved:t where go;
     if[0=count moved; :0];
     if[(::)~.qetl.metrics.sink; update sent:total from `.qetl.metrics.state; :0];

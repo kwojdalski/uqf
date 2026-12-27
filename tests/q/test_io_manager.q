@@ -100,9 +100,9 @@
 / #3088 item 19: the contract was wider than require_manager knew.
 .qt.qetl.io.test_the_hdb_managers_extra_keys_are_declared_and_an_unknown_key_is_refused:{[t]
     w:{[t;b] count b};
-    .qunit.assertEquals[.qetl.io.require_manager `write`eod_waiting`days_of`holds!(w;w;w;w);1b;"the HDB manager's three answers are part of the contract"];
+    .qunit.assertEquals[.qetl.io.require_manager `write`eod_waiting`missed`days_of`holds!(w;w;w;w;w);1b;"the HDB manager's three answers are part of the contract"];
     .qunit.assertThrows[{.qetl.io.require_manager x};`write`holds!(w;42);
-        "require_manager: an io manager's holds must be a function taking (target;batch)";"a holds that is not a function"];
+        "require_manager: an io manager's holds must be a function taking (target;batch;opts)";"a holds that is not a function"];
     .qunit.assertThrows[{.qetl.io.require_manager x};`write`flsuh!(w;w);
         "require_manager: unknown key(s) flsuh - an io manager carries*";"a misspelt key is refused, not dropped"]};
 

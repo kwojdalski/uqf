@@ -317,7 +317,8 @@ def refuse_unverified_start(paths: UqsPaths, procs: str, base_port: int | None) 
             raise UqsError(
                 f"{pub.procname} is the publisher of attachment {pub.attachment} (stack "
                 f"{pub.stack_id}), which is {pub.state}: it may start once "
-                f"`uqs job attachment add {pub.attachment}` has verified it"
+                f"`uqs job attachment add {pub.attachment}` has verified it - run it: it says "
+                "what does not pass and what to do about it"
             )
         if effective != pub.stack_id:
             raise UqsError(

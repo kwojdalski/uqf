@@ -391,11 +391,16 @@ system "l scripts/jobs/attached_lib.q";
 
 .qt.qetl.hdb_scoped.roll17:"off=-25200000000000,adj=0"
 
+/ No calendar again, and TorQ's own settings beneath it as eodtime.q has them: the gateway's tests read those.
+.qt.qetl.hdb_scoped.back_to_utc:{[]
+    .qetl.io.use_calendar "";
+    if[`eodtime in key `; `.eodtime.rolltimeoffset`.eodtime.rolltimezone`.eodtime.datatimezone set' (0D;`GMT;`GMT)];}
+
 / Run f[x] under the 17:00 calendar and put UTC back whatever happens, so no other test sees it.
 .qt.qetl.hdb_scoped.under_roll17:{[f;x]
     .qetl.io.use_calendar .qt.qetl.hdb_scoped.roll17;
     r:@[{(1b;.[x 0;x 1])};(f;x);{(0b;x)}];
-    .qetl.io.use_calendar "";
+    .qt.qetl.hdb_scoped.back_to_utc[];
     if[not first r; 'last r];
     last r}
 
@@ -416,7 +421,7 @@ system "l scripts/jobs/attached_lib.q";
 .qt.qetl.hdb_scoped.test_a_named_roll_zone_files_each_date_by_its_own_dst_offset:{[t]
     ts:2026.07.15D21:30:00.000000000 2026.07.15D20:30:00.000000000 2026.01.15D22:30:00.000000000 2026.01.15D21:30:00.000000000;
     got:@[{.qetl.io.use_calendar x; (1b;.qetl.io.scoped_day_of y)}[.qt.qetl.hdb_scoped.ny17];ts;{[e] (0b;e)}];
-    .qetl.io.use_calendar "";
+    .qt.qetl.hdb_scoped.back_to_utc[];
     .qunit.assertEquals[got;(1b;2026.07.16 2026.07.15 2026.01.16 2026.01.15);
         "17:30 local is after the roll in July (EDT) and in January (EST) alike; 16:30 is before it"]};
 
@@ -427,7 +432,7 @@ system "l scripts/jobs/attached_lib.q";
 .qt.qetl.hdb_scoped.dst_days:{[text]
     ts:2026.03.08D20:59:00 2026.03.08D21:30:00 2026.03.08D22:30:00 2026.03.09D20:30:00 2026.11.01D20:30:00 2026.11.01D21:30:00 2026.11.01D22:30:00 2026.11.02D21:30:00;
     got:@[{.qetl.io.use_calendar x; (1b;.qetl.io.scoped_day_of y;.qetl.io.scoped_day_of first y)}[text];`timestamp$ts;{[e] (0b;e;e)}];
-    .qetl.io.use_calendar "";
+    .qt.qetl.hdb_scoped.back_to_utc[];
     got}
 
 .qt.qetl.hdb_scoped.test_a_dst_day_is_filed_by_the_roll_the_stack_made_not_by_getday:{[t]
@@ -449,7 +454,7 @@ system "l scripts/jobs/attached_lib.q";
     .qunit.assertEquals[a;b;"roll=5 is what a calendar with no roll field means"]};
 
 .qt.qetl.hdb_scoped.test_a_roll_model_other_than_5_or_6_is_refused:{[t]
-    f:{[x] r:@[.qetl.io.use_calendar;x;{[e] .qetl.io.use_calendar ""; 'e}]; .qetl.io.use_calendar ""; r};
+    f:{[x] r:@[.qetl.io.use_calendar;x;{[e] .qt.qetl.hdb_scoped.back_to_utc[]; 'e}]; .qt.qetl.hdb_scoped.back_to_utc[]; r};
     .qunit.assertThrows[f;.qt.qetl.hdb_scoped.ny17,",roll=7";"*only roll=5 and roll=6 exist*";"an unknown model is refused by name"];
     .qunit.assertThrows[f;.qt.qetl.hdb_scoped.ny17,",roll=6,roll=5";"calendar: expected*";"a field twice is refused"];
     .qunit.assertThrows[f;.qt.qetl.hdb_scoped.ny17,",model=6";"calendar: expected*";"an unknown field is refused"]};
@@ -457,12 +462,12 @@ system "l scripts/jobs/attached_lib.q";
 .qt.qetl.hdb_scoped.test_a_zone_daylight_saving_moves_is_a_calendar_even_at_zero_today:{[t]
     r:.qetl.io.use_calendar "off=0,adj=0,zone=Europe/London";
     d:.qetl.io.scoped_day_of 2026.07.15D23:30:00.000000000 2026.01.15D23:30:00.000000000;
-    .qetl.io.use_calendar "";
+    .qt.qetl.hdb_scoped.back_to_utc[];
     .qunit.assertEquals[r;"off=0,adj=0,zone=Europe/London";"adopted, not read as UTC midnight"];
     .qunit.assertEquals[d;2026.07.16 2026.01.15;"23:30 UTC is 00:30 BST in July, 23:30 GMT in January"]};
 
 .qt.qetl.hdb_scoped.test_a_roll_zone_torq_does_not_list_is_refused:{[t]
-    f:{[x] r:@[.qetl.io.use_calendar;x;{[e] .qetl.io.use_calendar ""; 'e}]; .qetl.io.use_calendar ""; r};
+    f:{[x] r:@[.qetl.io.use_calendar;x;{[e] .qt.qetl.hdb_scoped.back_to_utc[]; 'e}]; .qt.qetl.hdb_scoped.back_to_utc[]; r};
     .qunit.assertThrows[f;"off=0,adj=0,zone=Nowhere/Atlantis";"calendar: roll zone Nowhere/Atlantis is not in lib/torq/config/tzinfo";
         "an unknown zone is refused by name, never read as UTC"]};
 
@@ -479,8 +484,8 @@ system "l scripts/jobs/attached_lib.q";
     root:`$":",first system"mktemp -d";
     bounds:`max_date`deadline`destination`calendar!(2026.03.11;2099.01.01D00:00:00.000000000;`dest_test;.qt.qetl.hdb_scoped.roll17);
     m:.qetl.io.hdb_scoped[root;`time;bounds];
-    n:.[{[m;b] m[`write][`iodeals;b]};(m;([] time:2026.03.10D16:00:00.000000000 2026.03.10D17:30:00.000000000; sym:`EURUSD`EURUSD; notional:1 2f));{[e] .qetl.io.use_calendar ""; 'e}];
-    .qetl.io.use_calendar "";
+    n:.[{[m;b] m[`write][`iodeals;b]};(m;([] time:2026.03.10D16:00:00.000000000 2026.03.10D17:30:00.000000000; sym:`EURUSD`EURUSD; notional:1 2f));{[e] .qt.qetl.hdb_scoped.back_to_utc[]; 'e}];
+    .qt.qetl.hdb_scoped.back_to_utc[];
     .qunit.assertEquals[n;2;"both rows written"];
     .qunit.assertEquals[0<count each key each hsym each `$(string root),/:("/2026.03.10/iodeals";"/2026.03.11/iodeals");11b;"one row in each native partition"];
     .qunit.assertEquals[count get hsym `$(string root),"/2026.03.11/iodeals/time";1;"and the 17:30 row is in the later one"]};
@@ -532,7 +537,7 @@ system "l scripts/jobs/attached_lib.q";
     utc:.qetl.io.plant_today `:/no/such/hdb;
     before:@[.qetl.io.require_handed_over[root;`t];plant-1;{[e] e}];
     refused:@[.qetl.io.require_handed_over[root;`t];plant;{[e] e}];
-    .qetl.io.use_calendar "";
+    .qt.qetl.hdb_scoped.back_to_utc[];
     .qetl.io.scoped_roots:saved;
     .qunit.assertEquals[utc;.z.d;"a root that is not scoped is on the UTC date"];
     .qunit.assertTrue[plant<>.z.d;"the calendar puts the plant on another date than UTC"];
@@ -542,13 +547,13 @@ system "l scripts/jobs/attached_lib.q";
 
 .qt.qetl.hdb_scoped.test_a_plant_day_begins_at_the_roll_the_calendar_names:{[t]
     ny:@[{.qetl.io.use_calendar x; (1b;.qetl.io.plant_day_start y;.qetl.io.plant_day_start 2026.07.16)}[.qt.qetl.hdb_scoped.ny17];2026.11.06;{[e] (0b;e;e)}];
-    .qetl.io.use_calendar "";
+    .qt.qetl.hdb_scoped.back_to_utc[];
     .qunit.assertEquals[ny;(1b;2026.11.05D22:00:00.000000000;2026.07.15D21:00:00.000000000);"17:00 New York is 22:00 UTC in winter and 21:00 in summer, the evening before the date"];
     .qunit.assertEquals[.qetl.io.plant_day_start 2026.11.06;2026.11.06D00:00:00.000000000;"with no calendar a day begins at UTC midnight"]};
 
 / A calendar whose day starts more than a day from UTC midnight: the search for the start spans two days each side.
 .qt.qetl.hdb_scoped.test_a_plant_day_far_from_utc_midnight_begins_at_its_roll:{[t]
-    at:{[cal;d] r:@[{[c;d] .qetl.io.use_calendar c; .qetl.io.plant_day_start d}[cal];d;{[e] e}]; .qetl.io.use_calendar ""; r};
+    at:{[cal;d] r:@[{[c;d] .qetl.io.use_calendar c; .qetl.io.plant_day_start d}[cal];d;{[e] e}]; .qt.qetl.hdb_scoped.back_to_utc[]; r};
     la:at["off=",string[`long$0D17:00],",adj=0,zone=America/Los_Angeles";2026.01.14];
     tk:at["off=",string[`long$neg 0D16:00],",adj=0,zone=Asia/Tokyo";2026.01.14];
     .qunit.assertEquals[la;2026.01.15D01:00:00.000000000;"17:00 Los Angeles plus 17 hours starts 01.14 at 01:00 UTC the day after"];

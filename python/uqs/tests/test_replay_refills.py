@@ -378,7 +378,7 @@ def test_the_runtime_s_own_ledger_is_known_through_a_link(tmp_path, monkeypatch)
     # one kept elsewhere by the last start, in a shell without the variable
     monkeypatch.setattr(replay_tables, "_ledger_q", lambda *a: [{"dataset": "t"}])
     plan = coverage_loss.Emptied(disk, ("t",), (DAY,), "")
-    (said,) = coverage_loss._left_standing(paths, plan, tmp_path / "else")
+    ((_table, said),) = coverage_loss._left_standing(paths, plan, tmp_path / "else")
     assert "UQF_STATUS_DIR" not in said and "last started with it" in said
 
 

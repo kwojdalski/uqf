@@ -240,6 +240,11 @@ class Deployment(Soaking):
         )
         if SMOKE_MARKER not in out:
             raise DeployError("smoke", f"the smoke test exited 0 without printing {SMOKE_MARKER}")
+        # what the release's own start would refuse, met while the old one still runs
+        self.uqs(
+            release, "smoke", "the release's `uqs start --dry-run`",
+            "start", "--profile", self.cfg.profile, *self.selection.processes, "--dry-run",
+        )  # fmt: skip
 
     def uqs(
         self,

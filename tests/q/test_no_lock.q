@@ -21,7 +21,8 @@
 .qt.qetl.io.no_lock.plant:{[worker]
     path:.qetl.job.bounded.state.lock_path worker;
     system"mkdir -p ",path;
-    (hsym `$path,"/owner") 0: enlist .j.j `pid`started`host!("J"$first system"ps -o ppid= -p ",string .z.i;.z.p;string .z.h);
+    holder:"J"$first system"ps -o ppid= -p ",string .z.i;
+    (hsym `$path,"/owner") 0: enlist .j.j `pid`started`host`proc_start!(holder;.z.p;string .z.h;.qetl.job.bounded.state.proc_start holder);
     path}
 
 .qt.qetl.io.no_lock.test_locks_are_on_by_default:{[t]

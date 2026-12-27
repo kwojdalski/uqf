@@ -107,9 +107,7 @@ def process_csv_cells(root: Path, declarations: Iterable[Declaration]) -> set[st
             for row in reader:
                 cells.update(v for k, v in row.items() if k != "procname" and v)
     for p in [_pipeline(d, (), 0) for d in declarations] + list(NON_JOB_PIPELINES):
-        cells.update(
-            (p.proctype, p.startwithall, p.access_list, p.localtime, p.load_column(), p.extras)
-        )
+        cells.update((p.proctype, p.startwithall, p.localtime, p.load_column(), p.extras))
     return cells
 
 

@@ -244,7 +244,8 @@ def test_a_read_only_tool_given_export_writes_nothing(ran, tmp_path):
     [("uqs_schema", "host"), ("uqs_query", "host"), ("uqs_data_replay", "host"),
      ("uqs_schema", "tunnel"), ("uqs_query", "tunnel"),
      ("uqs_job_attachment_add", "host"), ("uqs_job_attachment_add", "password_env"),
-     ("uqs_job_check", "gateway")],
+     ("uqs_job_check", "gateway"), ("uqs_target_config_push", "api"),
+     ("uqs_data_diff", "password_env"), ("uqs_target_tunnel_check", "password_env")],
 )  # fmt: skip
 def test_a_tool_never_offers_a_host_or_tunnel_to_send_a_secret_or_run_q_to(tool, param, ran):
     """#3612: `host` with `password_env` posts any environment variable to any
@@ -259,6 +260,12 @@ def test_a_tool_never_offers_a_host_or_tunnel_to_send_a_secret_or_run_q_to(tool,
         kwargs = {"name": "pb-uat"}
     if tool == "uqs_job_check":
         kwargs = {"dataset": "fx_markout"}
+    if tool == "uqs_target_config_push":
+        kwargs = {"target": "dev", "files": ["f"]}
+    if tool == "uqs_data_diff":
+        kwargs = {"left": "local", "right": "dev", "table": ["quote"]}
+    if tool == "uqs_target_tunnel_check":
+        kwargs = {"target": "dev"}
     assert call(tool, **kwargs, **{param: "evil.example"}).is_error
     assert ran == []
 

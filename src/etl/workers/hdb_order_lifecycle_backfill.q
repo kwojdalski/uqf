@@ -3,13 +3,19 @@
 / The bounded twin of the live order_lifecycle job. For each window, the hdb_order_events source reads
 / the window's reports and the reports of the days before it, and this worker's transform runs them
 / through the live job's own state machine (src/etl/transforms/order_lifecycle.q), a day at a time,
-/ into the SAME `order_lifecycle` table. The target key is (venue; cl_ord_id; final_status), without `time`: the
-/ live job's `time` is the plant's stamp and this worker's is the order's done_time, so a key with `time` never
-/ matched a live row and every order was held twice. The HDB writes a partition at a time, and within one an order
-/ has at most one row of each final_status, so writing a window the live job also published replaces its ended rows
-/ rather than adding to them. Open rows too: the live job publishes a day's open rows after the plant's roll, so they
-/ sit in the next day's partition, and this worker's window publishes the open rows the day before it ended with,
-/ stamped the window's first nanosecond - in the same partition, under the same key (#3208).
+/ into the SAME `order_lifecycle` table. The window is a `replace: its rows go and the run's are written, so an order whose reports were corrected
+/ keeps no row of how it ended before - under an upsert by final_status it was held as canceled AND filled, and as open the day after it filled.
+/ Open rows too: the live job publishes a day's open rows after the plant's roll, so they sit in the next day's partition, and this worker's window
+/ publishes the open rows the day before it ended with, stamped the window's first nanosecond, in the same partition (#3208).
+/ .
+/ WHAT A REPLACE LEAVES (spare_unread `created_time`done_time, settled). A rebuild deletes no row it cannot make again, and a missing report looks
+/ like a corrected one. So a stored row the run has no row of the key for goes only when the run saw its order (venue, cl_ord_id, created_time)
+/ created AND ended, by reports that fit together: the order ended otherwise, or before the day the row has it open. It stays, with a warning, when
+/ a report of the order was not read - its creation, or its end, so a wrong end whose correction leaves the order working stays too - when the
+/ order was created on a day of which nothing was read, and when it ended before the window, which the live job stamped just after the window
+/ began: the window before owns that row. The key is (venue; cl_ord_id; final_status), without `time`: the live job's `time` is the plant's stamp
+/ and this worker's is the order's done_time. A window with NO report clears nothing, so an open row on a day without one stays even when the
+/ order's end was repaired into the day before.
 / .
 / WHAT IT SHARES, AND SO CANNOT DRIFT FROM: the state machine, its violations, the end-of-day rule. tests/q/
 / test_hdb_order_lifecycle_backfill.q runs the live job and this worker over the same reports and requires the same rows.
@@ -84,8 +90,8 @@
             reject_reason:("";"";"";"";"price outside the band"); fill_ids:("";"A2,A3";"B2";"C3x";""); violations:5#0j)))];
 
 .qetl.job.bounded.define[`hdb_order_lifecycle_backfill;
-    `source`outputs`width`transform`check`twin_of`procname`note`target_key`align!
+    `source`outputs`width`transform`check`twin_of`procname`note`target_key`align`on_conflict`spare_unread`settled!
         (`hdb_order_events;enlist `order_lifecycle;1D;`hdb_order_lifecycle_rebuild;.qpipe.job.hdb_order_lifecycle_backfill.quality_check;`order_lifecycle;
          `hdb_order_lifecycle_backfill1;
          "bounded: rebuilds order_lifecycle from the HDB's order_events with the state machine order_lifecycle1 applies live, a day at a time";
-         `venue`cl_ord_id`final_status;1D)];
+         `venue`cl_ord_id`final_status;1D;`replace;`created_time`done_time;{[] .qpipe.transform.order_lifecycle.ended_seen})];

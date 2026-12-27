@@ -46,7 +46,7 @@
 /      its attribute and compression as before), then read back and decoded: it must give the symbols the live
 /      column does. Nothing live is changed;
 /   3. the journal, <root>.sym-compact.json, records every file to move, with a checksum of its live file and
-/      of its side file;
+/      of its side file, by paths relative to the root: a copied or moved HDB's journal is finished where it is;
 /   4. each side file is renamed over its live file, the domains last; then everything is read again - every
 /      problem refused, every compacted domain without an unused entry or a duplicate - and only then the
 /      journal is removed and the run is "applied".
@@ -337,6 +337,36 @@ move_state:{[side;live;sfp;lfp]
       sfp~fingerprint lv; `done;
       `live_changed]}
 
+/ A file as the journal keeps it: relative to the root when it lies in it, so that a journal copied or moved with its HDB names
+/ the files there and not the original's (`located` gives the path back). A par.txt segment elsewhere stays absolute.
+journaled:{[p] n:1+count root_text; $[(root_text,"/")~n sublist p; n _ p; p]}
+located:{[p] $["/"=first p; p; root_text,"/",p]}
+
+/ The journal, its paths those of this HDB, or a refusal - moving nothing - when finishing it here would rename files of another
+/ place: one an older version wrote names every file absolutely, and one with segments outside the root names those so. `root` is
+/ where the HDB was; an older journal's is the directory of the domain file it moves last.
+read_journal:{[]
+    j:.j.k raze read0 journal;
+    if[not all `side`live`sidefp`livefp`domains`columns in key j; refuse journal_path," was not written by this version of the tool, so it cannot be checked: remove it and the .uqf-symnew files only when no rename was made"];
+    old:not `root in key j;
+    was:$[old; "/" sv -1_"/" vs last j`live; j`root];
+    there:not ()~key hsym `$was;
+    here:.qetl.job.bounded.state.same_dir[was;root_text];
+    if[old or there and any "/"=first each j`live;
+        if[not here;
+            refuse journal_path," lists files of the HDB at ",was," by their full paths",$[old; " (an older version wrote it)"; ""],", so finishing it here would rename files there, not in ",root_text,". Nothing was moved. ",
+                $[there; "This HDB is a copy made part way: finish the compaction in ",was," (`uqs data sym compact --apply` there), then copy it again";
+                  "The HDB was moved part way: put it back at ",was,", or make that path a link to ",root_text,", and run this again"]]];
+    if[not here;
+        / a par.txt that still names, by full path, segments of the place the journal was written in: the renames would be made here and
+        / checked there. One that is gone (a move) is that too
+        ls:trim $[()~key pt:` sv root,`par.txt; (); read0 pt];
+        segs:ls where "/"=first each ls;
+        bad:segs where {[was;s] (()~key hsym `$s) or (was,"/")~(1+count was) sublist .qetl.job.bounded.state.real_path s}[was] each segs;
+        if[count bad; refuse "this HDB is a copy of the one at ",was,", or was moved from there, and its par.txt names ",first[bad],$[()~key hsym `$first bad; ", which is not there"; ", a segment of that HDB"],
+            ". Nothing was moved. Name this HDB's own segments in ",(1_string pt)," (a path relative to the HDB holds in every copy) and run this again"]];
+    $[old; j; @[j;`side`live;{located each x}]]}
+
 / Every file the journal lists, checked: its state, or a refusal - moving nothing - when any is neither pending nor done.
 check_journal:{[j]
     states:move_state'[j`side;j`live;j`sidefp;j`livefp];
@@ -350,8 +380,7 @@ check_journal:{[j]
 / Rename what the journal lists, each side file over its live file - those already moved are passed by - once every file has
 / been checked against it. @return how many were moved
 finish_journal:{[]
-    j:.j.k raze read0 journal;
-    if[not all `side`live`sidefp`livefp`domains`columns in key j; refuse journal_path," was not written by this version of the tool, so it cannot be checked: remove it and the .uqf-symnew files only when no rename was made"];
+    j:read_journal[];
     states:check_journal j;
     {[side;live;state] if[state=`pending; system "mv ",sh[side]," ",sh live]}'[j`side;j`live;states];
     count where states=`pending}
@@ -446,12 +475,12 @@ check_planned:{[spec]
 if[compacting and applying and interrupted;
     check_planned "interrupted";
     note[`journal;journal_path];
-    j:.j.k raze read0 journal;
+    j:read_journal[];
     n:@[finish_journal;::;{[e] fail "finishing the journal: ",e}];
     / read it all again, as a run that was not stopped does: every compacted domain whole before the journal goes
     a:analyze[];
-    stale:unclean[a 1;`$j`domains];
     if[count a 2; fail "the re-check after the renames found: ",first a 2];
+    stale:unclean[a 1;`$j`domains];
     if[count stale; fail "the re-check after the renames found a domain with entries nobody uses or twice: ",", " sv string stale];
     if[not (count a 0)="j"$j`columns; fail "the re-check after the renames found ",string[count a 0]," enumerated columns, the compaction began with ",string "j"$j`columns];
     hdel journal;
@@ -483,6 +512,7 @@ if[not compacting;
 
 / A journal left by a stopped run, without -apply: finishing it is all -apply does.
 if[interrupted;
+    read_journal[];
     note[`status;"interrupted"]; note[`steps;()]; emit[]; exit 0];
 
 if[count problems; refuse "the HDB has problems a compaction would carry into its new domain - ",first problems];
@@ -543,7 +573,7 @@ moves,:{[r] f:` sv root,r`domain; (1_string side f;1_string f)} each todo;
 
 / 3. the journal, every move it takes, the domains last, each side and live file's checksum
 fps:@[{[ms] {[m] (fingerprint hsym `$m 0;fingerprint hsym `$m 1)} each ms};moves;{[e] fail "reading a file back: ",e}];
-doc:`side`live`sidefp`livefp`domains`columns!(moves[;0];moves[;1];fps[;0];fps[;1];string todo`domain;count cols_);
+doc:`root`side`live`sidefp`livefp`domains`columns!(.qetl.job.bounded.state.real_path root_text;journaled each moves[;0];journaled each moves[;1];fps[;0];fps[;1];string todo`domain;count cols_);
 @[{journal 0: enlist .j.j x};doc;{[e] fail "writing the journal: ",e}];
 note[`journal;journal_path];
 

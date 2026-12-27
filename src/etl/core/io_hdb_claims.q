@@ -282,7 +282,7 @@
             .[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`timed_out;first in_way;w);::];
             who:$[(enlist "p")~first "." vs last "/" vs first in_way; "a writer waiting for it is "; "held by "];
             msg:"hdb claim: could not claim ",(", " sv string res),$[`read=mode; " to read"; ""]," within ",string[(w 1)-w 0];
-            :(0b;msg," - ",who,.qetl.job.bounded.state.owner_desc first in_way;marker)];
+            :(0b;msg," - ",who,.qetl.job.bounded.state.holder_desc first in_way;marker)];
         w:.[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`waiting;first in_way;w);w];
         @[system;"sleep 0.05";::]]}
 
@@ -407,7 +407,7 @@
             .qetl.io.gate_give[gate;pid];
             .[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`timed_out;first in_way;w);::];
             '"hdb claim: could not take ",gate," within ",string[wait]," - a claim is held by ",
-             (.qetl.job.bounded.state.owner_desc first in_way)];
+             (.qetl.job.bounded.state.holder_desc first in_way)];
         w:.[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`waiting;first in_way;w);w];
         @[system;"sleep 0.05";::]];
     .[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`took;gate;w);::];
@@ -417,7 +417,7 @@
             .qetl.io.gate_give[g;p];
             if[e like "hdb sym mutex: could not take the lock*";
                 e:"hdb sym mutex: could not take ",sym," within ",string[wait]," (shared with the root lock and the claims) - held by ",
-                    .qetl.job.bounded.state.owner_desc sym];
+                    .qetl.job.bounded.state.holder_desc sym];
             'e}[gate;pid;.qetl.io.hdb_sym_lock root;wait]];
     gate}
 
@@ -782,19 +782,12 @@
     1b}
 
 / Private: where the offline compression leaves its marker while it installs a column: a file beside the staging area, never in
-/ the table directory (a stray file there made KDB-X refuse it). Its content is the path of the journal entry, which names the
+/ the table directory (a stray file there made KDB-X refuse it). It names the journal entry (compress_entry), and with it the
 / backup holding the original. It is dropped once the install is verified, or when the entry is gone (compress_pending).
 / @private
 .qetl.io.compress_marker:{[root;d;t] (neg[count ".write.lock"]_.qetl.io.hdb_lock root),".staging/compress/",string[d],".",string t}
 
-/ Private: the journal entry of an unfinished offline compression of this table in this date, "" when none. The marker
-/ is beside the staging area, never in the table directory: a stray file there made KDB-X refuse the directory ('parse).
+/ Private: the journal entry of an unfinished offline compression of this table in this date, "" when none.
 / Writes nothing, for a plan or a check; compress_pending also clears a marker that is stale.
 / @private
-.qetl.io.compress_unfinished:{[root;d;t]
-    m:.qetl.io.compress_marker[root;d;t];
-    if[()~key hsym `$m; :""];
-    j:first read0 hsym `$m;
-    / an entry that says installed is a finished install whose marker a kill left (the compressor journals installed, then drops it)
-    gone:$[()~key hsym `$j; 1b; 0<count ss[raze read0 hsym `$j;"\"state\":\"installed\""]];
-    $[gone; ""; j]}
+.qetl.io.compress_unfinished:{[root;d;t] .qetl.io.compress_entry[.qetl.io.compress_marker[root;d;t];1_string root;.qetl.io.part_path[root;d;t]]}

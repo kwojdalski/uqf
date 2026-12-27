@@ -41,7 +41,12 @@ from uqs.cli.summary import summary_live
 from uqs.cli.summary.summary_actions import process_actions
 from uqs.cli.summary.summary_columns import presets_help, resolve_columns, resolve_sort_column
 from uqs.cli.summary.summary_notes import (
+    days_not_in_hdb,
+    delivery_notes,
+    hdb_notes,
+    hdb_unmounted,
     heartbeat_note,
+    not_delivering,
     silent_notes,
     stranded_notes,
     unheard_notes,
@@ -123,7 +128,8 @@ SummaryJson = json_opt(
     "batches, depends_on: [process | {external}], inputs: [], outputs: [], port_source}], "
     '"silent": [process], '
     '"failing": [{job, process, ...}], "starved": [{process, reasons}], "heartbeats_collected", '
-    '"live_schema": [{table, ts, version, columns, padded}]}'
+    '"live_schema": [{table, ts, version, columns, padded}], "not_delivering": [process], '
+    '"hdb_unmounted": reason | null, "days_not_in_hdb": [date]}'
 )
 
 
@@ -165,6 +171,9 @@ def _json(rows: list[dict], gathered, status, port: int) -> None:
         ],
         "heartbeats_collected": gathered.heartbeats is not None,
         "live_schema": live,
+        "not_delivering": not_delivering(_paths(), rows),
+        "hdb_unmounted": hdb_unmounted(_paths()),
+        "days_not_in_hdb": [d.iso for d in days_not_in_hdb(_paths(), rows)],
     })  # fmt: skip
 
 
@@ -338,8 +347,10 @@ def summary(
     ):
         console.print(f"\n{summary_live.line(change)}")
 
-    for line in stranded_notes(paths, rows, port):
+    for line in (*delivery_notes(paths, rows, port), *stranded_notes(paths, rows, port)):
         console.print(f"\n{line}")
+    for line in hdb_notes(paths, rows, port):
+        console.print(f"\n{line}", highlight=False)
 
     if heartbeats is None:
         # The cause is read off the evidence, not assumed: monitor1 not started on

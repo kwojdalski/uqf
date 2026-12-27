@@ -48,15 +48,18 @@ from uqs.stack import (
     hdb_shape,
     hdb_sorting,
     hdb_types,
+    left_over,
 )
 from uqs.stack.hdb_alter import Request
 from uqs.timerange import DAY_FORMS, parse_day
 
 CheckJson = json_opt(
-    '{"ok", "hdb", "present", "segmented", "partitions", "missing_tables": {partition: [table]}, '
+    '{"ok", "whole", "hdb", "present", "segmented", "partitions", '
+    '"missing_tables": {partition: [table]}, '
     '"missing_columns": {partition: {table: [column]}}, "types_checked", "type_changes": [...], '
     '"unsorted": [{partition, table, why}], "source_time_order": [{partition, table, checked, '
-    "backwards, null_pairs}]} "
+    'backwards, null_pairs}], "hdb_unmounted": reason | null, '
+    '"days_not_in_hdb": [date]} '
     '- or, with --table, --attachment or --hdb, {"ok", "hdb", "resolved_from", "plan", '
     '"result", "overrides": [{override, reason, requested, needed, accepted, effect}], '
     '"overrides_log", ...}'
@@ -105,8 +108,9 @@ def hdb_check(
     """Check the HDB for missing tables and columns, and columns of the wrong type.
 
     Reports HDB partitions missing a table or a column - the cause behind
-    "./2015.01.07/arbitrage. OS reports: No such file or directory" - and
-    columns stored as another type than the schema declares.
+    "./2015.01.07/arbitrage. OS reports: No such file or directory" -,
+    columns stored as another type than the schema declares, and whole days
+    that no end of day wrote, with the replay that writes each.
 
     A partitioned kdb+ database needs every table in every partition, each
     holding the same columns; a gap fails the whole query, naming whichever
@@ -139,11 +143,11 @@ def hdb_check(
                 "--table, --template, --attachment or --hdb, nor without --apply"
             )
         )
-    if base_port is not None and not scoped:
+    if base_port is not None and not (scoped or apply):
         _die(
             UqsUsageError(
-                "--base-port is for --table, --attachment or --hdb: the whole "
-                "runtime's check reads its HDB's files and uses no port"
+                "--base-port is for --apply or --table: it is where the HDB processes are asked to "
+                "reload, and the whole runtime's check reads its HDB's files and uses no port"
             )
         )
     try:
@@ -169,7 +173,7 @@ def hdb_check(
             n for n in names if not _one(handle, schema, declared, n, day, apply, yes, as_json)
         ]
         if failed:
-            summary = f"data check: {', '.join(failed)} refused or failed - see above"
+            summary = f"data check: {', '.join(failed)} refused, failed or incomplete - see above"
             if as_json:  # _one already printed the table's own document: one document only
                 shared.log.error("{}", summary)
                 raise typer.Exit(code=EXIT_REFUSED)
@@ -180,11 +184,11 @@ def hdb_check(
             resolve(None, None, writes=apply, command="data check", waived=waived)
         except UqsError as exc:
             _die(exc)
-    _whole_runtime(apply=apply, yes=yes, as_json=as_json, additive=additive)
+    _whole_runtime(apply=apply, yes=yes, as_json=as_json, additive=additive, base_port=base_port)
 
 
 def _one(handle, schema, declared, name, day, apply, yes, as_json) -> bool:
-    """One --table's check, and whether it was neither refused nor failed."""
+    """One --table's check, and whether it was neither refused, failed nor incomplete."""
     try:
         with hdb_alter.declaration(schema, name, declared) as decl:
             req = Request(handle.hdb, name, "fill", schema=decl, template=day)
@@ -212,9 +216,12 @@ ADDITIVE = ("Write every missing declared table (empty) and column (its type's n
             "no partition is folded or rewritten")  # fmt: skip
 
 
-def _whole_runtime(*, apply: bool, yes: bool, as_json: bool, additive: bool = False) -> None:
+def _whole_runtime(
+    *, apply: bool, yes: bool, as_json: bool, additive: bool = False, base_port: int | None = None
+) -> None:
     """Every declared table, in this runtime's own HDB. `additive` (#3179): --apply
-    writes only what is missing - never the migration, which needs the stack stopped."""
+    writes only what is missing - never the migration, which needs the stack stopped.
+    `base_port` is where the running stack's HDB processes are asked to reload."""
     paths = _paths()
     hdb_root = paths.hdb_dir
     if not hdb_root.is_dir():
@@ -250,7 +257,7 @@ def _whole_runtime(*, apply: bool, yes: bool, as_json: bool, additive: bool = Fa
         # a running hdb keeps what it loaded: ask it to reload what was just written, as
         # every other in-place HDB writer does (#3509, X03)
         try:
-            reloaded = hdb_alter.reload_own_readers(paths)
+            reloaded = hdb_alter.reload_own_readers(paths, base_port)
         except Exception as exc:  # noqa: BLE001 - the fill is done: say the reload failed, not crash
             reloaded = [hdb_alter.reader_row("-", "failed", f"could not list the processes: {exc}")]
         if not as_json:
@@ -272,9 +279,12 @@ def _whole_runtime(*, apply: bool, yes: bool, as_json: bool, additive: bool = Fa
     except UqsError as exc:
         _die(exc)
     unordered, stamps = (None, []) if found is None else found
+    whole = not (short or thin or odd or changed or unordered)
+    why, missed = left_over.unmounted(paths), left_over.days(paths)
     if as_json:
         emit({
-            "ok": not (short or thin or odd or changed or unordered),
+            "ok": whole and not (why or missed),
+            "whole": whole,  # what is there, whatever is not: what a deployment asks
             "hdb": str(hdb_root),
             "present": True,
             "segmented": layout.segmented,
@@ -291,9 +301,12 @@ def _whole_runtime(*, apply: bool, yes: bool, as_json: bool, additive: bool = Fa
             # a report: whether source_time ascends within each (sym, venue) of a table sorted by
             # sym, venue, time. It never changes "ok" or the exit code (#3006).
             "source_time_order": stamps,
+            # days no end of day wrote, and `uqs data replay` will (stack/left_over.py)
+            "hdb_unmounted": why,
+            "days_not_in_hdb": [d.iso for d in missed],
             "readers": reloaded,
         })  # fmt: skip
-        if short or thin or odd or changed or unordered:
+        if why or missed or not whole:
             raise typer.Exit(code=1)
         return
     if changed is None:
@@ -306,13 +319,17 @@ def _whole_runtime(*, apply: bool, yes: bool, as_json: bool, additive: bool = Fa
                 f"({st['null_pairs']} with a null source_time not judged)[/] - plant time still "
                 "orders the run; an as-of on source_time needs it ascending"
             )
-    if not short and not thin and not odd and not changed and not unordered:
+    for said in [why] if why else [left_over.message(paths, day) for day in missed]:
+        console.print(said, style="red", markup=False, highlight=False)
+    if whole:
         where = " in the segments par.txt names" if layout.segmented else ""
         console.print(
             f"[green]{hdb_shape.describe(short)}, "
             f"and every declared column[/] ({len(expected)} tables, "
             f"{len(layout.listing)} partitions{where})"
         )
+        if why or missed:
+            raise typer.Exit(code=1)
         return
     if short:
         console.print(f"[yellow]{hdb_shape.describe(short)}[/]")

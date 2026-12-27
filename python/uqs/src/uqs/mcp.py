@@ -79,20 +79,21 @@ EXCLUDED: dict[str, str] = {
 #: Options only a terminal can use, by spelling: never a tool's parameter.
 #: Under "*" on every command; else on the command named.
 TERMINAL_ONLY: dict[str, frozenset[str]] = {
-    # a stream until Ctrl-C, and a table to browse with keys (`-i`) - and `--every`, which
-    # re-reads only that browser (#3088 item 33)
+    # a stream until Ctrl-C, a table to browse with keys (`-i`), and its `--every` (#3088)
     "*": frozenset({"follow", "stop_on_exit", "interactive", "every"}),
     # filters only the --follow stream, which the CLI refuses it without (#3088 item 33)
     **dict.fromkeys(("start", "restart", "job backfill"), frozenset({"level"})),
     "job attachment add": frozenset({"level", "host", "password_env"}),
     # multitail is a terminal UI, and --subscribe streams until Ctrl-C
     "logs": frozenset({"multitail", "stream", "pane_columns", "show_command", "subscribe"}),
-    # --json prints a result as data; `host` posts the q password (any variable
-    # `password_env` names) to any host and `tunnel` runs any q on a target, unasked (#3612)
+    # `host` posts any variable `password_env` names to any host, `tunnel` runs any q (#3612)
     "query": frozenset({"render", "host", "tunnel"}),
     "schema": frozenset({"host", "tunnel"}),
     "data replay": frozenset({"host"}),
     "job check": frozenset({"gateway"}),  # logs in at any HOST:PORT with `password_env`'s variable
+    "target config push": frozenset({"api"}),  # the write token, to any URL
+    # any variable, to a target `target add` declared unasked
+    **dict.fromkeys(("data diff", "target tunnel check"), frozenset({"password_env"})),
     "data locks": frozenset({"break"}),  # the tool lists; freeing is the terminal's
 }
 
@@ -113,8 +114,7 @@ WRITES_A_FILE = frozenset({"export", "output"})
 #: the answer, and --yes is confirm's.
 SET_BY_THE_TOOL = frozenset({"json", "yes", "help"})
 
-#: Commands that change a server without asking: previews unless confirm=true,
-#: as the commands that ask are.
+#: Commands that change a server without asking: previews unless confirm=true.
 PREVIEW_FIRST = frozenset({"deploy push", "deploy rollback", "runtime prepare"})
 
 #: Arguments a tool requires though its command does not, and why.

@@ -195,6 +195,7 @@ def _launch(
         _launch_and_confirm(verb, launch, names, port, grace, kwargs)
         start_warnings.trace_unreached(untraced, port)
         start_warnings.stranded_subscribers(verb, names, port, up_before)
+        start_warnings.days_not_in_hdb(port, up_before)
         return
     try:
         wanted = start_follow.procnames_started_by(names, port)
